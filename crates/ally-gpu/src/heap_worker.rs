@@ -215,6 +215,10 @@ struct Job {
 static JOB: OnceLock<Job> = OnceLock::new();
 /// Held by whoever runs the pass.
 static PASS: Mutex<()> = Mutex::new(());
+/// The worker thread ended on a panic: callers run the pass themselves
+/// again (0.1.35; before, textures picked by index stopped uploading for
+/// the rest of the run, with no line in the log).
+static DEAD: AtomicBool = AtomicBool::new(false);
 /// A recording thread waits for [`PASS`].
 static URGENT: AtomicBool = AtomicBool::new(false);
 
@@ -246,7 +250,7 @@ pub(crate) fn kick(heap: &Heap) -> bool {
             }
         }
     });
-    let Some(job) = JOB.get().filter(|_| started) else {
+    let Some(job) = JOB.get().filter(|_| started && !DEAD.load(Relaxed)) else {
         return false;
     };
     *lock(&job.heap) = Some(HeldHeap::new(heap));
@@ -287,13 +291,20 @@ fn worker() {
             }
         };
         let started = std::time::Instant::now();
-        {
+        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let _pass = lock(&PASS);
             let heap = heap.heap();
             if let Some(host) = heap.host() {
                 let mut batch = Batch::new(heap);
                 crate::draw::State::heap_textures(crate::draw::Into::Ahead(&mut batch), heap, host);
             }
+        }));
+        if ran.is_err() {
+            DEAD.store(true, Relaxed);
+            tracing::error!(
+                "the thread for textures picked by index panicked: the recording threads run the pass themselves from now"
+            );
+            return;
         }
         STATS[0].fetch_add(started.elapsed().as_nanos() as u64, Relaxed);
         // Whoever wants the pass now has it first.

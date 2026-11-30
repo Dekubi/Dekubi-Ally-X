@@ -13,7 +13,7 @@ dependencies = [
 
 [[package]]
 name = "ally-core"
-version = "0.1.34"
+version = "0.1.35"
 dependencies = [
  "anyhow",
  "serde",
@@ -26,11 +26,11 @@ dependencies = [
 
 [[package]]
 name = "ally-formats"
-version = "0.1.34"
+version = "0.1.35"
 
 [[package]]
 name = "ally-game"
-version = "0.1.34"
+version = "0.1.35"
 dependencies = [
  "memchr",
  "zlib-rs",
@@ -38,7 +38,7 @@ dependencies = [
 
 [[package]]
 name = "ally-gpu"
-version = "0.1.34"
+version = "0.1.35"
 dependencies = [
  "ally-formats",
  "ally-pipeline",
@@ -54,7 +54,7 @@ dependencies = [
 
 [[package]]
 name = "ally-hle"
-version = "0.1.34"
+version = "0.1.35"
 dependencies = [
  "ally-formats",
  "ally-gpu",
@@ -71,7 +71,7 @@ dependencies = [
 
 [[package]]
 name = "ally-loader"
-version = "0.1.34"
+version = "0.1.35"
 dependencies = [
  "ally-core",
  "ally-pe",
@@ -85,7 +85,7 @@ dependencies = [
 
 [[package]]
 name = "ally-pe"
-version = "0.1.34"
+version = "0.1.35"
 dependencies = [
  "object",
  "thiserror",
@@ -93,7 +93,7 @@ dependencies = [
 
 [[package]]
 name = "ally-pipeline"
-version = "0.1.34"
+version = "0.1.35"
 dependencies = [
  "ally-core",
  "anyhow",
@@ -104,7 +104,7 @@ dependencies = [
 
 [[package]]
 name = "ally-shader"
-version = "0.1.34"
+version = "0.1.35"
 dependencies = [
  "thiserror",
  "windows",
@@ -272,7 +272,7 @@ dependencies = [
 
 [[package]]
 name = "dekubi-ally"
-version = "0.1.34"
+version = "0.1.35"
 dependencies = [
  "ally-core",
  "ally-game",
@@ -896,7 +896,7 @@ checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 
 [[package]]
 name = "xtask"
-version = "0.1.34"
+version = "0.1.35"
 dependencies = [
  "anyhow",
  "clap",

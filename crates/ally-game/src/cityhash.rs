@@ -1,5 +1,7 @@
 // Ported from VIctory (https://github.com/Marvisak/VIctory). GPL-3.0-or-later,
 // by Marvisak and contributors. Renamed for Dekubi X.
+// The algorithm is Google's CityHash64 v1.1: Copyright (c) 2011 Google, Inc.,
+// MIT License (https://github.com/google/cityhash/blob/master/COPYING).
 //! CityHash64 (v1.1), the hash the engine keys its compact pipeline states
 //! by (and the shader pack stores).
 

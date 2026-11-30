@@ -2,6 +2,9 @@
 // generation (FSR 3 style, ported from Dekubi-Ally-github's
 // `fsr3_optical_flow.comp` and `fsr3_frame_interpolation.comp`) for Dekubi X.
 // GPL-3.0-or-later.
+// The EASU and RCAS shaders follow AMD FidelityFX Super Resolution 1.0:
+// Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.
+// Licensed under the MIT License (https://github.com/GPUOpen-Effects/FidelityFX-FSR/blob/master/license.txt).
 //! Post-process presentation passes on the host D3D12 queue:
 //!
 //! - **`DEKUBI_UPSCALE=fsr1`** (also `fsr`, `1`, `on`): runs AMD FidelityFX

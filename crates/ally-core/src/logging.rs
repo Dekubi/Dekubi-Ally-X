@@ -107,7 +107,9 @@ pub fn init_with_file(default_level: &str, log_file: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Asynchronous stderr writer for INFO and below (`DEKUBI_LOG_SYNC=1`: synchronous).
+/// Asynchronous stderr writer for INFO and below (`DEKUBI_LOG_ASYNC=1`; synchronous
+/// by default since 0.1.35: an exit or crash never flushed the queue, so the
+/// last INFO lines before it were lost and WARN lines came out ahead of them).
 /// Ported from `neptune-dolberth-nvidia-8gb` commit `658d561` (GPL-3.0-or-later):
 /// keeps disk/paging stalls off the GPU submitting thread while WARN/ERROR still
 /// flush synchronously so crash logs are never lost.
@@ -115,7 +117,7 @@ struct AsyncStderr(Option<std::sync::mpsc::Sender<Vec<u8>>>);
 
 impl AsyncStderr {
     fn new() -> Self {
-        if std::env::var_os("DEKUBI_LOG_SYNC").is_some_and(|v| v == "1") {
+        if std::env::var_os("DEKUBI_LOG_ASYNC").is_none_or(|v| v != "1") {
             return Self(None);
         }
         let (to, from) = std::sync::mpsc::channel::<Vec<u8>>();
@@ -195,7 +197,8 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for AsyncStderr {
     }
 }
 
-/// Asynchronous file writer for per-launch logs (`DEKUBI_LOG_SYNC=1`: synchronous).
+/// Asynchronous file writer for per-launch logs (`DEKUBI_LOG_ASYNC=1`; synchronous by
+/// default since 0.1.35, see [`AsyncStderr`]).
 /// Batches INFO/below writes up to 256 KiB on a dedicated thread so the GPU
 /// submitting thread never blocks on disk I/O; WARN/ERROR write synchronously.
 struct AsyncFile {
@@ -206,7 +209,7 @@ struct AsyncFile {
 impl AsyncFile {
     fn new(file: std::fs::File) -> Self {
         let file = std::sync::Arc::new(Mutex::new(file));
-        if std::env::var_os("DEKUBI_LOG_SYNC").is_some_and(|v| v == "1") {
+        if std::env::var_os("DEKUBI_LOG_ASYNC").is_none_or(|v| v != "1") {
             return Self { file, tx: None };
         }
         let (to, from) = std::sync::mpsc::channel::<Vec<u8>>();

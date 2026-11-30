@@ -75,9 +75,10 @@ pub fn recommend(vram_mb: u64) -> Vec<(&'static str, &'static str)> {
         // neptune-dolberth-nvidia-8gb 1bdc77d: 64 MiB DirectStorage staging
         // floor to avoid texture-streaming pop-in stalls under heavy loads.
         ("DEKUBI_DSTORAGE_STAGING_MB", "64"),
-        // victory-fork 06702fe: more room for flights before settling
-        // (late_most x2, merge_runs x8; measured -11.5 ms prep thread).
-        ("DEKUBI_SETTLE_ROOM", "1"),
+        // victory-fork 06702fe (DEKUBI_SETTLE_ROOM: lists in the air x2,
+        // merged runs x8) is not on by default (0.1.35): measured on an RTX
+        // 4070 only, and merged runs past 8,192 were measured worse here
+        // (32,768: card 200-450 ms a frame). Test with DEKUBI_SETTLE_ROOM=alt.
         // victory-fork d4a528b: run bindless texture uploads/detiling on a
         // dedicated worker thread (good win on 6C/12T Ryzen 5 7500F).
         ("DEKUBI_HEAP_WORKER", "1"),
@@ -150,7 +151,7 @@ mod tests {
         assert!(rec8.contains(&("DEKUBI_OUTPUT", "1080p")));
         assert!(rec8.contains(&("DEKUBI_TEXTURE_ROOM_PERCENT", "92")));
         assert!(rec8.contains(&("DEKUBI_DSTORAGE_STAGING_MB", "64")));
-        assert!(rec8.contains(&("DEKUBI_SETTLE_ROOM", "1")));
+        assert!(!rec8.iter().any(|(k, _)| *k == "DEKUBI_SETTLE_ROOM"));
         assert!(rec8.contains(&("DEKUBI_HEAP_WORKER", "1")));
         assert!(rec8.contains(&("DEKUBI_MAX_SUBMIT_LISTS", "24")));
         assert!(rec8.contains(&("DEKUBI_SWEEP_MAX_TEXTURES", "256")));

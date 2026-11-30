@@ -67,7 +67,21 @@ pub(crate) fn admit_texture_pass(bake: bool) -> bool {
     {
         AVAILABLE_COMMIT.store(commit, Ordering::Relaxed);
     }
-    has_upload_reserve(AVAILABLE_COMMIT.load(Ordering::Relaxed), bake)
+    let commit = AVAILABLE_COMMIT.load(Ordering::Relaxed);
+    let admitted = has_upload_reserve(commit, bake);
+    if !admitted {
+        // Said once a run (0.1.35): with a small page file this can hold
+        // every texture upload back, and nothing said why.
+        static SAID: std::sync::Once = std::sync::Once::new();
+        SAID.call_once(|| {
+            tracing::warn!(
+                available_mb = commit >> 20,
+                bake,
+                "texture uploads held back: Windows has little memory left to commit (a larger page file lets them run)"
+            )
+        });
+    }
+    admitted
 }
 
 #[cfg(test)]

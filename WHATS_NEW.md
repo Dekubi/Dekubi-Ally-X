@@ -1,5 +1,14 @@
 # What's New
 
+## 0.1.35 (2026-11-30)
+
+- Logging synchronous by default; `DEKUBI_LOG_ASYNC=1` opts into batching
+  (replaces `DEKUBI_LOG_SYNC`).
+- `DEKUBI_SETTLE_ROOM` off by default on 8 GB cards (test with `=alt`).
+- Heap worker panic fallback; native TLAS binding gated until built;
+  residency hold-back logged once.
+- FSR 1.0 and CityHash MIT credits added.
+
 ## 0.1.34 (2026-11-27)
 
 - **Native Host DXR 1.1 Stages 1 + 2 (`DEKUBI_BVH_HOOK=1`, `DEKUBI_NATIVE_BVH=1`)**
@@ -21,7 +30,7 @@
 
 ## 0.1.33 (2026-11-27)
 
-- **Asynchronous batched logging (`DEKUBI_LOG_SYNC=1` opt-out)** (ported from
+- **Asynchronous batched logging (superseded in 0.1.35: now `DEKUBI_LOG_ASYNC=1` opt-in)** (ported from
   `neptune-dolberth-nvidia-8gb` `658d561`): `INFO` and below log lines are
   batched up to 256 KiB on background threads so disk/paging I/O never stalls
   the GPU submitting thread, while `WARN`/`ERROR` flush synchronously so crash

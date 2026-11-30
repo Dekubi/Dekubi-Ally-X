@@ -60,6 +60,8 @@ pub mod pipeline;
 #[cfg(windows)]
 mod plaincopy;
 #[cfg(windows)]
+mod port;
+#[cfg(windows)]
 mod present_fx;
 #[cfg(windows)]
 mod primitive;

@@ -1373,14 +1373,25 @@ impl State {
                     }
                     if srv && slot == ally_shader::emit::SLOT_TLAS {
                         // Ours: the most recently built native DXR 1.1 host TLAS.
-                        if let Some(va) = crate::native_rt::latest_tlas_va() {
-                            // SAFETY: an open list; live host TLAS GPU VA.
-                            unsafe {
-                                if compute {
-                                    l.SetComputeRootShaderResourceView(param, va);
-                                } else {
-                                    l.SetGraphicsRootShaderResourceView(param, va);
-                                }
+                        // Without native rays, or before a TLAS is built, the
+                        // draw is dropped (0.1.35): an unset root view, or one
+                        // left from another run of rays, is a page fault and
+                        // the card is lost.
+                        let va = crate::native_rt::on()
+                            .then(crate::native_rt::latest_tlas_va)
+                            .flatten();
+                        let Some(va) = va else {
+                            once!(
+                                "a draw that reads the native ray structure before one is built is dropped"
+                            );
+                            return false;
+                        };
+                        // SAFETY: an open list; live host TLAS GPU VA.
+                        unsafe {
+                            if compute {
+                                l.SetComputeRootShaderResourceView(param, va);
+                            } else {
+                                l.SetGraphicsRootShaderResourceView(param, va);
                             }
                         }
                         continue;
