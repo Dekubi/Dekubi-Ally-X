@@ -120,7 +120,11 @@ pub(crate) fn aniso_point_mip(device: &ID3D12Device) -> bool {
     static FIRST: OnceLock<(usize, HeldDevice, bool)> = OnceLock::new();
     let raw = device.as_raw() as usize;
     let &(first_raw, _, first_val) = FIRST.get_or_init(|| {
-        (raw, HeldDevice(device.clone()), query_aniso_point_mip(device))
+        (
+            raw,
+            HeldDevice(device.clone()),
+            query_aniso_point_mip(device),
+        )
     });
     if first_raw == raw {
         return first_val;

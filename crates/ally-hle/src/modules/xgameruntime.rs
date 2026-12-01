@@ -330,7 +330,10 @@ pub extern "system" fn QueryApiImpl(
         return S_OK;
     }
     let mut queried = QUERIED.lock().unwrap_or_else(|e| e.into_inner());
-    match queried.iter_mut().find(|(p, i, _)| (*p, *i) == (provider, iid)) {
+    match queried
+        .iter_mut()
+        .find(|(p, i, _)| (*p, *i) == (provider, iid))
+    {
         None => {
             queried.push((provider, iid, 1));
             tracing::warn!(%provider, %iid, "runtime API area not implemented");

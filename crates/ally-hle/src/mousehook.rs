@@ -193,8 +193,14 @@ unsafe extern "C" fn look_returned(_rax: u64, slot: *mut u64) {
         // SAFETY: `block` is the live `LookInputBlock` whose callee just
         // populated `+0x00..+0x38`; `base + ENGINE_TIME_MS` lies inside mapped `.data`.
         unsafe {
-            let zoom_x = (block as *const u8).add(0x30).cast::<f32>().read_unaligned();
-            let zoom_y = (block as *const u8).add(0x34).cast::<f32>().read_unaligned();
+            let zoom_x = (block as *const u8)
+                .add(0x30)
+                .cast::<f32>()
+                .read_unaligned();
+            let zoom_y = (block as *const u8)
+                .add(0x34)
+                .cast::<f32>()
+                .read_unaligned();
             let sx = if zoom_x.is_finite() && (0.02..=2.0).contains(&zoom_x) {
                 zoom_x
             } else {
@@ -222,8 +228,14 @@ unsafe extern "C" fn look_returned(_rax: u64, slot: *mut u64) {
             pitch_ptr.write_unaligned(new_p);
 
             let now_ms = ((base + ENGINE_TIME_MS) as *const u32).read_unaligned();
-            (block as *mut u8).add(0x8c).cast::<f32>().write_unaligned(1.0);
-            (block as *mut u8).add(0x90).cast::<u32>().write_unaligned(now_ms);
+            (block as *mut u8)
+                .add(0x8c)
+                .cast::<f32>()
+                .write_unaligned(1.0);
+            (block as *mut u8)
+                .add(0x90)
+                .cast::<u32>()
+                .write_unaligned(now_ms);
             (block as *mut u8).add(0x94).write(1);
         }
     });
@@ -465,7 +477,9 @@ unsafe fn ecs_slot_ptr(
     }
     // SAFETY: `map` and `pools` were validated with `ptr_ok_u16`/`ptr_ok`, and `comp_id < stride`.
     unsafe {
-        let slot = (map as *const u16).add(ent_idx * stride + comp_id).read_unaligned();
+        let slot = (map as *const u16)
+            .add(ent_idx * stride + comp_id)
+            .read_unaligned();
         if slot == 0xffff {
             return None;
         }
@@ -819,16 +833,41 @@ mod tests {
         let unloaded = make_comp(&vtbl, 1, 0, 0);
 
         let entries = [
-            HudEntry { hash: 0x01c4_6ad2, _pad: 0, comp: std::ptr::from_ref(&suppressed) as u64 },
-            HudEntry { hash: 0x1111_1111, _pad: 0, comp: std::ptr::from_ref(&visible_normal) as u64 },
-            HudEntry { hash: HUD_QUICK_SELECT, _pad: 0, comp: std::ptr::from_ref(&hidden_preloaded) as u64 },
-            HudEntry { hash: 0x3333_3333, _pad: 0, comp: std::ptr::from_ref(&visible_forced) as u64 },
-            HudEntry { hash: 0x4444_4444, _pad: 0, comp: std::ptr::from_ref(&unloaded) as u64 },
+            HudEntry {
+                hash: 0x01c4_6ad2,
+                _pad: 0,
+                comp: std::ptr::from_ref(&suppressed) as u64,
+            },
+            HudEntry {
+                hash: 0x1111_1111,
+                _pad: 0,
+                comp: std::ptr::from_ref(&visible_normal) as u64,
+            },
+            HudEntry {
+                hash: HUD_QUICK_SELECT,
+                _pad: 0,
+                comp: std::ptr::from_ref(&hidden_preloaded) as u64,
+            },
+            HudEntry {
+                hash: 0x3333_3333,
+                _pad: 0,
+                comp: std::ptr::from_ref(&visible_forced) as u64,
+            },
+            HudEntry {
+                hash: 0x4444_4444,
+                _pad: 0,
+                comp: std::ptr::from_ref(&unloaded) as u64,
+            },
         ];
         let ptr = entries.as_ptr() as u64;
 
         unsafe {
-            assert!(!hud_comp_visible(base, ptr, entries.len(), HUD_QUICK_SELECT));
+            assert!(!hud_comp_visible(
+                base,
+                ptr,
+                entries.len(),
+                HUD_QUICK_SELECT
+            ));
             assert!(hud_comp_visible(base, ptr, entries.len(), 0x1111_1111));
             assert!(hud_comp_visible(base, ptr, entries.len(), 0x3333_3333));
             assert!(!hud_comp_visible(base, ptr, entries.len(), 0x01c4_6ad2));
@@ -890,7 +929,11 @@ mod tests {
             ped_flags[ped_idx] = 0x8000_0000 | (ped_handle & 0x07fe_0000);
 
             ped_storage[other_ped_idx * 0x100 + 0x30] = ENTITY_TYPE_PED;
-            write_u32(&mut ped_storage, other_ped_idx * 0x100 + 0x9c, other_ped_handle);
+            write_u32(
+                &mut ped_storage,
+                other_ped_idx * 0x100 + 0x9c,
+                other_ped_handle,
+            );
             ped_flags[other_ped_idx] = 0x8000_0000 | (other_ped_handle & 0x07fe_0000);
 
             non_ped[0x30] = ENTITY_TYPE_VEHICLE;
@@ -934,7 +977,10 @@ mod tests {
 
             // 1. Null / non-ped / on-foot -> None.
             assert_eq!(vehicle_seat_for_player(base, 0), VehicleSeat::None);
-            assert_eq!(vehicle_seat_for_player(base, non_ped_ptr), VehicleSeat::None);
+            assert_eq!(
+                vehicle_seat_for_player(base, non_ped_ptr),
+                VehicleSeat::None
+            );
             assert_eq!(vehicle_seat_for_player(base, player_ptr), VehicleSeat::None);
 
             // 2. Seated in `CVehicle` (no model info yet) via `comp47` + `CSeatManager` -> Driver.
@@ -942,7 +988,10 @@ mod tests {
             write_u64(&mut comp47_pool, c47_off + 0x898, veh_ptr);
             seat_comp_pool[seat_mgr_off] = 1;
             write_u32(&mut seat_comp_pool, seat_mgr_off + 0x44 + 4, ped_handle);
-            assert_eq!(vehicle_seat_for_player(base, player_ptr), VehicleSeat::Driver);
+            assert_eq!(
+                vehicle_seat_for_player(base, player_ptr),
+                VehicleSeat::Driver
+            );
 
             // 2b. Wire `CVehicleModelInfo`: ground/water/rail types keep `Driver`; Plane(1)/Heli(5)/Blimp(6) -> `AircraftPilot`.
             write_u64(&mut veh.0, 0x20, model_info_ptr);
@@ -966,19 +1015,39 @@ mod tests {
             // Wrong `MI_TYPE` at `+0x99` must not misclassify as aircraft.
             model_info.0[0x99] = 1;
             write_u32(&mut model_info.0, VEH_MODEL_TYPE_OFF as usize, 1);
-            assert_eq!(vehicle_seat_for_player(base, player_ptr), VehicleSeat::Driver);
+            assert_eq!(
+                vehicle_seat_for_player(base, player_ptr),
+                VehicleSeat::Driver
+            );
             model_info.0[0x99] = MODEL_TYPE_VEHICLE;
 
             // 3. Different ped in driver seat (even in an aircraft) -> Passenger.
-            write_u32(&mut seat_comp_pool, seat_mgr_off + 0x44 + 4, other_ped_handle);
-            assert_eq!(vehicle_seat_for_player(base, player_ptr), VehicleSeat::Passenger);
+            write_u32(
+                &mut seat_comp_pool,
+                seat_mgr_off + 0x44 + 4,
+                other_ped_handle,
+            );
+            assert_eq!(
+                vehicle_seat_for_player(base, player_ptr),
+                VehicleSeat::Passenger
+            );
             write_u32(&mut model_info.0, VEH_MODEL_TYPE_OFF as usize, 0);
 
             // 4. Empty / invalid driver seat while seated in vehicle -> Passenger.
-            write_u32(&mut seat_comp_pool, seat_mgr_off + 0x44 + 4, INVALID_HANDLE_IDX);
-            assert_eq!(vehicle_seat_for_player(base, player_ptr), VehicleSeat::Passenger);
+            write_u32(
+                &mut seat_comp_pool,
+                seat_mgr_off + 0x44 + 4,
+                INVALID_HANDLE_IDX,
+            );
+            assert_eq!(
+                vehicle_seat_for_player(base, player_ptr),
+                VehicleSeat::Passenger
+            );
             seat_comp_pool[seat_mgr_off] = 0xff;
-            assert_eq!(vehicle_seat_for_player(base, player_ptr), VehicleSeat::Passenger);
+            assert_eq!(
+                vehicle_seat_for_player(base, player_ptr),
+                VehicleSeat::Passenger
+            );
 
             // 5. Exited vehicle (`m_pLastVehicle` retained at `+0x898`, bit `0x20` cleared) -> None even if `seat_mgr` matches.
             seat_comp_pool[seat_mgr_off] = 1;
@@ -992,7 +1061,10 @@ mod tests {
             write_u64(&mut comp46_pool, c46_off + 0xda0, veh_ptr);
             write_u64(&mut arena, PED_POOL, 0);
             write_u64(&mut arena, ENTITY_POOL_PED, ped_pool.as_ptr() as u64);
-            assert_eq!(vehicle_seat_for_player(base, player_ptr), VehicleSeat::Driver);
+            assert_eq!(
+                vehicle_seat_for_player(base, player_ptr),
+                VehicleSeat::Driver
+            );
         }
     }
 
@@ -1003,7 +1075,9 @@ mod tests {
 
     #[test]
     fn auto_center_hold_locks_outputs_and_zeros_spring_velocities() {
-        let mut ac = FakeAutoCenter { bytes: [0xff; 0x180] };
+        let mut ac = FakeAutoCenter {
+            bytes: [0xff; 0x180],
+        };
         ac.bytes[0x17c..0x180].copy_from_slice(&0.42f32.to_ne_bytes());
         let mut out_buf = [9.0f32, 8.0, 7.0, 6.0];
         let ac_ptr = std::ptr::from_mut(&mut ac) as u64;
@@ -1012,7 +1086,12 @@ mod tests {
             apply_auto_center_hold(ac_ptr, 1.25, -0.35);
 
             assert_eq!(out_buf, [1.25, -0.35, 0.0, 0.0]);
-            let f90 = ac.bytes.as_ptr().add(0xf0).cast::<[f32; 4]>().read_unaligned();
+            let f90 = ac
+                .bytes
+                .as_ptr()
+                .add(0xf0)
+                .cast::<[f32; 4]>()
+                .read_unaligned();
             assert_eq!(f90, [1.25, -0.35, 0.0, 0.0]);
 
             let read_f32 = |off: usize| ac.bytes.as_ptr().add(off).cast::<f32>().read_unaligned();

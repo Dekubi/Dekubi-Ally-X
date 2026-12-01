@@ -130,7 +130,8 @@ pub(crate) struct Access(pub(crate) Vec<(Key, bool)>);
 impl Access {
     /// A range of title memory; at least one byte.
     pub(crate) fn range(&mut self, at: u64, len: u64, write: bool) {
-        self.0.push((Key::Range(at, at.saturating_add(len.max(1))), write));
+        self.0
+            .push((Key::Range(at, at.saturating_add(len.max(1))), write));
     }
 }
 
@@ -159,7 +160,14 @@ pub(crate) struct Track {
 
 impl Default for Track {
     fn default() -> Self {
-        Track { pending: Vec::new(), unknown: true, waiting: 0, waiting_global: false, run: 0, run_if_dropped: 0 }
+        Track {
+            pending: Vec::new(),
+            unknown: true,
+            waiting: 0,
+            waiting_global: false,
+            run: 0,
+            run_if_dropped: 0,
+        }
     }
 }
 
@@ -177,13 +185,24 @@ impl Track {
 
     /// A dispatch (`None`: what it touches is not known).
     pub(crate) fn dispatch(&mut self, access: Option<Access>, indirect: bool) {
-        add(if indirect { DISPATCH_INDIRECT } else { DISPATCH_DIRECT }, 1);
+        add(
+            if indirect {
+                DISPATCH_INDIRECT
+            } else {
+                DISPATCH_DIRECT
+            },
+            1,
+        );
         if self.waiting > 0 {
             match &access {
                 None => self.settle(Some(Why::Binding)),
                 Some(_) if self.unknown => self.settle(Some(Why::Between)),
                 Some(a) => {
-                    let conflict = a.0.iter().any(|&(k, w)| self.pending.iter().any(|&(p, pw)| (w || pw) && k.overlaps(p)));
+                    let conflict = a.0.iter().any(|&(k, w)| {
+                        self.pending
+                            .iter()
+                            .any(|&(p, pw)| (w || pw) && k.overlaps(p))
+                    });
                     if conflict {
                         self.settle(None);
                     } else {
@@ -267,10 +286,16 @@ pub(crate) fn log(frames: f64) {
     if !on() {
         return;
     }
-    let c: Vec<f64> = COUNT.iter().map(|c| c.swap(0, Relaxed) as f64 / frames).collect();
+    let c: Vec<f64> = COUNT
+        .iter()
+        .map(|c| c.swap(0, Relaxed) as f64 / frames)
+        .collect();
     let hist = |at: usize| {
         const NAMES: [&str; BUCKETS] = ["1", "2", "3-4", "5-8", "9-16", "17-32", "33+"];
-        (0..BUCKETS).map(|i| format!("{}:{:.1}", NAMES[i], c[at + i])).collect::<Vec<_>>().join(" ")
+        (0..BUCKETS)
+            .map(|i| format!("{}:{:.1}", NAMES[i], c[at + i]))
+            .collect::<Vec<_>>()
+            .join(" ")
     };
     tracing::info!(
         "barrier stats per frame (DEKUBI_BARRIER_STATS=1): ResourceBarrier calls {:.0} with barriers: global UAV {:.0}, \
@@ -321,7 +346,11 @@ mod tests {
 
     #[test]
     fn a_wait_before_unrelated_dispatches_is_redundant_and_before_a_reader_of_a_write_needed() {
-        let (r0, n0, u0) = (counter(REDUNDANT), counter(NEEDED), counter(UNKNOWN_BETWEEN));
+        let (r0, n0, u0) = (
+            counter(REDUNDANT),
+            counter(NEEDED),
+            counter(UNKNOWN_BETWEEN),
+        );
         let mut t = Track::default();
         // The list's start is unknown: the first wait is not judged redundant.
         t.wait(true);

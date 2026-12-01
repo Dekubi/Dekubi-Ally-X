@@ -243,20 +243,26 @@ impl Module {
     ) {
         let mut removed = vec![false; self.insts.len()];
         for (id, drop_op) in removed.iter_mut().enumerate() {
-            let Op::Call(f, args) = &self.insts[id].op else { continue };
+            let Op::Call(f, args) = &self.insts[id].op else {
+                continue;
+            };
             let name = &self.funcs[*f as usize].name;
             let map = if name.starts_with("dx.op.storeVertexOutput.") {
                 vertices
             } else if name.starts_with("dx.op.storePrimitiveOutput.") {
                 prims
-            } else if name.starts_with("dx.op.loadInput.") || name.starts_with("dx.op.attributeAtVertex.") {
+            } else if name.starts_with("dx.op.loadInput.")
+                || name.starts_with("dx.op.attributeAtVertex.")
+            {
                 inputs
             } else {
                 continue;
             };
             let old = self.int_value(args[1]).expect("constant signature id") as usize;
             let column = self.int_value(args[3]).expect("constant signature column") as u8;
-            if let Some((new, width)) = map[old] && column < width {
+            if let Some((new, width)) = map[old]
+                && column < width
+            {
                 let new = self.i32(new);
                 if let Op::Call(_, args) = &mut self.insts[id].op {
                     args[1] = new;

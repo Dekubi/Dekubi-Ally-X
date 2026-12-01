@@ -13,7 +13,10 @@ mod heap_budget;
 /// The image folder `images` with `suffix` added to its name, made if it is
 /// missing: an image patched further goes beside the others.
 fn image_folder_with(images: &Path, suffix: &str) -> Result<std::path::PathBuf> {
-    let name = images.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = images
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let dir = images.with_file_name(format!("{name}-{suffix}"));
     std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
     Ok(dir)
@@ -45,13 +48,15 @@ fn check_cpu_features_with(has_avx2: bool, skip_env: Option<&str>) -> Result<()>
 fn check_startup_archive(path: &Path) -> Result<()> {
     use std::io::Read;
     let mut magic = [0; 4];
-    std::fs::File::open(path).and_then(|mut file| file.read_exact(&mut magic)).with_context(|| {
-        format!(
-            "cannot read the startup archive {}: the title stops at its start without it. \
+    std::fs::File::open(path)
+        .and_then(|mut file| file.read_exact(&mut magic))
+        .with_context(|| {
+            format!(
+                "cannot read the startup archive {}: the title stops at its start without it. \
              Check that this file from your package is there and readable",
-            path.display()
-        )
-    })?;
+                path.display()
+            )
+        })?;
     anyhow::ensure!(
         magic == *b"9FPR",
         "{} is not an RPF9 archive (it starts with {magic:02X?}): the title stops at its start with it. \
@@ -76,14 +81,23 @@ const ARCHIVE_CHECK_ENV: &str = "DEKUBI_ARCHIVE_CHECK";
 fn damaged_archives(title_dir: &Path) -> Vec<std::path::PathBuf> {
     use std::io::Read;
     let is_rpf = |p: &Path| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("rpf"));
-    let beside = std::fs::read_dir(title_dir).into_iter().flatten().flatten().map(|e| e.path());
-    let pack = walkdir::WalkDir::new(title_dir.join("pack")).into_iter().flatten().map(|e| e.into_path());
+    let beside = std::fs::read_dir(title_dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path());
+    let pack = walkdir::WalkDir::new(title_dir.join("pack"))
+        .into_iter()
+        .flatten()
+        .map(|e| e.into_path());
     let mut damaged: Vec<std::path::PathBuf> = beside
         .chain(pack)
         .filter(|p| is_rpf(p) && p.is_file())
         .filter(|p| {
             let mut magic = [0; 4];
-            !std::fs::File::open(p).and_then(|mut f| f.read_exact(&mut magic)).is_ok_and(|()| magic == *b"9FPR")
+            !std::fs::File::open(p)
+                .and_then(|mut f| f.read_exact(&mut magic))
+                .is_ok_and(|()| magic == *b"9FPR")
         })
         .collect();
     damaged.sort();
@@ -107,7 +121,10 @@ fn missing_archives(title_dir: &Path, names: &[&str]) -> Vec<(String, Vec<String
         .iter()
         .filter(|name| !title_dir.join(name).is_file())
         .map(|name| {
-            let stem = name.strip_suffix(".rpf").unwrap_or(name).to_ascii_lowercase();
+            let stem = name
+                .strip_suffix(".rpf")
+                .unwrap_or(name)
+                .to_ascii_lowercase();
             let mut alike: Vec<String> = present
                 .iter()
                 .filter(|p| {
@@ -134,7 +151,10 @@ fn check_archives(title_dir: &Path, names: &[&str]) -> Result<()> {
         .into_iter()
         .map(|(name, alike)| match alike.as_slice() {
             [] => name,
-            _ => format!("{name} (there is {}: rename it if it is that archive)", alike.join(", ")),
+            _ => format!(
+                "{name} (there is {}: rename it if it is that archive)",
+                alike.join(", ")
+            ),
         })
         .collect();
     anyhow::ensure!(
@@ -147,8 +167,10 @@ fn check_archives(title_dir: &Path, names: &[&str]) -> Result<()> {
         missing.join("; ")
     );
     let damaged = damaged_archives(title_dir);
-    let names: Vec<String> =
-        damaged.iter().map(|p| p.strip_prefix(title_dir).unwrap_or(p).display().to_string()).collect();
+    let names: Vec<String> = damaged
+        .iter()
+        .map(|p| p.strip_prefix(title_dir).unwrap_or(p).display().to_string())
+        .collect();
     anyhow::ensure!(
         names.is_empty(),
         "{} of the game's archives do not start as RPF9 archives, so they are damaged (often blocks \
@@ -232,7 +254,11 @@ fn check_package_files(
 /// retail build is named.
 fn changed_copy(exe: &Path) -> String {
     let len = std::fs::metadata(exe).map_or(0, |m| m.len());
-    let stem = exe.file_stem().and_then(|s| s.to_str()).unwrap_or_default().to_ascii_lowercase();
+    let stem = exe
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
     let stock = exe
         .parent()
         .and_then(|dir| std::fs::read_dir(dir).ok())
@@ -242,10 +268,16 @@ fn changed_copy(exe: &Path) -> String {
         .map(|entry| entry.path())
         .filter(|p| {
             p.as_path() != exe
-                && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.to_ascii_lowercase().starts_with(&stem))
+                && p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.to_ascii_lowercase().starts_with(&stem))
                 && std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() == len)
         })
-        .find(|p| std::fs::read(p).is_ok_and(|bytes| blake3::hash(&bytes).to_hex().as_str() == native_1440p::RETAIL_BUILD));
+        .find(|p| {
+            std::fs::read(p).is_ok_and(|bytes| {
+                blake3::hash(&bytes).to_hex().as_str() == native_1440p::RETAIL_BUILD
+            })
+        });
     match stock {
         Some(stock) => format!(
             "{} is not the unchanged retail executable: it was changed in place (for example by an FPS patch). The unchanged one is {}: copy it back over the changed one. {WITHOUT_THE_1440P_PATCH} (For more than 30 fps, F1's FRAME RATE CAP needs no patch.)",
@@ -268,7 +300,11 @@ const WITHOUT_THE_1440P_PATCH: &str = "The 2560x1440 picture needs that file, wi
 
 fn title_executable(given: &Path) -> Result<std::path::PathBuf> {
     if !given.is_dir() {
-        anyhow::ensure!(given.exists(), "{} does not exist: give the title's executable, or the folder it is in", given.display());
+        anyhow::ensure!(
+            given.exists(),
+            "{} does not exist: give the title's executable, or the folder it is in",
+            given.display()
+        );
         return Ok(given.to_path_buf());
     }
     let mut exes: Vec<std::path::PathBuf> = std::fs::read_dir(given)
@@ -278,7 +314,8 @@ fn title_executable(given: &Path) -> Result<std::path::PathBuf> {
         .collect();
     exes.sort();
     let game = |p: &std::path::PathBuf| {
-        p.file_name().is_some_and(|n| n.to_string_lossy().to_ascii_lowercase().starts_with("game"))
+        p.file_name()
+            .is_some_and(|n| n.to_string_lossy().to_ascii_lowercase().starts_with("game"))
     };
     if exes.len() > 1 && exes.iter().filter(|p| game(p)).count() == 1 {
         exes.retain(game);
@@ -289,7 +326,11 @@ fn title_executable(given: &Path) -> Result<std::path::PathBuf> {
             "{} is a folder with no executable in it: give the title's executable, or the folder it is in",
             given.display()
         ),
-        _ => anyhow::bail!("{} is a folder with {} executables in it: give the title's own", given.display(), exes.len()),
+        _ => anyhow::bail!(
+            "{} is a folder with {} executables in it: give the title's own",
+            given.display(),
+            exes.len()
+        ),
     }
 }
 
@@ -341,9 +382,9 @@ pub fn run(
     execute: bool,
     console: Console,
 ) -> Result<()> {
-    use std::sync::Arc;
     use ally_hle::{HleResolver, HostPolicy};
     use ally_loader::{BindReport, UnimplementedPolicy, WithTitleDlls};
+    use std::sync::Arc;
 
     if execute {
         check_cpu_features()?;
@@ -363,11 +404,15 @@ pub fn run(
     // No DLAA on Series S (`Mode::on_console`): the scene stays the title's own 1280x720,
     // also when frame generation alone would keep it at the picture's size.
     if asked.fit_console() {
-        println!("upscaling      no DLAA on Series S: its 1920x1080 scene stops the game at the start; the game's 1280x720 (quality) instead");
+        println!(
+            "upscaling      no DLAA on Series S: its 1920x1080 scene stops the game at the start; the game's 1280x720 (quality) instead"
+        );
     }
     // A full-size scene fits only where it is no larger than the title's own:
     // Series X with the 1440p output (below), not its 2160p one nor Series S.
-    let output_1440p = ["DEKUBI_RENDER_1080P", "DEKUBI_NATIVE_1440P"].iter().any(|v| std::env::var(v).as_deref() == Ok("1"));
+    let output_1440p = ["DEKUBI_RENDER_1080P", "DEKUBI_NATIVE_1440P"]
+        .iter()
+        .any(|v| std::env::var(v).as_deref() == Ok("1"));
     let full_size_fits = matches!(console, Console::SeriesX) && output_1440p;
     let mode = asked.mode.for_scene(full_size_fits);
     if mode != asked.mode {
@@ -383,7 +428,8 @@ pub fn run(
         && !available.dlss
         && std::env::var("DEKUBI_PC_FSR").as_deref() == Ok("1")
         && ally_hle::modules::fidelityfx::init_pc(&asked.fidelityfx_dir);
-    let pc_fg4 = pc_fsr && asked.fsr_framegen
+    let pc_fg4 = pc_fsr
+        && asked.fsr_framegen
         && ally_hle::streamline::enable_host_fsr4(&asked.fidelityfx_dir);
     // `DEKUBI_FSR_PATH=1`: the title's FidelityFX path at DEKUBI_DLSS_MODE's
     // scale with its own FidelityFX upscaling (no Streamline): DLSS's
@@ -401,32 +447,66 @@ pub fn run(
         asked.mode,
     );
     if pc_fsr {
-        println!("upscaling      PC FidelityFX; experimental FSR 4 frame generation {}", if pc_fg4 { "requested" } else { "off" });
+        println!(
+            "upscaling      PC FidelityFX; experimental FSR 4 frame generation {}",
+            if pc_fg4 { "requested" } else { "off" }
+        );
     }
     if let Some(why) = changed {
         println!("upscaling      {why}");
     }
     // What this card does for frame generation (also on the picture for the first seconds).
     for (i, line) in ally_hle::streamline::notice_at_start().iter().enumerate() {
-        println!("{}{line}", if i == 0 { "frame gen      " } else { "               " });
+        println!(
+            "{}{line}",
+            if i == 0 {
+                "frame gen      "
+            } else {
+                "               "
+            }
+        );
     }
     // Without a playback device the title freezes at the story's loading screen (issue #305).
     if ally_hle::modules::audio::output::has_playback_device() == Some(false) {
         use ally_hle::modules::audio::output::NO_OUTPUT_NOTICE;
         for (i, line) in NO_OUTPUT_NOTICE.iter().enumerate() {
-            println!("{}{line}", if i == 0 { "audio          " } else { "               " });
+            println!(
+                "{}{line}",
+                if i == 0 {
+                    "audio          "
+                } else {
+                    "               "
+                }
+            );
         }
         ally_hle::start_notice::add(&NO_OUTPUT_NOTICE);
     }
     if let Some(mode) = upscaler.filter(|_| fsr_path && !asked.any()) {
-        println!("upscaling      the title's own FidelityFX at the {} scale (DEKUBI_FSR_PATH=1)", mode.name());
+        println!(
+            "upscaling      the title's own FidelityFX at the {} scale (DEKUBI_FSR_PATH=1)",
+            mode.name()
+        );
     }
     if asked.any() {
         println!(
             "upscaling      DLSS {}, frame generation {}{}",
-            if available.dlss { "on" } else if asked.dlss { "asked, not available" } else { "off" },
-            if available.framegen { "on" } else if asked.framegen { "asked, not available" } else { "off" },
-            upscaler.map(|m| format!(", scene at the {} scale ({})", m.name(), m.scale())).unwrap_or_default()
+            if available.dlss {
+                "on"
+            } else if asked.dlss {
+                "asked, not available"
+            } else {
+                "off"
+            },
+            if available.framegen {
+                "on"
+            } else if asked.framegen {
+                "asked, not available"
+            } else {
+                "off"
+            },
+            upscaler
+                .map(|m| format!(", scene at the {} scale ({})", m.name(), m.scale()))
+                .unwrap_or_default()
         );
     }
     // A folder in place of the executable: the title's executable in it (reading a folder
@@ -444,7 +524,10 @@ pub fn run(
             // place, the title stops in its package mounts at a breakpoint (+0x2237178)
             // before any window, which names nothing (Marvisak/VIctory#8 and #12).
             if execute {
-                let title_dir = exe.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+                let title_dir = exe
+                    .parent()
+                    .filter(|d| !d.as_os_str().is_empty())
+                    .unwrap_or(Path::new("."));
                 // Every archive of the package first, by name (a look-alike named) and by its
                 // start (`missing_archives`, `damaged_archives`), then upstream's check.
                 check_archives(title_dir, build.archives)?;
@@ -455,7 +538,12 @@ pub fn run(
     }
     if let Some(build) = build {
         let skip = std::env::var(SKIP_FILE_CHECK_ENV).ok();
-        check_package_files(build, exe.parent().unwrap_or(Path::new(".")), execute, skip.as_deref())?;
+        check_package_files(
+            build,
+            exe.parent().unwrap_or(Path::new(".")),
+            execute,
+            skip.as_deref(),
+        )?;
     }
     // (Not with the title's FidelityFX path asked for: DLSS, frame
     // generation and `DEKUBI_FSR_PATH` take the title's FidelityFX
@@ -467,12 +555,23 @@ pub fn run(
     let render_1080p = std::env::var("DEKUBI_RENDER_1080P").as_deref() == Ok("1");
     let native_1440p = render_1080p || std::env::var("DEKUBI_NATIVE_1440P").as_deref() == Ok("1");
     let images = if native_1440p {
-        anyhow::ensure!(matches!(console, Console::SeriesX), "1440p output needs the Series X profile");
+        anyhow::ensure!(
+            matches!(console, Console::SeriesX),
+            "1440p output needs the Series X profile"
+        );
         if upscaler.is_some() && render_1080p {
-            println!("display        DEKUBI_RENDER_1080P is left out: DEKUBI_DLSS_MODE sets the scene's size");
+            println!(
+                "display        DEKUBI_RENDER_1080P is left out: DEKUBI_DLSS_MODE sets the scene's size"
+            );
         }
         let (w, h) = native_1440p::prepare(&mut prepared, render_1080p && upscaler.is_none())
-            .map_err(|e| if build.is_some() { e } else { e.context(changed_copy(exe)) })?;
+            .map_err(|e| {
+                if build.is_some() {
+                    e
+                } else {
+                    e.context(changed_copy(exe))
+                }
+            })?;
         // The display mode reported to the title stays the 3840x2160 default
         // (`dxgi::display_size`), as on Series S: the output is 1440p from the
         // title's own settings (`native_1440p::prepare`).
@@ -489,20 +588,40 @@ pub fn run(
                     native_1440p::height(),
                     mode.name()
                 );
-                cfg.cache_subdir(&format!("images/native-{}x{}-upscaler-{}-sdr", native_1440p::width(), native_1440p::height(), mode.name()))?
+                cfg.cache_subdir(&format!(
+                    "images/native-{}x{}-upscaler-{}-sdr",
+                    native_1440p::width(),
+                    native_1440p::height(),
+                    mode.name()
+                ))?
             }
             other => {
                 if let Some((_, Err(e))) = other {
-                    println!("upscaling      the title's FidelityFX path was not patched in: {e:#}");
+                    println!(
+                        "upscaling      the title's FidelityFX path was not patched in: {e:#}"
+                    );
                 }
-                println!("display        {}x{} SDR, scene {w}x{h}", native_1440p::width(), native_1440p::height());
-                cfg.cache_subdir(&format!("images/{}-{}x{}-sdr", if render_1080p { "1080p-to" } else { "native" }, native_1440p::width(), native_1440p::height()))?
+                println!(
+                    "display        {}x{} SDR, scene {w}x{h}",
+                    native_1440p::width(),
+                    native_1440p::height()
+                );
+                cfg.cache_subdir(&format!(
+                    "images/{}-{}x{}-sdr",
+                    if render_1080p { "1080p-to" } else { "native" },
+                    native_1440p::width(),
+                    native_1440p::height()
+                ))?
             }
         }
     } else if let Some(mode) = upscaler {
         match native_1440p::prepare_upscaler(&mut prepared, mode) {
             Ok(()) => {
-                println!("display        the title's output, scene at {} of it through its FidelityFX path ({})", mode.scale(), mode.name());
+                println!(
+                    "display        the title's output, scene at {} of it through its FidelityFX path ({})",
+                    mode.scale(),
+                    mode.name()
+                );
                 cfg.cache_subdir(&format!("images/upscaler-{}", mode.name()))?
             }
             Err(e) => {
@@ -513,7 +632,9 @@ pub fn run(
     } else if std::env::var("DEKUBI_RENDERER_TEMPORAL").as_deref() == Ok("1") {
         match native_1440p::prepare_temporal(&mut prepared) {
             Ok(()) => {
-                println!("display        the title's own temporal pass (renderer 6), not its FidelityFX path (DEKUBI_RENDERER_TEMPORAL=1)");
+                println!(
+                    "display        the title's own temporal pass (renderer 6), not its FidelityFX path (DEKUBI_RENDERER_TEMPORAL=1)"
+                );
                 cfg.cache_subdir("images/renderer-temporal")?
             }
             Err(e) => {
@@ -521,13 +642,17 @@ pub fn run(
                 cfg.cache_subdir("images")?
             }
         }
-    } else if std::env::var("DEKUBI_NATIVE_4K").as_deref() == Ok("1") && matches!(console, Console::SeriesX) {
+    } else if std::env::var("DEKUBI_NATIVE_4K").as_deref() == Ok("1")
+        && matches!(console, Console::SeriesX)
+    {
         // The scene at the output's size with no upscaler at all: the stock
         // path, its temporal pass at scale 1 (`prepare_native_scene`). With
         // DLSS on, `DEKUBI_DLSS_MODE=dlaa` above is the full-size scene.
         match native_1440p::prepare_native_scene(&mut prepared) {
             Ok(()) => {
-                println!("display        the title's output, scene at its full size through the title's own temporal pass (no upscaler)");
+                println!(
+                    "display        the title's output, scene at its full size through the title's own temporal pass (no upscaler)"
+                );
                 cfg.cache_subdir("images/native-scene")?
             }
             Err(e) => {
@@ -545,7 +670,10 @@ pub fn run(
     let images = match heap_budget::rt_heap_asked().filter(|_| series_x) {
         Some(bytes) => match heap_budget::prepare_rt_heap(&mut prepared, bytes) {
             Ok(()) => {
-                println!("memory         render-target heap {} MB (stock 2199 MB)", bytes >> 20);
+                println!(
+                    "memory         render-target heap {} MB (stock 2199 MB)",
+                    bytes >> 20
+                );
                 image_folder_with(&images, &format!("rtheap{}", bytes >> 20))?
             }
             Err(e) => {
@@ -558,7 +686,10 @@ pub fn run(
     let images = match heap_budget::scene_pool_asked().filter(|_| series_x) {
         Some(units) => match heap_budget::prepare_scene_pool(&mut prepared, units) {
             Ok(array) => {
-                println!("memory         scene pool {} MB (stock 710 MB), its array of units in a new section at +{array:#x}", units / 16);
+                println!(
+                    "memory         scene pool {} MB (stock 710 MB), its array of units in a new section at +{array:#x}",
+                    units / 16
+                );
                 image_folder_with(&images, &format!("scenepool{}", units / 16))?
             }
             Err(e) => {
@@ -693,7 +824,9 @@ pub fn run(
     if execute && keyboard_selected() {
         show_keys_in_prompts(&image, build);
     } else if execute {
-        println!("prompts        gamepad pictures: CONTROLS is not KEYBOARD and MOUSE AND KEYBOARD is off");
+        println!(
+            "prompts        gamepad pictures: CONTROLS is not KEYBOARD and MOUSE AND KEYBOARD is off"
+        );
     }
     if execute {
         let size = image.info().size_of_image as usize;
@@ -712,10 +845,26 @@ pub fn run(
         let sites = sites();
         // SAFETY: the image stays mapped, nothing of it has run yet, and the
         // cells and the call are statics of `ally-gpu`.
-        match unsafe { apply(image.base(), size, ally_hle::heap_hooks::cells_address(), ally_hle::heap_hooks::resolve_address(), &sites) } {
+        match unsafe {
+            apply(
+                image.base(),
+                size,
+                ally_hle::heap_hooks::cells_address(),
+                ally_hle::heap_hooks::resolve_address(),
+                &sites,
+            )
+        } {
             Ok((hooked, mirror)) => {
-                println!("heap hooks: {} places of the title's stores into its view heap hooked", hooked.len());
-                ally_hle::heap_hooks::hooked(image.base(), size, hooked.iter().map(|h| (h.span, h.stub, h.len)).collect(), mirror);
+                println!(
+                    "heap hooks: {} places of the title's stores into its view heap hooked",
+                    hooked.len()
+                );
+                ally_hle::heap_hooks::hooked(
+                    image.base(),
+                    size,
+                    hooked.iter().map(|h| (h.span, h.stub, h.len)).collect(),
+                    mirror,
+                );
                 // The trace of the writers no hook took, beside the crash log.
                 ally_hle::heap_hooks::trace_to(temp.with_file_name("heap-writers.tsv"));
             }
@@ -737,12 +886,15 @@ pub fn run(
     #[cfg(windows)]
     if execute {
         use ally_loader::frame_rate::{
-            Patched, SITES, apply, asked_interval_ms, asked_interval_us, title_interval_us, title_rate,
+            Patched, SITES, apply, asked_interval_ms, asked_interval_us, title_interval_us,
+            title_rate,
         };
         let coupled = asked_interval_ms();
         let clock = coupled
             .map(|ms| (ms, "DEKUBI_FRAME_INTERVAL_MS"))
-            .or_else(|| asked_interval_us().map(|us| (us as f64 / 1000.0, "DEKUBI_FRAME_INTERVAL_US")));
+            .or_else(|| {
+                asked_interval_us().map(|us| (us as f64 / 1000.0, "DEKUBI_FRAME_INTERVAL_US"))
+            });
         if let Some((ms, from)) = clock {
             let asked = std::env::var("DEKUBI_TITLE_FPS").ok();
             if let Some(rate) = title_rate(ms, asked.as_deref()) {
@@ -750,15 +902,23 @@ pub fn run(
                 // SAFETY: the image stays mapped and nothing of it has run yet.
                 let done = unsafe { apply(image.base(), size, rate, &SITES) };
                 if done.iter().all(|&status| status == Patched::Done) {
-                    println!("frame rate: our clock {ms} ms ({from}); the title's rate {rate} ({} reads patched; it asks for {} us at 60 Hz)", done.len(), title_interval_us(rate, false));
+                    println!(
+                        "frame rate: our clock {ms} ms ({from}); the title's rate {rate} ({} reads patched; it asks for {} us at 60 Hz)",
+                        done.len(),
+                        title_interval_us(rate, false)
+                    );
                 } else {
                     if coupled.is_some() {
                         ally_hle::decline_coupled_interval();
                     }
-                    eprintln!("frame rate: could not patch all title-rate sites for {from}={ms} ms");
+                    eprintln!(
+                        "frame rate: could not patch all title-rate sites for {from}={ms} ms"
+                    );
                 }
             } else if asked.as_deref().is_some_and(|spec| spec.trim() == "off") {
-                println!("frame rate: our clock {ms} ms ({from}); the title's own rate left as it is");
+                println!(
+                    "frame rate: our clock {ms} ms ({from}); the title's own rate left as it is"
+                );
             } else {
                 if coupled.is_some() {
                     ally_hle::decline_coupled_interval();
@@ -784,7 +944,9 @@ pub fn run(
     // would otherwise save no picture and say nothing.
     #[cfg(not(feature = "diagnostics"))]
     if std::env::var_os("DEKUBI_CAPTURE").is_some() {
-        eprintln!("Dekubi X: DEKUBI_CAPTURE is set, but this build has no diagnostics feature: nothing is captured");
+        eprintln!(
+            "Dekubi X: DEKUBI_CAPTURE is set, but this build has no diagnostics feature: nothing is captured"
+        );
     }
     quiet_title_watchdog(image.base(), image.info().size_of_image as usize);
     let late = LateDlls {
@@ -810,7 +972,9 @@ pub fn run(
                 Some(held)
             }
             None => {
-                println!("display        the screen could not be held on: the power plan's timeouts apply");
+                println!(
+                    "display        the screen could not be held on: the power plan's timeouts apply"
+                );
                 None
             }
         }
@@ -832,7 +996,10 @@ pub fn run(
 /// Whether the settings ask for keyboard prompts: CONTROLS is KEYBOARD
 /// (`DEKUBI_CONTROLS=keyboard`) or MOUSE AND KEYBOARD is on (`DEKUBI_MNK=1`).
 fn keyboard_selected() -> bool {
-    keyboard_selected_by(std::env::var("DEKUBI_CONTROLS").ok().as_deref(), std::env::var("DEKUBI_MNK").ok().as_deref())
+    keyboard_selected_by(
+        std::env::var("DEKUBI_CONTROLS").ok().as_deref(),
+        std::env::var("DEKUBI_MNK").ok().as_deref(),
+    )
 }
 
 fn keyboard_selected_by(controls: Option<&str>, mnk: Option<&str>) -> bool {
@@ -856,16 +1023,15 @@ mod prompt_choice_tests {
 }
 
 #[cfg(windows)]
-fn show_keys_in_prompts(
-    image: &ally_loader::LoadedImage,
-    build: Option<&ally_game::KnownBuild>,
-) {
+fn show_keys_in_prompts(image: &ally_loader::LoadedImage, build: Option<&ally_game::KnownBuild>) {
     let Some(build) = build else {
         println!("prompts        gamepad pictures: keyboard prompts require a known build");
         return;
     };
     if std::env::var_os("DEKUBI_MNK_BINDINGS").is_some() {
-        println!("prompts        gamepad pictures: keyboard prompts use the stock Victory bindings");
+        println!(
+            "prompts        gamepad pictures: keyboard prompts use the stock Victory bindings"
+        );
         return;
     }
     // SAFETY: the original executable's hash matched this build. The mapped
@@ -942,7 +1108,11 @@ fn timers(base: usize, size: usize) {
     if std::env::var("DEKUBI_TIMER_LOG").ok().as_deref() != Some("1") {
         return;
     }
-    if TIMERS.iter().chain([&FRAME_US, &LIMITER_ON]).any(|&rva| rva + 0x14 > size) {
+    if TIMERS
+        .iter()
+        .chain([&FRAME_US, &LIMITER_ON])
+        .any(|&rva| rva + 0x14 > size)
+    {
         return;
     }
     std::thread::spawn(move || {
@@ -957,7 +1127,12 @@ fn timers(base: usize, size: usize) {
                 .iter()
                 .map(|&t| {
                     let step = f32::from_bits(u32_at(t + 0xc));
-                    format!("{} {} {step:.4} {}", u32_at(t), u32_at(t + 4), u32_at(t + 0x10))
+                    format!(
+                        "{} {} {step:.4} {}",
+                        u32_at(t),
+                        u32_at(t + 4),
+                        u32_at(t + 0x10)
+                    )
                 })
                 .collect();
             eprintln!(
@@ -984,7 +1159,9 @@ fn timers(base: usize, size: usize) {
 #[cfg(windows)]
 fn quiet_title_watchdog(base: usize, size: usize) {
     const TRAP: usize = 0x23cf683;
-    const TRAP_BYTES: [u8; 11] = [0xc7, 0x04, 0x25, 0x00, 0x00, 0x00, 0x00, 0x21, 0xd4, 0x8b, 0x4d];
+    const TRAP_BYTES: [u8; 11] = [
+        0xc7, 0x04, 0x25, 0x00, 0x00, 0x00, 0x00, 0x21, 0xd4, 0x8b, 0x4d,
+    ];
     const QUIT: usize = 0x71b6340;
     if std::env::var_os("DEKUBI_TITLE_WATCHDOG").is_some_and(|v| v == "1") {
         return;
@@ -995,7 +1172,9 @@ fn quiet_title_watchdog(base: usize, size: usize) {
     // SAFETY: inside the mapped image (checked above); code is readable.
     let found = unsafe { std::slice::from_raw_parts((base + TRAP) as *const u8, TRAP_BYTES.len()) };
     if found != TRAP_BYTES {
-        eprintln!("Dekubi X: the title's watchdog was not found where it is in the image this was made for: left alone");
+        eprintln!(
+            "Dekubi X: the title's watchdog was not found where it is in the image this was made for: left alone"
+        );
         return;
     }
     eprintln!(
@@ -1003,14 +1182,16 @@ fn quiet_title_watchdog(base: usize, size: usize) {
          (DEKUBI_TITLE_WATCHDOG=1: left alone)"
     );
     let flag = base + QUIT;
-    let started = std::thread::Builder::new().name("dekubi-watchdog-off".to_owned()).spawn(move || {
-        loop {
-            // SAFETY: a byte of the image's writable data (the flag the watchdog reads), checked above.
-            let byte = unsafe { &*(flag as *const std::sync::atomic::AtomicU8) };
-            byte.fetch_or(1, std::sync::atomic::Ordering::SeqCst);
-            std::thread::sleep(std::time::Duration::from_millis(500));
-        }
-    });
+    let started = std::thread::Builder::new()
+        .name("dekubi-watchdog-off".to_owned())
+        .spawn(move || {
+            loop {
+                // SAFETY: a byte of the image's writable data (the flag the watchdog reads), checked above.
+                let byte = unsafe { &*(flag as *const std::sync::atomic::AtomicU8) };
+                byte.fetch_or(1, std::sync::atomic::Ordering::SeqCst);
+                std::thread::sleep(std::time::Duration::from_millis(500));
+            }
+        });
     if let Err(error) = started {
         eprintln!("Dekubi X: the title's watchdog could not be told to quit: {error}");
     }
@@ -1133,12 +1314,8 @@ impl LateDlls {
             let new = {
                 let mut mapped = self.mapped.lock().unwrap_or_else(|e| e.into_inner());
                 let wanted = |dll: &str| title_dll(&self.host, dll) && image_named(dll).is_none();
-                let new = ally_loader::load_title_dll(
-                    file,
-                    &self.title_dir,
-                    &self.cache_dir,
-                    &wanted,
-                )?;
+                let new =
+                    ally_loader::load_title_dll(file, &self.title_dir, &self.cache_dir, &wanted)?;
                 let hle = ally_hle::HleResolver::new(self.host.clone());
                 let old = ally_loader::WithTitleDlls {
                     inner: &hle,
@@ -1236,8 +1413,13 @@ mod package_tests {
         assert!(!build.required_files.is_empty());
         let dir = std::env::temp_dir().join(format!("dekubi-package-check-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let err = check_package_files(build, &dir, true, None).unwrap_err().to_string();
-        assert!(err.contains("ttdb_graphics.ttpf") && err.contains("DEKUBI_SKIP_FILE_CHECK=1"), "{err}");
+        let err = check_package_files(build, &dir, true, None)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("ttdb_graphics.ttpf") && err.contains("DEKUBI_SKIP_FILE_CHECK=1"),
+            "{err}"
+        );
         assert!(check_package_files(build, &dir, true, Some("1")).is_ok());
         assert!(check_package_files(build, &dir, false, None).is_ok());
         let _ = std::fs::remove_dir_all(&dir);
@@ -1293,9 +1475,18 @@ mod tests {
         let exe = dir.join("game_scarlett_master.exe");
         std::fs::write(&exe, b"not the retail build").unwrap();
         let told = super::changed_copy(&exe);
-        assert!(told.contains(&exe.display().to_string()) && told.contains("restore it"), "{told}");
-        assert!(told.contains("DEKUBI_MENU_RES=4k") && told.contains("SERIES S"), "{told}");
-        assert!(!told.contains("DLSS off") && !told.contains("1080p class"), "{told}");
+        assert!(
+            told.contains(&exe.display().to_string()) && told.contains("restore it"),
+            "{told}"
+        );
+        assert!(
+            told.contains("DEKUBI_MENU_RES=4k") && told.contains("SERIES S"),
+            "{told}"
+        );
+        assert!(
+            !told.contains("DLSS off") && !told.contains("1080p class"),
+            "{told}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1323,7 +1514,13 @@ mod tests {
     fn the_titles_own_upscaler_gets_only_sizes_it_takes() {
         use super::upscaler_mode;
         use ally_hle::streamline::Mode;
-        let all = [Mode::Dlaa, Mode::Quality, Mode::Balanced, Mode::Performance, Mode::UltraPerformance];
+        let all = [
+            Mode::Dlaa,
+            Mode::Quality,
+            Mode::Balanced,
+            Mode::Performance,
+            Mode::UltraPerformance,
+        ];
         for mode in all {
             // Nothing needs the path: it is not patched in.
             for (dlss, series_s) in [(false, false), (true, false), (false, true), (true, true)] {
@@ -1340,7 +1537,10 @@ mod tests {
             let (s, why) = upscaler_mode(true, false, true, mode);
             let s = s.expect("patched in on Series S");
             assert!(matches!(s, Mode::Dlaa | Mode::Quality), "{mode:?} -> {s:?}");
-            assert!([[1920, 1080], [1280, 720]].contains(&s.render_size([1920, 1080])), "{s:?}");
+            assert!(
+                [[1920, 1080], [1280, 720]].contains(&s.render_size([1920, 1080])),
+                "{s:?}"
+            );
             assert_eq!(why.is_some(), s != mode, "{mode:?}");
         }
     }
@@ -1363,9 +1563,15 @@ mod startup_archive_tests {
     /// runs: an RPF9 one passes; another file, one too short and none at all are named.
     #[test]
     fn the_startup_archive_is_checked_before_the_title_runs() {
-        let build = ally_game::identify("B99F876B74D4A77F03AF5F878223B27BD647B5C35A79D5DECD9F716504239E93").unwrap();
-        assert_eq!((build.label, build.startup_archive), ("Xbox Series master", "appdata0.rpf"));
-        let dir = std::env::temp_dir().join(format!("dekubi-startup-archive-{}", std::process::id()));
+        let build =
+            ally_game::identify("B99F876B74D4A77F03AF5F878223B27BD647B5C35A79D5DECD9F716504239E93")
+                .unwrap();
+        assert_eq!(
+            (build.label, build.startup_archive),
+            ("Xbox Series master", "appdata0.rpf")
+        );
+        let dir =
+            std::env::temp_dir().join(format!("dekubi-startup-archive-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = |name: &str, bytes: &[u8]| {
             let path = dir.join(name);
@@ -1380,7 +1586,10 @@ mod startup_archive_tests {
         ];
         for (path, says) in cases {
             let error = format!("{:#}", super::check_startup_archive(&path).unwrap_err());
-            assert!(error.contains(says) && error.contains(&path.display().to_string()), "{error}");
+            assert!(
+                error.contains(says) && error.contains(&path.display().to_string()),
+                "{error}"
+            );
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1400,24 +1609,40 @@ mod startup_archive_tests {
         file("levels.RPF", b"9FPR\0\0\0\0");
         file("audio.rpf", &[0; 64]);
         file("pack/story000/data/maps.rpf", b"9FPR\0\0\0\0");
-        file("pack/story000_restofworld/story000_restofworld.rpf", &[0; 64]);
+        file(
+            "pack/story000_restofworld/story000_restofworld.rpf",
+            &[0; 64],
+        );
         file("pack/story000/data/short.rpf", b"9F");
         file("pack/story000/data/maps.ttpf", &[0; 64]);
         file("backup/appdata0.rpf", &[0; 64]);
         file("notes.txt", b"not an archive");
         let damaged: Vec<String> = super::damaged_archives(&dir)
             .iter()
-            .map(|p| p.strip_prefix(&dir).unwrap().to_string_lossy().replace('\\', "/"))
+            .map(|p| {
+                p.strip_prefix(&dir)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/")
+            })
             .collect();
         assert_eq!(
             damaged,
-            ["audio.rpf", "pack/story000/data/short.rpf", "pack/story000_restofworld/story000_restofworld.rpf"]
+            [
+                "audio.rpf",
+                "pack/story000/data/short.rpf",
+                "pack/story000_restofworld/story000_restofworld.rpf"
+            ]
         );
         let error = format!("{:#}", super::check_archives(&dir, &[]).unwrap_err());
-        assert!(error.starts_with("3 of the game's archives") && error.contains("audio.rpf"), "{error}");
+        assert!(
+            error.starts_with("3 of the game's archives") && error.contains("audio.rpf"),
+            "{error}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
         // a whole package passes
-        let whole = std::env::temp_dir().join(format!("dekubi-archives-whole-{}", std::process::id()));
+        let whole =
+            std::env::temp_dir().join(format!("dekubi-archives-whole-{}", std::process::id()));
         std::fs::create_dir_all(whole.join("pack/a")).unwrap();
         std::fs::write(whole.join("common.rpf"), b"9FPR\0\0\0\0").unwrap();
         std::fs::write(whole.join("pack/a/b.rpf"), b"9FPR\0\0\0\0").unwrap();
@@ -1430,13 +1655,20 @@ mod startup_archive_tests {
     /// build's own list names the twelve.
     #[test]
     fn missing_archives_are_named_with_their_look_alikes() {
-        let build = ally_game::identify("b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93").unwrap();
+        let build =
+            ally_game::identify("b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93")
+                .unwrap();
         assert_eq!(build.archives.len(), 12);
         assert!(build.archives.contains(&build.startup_archive));
-        let dir = std::env::temp_dir().join(format!("dekubi-archives-missing-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("dekubi-archives-missing-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        for name in build.archives.iter().filter(|n| !["appdata0.rpf", "levels.rpf", "data.rpf"].contains(n)) {
+        for name in build
+            .archives
+            .iter()
+            .filter(|n| !["appdata0.rpf", "levels.rpf", "data.rpf"].contains(n))
+        {
             std::fs::write(dir.join(name), b"9FPR\0\0\0\0").unwrap();
         }
         std::fs::write(dir.join("appdata0 (1).rpf"), b"9FPR\0\0\0\0").unwrap();
@@ -1446,14 +1678,26 @@ mod startup_archive_tests {
         assert_eq!(
             missing,
             [
-                ("appdata0.rpf".to_owned(), vec!["appdata0 (1).rpf".to_owned()]),
+                (
+                    "appdata0.rpf".to_owned(),
+                    vec!["appdata0 (1).rpf".to_owned()]
+                ),
                 ("data.rpf".to_owned(), vec![]),
                 ("levels.rpf".to_owned(), vec!["levels(2).rpf".to_owned()]),
             ]
         );
-        let error = format!("{:#}", super::check_archives(&dir, build.archives).unwrap_err());
-        assert!(error.starts_with("3 of the game's archives are not beside"), "{error}");
-        assert!(error.contains("appdata0.rpf (there is appdata0 (1).rpf: rename it"), "{error}");
+        let error = format!(
+            "{:#}",
+            super::check_archives(&dir, build.archives).unwrap_err()
+        );
+        assert!(
+            error.starts_with("3 of the game's archives are not beside"),
+            "{error}"
+        );
+        assert!(
+            error.contains("appdata0.rpf (there is appdata0 (1).rpf: rename it"),
+            "{error}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
@@ -1514,7 +1758,9 @@ fn apply_title_patches(
     let mut patches = Vec::new();
     let mut names = Vec::new();
     if !own_upscaler && build.is_some_and(|b| !b.patches.is_empty()) {
-        println!("title patch    none: the title's FidelityFX path is asked for, its choice of upscaler is left to it");
+        println!(
+            "title patch    none: the title's FidelityFX path is asked for, its choice of upscaler is left to it"
+        );
     } else if std::env::var("DEKUBI_TITLE_PATCHES").as_deref() != Ok("0") {
         for p in build.map_or(&[][..], |b| b.patches) {
             patches.push((p.rva, p.expect.to_vec(), p.write.to_vec()));

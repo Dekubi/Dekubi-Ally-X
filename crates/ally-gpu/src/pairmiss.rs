@@ -86,7 +86,12 @@ impl Misses {
         let mut by: Vec<(String, u32)> = Vec::new();
         for e in 0..PAIR_MISS_ENTRIES as usize {
             // SAFETY: inside the mapping; the card may be writing.
-            let (key, count) = unsafe { (self.data.add(2 * e).read_volatile(), self.data.add(2 * e + 1)) };
+            let (key, count) = unsafe {
+                (
+                    self.data.add(2 * e).read_volatile(),
+                    self.data.add(2 * e + 1),
+                )
+            };
             // SAFETY: as above.
             let n = unsafe { count.read_volatile() };
             if n == 0 {
@@ -95,7 +100,11 @@ impl Misses {
             // SAFETY: as above.
             unsafe { count.write_volatile(0) };
             total += u64::from(n);
-            let name = self.names.get(&key).cloned().unwrap_or_else(|| format!("key {key:08x}"));
+            let name = self
+                .names
+                .get(&key)
+                .cloned()
+                .unwrap_or_else(|| format!("key {key:08x}"));
             by.push((name, n));
         }
         if total == 0 {

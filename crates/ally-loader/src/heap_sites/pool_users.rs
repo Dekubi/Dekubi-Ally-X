@@ -13,7 +13,8 @@ use super::{Insn, Note, Site, Tls};
 /// The copy into a fresh slot of a general pool (`call memcpy` at +0x4f3f877 in +0x4f3f7b0): the
 /// window's place in the image, its length and BLAKE3-64, the TLS-array loads in it, and the
 /// call's offset in the window.
-pub(super) const COPY: (usize, u16, u64, &[Tls], usize) = (0x4f3f871, 15, 0xb3b83fa86945d529, &[], 6);
+pub(super) const COPY: (usize, u16, u64, &[Tls], usize) =
+    (0x4f3f871, 15, 0xb3b83fa86945d529, &[], 6);
 
 /// The free lists' links into a released slot: `mov [r14], ebp` in the general pools' flush,
 /// `mov [rbx], ebp` in the special pool's, each with the `lea` after it.

@@ -113,7 +113,10 @@ impl AliasFootprint {
         let mut sorted = pages.to_vec();
         sorted.sort_unstable();
         sorted.dedup();
-        Self { section, ranges: coalesce_runs(&sorted) }
+        Self {
+            section,
+            ranges: coalesce_runs(&sorted),
+        }
     }
 }
 
@@ -211,7 +214,11 @@ pub(crate) struct ListAliasTracker<T = std::sync::Arc<crate::resource::HostTextu
 
 impl<T> Default for ListAliasTracker<T> {
     fn default() -> Self {
-        Self { touched: Vec::new(), prelude_candidates: Vec::new(), writes: Vec::new() }
+        Self {
+            touched: Vec::new(),
+            prelude_candidates: Vec::new(),
+            writes: Vec::new(),
+        }
     }
 }
 
@@ -260,13 +267,22 @@ impl<T: Clone> ListAliasTracker<T> {
             }
         }
         for &(start, count) in &fp.ranges {
-            insert_range(&mut self.touched, fp.section, start, start.saturating_add(count), serial);
+            insert_range(
+                &mut self.touched,
+                fp.section,
+                start,
+                start.saturating_add(count),
+                serial,
+            );
         }
         if !is_write {
             return false;
         }
         if self.writes.last().is_none_or(|w| w.serial != serial) {
-            self.writes.push(FinalWrite { serial, footprint: fp.clone() });
+            self.writes.push(FinalWrite {
+                serial,
+                footprint: fp.clone(),
+            });
         }
         if had_other {
             return true;
@@ -309,7 +325,12 @@ fn insert_range(spans: &mut Vec<Span>, section: usize, start: u32, end: u32, ser
             continue;
         }
         if !inserted && (s.section > section || s.start >= end) {
-            out.push(Span { section, start, end, serial });
+            out.push(Span {
+                section,
+                start,
+                end,
+                serial,
+            });
             inserted = true;
         }
         if s.section > section || s.start >= end {
@@ -317,18 +338,38 @@ fn insert_range(spans: &mut Vec<Span>, section: usize, start: u32, end: u32, ser
             continue;
         }
         if s.start < start {
-            out.push(Span { section, start: s.start, end: start, serial: s.serial });
+            out.push(Span {
+                section,
+                start: s.start,
+                end: start,
+                serial: s.serial,
+            });
         }
         if !inserted {
-            out.push(Span { section, start, end, serial });
+            out.push(Span {
+                section,
+                start,
+                end,
+                serial,
+            });
             inserted = true;
         }
         if s.end > end {
-            out.push(Span { section, start: end, end: s.end, serial: s.serial });
+            out.push(Span {
+                section,
+                start: end,
+                end: s.end,
+                serial: s.serial,
+            });
         }
     }
     if !inserted {
-        out.push(Span { section, start, end, serial });
+        out.push(Span {
+            section,
+            start,
+            end,
+            serial,
+        });
     }
     spans.clear();
     for s in out {
@@ -399,7 +440,10 @@ pub(crate) fn section_gone(section: usize) {
 fn create_tier2_heap(device: &ID3D12Device, size: u64) -> Option<ID3D12Heap> {
     let desc = D3D12_HEAP_DESC {
         SizeInBytes: size,
-        Properties: D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() },
+        Properties: D3D12_HEAP_PROPERTIES {
+            Type: D3D12_HEAP_TYPE_DEFAULT,
+            ..Default::default()
+        },
         Alignment: 0,
         // Tier 2: allows Color RT, Depth-Stencil, UAV, and SRV textures to alias
         // the exact same 64 KiB physical tiles.
@@ -413,11 +457,14 @@ fn create_tier2_heap(device: &ID3D12Device, size: u64) -> Option<ID3D12Heap> {
         return None;
     }
     let heap = heap?;
-    if let Err(e) = crate::host::resident(device, &heap).and_then(|()| crate::host::mapped(device)) {
+    if let Err(e) = crate::host::resident(device, &heap).and_then(|()| crate::host::mapped(device))
+    {
         tracing::warn!(error = %e, "alias_rt: heap chunk failed residency");
         return None;
     }
-    crate::host::name(&heap, || format!("aliased RT physical chunk ({} MiB)", size >> 20));
+    crate::host::name(&heap, || {
+        format!("aliased RT physical chunk ({} MiB)", size >> 20)
+    });
     Some(heap)
 }
 
@@ -475,17 +522,26 @@ fn ensure_chunks(
 }
 
 /// Allocates `count` non-aliased overflow tiles (for minor NVIDIA vs console pitch padding).
-fn take_overflow_tiles(device: &ID3D12Device, count: usize) -> Option<Vec<(usize, ID3D12Heap, u32)>> {
+fn take_overflow_tiles(
+    device: &ID3D12Device,
+    count: usize,
+) -> Option<Vec<(usize, ID3D12Heap, u32)>> {
     if count == 0 {
         return Some(Vec::new());
     }
     let mut out = Vec::with_capacity(count);
     let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());
-    let pool = st.overflow.get_or_insert_with(|| OverflowPool { heaps: Vec::new(), next_tile: OVERFLOW_CHUNK_TILES });
+    let pool = st.overflow.get_or_insert_with(|| OverflowPool {
+        heaps: Vec::new(),
+        next_tile: OVERFLOW_CHUNK_TILES,
+    });
     for _ in 0..count {
         if pool.next_tile >= OVERFLOW_CHUNK_TILES {
             let heap = create_tier2_heap(device, u64::from(OVERFLOW_CHUNK_TILES) * TILE_BYTES)?;
-            STATS[ST_PHYSICAL].fetch_add(u64::from(OVERFLOW_CHUNK_TILES) * TILE_BYTES, Ordering::Relaxed);
+            STATS[ST_PHYSICAL].fetch_add(
+                u64::from(OVERFLOW_CHUNK_TILES) * TILE_BYTES,
+                Ordering::Relaxed,
+            );
             pool.heaps.push(heap);
             pool.next_tile = 0;
         }
@@ -540,7 +596,8 @@ pub(crate) fn try_create(
         D3D12_RESOURCE_DIMENSION_TEXTURE3D if tiled_tier >= D3D12_TILED_RESOURCES_TIER_3.0 => {}
         _ => return None,
     }
-    let (section, section_bytes, pages) = crate::inplace::aliased_section_pages(address, xbox_bytes as usize)?;
+    let (section, section_bytes, pages) =
+        crate::inplace::aliased_section_pages(address, xbox_bytes as usize)?;
     if section_bytes == 0 || section_bytes > MAX_SECTION_BYTES || pages.is_empty() {
         return None;
     }
@@ -565,7 +622,11 @@ pub(crate) fn try_create(
 
     // Query subresource tile layout.
     let subresource_count = u32::from(d.MipLevels.max(1))
-        * if d.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D { 1 } else { u32::from(d.DepthOrArraySize.max(1)) };
+        * if d.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D {
+            1
+        } else {
+            u32::from(d.DepthOrArraySize.max(1))
+        };
     let mut total_tiles = 0u32;
     let mut packed = D3D12_PACKED_MIP_INFO::default();
     let mut tile_shape = D3D12_TILE_SHAPE::default();
@@ -607,11 +668,19 @@ pub(crate) fn try_create(
     for &p in &pages[..total.min(pages.len())] {
         let c = p / CHUNK_TILES;
         let h = chunks.get(&c)?;
-        targets.push(TileTarget { heap_key: c as usize, heap: h.clone(), tile: p % CHUNK_TILES });
+        targets.push(TileTarget {
+            heap_key: c as usize,
+            heap: h.clone(),
+            tile: p % CHUNK_TILES,
+        });
     }
     for (heap_idx, h, tile) in overflow {
         let key = usize::MAX - heap_idx - 1;
-        targets.push(TileTarget { heap_key: key, heap: h, tile });
+        targets.push(TileTarget {
+            heap_key: key,
+            heap: h,
+            tile,
+        });
     }
 
     // Build per-subresource tile mapping commands (standard mips + optional packed tail).
@@ -626,13 +695,18 @@ pub(crate) fn try_create(
     let mut plans: Vec<SubPlan> = Vec::new();
     let mut cursor = 0usize;
     let mips = u32::from(d.MipLevels.max(1));
-    let slices = if d.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D { 1 } else { u32::from(d.DepthOrArraySize.max(1)) };
+    let slices = if d.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D {
+        1
+    } else {
+        u32::from(d.DepthOrArraySize.max(1))
+    };
     let std_mips = u32::from(packed.NumStandardMips);
     for slice in 0..slices {
         for mip in 0..std_mips.min(mips) {
             let sub = slice * mips + mip;
             let t = tilings.get(sub as usize)?;
-            let cnt = (t.WidthInTiles * u32::from(t.HeightInTiles) * u32::from(t.DepthInTiles)) as usize;
+            let cnt =
+                (t.WidthInTiles * u32::from(t.HeightInTiles) * u32::from(t.DepthInTiles)) as usize;
             if cnt > 0 && t.StartTileIndexInOverallResource != D3D12_PACKED_TILE {
                 let start = t.StartTileIndexInOverallResource as usize;
                 if start + cnt > total {
@@ -685,10 +759,14 @@ pub(crate) fn try_create(
                 let first = &targets[plan.start_tile + off];
                 let key = first.heap_key;
                 let mut span = 1usize;
-                while off + span < plan.count && targets[plan.start_tile + off + span].heap_key == key {
+                while off + span < plan.count
+                    && targets[plan.start_tile + off + span].heap_key == key
+                {
                     span += 1;
                 }
-                let tile_indices: Vec<u32> = (0..span).map(|k| targets[plan.start_tile + off + k].tile).collect();
+                let tile_indices: Vec<u32> = (0..span)
+                    .map(|k| targets[plan.start_tile + off + k].tile)
+                    .collect();
                 let runs = coalesce_runs(&tile_indices);
                 let flags = vec![D3D12_TILE_RANGE_FLAG_NONE; runs.len()];
                 let starts: Vec<u32> = runs.iter().map(|r| r.0).collect();
@@ -768,7 +846,10 @@ mod tests {
     fn coalesce_runs_merges_contiguous_tile_ranges() {
         assert_eq!(coalesce_runs(&[]), vec![]);
         assert_eq!(coalesce_runs(&[5]), vec![(5, 1)]);
-        assert_eq!(coalesce_runs(&[0, 1, 2, 10, 11, 3, 4]), vec![(0, 3), (10, 2), (3, 2)]);
+        assert_eq!(
+            coalesce_runs(&[0, 1, 2, 10, 11, 3, 4]),
+            vec![(0, 3), (10, 2), (3, 2)]
+        );
         assert_eq!(coalesce_runs(&[7, 7, 8]), vec![(7, 1), (7, 2)]);
     }
 
@@ -873,7 +954,9 @@ mod tests {
     fn aliased_rt_read_after_write_and_handoff_on_d3d12() {
         use windows::Win32::Foundation::CloseHandle;
         use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_12_0;
-        use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_SAMPLE_DESC};
+        use windows::Win32::Graphics::Dxgi::Common::{
+            DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_SAMPLE_DESC,
+        };
         use windows::Win32::System::Threading::{CreateEventW, INFINITE, WaitForSingleObject};
 
         let mut dev: Option<ID3D12Device> = None;
@@ -942,7 +1025,10 @@ mod tests {
                 DepthOrArraySize: 1,
                 MipLevels: 1,
                 Format: DXGI_FORMAT_R8G8B8A8_UNORM,
-                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
                 Layout: D3D12_TEXTURE_LAYOUT_64KB_UNDEFINED_SWIZZLE,
                 Flags: D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
                 ..Default::default()
@@ -954,7 +1040,10 @@ mod tests {
                     .expect("reserved RT");
                 let r = r.expect("reserved RT");
                 let coord = D3D12_TILED_RESOURCE_COORDINATE::default();
-                let region = D3D12_TILE_REGION_SIZE { NumTiles: 1, ..Default::default() };
+                let region = D3D12_TILE_REGION_SIZE {
+                    NumTiles: 1,
+                    ..Default::default()
+                };
                 let flag = D3D12_TILE_RANGE_FLAG_NONE;
                 let start = 0u32;
                 let count = 1u32;
@@ -984,14 +1073,19 @@ mod tests {
                 .expect("rtv heap");
             let inc = device.GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
             let rtv_a = rtv_heap.GetCPUDescriptorHandleForHeapStart();
-            let rtv_b = D3D12_CPU_DESCRIPTOR_HANDLE { ptr: rtv_a.ptr + inc as usize };
+            let rtv_b = D3D12_CPU_DESCRIPTOR_HANDLE {
+                ptr: rtv_a.ptr + inc as usize,
+            };
             device.CreateRenderTargetView(&rt_a, None, rtv_a);
             device.CreateRenderTargetView(&rt_b, None, rtv_b);
 
             let mut rb: Option<ID3D12Resource> = None;
             device
                 .CreateCommittedResource(
-                    &D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_READBACK, ..Default::default() },
+                    &D3D12_HEAP_PROPERTIES {
+                        Type: D3D12_HEAP_TYPE_READBACK,
+                        ..Default::default()
+                    },
                     D3D12_HEAP_FLAG_NONE,
                     &D3D12_RESOURCE_DESC {
                         Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
@@ -999,7 +1093,10 @@ mod tests {
                         Height: 1,
                         DepthOrArraySize: 1,
                         MipLevels: 1,
-                        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                        SampleDesc: DXGI_SAMPLE_DESC {
+                            Count: 1,
+                            Quality: 0,
+                        },
                         Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
                         ..Default::default()
                     },
@@ -1044,7 +1141,9 @@ mod tests {
                 let src_loc = D3D12_TEXTURE_COPY_LOCATION {
                     pResource: std::mem::ManuallyDrop::new(Some(src.clone())),
                     Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-                    Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 },
+                    Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
+                        SubresourceIndex: 0,
+                    },
                 };
                 cmd.CopyTextureRegion(&dst_loc, 0, 0, 0, &src_loc, None);
                 let _ = std::mem::ManuallyDrop::into_inner(dst_loc.pResource);
@@ -1089,7 +1188,11 @@ mod tests {
             assert!(t1.resolve_prelude(&mut owners).is_empty());
             run(&|cmd| {
                 cmd.ClearRenderTargetView(rtv_a, &[0.25, 0.5, 0.75, 1.0], None);
-                let b = trans(&rt_a, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                let b = trans(
+                    &rt_a,
+                    D3D12_RESOURCE_STATE_RENDER_TARGET,
+                    D3D12_RESOURCE_STATE_COPY_SOURCE,
+                );
                 cmd.ResourceBarrier(&[b]);
             });
 
@@ -1098,7 +1201,11 @@ mod tests {
             assert!(!t2.record_touch(1, &0, &fp, COPY_SRC));
             assert!(t2.resolve_prelude(&mut owners).is_empty());
             run(&|cmd| copy_rt(cmd, &rt_a, 0));
-            assert_px(read_pixel(0), [64, 128, 191, 255], "list 2 readback of RT A");
+            assert_px(
+                read_pixel(0),
+                [64, 128, 191, 255],
+                "list 2 readback of RT A",
+            );
 
             // List 3: cross-list handoff to RT B -> prelude aliasing barrier emitted for RT B.
             let mut t3 = ListAliasTracker::<usize>::default();
@@ -1108,7 +1215,11 @@ mod tests {
             run(&|cmd| {
                 cmd.ResourceBarrier(&[aliasing_barrier(&rt_b)]);
                 cmd.ClearRenderTargetView(rtv_b, &[0.75, 0.25, 0.5, 1.0], None);
-                let b = trans(&rt_b, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                let b = trans(
+                    &rt_b,
+                    D3D12_RESOURCE_STATE_RENDER_TARGET,
+                    D3D12_RESOURCE_STATE_COPY_SOURCE,
+                );
                 cmd.ResourceBarrier(&[b]);
             });
 
@@ -1117,7 +1228,11 @@ mod tests {
             assert!(!t4.record_touch(2, &1, &fp, COPY_SRC));
             assert!(t4.resolve_prelude(&mut owners).is_empty());
             run(&|cmd| copy_rt(cmd, &rt_b, 0));
-            assert_px(read_pixel(0), [191, 64, 128, 255], "list 4 readback of RT B");
+            assert_px(
+                read_pixel(0),
+                [191, 64, 128, 255],
+                "list 4 readback of RT B",
+            );
 
             // List 5: intra-list read(RT B) followed by write(RT A) on the same tile.
             // Prelude must be empty (preserving RT B for the read), while the write to RT A
@@ -1130,15 +1245,31 @@ mod tests {
             run(&|cmd| {
                 copy_rt(cmd, &rt_b, 0);
                 cmd.ResourceBarrier(&[aliasing_barrier(&rt_a)]);
-                let b1 = trans(&rt_a, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+                let b1 = trans(
+                    &rt_a,
+                    D3D12_RESOURCE_STATE_COPY_SOURCE,
+                    D3D12_RESOURCE_STATE_RENDER_TARGET,
+                );
                 cmd.ResourceBarrier(&[b1]);
                 cmd.ClearRenderTargetView(rtv_a, &[0.1, 0.9, 0.2, 1.0], None);
-                let b2 = trans(&rt_a, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                let b2 = trans(
+                    &rt_a,
+                    D3D12_RESOURCE_STATE_RENDER_TARGET,
+                    D3D12_RESOURCE_STATE_COPY_SOURCE,
+                );
                 cmd.ResourceBarrier(&[b2]);
                 copy_rt(cmd, &rt_a, 256 * 64);
             });
-            assert_px(read_pixel(0), [191, 64, 128, 255], "list 5 RT B read before handoff");
-            assert_px(read_pixel(256 * 64), [26, 230, 51, 255], "list 5 RT A write after handoff");
+            assert_px(
+                read_pixel(0),
+                [191, 64, 128, 255],
+                "list 5 RT B read before handoff",
+            );
+            assert_px(
+                read_pixel(256 * 64),
+                [26, 230, 51, 255],
+                "list 5 RT A write after handoff",
+            );
 
             let _ = CloseHandle(event);
         }

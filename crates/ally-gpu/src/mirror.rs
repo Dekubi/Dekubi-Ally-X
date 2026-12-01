@@ -71,7 +71,12 @@ pub(crate) fn level() -> f32 {
 fn parse(set: Option<&str>) -> f32 {
     match set.map(str::trim) {
         None | Some("") => 1.0,
-        Some(v) => v.parse::<f32>().ok().filter(|l| l.is_finite() && *l >= 0.0).unwrap_or(1.0).min(16.0),
+        Some(v) => v
+            .parse::<f32>()
+            .ok()
+            .filter(|l| l.is_finite() && *l >= 0.0)
+            .unwrap_or(1.0)
+            .min(16.0),
     }
 }
 
@@ -171,12 +176,14 @@ fn pass() -> Option<&'static Pass> {
             // SAFETY: the root signature is inside the pixel shader; plain creations and queries.
             unsafe {
                 let root: ID3D12RootSignature = host.device.CreateRootSignature(0, &ps[..])?;
-                let views: ID3D12DescriptorHeap = host.device.CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
-                    Type: kind,
-                    NumDescriptors: VIEWS,
-                    Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
-                    NodeMask: 0,
-                })?;
+                let views: ID3D12DescriptorHeap =
+                    host.device
+                        .CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
+                            Type: kind,
+                            NumDescriptors: VIEWS,
+                            Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
+                            NodeMask: 0,
+                        })?;
                 Ok(Pass {
                     root,
                     vs,
@@ -190,7 +197,9 @@ fn pass() -> Option<&'static Pass> {
                 })
             }
         };
-        made().inspect_err(|e| tracing::warn!(error = %e, "no light for mirrors' views")).ok()
+        made()
+            .inspect_err(|e| tracing::warn!(error = %e, "no light for mirrors' views"))
+            .ok()
     })
     .as_ref()
 }
@@ -212,7 +221,10 @@ impl Pass {
 
     fn make(&self, format: DXGI_FORMAT) -> windows::core::Result<ID3D12PipelineState> {
         let device = &host().ok_or_else(windows::core::Error::empty)?.device;
-        let code = |bytes: &[u8]| D3D12_SHADER_BYTECODE { pShaderBytecode: bytes.as_ptr().cast(), BytecodeLength: bytes.len() };
+        let code = |bytes: &[u8]| D3D12_SHADER_BYTECODE {
+            pShaderBytecode: bytes.as_ptr().cast(),
+            BytecodeLength: bytes.len(),
+        };
         let mut blend = D3D12_BLEND_DESC::default();
         // What is there, plus ours.
         blend.RenderTarget[0] = D3D12_RENDER_TARGET_BLEND_DESC {
@@ -245,7 +257,10 @@ impl Pass {
                 PrimitiveTopologyType: D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE,
                 NumRenderTargets: 1,
                 RTVFormats: formats,
-                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
                 ..Default::default()
             };
             device.CreateGraphicsPipelineState(&desc)
@@ -271,7 +286,10 @@ pub(crate) fn light(list: &HostList, lit: This, colour: This, rect: RECT) -> boo
     let (Some(host), Some(pass)) = (host(), pass()) else {
         return false;
     };
-    let (Some(target), Some(source)) = (crate::resource::host_resource(lit), crate::resource::host_resource(colour)) else {
+    let (Some(target), Some(source)) = (
+        crate::resource::host_resource(lit),
+        crate::resource::host_resource(colour),
+    ) else {
         return false;
     };
     // SAFETY: live resources.
@@ -301,11 +319,19 @@ pub(crate) fn light(list: &HostList, lit: This, colour: This, rect: RECT) -> boo
         ViewDimension: D3D12_SRV_DIMENSION_TEXTURE2D,
         Shader4ComponentMapping: D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
         Anonymous: D3D12_SHADER_RESOURCE_VIEW_DESC_0 {
-            Texture2D: D3D12_TEX2D_SRV { MostDetailedMip: 0, MipLevels: 1, ..Default::default() },
+            Texture2D: D3D12_TEX2D_SRV {
+                MostDetailedMip: 0,
+                MipLevels: 1,
+                ..Default::default()
+            },
         },
     };
-    let cpu = D3D12_CPU_DESCRIPTOR_HANDLE { ptr: pass.cpu + (slot * pass.step) as usize };
-    let gpu = D3D12_GPU_DESCRIPTOR_HANDLE { ptr: pass.gpu + u64::from(slot * pass.step) };
+    let cpu = D3D12_CPU_DESCRIPTOR_HANDLE {
+        ptr: pass.cpu + (slot * pass.step) as usize,
+    };
+    let gpu = D3D12_GPU_DESCRIPTOR_HANDLE {
+        ptr: pass.gpu + u64::from(slot * pass.step),
+    };
     let rtv = host.rtv(Some(target), None);
     let words = [level.to_bits(), decode.to_bits(), constant.to_bits(), 0];
     list.keep(cells);
@@ -317,7 +343,8 @@ pub(crate) fn light(list: &HostList, lit: This, colour: This, rect: RECT) -> boo
     // the list); the buffer is the stand-in's, always in the unordered
     // access state.
     unsafe {
-        host.device.CreateShaderResourceView(source, Some(&srv), cpu);
+        host.device
+            .CreateShaderResourceView(source, Some(&srv), cpu);
         l.SetDescriptorHeaps(&[Some(pass.views.clone())]);
         l.SetGraphicsRootSignature(&pass.root);
         l.SetPipelineState(&pipeline);
@@ -335,7 +362,9 @@ pub(crate) fn light(list: &HostList, lit: This, colour: This, rect: RECT) -> boo
             MaxDepth: 1.0,
         }]);
         l.RSSetScissorRects(&[rect]);
-        l.IASetPrimitiveTopology(windows::Win32::Graphics::Direct3D::D3D_PRIMITIVE_TOPOLOGY(4));
+        l.IASetPrimitiveTopology(windows::Win32::Graphics::Direct3D::D3D_PRIMITIVE_TOPOLOGY(
+            4,
+        ));
         l.DrawInstanced(3, 1, 0, 0);
     }
     list.changed_something();
@@ -359,10 +388,19 @@ mod tests {
 
     #[test]
     fn parts_by_name() {
-        assert_eq!(part(b"..ps_mirror_volumetric_sky_c35156a8_Wrapped.."), Some(Part::Sky));
-        assert_eq!(part(b"..ps_generate_material_mask_e3b05401_Wrapped.."), Some(Part::Mask));
+        assert_eq!(
+            part(b"..ps_mirror_volumetric_sky_c35156a8_Wrapped.."),
+            Some(Part::Sky)
+        );
+        assert_eq!(
+            part(b"..ps_generate_material_mask_e3b05401_Wrapped.."),
+            Some(Part::Mask)
+        );
         // the other mirror programs are none of ours
-        assert_eq!(part(b"..ps_mirror_volumetric_scattering_transmittance_c35156a8.."), None);
+        assert_eq!(
+            part(b"..ps_mirror_volumetric_scattering_transmittance_c35156a8.."),
+            None
+        );
         assert_eq!(part(b"..ps_mirror_taa_default.."), None);
         assert_eq!(part(b"..PS_MIRROR_PBR_MATERIAL_STANDARD.."), None);
     }

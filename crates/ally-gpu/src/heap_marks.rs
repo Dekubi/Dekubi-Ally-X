@@ -42,7 +42,11 @@ pub(crate) fn on() -> bool {
 /// yet (`asked >= done + 2`: the one before it is not done) begins after
 /// now; with `asked == done + 1` round `asked` may be running already.
 pub(crate) fn round_after(asked: u64, done: u64) -> (u64, bool) {
-    if asked >= done + 2 { (asked, false) } else { (asked + 1, true) }
+    if asked >= done + 2 {
+        (asked, false)
+    } else {
+        (asked + 1, true)
+    }
 }
 
 thread_local! {
@@ -183,7 +187,10 @@ mod tests {
         }
         for (call, round) in given {
             if let Some(&at) = began.get(&round) {
-                assert!(at > call, "round {round} began at {at}, before the call at {call}");
+                assert!(
+                    at > call,
+                    "round {round} began at {at}, before the call at {call}"
+                );
             }
         }
     }

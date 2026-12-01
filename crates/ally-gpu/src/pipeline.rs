@@ -20,7 +20,9 @@ use std::collections::HashMap;
 use std::mem::offset_of;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use crate::object::{self, E_INVALIDARG, E_NOTIMPL, HRESULT, Iid, Object, PIPELINE, Table, This, guid};
+use crate::object::{
+    self, E_INVALIDARG, E_NOTIMPL, HRESULT, Iid, Object, PIPELINE, Table, This, guid,
+};
 use crate::resource::PAGEABLE_IIDS;
 
 const PIPELINE_IIDS: [Iid; 4] = [
@@ -88,7 +90,8 @@ static SHADERS: Mutex<Option<HashMap<[u8; 32], Arc<Shader>>>> = Mutex::new(None)
 
 /// For the memory lines: containers kept and their bytes, translations
 /// kept and the bytes of their host code. None of them is ever let go.
-static KEPT: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
+static KEPT: [std::sync::atomic::AtomicU64; 4] =
+    [const { std::sync::atomic::AtomicU64::new(0) }; 4];
 
 /// What the shader table and the pipeline library keep in memory:
 /// containers and their bytes, translations and their bytes, the bytes of
@@ -124,9 +127,13 @@ fn shader(stage: &'static str, bytes: &[u8]) -> Arc<Shader> {
                 hash: full.to_hex()[..16].to_owned(),
                 container: bytes.to_vec(),
                 #[cfg(windows)]
-                ambient: (stage == "compute").then(|| crate::ambient::role(bytes)).flatten(),
+                ambient: (stage == "compute")
+                    .then(|| crate::ambient::role(bytes))
+                    .flatten(),
                 #[cfg(windows)]
-                mirror: (stage == "pixel").then(|| crate::mirror::part(bytes)).flatten(),
+                mirror: (stage == "pixel")
+                    .then(|| crate::mirror::part(bytes))
+                    .flatten(),
                 #[cfg(windows)]
                 translated: OnceLock::new(),
                 #[cfg(windows)]
@@ -186,10 +193,15 @@ impl Shader {
                 }
                 if let Ok(t) = &done {
                     KEPT[2].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    KEPT[3].fetch_add(t.host.dxil.len() as u64, std::sync::atomic::Ordering::Relaxed);
+                    KEPT[3].fetch_add(
+                        t.host.dxil.len() as u64,
+                        std::sync::atomic::Ordering::Relaxed,
+                    );
                 }
                 if let Ok(t) = &done
-                    && t.host.root_uavs.contains(&ally_shader::emit::SLOT_PAIR_MISSES)
+                    && t.host
+                        .root_uavs
+                        .contains(&ally_shader::emit::SLOT_PAIR_MISSES)
                 {
                     crate::pairmiss::name(&self.container, &self.hash);
                 }
@@ -274,7 +286,9 @@ fn translate(container: &[u8], masked: bool) -> Result<Translated, String> {
         })
     };
     let threads = programs.iter().find_map(|p| match &p.io {
-        ally_shader::native::StageIo::Cs(cs) if cs.threads.iter().all(|&n| n > 0) => Some(cs.threads),
+        ally_shader::native::StageIo::Cs(cs) if cs.threads.iter().all(|&n| n > 0) => {
+            Some(cs.threads)
+        }
         _ => None,
     });
     let writes = stores || programs.iter().any(writes);
@@ -374,7 +388,8 @@ fn of_builder(shaders: &[Arc<Shader>]) -> bool {
 #[cfg(windows)]
 pub(crate) fn builder_quarantined(this: This) -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    is_builder(this) && *ON.get_or_init(|| std::env::var_os("DEKUBI_BVH_QUARANTINE").is_some_and(|v| v == "1"))
+    is_builder(this)
+        && *ON.get_or_init(|| std::env::var_os("DEKUBI_BVH_QUARANTINE").is_some_and(|v| v == "1"))
 }
 
 /// Whether the title's pipeline `this` is one of the structure builder's.
@@ -391,7 +406,10 @@ pub(crate) fn builder_rests(why: &'static str) {
     b.rests = crate::frame::current() + 2;
     static SAID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     if SAID.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 20 {
-        tracing::warn!(why, "the ray-tracing structure builder rests for this frame and the next: its stages run all or none");
+        tracing::warn!(
+            why,
+            "the ray-tracing structure builder rests for this frame and the next: its stages run all or none"
+        );
     }
 }
 
@@ -416,7 +434,12 @@ pub(crate) fn builder_runs() -> bool {
     if b.whole {
         return true;
     }
-    let missing: Vec<String> = b.pipelines.iter().filter(|p| !make::now(p)).map(|p| make::hashes(p)).collect();
+    let missing: Vec<String> = b
+        .pipelines
+        .iter()
+        .filter(|p| !make::now(p))
+        .map(|p| make::hashes(p))
+        .collect();
     if !missing.is_empty() {
         b.off = b.pipelines.len();
         tracing::warn!(
@@ -477,8 +500,9 @@ fn classify_stores(program: &ally_shader::NativeProgram) -> (bool, bool) {
         }
         if !by_addr
             && matches!(i.encoding, Encoding::Flat | Encoding::Global)
-            && i.name()
-                .is_none_or(|n| (n.contains("store") || n.contains("atomic")) && !n.contains("scratch"))
+            && i.name().is_none_or(|n| {
+                (n.contains("store") || n.contains("atomic")) && !n.contains("scratch")
+            })
         {
             by_addr = true;
         }
@@ -499,7 +523,9 @@ fn writes(program: &ally_shader::NativeProgram) -> bool {
         return true;
     };
     code.iter().any(|i| {
-        i.encoding == Encoding::Mimg && i.name().is_none_or(|n| n.contains("store") || n.contains("atomic"))
+        i.encoding == Encoding::Mimg
+            && i.name()
+                .is_none_or(|n| n.contains("store") || n.contains("atomic"))
     })
 }
 
@@ -633,10 +659,7 @@ fn parse_skip_hashes(value: &str) -> Vec<String> {
             if hash.len() == 16 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
                 Some(hash.to_ascii_lowercase())
             } else {
-                tracing::warn!(
-                    hash,
-                    "DEKUBI_SKIP_PIPELINES expects 16-digit shader hashes"
-                );
+                tracing::warn!(hash, "DEKUBI_SKIP_PIPELINES expects 16-digit shader hashes");
                 None
             }
         })
@@ -686,7 +709,10 @@ pub(crate) fn note_drop(this: This) {
 pub(crate) fn note_why(why: String) {
     crate::capture::op(0, || format!("DROPPED {why}"));
     let mut drops = DROPS.lock().unwrap_or_else(|e| e.into_inner());
-    *drops.get_or_insert_with(HashMap::new).entry(why).or_default() += 1;
+    *drops
+        .get_or_insert_with(HashMap::new)
+        .entry(why)
+        .or_default() += 1;
 }
 
 /// The drops counted since the last call, most first (diagnostics).
@@ -753,7 +779,14 @@ fn hand_out(
     let result = object::hand_out(PIPELINE, pipeline, iid, &PIPELINE_IIDS, out);
     #[cfg(windows)]
     if let Some(trace) = trace {
-        trace.record(if result == crate::object::S_OK { pointer } else { 0 }, result);
+        trace.record(
+            if result == crate::object::S_OK {
+                pointer
+            } else {
+                0
+            },
+            result,
+        );
     }
     result
 }
@@ -887,7 +920,12 @@ unsafe fn loose_compute(desc: &[u64; 11]) -> Option<Vec<u8>> {
         (address != 0 && (1..=MAX_LOOSE_PART).contains(&size))
             .then(|| unsafe { std::slice::from_raw_parts(address as *const u8, size) })
     };
-    Some(fspx_container(&[(0, part(1)?), (1, part(3)?), (6, part(5)?), (7, part(7)?)]))
+    Some(fspx_container(&[
+        (0, part(1)?),
+        (1, part(3)?),
+        (6, part(5)?),
+        (7, part(7)?),
+    ]))
 }
 
 /// Device method 0x218 `(this, description, iid, out)`: a compute pipeline
@@ -1246,9 +1284,9 @@ pub(crate) mod loose_trace;
 #[cfg(windows)]
 mod make;
 #[cfg(windows)]
-pub(crate) mod samplers;
-#[cfg(windows)]
 pub(crate) mod refused;
+#[cfg(windows)]
+pub(crate) mod samplers;
 
 /// Lets the pipeline library's mapped file go from memory when no pipeline
 /// has loaded for a while (`library::trim`); called by the host's sweep.
@@ -1354,7 +1392,9 @@ mod tests {
         let c = ally_shader::Container::parse(&container).expect("a container");
         let part = c.part(ally_shader::FourCC::ACCC).expect("the ACCC part");
         let programs = ally_shader::native_programs(part.data).expect("reads as native programs");
-        let [program] = programs.as_slice() else { panic!("{} programs", programs.len()) };
+        let [program] = programs.as_slice() else {
+            panic!("{} programs", programs.len())
+        };
         assert_eq!(program.stage, ally_shader::HwStage::Cs);
         assert_eq!(program.code, code);
         // The same parts give the same container; another code another one.
@@ -1370,7 +1410,9 @@ mod tests {
     #[test]
     #[ignore = "needs DEKUBI_TEST_PSO_DIR"]
     fn loose_compute_dumps_translate() {
-        let Some(dir) = std::env::var_os("DEKUBI_TEST_PSO_DIR") else { return };
+        let Some(dir) = std::env::var_os("DEKUBI_TEST_PSO_DIR") else {
+            return;
+        };
         // A host with 32 lanes in a wave, as the run's GPU says.
         ally_shader::emit::set_host_max_wave(32);
         let (mut seen, mut read, mut translated) = (0, 0, 0);
@@ -1381,7 +1423,9 @@ mod tests {
             }
             let file = std::fs::read(entry.path()).unwrap();
             let parts = dumped_parts(&file);
-            let [packet, hash, code, meta, ..] = parts.as_slice() else { continue };
+            let [packet, hash, code, meta, ..] = parts.as_slice() else {
+                continue;
+            };
             seen += 1;
             let container = fspx_container(&[(0, packet), (1, hash), (6, code), (7, meta)]);
             let c = ally_shader::Container::parse(&container).unwrap();
@@ -1389,7 +1433,9 @@ mod tests {
             match ally_shader::native_programs(part.data) {
                 Ok(programs) if programs.len() == 1 => read += 1,
                 other => {
-                    *errors.entry(format!("read: {:?}", other.err())).or_default() += 1;
+                    *errors
+                        .entry(format!("read: {:?}", other.err()))
+                        .or_default() += 1;
                     continue;
                 }
             }
@@ -1483,10 +1529,7 @@ mod tests {
         };
         let mut p = std::ptr::dangling();
         let whole = desc(stage(&parts[2], &parts[3]));
-        assert_eq!(
-            load_compute(&whole, &PIPELINE_IIDS[0], &mut p),
-            S_OK
-        );
+        assert_eq!(load_compute(&whole, &PIPELINE_IIDS[0], &mut p), S_OK);
         let expected = fspx_container_parts([&parts[0], &parts[1], &parts[2], &parts[3]]);
         assert_eq!(shaders(p), [("compute", expected)]);
         assert_eq!(slot::<extern "system" fn(This) -> u32>(p, 0x10)(p), 0);

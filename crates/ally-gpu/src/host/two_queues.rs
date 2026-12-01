@@ -207,7 +207,10 @@ impl Plan {
         }
         if ask.after > finished {
             let at = self.recent.partition_point(|s| s.0 < ask.after);
-            behind(self.recent.get(at).copied().filter(|s| s.0 == ask.after), Why::Value);
+            behind(
+                self.recent.get(at).copied().filter(|s| s.0 == ask.after),
+                Why::Value,
+            );
         }
         if engine == Engine::Compute && ask.holds & NOW != 0 {
             // A list of the direct queue's, after everything sent there,
@@ -362,7 +365,12 @@ pub(crate) fn probe(runs: &[&super::HostList]) -> Probe {
             }
         }
         drop(states);
-        if !list.twins.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+        if !list
+            .twins
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_empty()
+        {
             holds |= TWINS;
         }
     }
@@ -393,7 +401,14 @@ const WAITS: usize = 12;
 
 /// Places a submission ([`Plan::place`]): `number` as in [`Ask::number`],
 /// `card` and `steps` as there, `lists` its host lists, `finished` as there.
-pub(crate) fn place(probe: Probe, number: u64, card: bool, steps: bool, lists: usize, finished: u64) {
+pub(crate) fn place(
+    probe: Probe,
+    number: u64,
+    card: bool,
+    steps: bool,
+    lists: usize,
+    finished: u64,
+) {
     let title = probe.title.map(|t| t.0);
     let ask = Ask {
         number,
@@ -443,7 +458,10 @@ pub(crate) fn line(frames: f64) {
     if !on() {
         return;
     }
-    let s: Vec<f64> = STATS.iter().map(|s| s.swap(0, Relaxed) as f64 / frames).collect();
+    let s: Vec<f64> = STATS
+        .iter()
+        .map(|s| s.swap(0, Relaxed) as f64 / frames)
+        .collect();
     let waits: f64 = s[WAITS..].iter().sum();
     tracing::info!(
         "two host queues, planned per frame (DEKUBI_ASYNC_QUEUE; everything runs on the direct queue): submissions of the \
@@ -518,13 +536,46 @@ mod tests {
     fn a_texture_shared_between_the_queues_is_waited_for() {
         let mut plan = Plan::default();
         let t = [0x1000usize];
-        plan.place(&Ask { textures: &t, ..ask(1, DIRECT) }, 0);
-        plan.place(&Ask { textures: &t, ..ask(2, DIRECT) }, 0);
-        let c = plan.place(&Ask { textures: &t, ..ask(3, COMPUTE_QUEUE) }, 0);
+        plan.place(
+            &Ask {
+                textures: &t,
+                ..ask(1, DIRECT)
+            },
+            0,
+        );
+        plan.place(
+            &Ask {
+                textures: &t,
+                ..ask(2, DIRECT)
+            },
+            0,
+        );
+        let c = plan.place(
+            &Ask {
+                textures: &t,
+                ..ask(3, COMPUTE_QUEUE)
+            },
+            0,
+        );
         assert_eq!(c.wait, Some((2, Why::Texture)));
-        let d = plan.place(&Ask { textures: &t, ..ask(4, DIRECT) }, 0);
-        assert_eq!((d.engine, d.wait), (Engine::Direct, Some((1, Why::Texture))));
-        let e = plan.place(&Ask { textures: &t, ..ask(5, DIRECT) }, 0);
+        let d = plan.place(
+            &Ask {
+                textures: &t,
+                ..ask(4, DIRECT)
+            },
+            0,
+        );
+        assert_eq!(
+            (d.engine, d.wait),
+            (Engine::Direct, Some((1, Why::Texture)))
+        );
+        let e = plan.place(
+            &Ask {
+                textures: &t,
+                ..ask(5, DIRECT)
+            },
+            0,
+        );
         assert_eq!(e.wait, None, "named last on the same queue");
     }
 
@@ -534,16 +585,52 @@ mod tests {
     fn waits_are_only_put_where_they_are_new() {
         let mut plan = Plan::default();
         let (t, u) = ([1usize], [2usize]);
-        plan.place(&Ask { textures: &t, ..ask(1, DIRECT) }, 0);
-        plan.place(&Ask { textures: &u, ..ask(2, DIRECT) }, 0);
-        let c = plan.place(&Ask { textures: &u, ..ask(3, COMPUTE_QUEUE) }, 0);
+        plan.place(
+            &Ask {
+                textures: &t,
+                ..ask(1, DIRECT)
+            },
+            0,
+        );
+        plan.place(
+            &Ask {
+                textures: &u,
+                ..ask(2, DIRECT)
+            },
+            0,
+        );
+        let c = plan.place(
+            &Ask {
+                textures: &u,
+                ..ask(3, COMPUTE_QUEUE)
+            },
+            0,
+        );
         assert_eq!(c.wait, Some((2, Why::Texture)));
         // Texture 1 was last named by the direct queue's 1: behind it already.
-        let d = plan.place(&Ask { textures: &t, ..ask(4, COMPUTE_QUEUE) }, 0);
+        let d = plan.place(
+            &Ask {
+                textures: &t,
+                ..ask(4, COMPUTE_QUEUE)
+            },
+            0,
+        );
         assert_eq!(d.wait, None);
-        plan.place(&Ask { textures: &t, ..ask(5, DIRECT) }, 0);
+        plan.place(
+            &Ask {
+                textures: &t,
+                ..ask(5, DIRECT)
+            },
+            0,
+        );
         // Submission 5 has finished: nothing to wait for.
-        let f = plan.place(&Ask { textures: &t, ..ask(6, COMPUTE_QUEUE) }, 5);
+        let f = plan.place(
+            &Ask {
+                textures: &t,
+                ..ask(6, COMPUTE_QUEUE)
+            },
+            5,
+        );
         assert_eq!(f.wait, None);
     }
 
@@ -552,14 +639,36 @@ mod tests {
     #[test]
     fn copies_in_the_cards_memory_are_sent_in_one_order() {
         let mut plan = Plan::default();
-        plan.place(&Ask { card: true, ..ask(1, DIRECT) }, 0);
+        plan.place(
+            &Ask {
+                card: true,
+                ..ask(1, DIRECT)
+            },
+            0,
+        );
         plan.place(&ask(2, DIRECT), 0);
-        let c = plan.place(&Ask { card: true, ..ask(3, COMPUTE_QUEUE) }, 0);
+        let c = plan.place(
+            &Ask {
+                card: true,
+                ..ask(3, COMPUTE_QUEUE)
+            },
+            0,
+        );
         assert_eq!(c.wait, Some((1, Why::Card)));
         let d = plan.place(&ask(4, COMPUTE_QUEUE), 0);
         assert_eq!(d.wait, None);
-        let e = plan.place(&Ask { card: true, ..ask(5, DIRECT) }, 0);
-        assert_eq!(e.wait, Some((1, Why::Card)), "behind the compute queue's first, its only one with copies");
+        let e = plan.place(
+            &Ask {
+                card: true,
+                ..ask(5, DIRECT)
+            },
+            0,
+        );
+        assert_eq!(
+            e.wait,
+            Some((1, Why::Card)),
+            "behind the compute queue's first, its only one with copies"
+        );
     }
 
     /// Steps on the card, tile mappings and submissions of ours come behind
@@ -569,13 +678,25 @@ mod tests {
         let mut plan = Plan::default();
         plan.place(&ask(1, COMPUTE_QUEUE), 0);
         plan.place(&ask(2, COMPUTE_QUEUE), 0);
-        let s = plan.place(&Ask { steps: true, ..ask(3, DIRECT) }, 0);
+        let s = plan.place(
+            &Ask {
+                steps: true,
+                ..ask(3, DIRECT)
+            },
+            0,
+        );
         assert_eq!(s.wait, Some((2, Why::Steps)));
         plan.place(&ask(4, COMPUTE_QUEUE), 0);
         let o = plan.place(&ask(5, None), 0);
         assert_eq!((o.engine, o.wait), (Engine::Direct, Some((3, Why::Ours))));
         plan.place(&ask(6, DIRECT), 0);
-        let t = plan.place(&Ask { tiles: true, ..ask(7, COMPUTE_QUEUE) }, 0);
+        let t = plan.place(
+            &Ask {
+                tiles: true,
+                ..ask(7, COMPUTE_QUEUE)
+            },
+            0,
+        );
         assert_eq!(t.wait, Some((3, Why::Tiles)));
     }
 
@@ -588,13 +709,37 @@ mod tests {
         plan.place(&ask(1, DIRECT), 0);
         plan.place(&ask(2, COMPUTE_QUEUE), 0);
         plan.place(&ask(3, DIRECT), 0);
-        let a = plan.place(&Ask { after: 1, ..ask(4, COMPUTE_QUEUE) }, 0);
+        let a = plan.place(
+            &Ask {
+                after: 1,
+                ..ask(4, COMPUTE_QUEUE)
+            },
+            0,
+        );
         assert_eq!(a.wait, Some((1, Why::Value)));
-        let b = plan.place(&Ask { after: 2, ..ask(5, COMPUTE_QUEUE) }, 0);
+        let b = plan.place(
+            &Ask {
+                after: 2,
+                ..ask(5, COMPUTE_QUEUE)
+            },
+            0,
+        );
         assert_eq!(b.wait, None, "the same queue");
-        let c = plan.place(&Ask { after: 4, ..ask(6, DIRECT) }, 4);
+        let c = plan.place(
+            &Ask {
+                after: 4,
+                ..ask(6, DIRECT)
+            },
+            4,
+        );
         assert_eq!(c.wait, None, "finished");
-        let d = plan.place(&Ask { after: 5, ..ask(7, DIRECT) }, 4);
+        let d = plan.place(
+            &Ask {
+                after: 5,
+                ..ask(7, DIRECT)
+            },
+            4,
+        );
         assert_eq!(d.wait, Some((3, Why::Value)));
     }
 
@@ -606,14 +751,35 @@ mod tests {
         let mut plan = Plan::default();
         plan.place(&ask(1, DIRECT), 0);
         for holds in [STATE, TWINS, STATE | READ] {
-            let p = plan.place(&Ask { holds, ..ask(2, COMPUTE_QUEUE) }, 0);
+            let p = plan.place(
+                &Ask {
+                    holds,
+                    ..ask(2, COMPUTE_QUEUE)
+                },
+                0,
+            );
             assert_eq!(p.engine, Engine::Direct);
         }
-        let r = plan.place(&Ask { holds: READ, ..ask(3, COMPUTE_QUEUE) }, 0);
+        let r = plan.place(
+            &Ask {
+                holds: READ,
+                ..ask(3, COMPUTE_QUEUE)
+            },
+            0,
+        );
         assert_eq!((r.engine, r.wait), (Engine::Compute, None));
-        let n = plan.place(&Ask { holds: NOW, ..ask(4, COMPUTE_QUEUE) }, 0);
+        let n = plan.place(
+            &Ask {
+                holds: NOW,
+                ..ask(4, COMPUTE_QUEUE)
+            },
+            0,
+        );
         // Direct: 1, then the three kept, then the handoff's own signal.
-        assert_eq!((n.engine, n.wait), (Engine::Compute, Some((5, Why::Handoff))));
+        assert_eq!(
+            (n.engine, n.wait),
+            (Engine::Compute, Some((5, Why::Handoff)))
+        );
         let after = plan.place(&ask(5, DIRECT), 0);
         assert_eq!(after.value, 6);
     }

@@ -42,7 +42,10 @@ const GAIN: f32 = 2.0;
 fn gain() -> f32 {
     static GAIN_SET: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
     *GAIN_SET.get_or_init(|| {
-        std::env::var("DEKUBI_DSP_GAIN").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(GAIN)
+        std::env::var("DEKUBI_DSP_GAIN")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(GAIN)
     })
 }
 
@@ -173,7 +176,12 @@ pub extern "system" fn XDspActivate(
     }
     let (kind, options, frames, channels) = (desc.kind, desc.options, desc.frames, desc.channels);
     let (ir, ir_floats) = (desc.ir, desc.ir_floats);
-    let convolver = if convolve_on() && kind == CONVOLUTION && channels == 1 && frames == 0x400 && !ir.is_null() {
+    let convolver = if convolve_on()
+        && kind == CONVOLUTION
+        && channels == 1
+        && frames == 0x400
+        && !ir.is_null()
+    {
         // SAFETY: the title's description says the impulse response holds this many floats.
         convolve::Convolver::new(unsafe { std::slice::from_raw_parts(ir, ir_floats as usize) })
     } else {
@@ -256,10 +264,16 @@ pub extern "system" fn XDspSubmitCommand(
     // SAFETY: a stream from `XDspActivate`, the title's command.
     let (stream, command) = unsafe { (&mut *stream, &*command) };
     let samples = (stream.frames * stream.channels) as usize;
-    if !command.output.is_null() && !command.input.is_null() && let Some(convolver) = stream.convolver.as_mut() {
+    if !command.output.is_null()
+        && !command.input.is_null()
+        && let Some(convolver) = stream.convolver.as_mut()
+    {
         // SAFETY: the title's input and output buffers each hold one block of the stream.
         let (input, output) = unsafe {
-            (std::slice::from_raw_parts(command.input, samples), std::slice::from_raw_parts_mut(command.output, samples))
+            (
+                std::slice::from_raw_parts(command.input, samples),
+                std::slice::from_raw_parts_mut(command.output, samples),
+            )
         };
         convolver.process(input, output, gain());
         ramp(output, stream.frames, stream.channels, command.gains);
@@ -372,7 +386,17 @@ mod tests {
     fn a_mono_convolution_is_computed() {
         let mut base = vec![0u8; 0x10_0000];
         let mut dsp = std::ptr::null_mut();
-        assert_eq!(XDspConnectWithMaximumStreamLimit(base.as_mut_ptr().cast(), 0x10_0000, 24, 0x80, 1, &mut dsp), S_OK);
+        assert_eq!(
+            XDspConnectWithMaximumStreamLimit(
+                base.as_mut_ptr().cast(),
+                0x10_0000,
+                24,
+                0x80,
+                1,
+                &mut dsp
+            ),
+            S_OK
+        );
         // a response of one sample, 0.5, two samples late
         let ir = convolve::layout(&[0.0, 0.0, 0.5]);
         let desc = StreamDesc {
@@ -387,21 +411,41 @@ mod tests {
         assert_eq!(XDspActivate(dsp, &desc, &mut status, &mut stream), S_OK);
         let input: Vec<f32> = (0..0x400).map(|i| (i % 7) as f32 / 7.0).collect();
         let mut output = vec![0f32; 0x400];
-        let command = Command { gains: [1.0, 1.0], input: input.as_ptr(), output: output.as_mut_ptr(), reserved: 0 };
+        let command = Command {
+            gains: [1.0, 1.0],
+            input: input.as_ptr(),
+            output: output.as_mut_ptr(),
+            reserved: 0,
+        };
         let mut ticket = 0;
         assert_eq!(XDspSubmitCommand(stream, &command, &mut ticket), S_OK);
         for n in 2..0x400 {
             let want = input[n - 2] * 0.5 * gain();
-            assert!((output[n] - want).abs() < 1e-4, "sample {n}: {} vs {want}", output[n]);
+            assert!(
+                (output[n] - want).abs() < 1e-4,
+                "sample {n}: {} vs {want}",
+                output[n]
+            );
         }
         // A scale from 1.0 down to 0.0 across the next block.
-        let command = Command { gains: [1.0, 0.0], ..command };
+        let command = Command {
+            gains: [1.0, 0.0],
+            ..command
+        };
         assert_eq!(XDspSubmitCommand(stream, &command, &mut ticket), S_OK);
         for n in 0..0x400 {
-            let earlier = if n < 2 { input[0x400 - 2 + n] } else { input[n - 2] };
+            let earlier = if n < 2 {
+                input[0x400 - 2 + n]
+            } else {
+                input[n - 2]
+            };
             let want = earlier * 0.5 * gain() * (1.0 - n as f32 / 0x400 as f32);
             // The FFT leaves noise of about 1e-4 across the block boundary.
-            assert!((output[n] - want).abs() < 1e-3, "sample {n}: {} vs {want}", output[n]);
+            assert!(
+                (output[n] - want).abs() < 1e-3,
+                "sample {n}: {} vs {want}",
+                output[n]
+            );
         }
         assert_eq!(XDspDeactivate(stream), S_OK);
         assert_eq!(XDspDisconnect(dsp), S_OK);

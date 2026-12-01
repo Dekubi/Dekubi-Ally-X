@@ -37,7 +37,10 @@ impl RequestedFrames {
         }
         // Commands for presented + 1 may already be recording.
         let frame = presented + 2;
-        self.frames.lock().unwrap_or_else(|e| e.into_inner()).insert(frame);
+        self.frames
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(frame);
         self.latest.fetch_max(frame, Ordering::Release);
         Ok(Some(frame))
     }
@@ -47,7 +50,12 @@ impl RequestedFrames {
         if latest == 0 || frame > latest {
             return false;
         }
-        frame == latest || self.frames.lock().unwrap_or_else(|e| e.into_inner()).contains(&frame)
+        frame == latest
+            || self
+                .frames
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .contains(&frame)
     }
 }
 
@@ -76,7 +84,9 @@ pub(crate) fn poll_request(presented: u64) {
     match REQUESTS.consume(marker, presented) {
         Ok(Some(frame)) => tracing::info!(frame, "capturing the requested frame"),
         Ok(None) => {}
-        Err(error) => tracing::warn!(path = ?marker, %error, "capture request could not be consumed"),
+        Err(error) => {
+            tracing::warn!(path = ?marker, %error, "capture request could not be consumed")
+        }
     }
 }
 
@@ -116,7 +126,8 @@ pub(crate) fn listed(n: u64) -> bool {
     let after = n.wrapping_sub(first);
     named
         || n == F9_FRAME.load(std::sync::atomic::Ordering::Relaxed)
-        || first != u64::MAX && ([2, 6, 30, 80].contains(&after) || also.contains(&after) || by_time(n))
+        || first != u64::MAX
+            && ([2, 6, 30, 80].contains(&after) || also.contains(&after) || by_time(n))
 }
 
 /// The frame F9 asked for (with a capture folder): treated as listed.
@@ -127,7 +138,9 @@ static F9_FRAME: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::ne
 fn poll_f9(frame: u64) {
     use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_F9};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, GetWindowThreadProcessId,
+    };
     static DOWN: AtomicBool = AtomicBool::new(false);
     if folder().is_none() {
         return;
@@ -142,7 +155,10 @@ fn poll_f9(frame: u64) {
     unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut process) };
     if process == std::process::id() {
         F9_FRAME.store(frame + 2, Relaxed);
-        tracing::info!(frame = frame + 2, "F9: this frame and its targets are captured");
+        tracing::info!(
+            frame = frame + 2,
+            "F9: this frame and its targets are captured"
+        );
     }
 }
 
@@ -230,7 +246,8 @@ static WORLD_AT: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::
 /// 27845 and 25174.
 fn by_time(n: u64) -> bool {
     static SPEC: std::sync::OnceLock<Option<(f64, f64, u64)>> = std::sync::OnceLock::new();
-    let spec = *SPEC.get_or_init(|| parse_seconds(&std::env::var("DEKUBI_CAPTURE_WORLD_SECONDS").ok()?));
+    let spec =
+        *SPEC.get_or_init(|| parse_seconds(&std::env::var("DEKUBI_CAPTURE_WORLD_SECONDS").ok()?));
     let (Some(spec), Some(at)) = (spec, WORLD_AT.get()) else {
         return false;
     };
@@ -241,7 +258,11 @@ fn parse_seconds(v: &str) -> Option<(f64, f64, u64)> {
     let mut it = v.split(',');
     let from = it.next()?.trim().parse().ok()?;
     let to = it.next()?.trim().parse().ok()?;
-    let every = it.next().and_then(|e| e.trim().parse().ok()).unwrap_or(1u64).max(1);
+    let every = it
+        .next()
+        .and_then(|e| e.trim().parse().ok())
+        .unwrap_or(1u64)
+        .max(1);
     Some((from, to, every))
 }
 
@@ -257,15 +278,28 @@ pub(crate) fn frame_drew(frame: u64, drawn: u64) {
     let before = LAST.swap(drawn, Relaxed);
     if world_on()
         && drawn.saturating_sub(before) >= 500
-        && WORLD.compare_exchange(u64::MAX, frame, Relaxed, Relaxed).is_ok()
+        && WORLD
+            .compare_exchange(u64::MAX, frame, Relaxed, Relaxed)
+            .is_ok()
     {
         let _ = WORLD_AT.set(std::time::Instant::now());
-        tracing::info!(frame, "the first frame of 500 draws or more: frames {} and {} are captured", frame + 2, frame + 6);
+        tracing::info!(
+            frame,
+            "the first frame of 500 draws or more: frames {} and {} are captured",
+            frame + 2,
+            frame + 6
+        );
         #[cfg(feature = "diagnostics")]
         if let Some(folder) = folder() {
-            let lines: Vec<String> = std::mem::take(&mut *RING.lock().unwrap_or_else(|e| e.into_inner())).into();
-            let _ = std::fs::write(folder.join("before-world-ops.txt"), lines.join("
-"));
+            let lines: Vec<String> =
+                std::mem::take(&mut *RING.lock().unwrap_or_else(|e| e.into_inner())).into();
+            let _ = std::fs::write(
+                folder.join("before-world-ops.txt"),
+                lines.join(
+                    "
+",
+                ),
+            );
         }
     }
 }
@@ -277,7 +311,9 @@ pub(crate) fn wanted(n: u64) -> bool {
     };
     // Before the world, with `DEKUBI_CAPTURE_WORLD`: every 16th frame too
     // (small pictures of menus, loading screens and title cards).
-    let before_world = world_on() && n.is_multiple_of(16) && WORLD.load(std::sync::atomic::Ordering::Relaxed) == u64::MAX;
+    let before_world = world_on()
+        && n.is_multiple_of(16)
+        && WORLD.load(std::sync::atomic::Ordering::Relaxed) == u64::MAX;
     // In the world: every 8th frame's picture, a timeline of the opening
     // cutscene (its shots do not fall on the same frame numbers from run to
     // run, so single frames cannot be compared between runs).
@@ -413,9 +449,15 @@ pub(crate) fn ahead() -> bool {
 
 /// Saves frame `frame`, read back into `buffer`, once submission `flown` has
 /// finished (0: it has).
-pub(crate) fn save_after(frame: u64, buffer: ID3D12Resource, footprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT, flown: u64) {
+pub(crate) fn save_after(
+    frame: u64,
+    buffer: ID3D12Resource,
+    footprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT,
+    flown: u64,
+) {
     type Job = (u64, ID3D12Resource, D3D12_PLACED_SUBRESOURCE_FOOTPRINT, u64);
-    static THREAD: std::sync::OnceLock<Option<std::sync::mpsc::Sender<Job>>> = std::sync::OnceLock::new();
+    static THREAD: std::sync::OnceLock<Option<std::sync::mpsc::Sender<Job>>> =
+        std::sync::OnceLock::new();
     let to = THREAD.get_or_init(|| {
         let (to, from) = std::sync::mpsc::channel::<Job>();
         let saver = move || {
@@ -426,7 +468,11 @@ pub(crate) fn save_after(frame: u64, buffer: ID3D12Resource, footprint: D3D12_PL
                 save_read_back(frame, &buffer, &footprint);
             }
         };
-        std::thread::Builder::new().name("frame saver".into()).spawn(saver).ok().map(|_| to)
+        std::thread::Builder::new()
+            .name("frame saver".into())
+            .spawn(saver)
+            .ok()
+            .map(|_| to)
     });
     match to {
         Some(to) => {
@@ -473,7 +519,9 @@ pub(crate) fn note_target(resource: crate::object::This) {
 pub(crate) fn dump_targets(frame: u64) {
     use std::sync::atomic::Ordering::Relaxed;
     let targets = std::mem::take(&mut *TARGETS.lock().unwrap_or_else(|e| e.into_inner()));
-    let Some(host) = crate::host::host() else { return };
+    let Some(host) = crate::host::host() else {
+        return;
+    };
     for (i, (resource, copy)) in targets.iter().enumerate() {
         let texture = &copy.texture;
         // SAFETY: a live resource.
@@ -483,7 +531,15 @@ pub(crate) fn dump_targets(frame: u64) {
         }
         // Every submission has run; the dump's list moves it there and back.
         let state = copy.state.load(Relaxed);
-        dump_one(host, texture, state, frame, i, *resource as crate::object::This, &d);
+        dump_one(
+            host,
+            texture,
+            state,
+            frame,
+            i,
+            *resource as crate::object::This,
+            &d,
+        );
     }
 }
 
@@ -525,7 +581,9 @@ fn dump_one(
     if let Some((buffer, footprint)) = stencil {
         stencil_values(&buffer, &footprint, frame, resource);
     }
-    let Some((buffer, footprint)) = read else { return };
+    let Some((buffer, footprint)) = read else {
+        return;
+    };
     let f = footprint.Footprint;
     let mut data = std::ptr::null_mut();
     // SAFETY: the copy finished; the mapping spans the footprint's rows.
@@ -567,7 +625,13 @@ fn dump_one(
         {
             let _ = std::fs::write(folder.join(format!("{name}-pitch{pitch}.raw")), rows);
         }
-        if let Some(rgba) = to_rgba(f.Format.0 as u32, f.Width as usize, f.Height as usize, pitch, rows) {
+        if let Some(rgba) = to_rgba(
+            f.Format.0 as u32,
+            f.Width as usize,
+            f.Height as usize,
+            pitch,
+            rows,
+        ) {
             save_as(&name, f.Width, f.Height, f.Width as usize * 4, false, &rgba);
         } else {
             tracing::info!(format = f.Format.0, ?resource, "target not dumped: format");
@@ -638,7 +702,11 @@ fn stencil_values(
 }
 
 fn half(h: u16) -> f32 {
-    let (sign, exp, man) = ((h >> 15) as u32, ((h >> 10) & 0x1f) as i32, (h & 0x3ff) as f32);
+    let (sign, exp, man) = (
+        (h >> 15) as u32,
+        ((h >> 10) & 0x1f) as i32,
+        (h & 0x3ff) as f32,
+    );
     let v = match exp {
         0 => man * 2f32.powi(-24),
         31 => f32::INFINITY,
@@ -667,7 +735,8 @@ fn to_rgba(format: u32, w: usize, h: usize, pitch: usize, rows: &[u8]) -> Option
     let px = |x: usize, y: usize, n: usize| &rows[y * pitch + x * n..][..n];
     let u16_at = |b: &[u8], i: usize| u16::from_le_bytes([b[2 * i], b[2 * i + 1]]);
     let i16_at = |b: &[u8], i: usize| i16::from_le_bytes([b[2 * i], b[2 * i + 1]]);
-    let u32_at = |b: &[u8], i: usize| u32::from_le_bytes(b[4 * i..4 * i + 4].try_into().unwrap_or([0; 4]));
+    let u32_at =
+        |b: &[u8], i: usize| u32::from_le_bytes(b[4 * i..4 * i + 4].try_into().unwrap_or([0; 4]));
     // Channel values as floats, then scaled.
     type Decode = Box<dyn Fn(&[u8]) -> [f32; 3]>;
     let (n, decode): (usize, Decode) = match format {
@@ -690,25 +759,70 @@ fn to_rgba(format: u32, w: usize, h: usize, pitch: usize, rows: &[u8]) -> Option
             }
             return Some(out);
         }
-        23..=25 | 89 => (4, Box::new(move |b| {
-            let v = u32_at(b, 0);
-            [(v & 0x3ff) as f32, (v >> 10 & 0x3ff) as f32, (v >> 20 & 0x3ff) as f32]
-        })),
-        26 => (4, Box::new(move |b| {
-            let v = u32_at(b, 0);
-            [small_float(v & 0x7ff, 6), small_float(v >> 11 & 0x7ff, 6), small_float(v >> 22, 5)]
-        })),
-        9..=10 => (8, Box::new(move |b| [half(u16_at(b, 0)), half(u16_at(b, 1)), half(u16_at(b, 2))])),
-        11 | 12 => (8, Box::new(move |b| [0, 1, 2].map(|i| f32::from(u16_at(b, i))))),
-        13 | 14 => (8, Box::new(move |b| [0, 1, 2].map(|i| f32::from(i16_at(b, i))))),
-        33..=34 => (4, Box::new(move |b| [half(u16_at(b, 0)), half(u16_at(b, 1)), 0.0])),
-        1..=2 => (16, Box::new(move |b| {
-            [0, 1, 2].map(|i| f32::from_bits(u32_at(b, i)))
-        })),
-        15..=16 => (8, Box::new(move |b| [f32::from_bits(u32_at(b, 0)), f32::from_bits(u32_at(b, 1)), 0.0])),
-        35 | 36 => (4, Box::new(move |b| [f32::from(u16_at(b, 0)), f32::from(u16_at(b, 1)), 0.0])),
-        37 | 38 => (4, Box::new(move |b| [f32::from(i16_at(b, 0)), f32::from(i16_at(b, 1)), 0.0])),
-        48..=52 => (2, Box::new(move |b| [f32::from(b[0]), f32::from(b[1]), 0.0])),
+        23..=25 | 89 => (
+            4,
+            Box::new(move |b| {
+                let v = u32_at(b, 0);
+                [
+                    (v & 0x3ff) as f32,
+                    (v >> 10 & 0x3ff) as f32,
+                    (v >> 20 & 0x3ff) as f32,
+                ]
+            }),
+        ),
+        26 => (
+            4,
+            Box::new(move |b| {
+                let v = u32_at(b, 0);
+                [
+                    small_float(v & 0x7ff, 6),
+                    small_float(v >> 11 & 0x7ff, 6),
+                    small_float(v >> 22, 5),
+                ]
+            }),
+        ),
+        9..=10 => (
+            8,
+            Box::new(move |b| [half(u16_at(b, 0)), half(u16_at(b, 1)), half(u16_at(b, 2))]),
+        ),
+        11 | 12 => (
+            8,
+            Box::new(move |b| [0, 1, 2].map(|i| f32::from(u16_at(b, i)))),
+        ),
+        13 | 14 => (
+            8,
+            Box::new(move |b| [0, 1, 2].map(|i| f32::from(i16_at(b, i)))),
+        ),
+        33..=34 => (
+            4,
+            Box::new(move |b| [half(u16_at(b, 0)), half(u16_at(b, 1)), 0.0]),
+        ),
+        1..=2 => (
+            16,
+            Box::new(move |b| [0, 1, 2].map(|i| f32::from_bits(u32_at(b, i)))),
+        ),
+        15..=16 => (
+            8,
+            Box::new(move |b| {
+                [
+                    f32::from_bits(u32_at(b, 0)),
+                    f32::from_bits(u32_at(b, 1)),
+                    0.0,
+                ]
+            }),
+        ),
+        35 | 36 => (
+            4,
+            Box::new(move |b| [f32::from(u16_at(b, 0)), f32::from(u16_at(b, 1)), 0.0]),
+        ),
+        37 | 38 => (
+            4,
+            Box::new(move |b| [f32::from(i16_at(b, 0)), f32::from(i16_at(b, 1)), 0.0]),
+        ),
+        48..=52 => (
+            2,
+            Box::new(move |b| [f32::from(b[0]), f32::from(b[1]), 0.0]),
+        ),
         // Single channels (and depth planes): shown as grey.
         39..=43 => (4, Box::new(move |b| [f32::from_bits(u32_at(b, 0)); 3])),
         19..=22 => (8, Box::new(move |b| [f32::from_bits(u32_at(b, 0)); 3])),
@@ -732,7 +846,10 @@ fn to_rgba(format: u32, w: usize, h: usize, pitch: usize, rows: &[u8]) -> Option
     let range = (high - low).max(1e-20);
     // How much of the target holds anything: a lit scene and one bright
     // lamp on black have the same highest value.
-    let above = values.iter().filter(|v| v.iter().any(|c| c.is_finite() && *c > low)).count();
+    let above = values
+        .iter()
+        .filter(|v| v.iter().any(|c| c.is_finite() && *c > low))
+        .count();
     let nonzero_percent = above as f32 * 100.0 / values.len().max(1) as f32;
     tracing::info!(format, low, high, nonzero_percent, "target values");
     // Small float colour targets (the 1x1 luminance and exposure targets):
@@ -768,7 +885,12 @@ fn to_rgba(format: u32, w: usize, h: usize, pitch: usize, rows: &[u8]) -> Option
             }
         }
         let nonzero_bits_percent = set as f32 * 100.0 / (w * h).max(1) as f32;
-        tracing::info!(format, nonzero_bits_percent, packed_high, "target values as packed light");
+        tracing::info!(
+            format,
+            nonzero_bits_percent,
+            packed_high,
+            "target values as packed light"
+        );
         // The same words as plain numbers, by class. Tables of indices and
         // masks say nothing as floats or as packed light: in the title's
         // shadow-mask table 0 is a block in full shadow, a word up to 255
@@ -954,7 +1076,10 @@ mod tests {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let marker = std::env::temp_dir().join(format!("dekubi-capture-{}-{stamp}.request", std::process::id()));
+        let marker = std::env::temp_dir().join(format!(
+            "dekubi-capture-{}-{stamp}.request",
+            std::process::id()
+        ));
         assert_eq!(requests.consume(&marker, 39).unwrap(), None);
         assert!(!requests.contains(0));
         std::fs::File::create_new(&marker).unwrap();
@@ -1093,11 +1218,20 @@ mod tests {
     fn unorm16_and_xr_bias_targets_decode_as_their_formats() {
         // Red 0x8000 (a half-float -0), green 0x4000, blue 0.
         let unorm16 = [0x00, 0x80, 0x00, 0x40, 0, 0, 0xff, 0xff];
-        assert_eq!(super::to_rgba(11, 1, 1, 8, &unorm16), Some(vec![255, 127, 0, 255]));
+        assert_eq!(
+            super::to_rgba(11, 1, 1, 8, &unorm16),
+            Some(vec![255, 127, 0, 255])
+        );
         // Red 0x3ff, green 0x1ff, blue 0, alpha 3.
         let xr = (0x3ffu32 | 0x1ff << 10 | 3 << 30).to_le_bytes();
-        assert_eq!(super::to_rgba(89, 1, 1, 4, &xr), Some(vec![255, 127, 0, 255]));
+        assert_eq!(
+            super::to_rgba(89, 1, 1, 4, &xr),
+            Some(vec![255, 127, 0, 255])
+        );
         // B8G8R8A8 still swaps to RGBA.
-        assert_eq!(super::to_rgba(87, 1, 1, 4, &[1, 2, 3, 4]), Some(vec![3, 2, 1, 255]));
+        assert_eq!(
+            super::to_rgba(87, 1, 1, 4, &[1, 2, 3, 4]),
+            Some(vec![3, 2, 1, 255])
+        );
     }
 }

@@ -29,7 +29,9 @@ pub(crate) fn memory_status() -> Option<MEMORYSTATUSEX> {
 /// under the system's commit limit now, plus what its pagefiles may still
 /// grow by ([`commit_growth`]).
 fn available_commit(status: &MEMORYSTATUSEX) -> u64 {
-    status.ullAvailPageFile.saturating_add(commit_growth(status))
+    status
+        .ullAvailPageFile
+        .saturating_add(commit_growth(status))
 }
 
 /// How much more the system's commit limit can grow: Windows grows a
@@ -74,14 +76,25 @@ fn commit_growth(status: &MEMORYSTATUSEX) -> u64 {
     static GROWTH: AtomicU64 = AtomicU64::new(0);
     let now = crate::host::coarse_ms();
     let next = NEXT.load(Ordering::Relaxed);
-    if now >= next && NEXT.compare_exchange(next, now.saturating_add(5000), Ordering::Relaxed, Ordering::Relaxed).is_ok() {
+    if now >= next
+        && NEXT
+            .compare_exchange(
+                next,
+                now.saturating_add(5000),
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            )
+            .is_ok()
+    {
         // The pagefiles' size now: the commit limit less the RAM (near enough).
         let size_now = status.ullTotalPageFile.saturating_sub(status.ullTotalPhys);
         let mut most = 0u64;
         let mut room = 0u64;
         let mut roots: Vec<&str> = Vec::new();
         for file in files {
-            let Some((total, free)) = volume_space(&file.root) else { continue };
+            let Some((total, free)) = volume_space(&file.root) else {
+                continue;
+            };
             most += match file.max_mb {
                 Some(mb) => mb * MIB,
                 None => (3 * status.ullTotalPhys).max(4 * GIB).min(total / 8),
@@ -105,7 +118,9 @@ struct Pagefile {
 
 /// The system's pagefiles, from the registry (empty if it cannot be read).
 fn pagefiles() -> Vec<Pagefile> {
-    use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_MULTI_SZ, RegGetValueW};
+    use windows_sys::Win32::System::Registry::{
+        HKEY_LOCAL_MACHINE, RRF_RT_REG_MULTI_SZ, RegGetValueW,
+    };
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
     let key = wide(r"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management");
     let value = wide("PagingFiles");
@@ -143,7 +158,10 @@ fn pagefiles() -> Vec<Pagefile> {
     }
     let system_drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
     let len = (bytes as usize / 2).min(buffer.len());
-    String::from_utf16_lossy(&buffer[..len]).split('\0').filter_map(|entry| parse_pagefile(entry, &system_drive)).collect()
+    String::from_utf16_lossy(&buffer[..len])
+        .split('\0')
+        .filter_map(|entry| parse_pagefile(entry, &system_drive))
+        .collect()
 }
 
 /// One `PagingFiles` entry: `<path> [<initial MB> <max MB>]`. No sizes, or a
@@ -153,13 +171,20 @@ fn parse_pagefile(entry: &str, system_drive: &str) -> Option<Pagefile> {
     let mut parts = entry.split_whitespace();
     let path = parts.next()?;
     let drive = path.get(..2).filter(|d| d.ends_with(':'))?;
-    let drive = if drive.starts_with('?') { system_drive.get(..2)? } else { drive };
+    let drive = if drive.starts_with('?') {
+        system_drive.get(..2)?
+    } else {
+        drive
+    };
     let sizes: Vec<u64> = parts.filter_map(|p| p.parse().ok()).collect();
     let max_mb = match sizes.as_slice() {
         [_, max] if *max > 0 => Some(*max),
         _ => None,
     };
-    Some(Pagefile { root: format!(r"{}\", drive.to_ascii_uppercase()), max_mb })
+    Some(Pagefile {
+        root: format!(r"{}\", drive.to_ascii_uppercase()),
+        max_mb,
+    })
 }
 
 /// A volume's size and its free space, in bytes.
@@ -168,7 +193,8 @@ fn volume_space(root: &str) -> Option<(u64, u64)> {
     let wide: Vec<u16> = root.encode_utf16().chain([0]).collect();
     let (mut free, mut total, mut total_free) = (0u64, 0u64, 0u64);
     // SAFETY: a path and three out-values of ours.
-    let ok = unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut free, &mut total, &mut total_free) } != 0;
+    let ok =
+        unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut free, &mut total, &mut total_free) } != 0;
     ok.then_some((total, free))
 }
 
@@ -179,7 +205,10 @@ static RETRY_UPLOAD_AT: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn allocation_error(error: &windows::core::Error) {
     if error.code() == windows::Win32::Foundation::E_OUTOFMEMORY {
-        RETRY_UPLOAD_AT.fetch_max(crate::host::coarse_ms().saturating_add(500), Ordering::Relaxed);
+        RETRY_UPLOAD_AT.fetch_max(
+            crate::host::coarse_ms().saturating_add(500),
+            Ordering::Relaxed,
+        );
     }
 }
 
@@ -203,7 +232,12 @@ fn sample_commit(now: u64) -> u64 {
     let next = NEXT_COMMIT_SAMPLE.load(Ordering::Relaxed);
     if now >= next
         && NEXT_COMMIT_SAMPLE
-            .compare_exchange(next, now.saturating_add(32), Ordering::Relaxed, Ordering::Relaxed)
+            .compare_exchange(
+                next,
+                now.saturating_add(32),
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            )
             .is_ok()
         && let Some(status) = memory_status()
     {
@@ -306,7 +340,9 @@ fn next_pressure(was: bool, physical: u64, commit: u64) -> bool {
 
 /// Called by the once-per-second submission sweep. A failed sample keeps the last good state.
 pub(crate) fn refresh() {
-    let Some(status) = memory_status() else { return };
+    let Some(status) = memory_status() else {
+        return;
+    };
     let (physical, commit) = (status.ullAvailPhys, available_commit(&status));
     HEADROOM.store(physical.min(commit), Ordering::Relaxed);
     let was = pressured();
@@ -322,11 +358,16 @@ pub(crate) fn refresh() {
                 buffer_mirror_span_mib = crate::shadow::live_span_bytes() >> 20,
                 texture_staging_mib = crate::texture::live_staging_bytes() >> 20,
                 spare_scratch_mib = crate::host::ALIVE[4].load(Ordering::Relaxed) >> 20,
-                game_filled_gpu_texture_mib = crate::resource::KINDS[1].load(Ordering::Relaxed) >> 20,
+                game_filled_gpu_texture_mib =
+                    crate::resource::KINDS[1].load(Ordering::Relaxed) >> 20,
                 "host memory pressure: limiting texture prefetch and idle upload storage"
             );
         } else {
-            tracing::info!(physical_free_mib = physical >> 20, available_commit_mib = commit >> 20, "host memory pressure cleared");
+            tracing::info!(
+                physical_free_mib = physical >> 20,
+                available_commit_mib = commit >> 20,
+                "host memory pressure cleared"
+            );
         }
     }
 }
@@ -395,7 +436,13 @@ pub(crate) fn critical_commit() -> bool {
 
 /// A soft per-frame admission limit. A single texture can cross it. The
 /// queue retains unserved slots so they can be retried on later frames.
-pub(crate) fn prefetch_limit(bytes: u64, pressure: bool, critical: bool, limited: bool, staging: u64) -> u64 {
+pub(crate) fn prefetch_limit(
+    bytes: u64,
+    pressure: bool,
+    critical: bool,
+    limited: bool,
+    staging: u64,
+) -> u64 {
     if critical {
         bytes.min(16 << 20)
     } else if pressure || (limited && staging >= GIB) {
@@ -455,8 +502,14 @@ mod tests {
     #[test]
     fn prefetch_respects_existing_budgets_and_resumes_after_recovery() {
         assert_eq!(prefetch_limit(512 << 20, false, false, true, GIB), 64 << 20);
-        assert_eq!(prefetch_limit(512 << 20, false, false, true, GIB - 1), 512 << 20);
-        assert_eq!(prefetch_limit(512 << 20, false, false, false, 2 * GIB), 512 << 20);
+        assert_eq!(
+            prefetch_limit(512 << 20, false, false, true, GIB - 1),
+            512 << 20
+        );
+        assert_eq!(
+            prefetch_limit(512 << 20, false, false, false, 2 * GIB),
+            512 << 20
+        );
         assert_eq!(prefetch_limit(0, true, true, false, 0), 0);
         assert_eq!(prefetch_limit(8 << 20, true, true, false, 0), 8 << 20);
         assert_eq!(prefetch_limit(512 << 20, true, false, false, 0), 64 << 20);

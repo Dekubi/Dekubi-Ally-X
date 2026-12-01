@@ -49,12 +49,23 @@ pub(super) fn min() -> Option<u64> {
 
 fn hot_life() -> u8 {
     static N: OnceLock<u8> = OnceLock::new();
-    *N.get_or_init(|| std::env::var("DEKUBI_LAZY_HOT").ok().and_then(|v| v.trim().parse().ok()).filter(|&n| n > 0).unwrap_or(64))
+    *N.get_or_init(|| {
+        std::env::var("DEKUBI_LAZY_HOT")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .filter(|&n| n > 0)
+            .unwrap_or(64)
+    })
 }
 
 fn sweep_len() -> usize {
     static N: OnceLock<usize> = OnceLock::new();
-    *N.get_or_init(|| std::env::var("DEKUBI_LAZY_SWEEP").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(128))
+    *N.get_or_init(|| {
+        std::env::var("DEKUBI_LAZY_SWEEP")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(128)
+    })
 }
 
 /// Whether what flights may write of such a copy counts, for the steps that
@@ -81,7 +92,10 @@ pub(super) fn narrow() -> bool {
 pub(super) fn hot_within(shadow: &Shadow, from: usize, to: usize, out: &mut Vec<(usize, usize)>) {
     let start = shadow.span().0 as usize;
     let len = shadow.span().1 as usize;
-    let (lo, hi) = (from.max(start) - start, to.min(start + len).saturating_sub(start));
+    let (lo, hi) = (
+        from.max(start) - start,
+        to.min(start + len).saturating_sub(start),
+    );
     if lo >= hi {
         return;
     }
@@ -138,7 +152,10 @@ static STATS: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
 fn with<R>(shadow: &Shadow, f: impl FnOnce(&mut State) -> R) -> R {
     let pieces = pieces_of(shadow);
     let mut states = STATES.lock().unwrap_or_else(|e| e.into_inner());
-    let state = states.get_or_insert_with(HashMap::new).entry(shadow.id()).or_default();
+    let state = states
+        .get_or_insert_with(HashMap::new)
+        .entry(shadow.id())
+        .or_default();
     state.sized(pieces);
     f(state)
 }
@@ -146,7 +163,11 @@ fn with<R>(shadow: &Shadow, f: impl FnOnce(&mut State) -> R) -> R {
 /// How many pieces the copy has (piece 0 holds offset 0).
 fn pieces_of(shadow: &Shadow) -> usize {
     let len = shadow.span().1 as usize;
-    if len == 0 { 0 } else { shadow.card_piece_of(len - 1) as usize + 1 }
+    if len == 0 {
+        0
+    } else {
+        shadow.card_piece_of(len - 1) as usize + 1
+    }
 }
 
 /// The offsets of the copy's piece `piece`.
@@ -294,12 +315,17 @@ fn log() {
     if first {
         return;
     }
-    let [hot, forced, swept, left, found] = std::array::from_fn(|i| STATS[i].swap(0, Ordering::Relaxed));
+    let [hot, forced, swept, left, found] =
+        std::array::from_fn(|i| STATS[i].swap(0, Ordering::Relaxed));
     let hot_now: usize = STATES
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .as_ref()
-        .map_or(0, |s| s.values().map(|s| s.hot.iter().filter(|&&h| h > 0).count()).sum());
+        .map_or(0, |s| {
+            s.values()
+                .map(|s| s.hot.iter().filter(|&&h| h > 0).count())
+                .sum()
+        });
     tracing::info!(
         hot,
         forced,

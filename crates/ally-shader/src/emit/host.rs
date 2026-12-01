@@ -81,14 +81,27 @@ pub fn hardware_adapter() -> Option<(IDXGIAdapter1, String, u64)> {
         let factory: IDXGIFactory1 = CreateDXGIFactory1().ok()?;
         let mut all = Vec::new();
         for i in 0.. {
-            let Ok(adapter) = factory.EnumAdapters1(i) else { break };
-            let Ok(desc) = adapter.GetDesc1() else { continue };
+            let Ok(adapter) = factory.EnumAdapters1(i) else {
+                break;
+            };
+            let Ok(desc) = adapter.GetDesc1() else {
+                continue;
+            };
             if desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 {
                 continue;
             }
-            let len = desc.Description.iter().position(|&c| c == 0).unwrap_or(desc.Description.len());
+            let len = desc
+                .Description
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(desc.Description.len());
             let monitor = adapter.EnumOutputs(0).is_ok();
-            all.push((adapter, String::from_utf16_lossy(&desc.Description[..len]), desc.DedicatedVideoMemory as u64, monitor));
+            all.push((
+                adapter,
+                String::from_utf16_lossy(&desc.Description[..len]),
+                desc.DedicatedVideoMemory as u64,
+                monitor,
+            ));
         }
         pick_adapter(all, std::env::var("DEKUBI_ADAPTER").ok().as_deref())
     }
@@ -99,8 +112,14 @@ const CARD_MEMORY: u64 = 2 << 30;
 
 /// The adapter `hardware_adapter` takes from (adapter, name, own memory,
 /// whether a monitor is plugged into it).
-fn pick_adapter<A>(all: Vec<(A, String, u64, bool)>, named: Option<&str>) -> Option<(A, String, u64)> {
-    let named = named.map(str::trim).filter(|n| !n.is_empty()).map(str::to_lowercase);
+fn pick_adapter<A>(
+    all: Vec<(A, String, u64, bool)>,
+    named: Option<&str>,
+) -> Option<(A, String, u64)> {
+    let named = named
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map(str::to_lowercase);
     let mut shown: Option<(A, String, u64)> = None;
     let mut best: Option<(A, String, u64)> = None;
     for (adapter, name, own, monitor) in all {
@@ -139,17 +158,24 @@ mod adapter_tests {
     #[test]
     fn a_warp_shader_host_uses_a_software_adapter() {
         use super::*;
-        let _turn = super::super::valu_tests::ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let _turn = super::super::valu_tests::ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let Ok(host) = Host::new(true) else { return };
         // SAFETY: resolve the device's LUID through the same DXGI runtime.
         let desc = unsafe {
             let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).unwrap();
-            let adapter: IDXGIAdapter1 = factory.EnumAdapterByLuid(host.device.GetAdapterLuid()).unwrap();
+            let adapter: IDXGIAdapter1 = factory
+                .EnumAdapterByLuid(host.device.GetAdapterLuid())
+                .unwrap();
             adapter.GetDesc1().unwrap()
         };
         assert_ne!(
-            desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32, 0,
-            "WARP selected hardware {:04x}:{:04x}", desc.VendorId, desc.DeviceId
+            desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32,
+            0,
+            "WARP selected hardware {:04x}:{:04x}",
+            desc.VendorId,
+            desc.DeviceId
         );
     }
 
@@ -160,7 +186,10 @@ mod adapter_tests {
         assert_eq!(name(cards(), Some("  ")), "NVIDIA GeForce RTX 4070 Ti");
         assert_eq!(name(cards(), Some("intel")), "Intel(R) Graphics");
         // A name no card has: the rule as without one.
-        assert_eq!(name(cards(), Some("arc b580")), "NVIDIA GeForce RTX 4070 Ti");
+        assert_eq!(
+            name(cards(), Some("arc b580")),
+            "NVIDIA GeForce RTX 4070 Ti"
+        );
         assert!(pick_adapter(Vec::<Card>::new(), None).is_none());
     }
 
@@ -209,7 +238,10 @@ impl Host {
                 let adapter: IDXGIAdapter1 = factory.EnumWarpAdapter().map_err(err)?;
                 let desc = adapter.GetDesc1().map_err(err)?;
                 if desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 == 0 {
-                    return Err(format!("DXGI returned hardware {:04x}:{:04x} for WARP", desc.VendorId, desc.DeviceId));
+                    return Err(format!(
+                        "DXGI returned hardware {:04x}:{:04x} for WARP",
+                        desc.VendorId, desc.DeviceId
+                    ));
                 }
                 D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_12_0, &mut device).map_err(err)?;
             } else {
@@ -227,9 +259,11 @@ impl Host {
                 if let Some(made) = &device {
                     let factory: IDXGIFactory4 =
                         CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).map_err(err)?;
-                    if let Ok(adapter) = factory.EnumAdapterByLuid::<IDXGIAdapter1>(made.GetAdapterLuid())
+                    if let Ok(adapter) =
+                        factory.EnumAdapterByLuid::<IDXGIAdapter1>(made.GetAdapterLuid())
                         && let Ok(desc) = adapter.GetDesc1()
-                        && (desc.Flags & 2 != 0 || (desc.VendorId == 0x1414 && desc.DeviceId == 0x8c))
+                        && (desc.Flags & 2 != 0
+                            || (desc.VendorId == 0x1414 && desc.DeviceId == 0x8c))
                     {
                         return Err("the default device is the software adapter".to_owned());
                     }
@@ -425,7 +459,10 @@ impl Host {
                 let message = buffer.as_mut_ptr().cast::<D3D12_MESSAGE>();
                 if queue.GetMessage(i, Some(message), &mut len).is_ok() {
                     let m = &*message;
-                    let bytes = std::slice::from_raw_parts(m.pDescription, m.DescriptionByteLength.saturating_sub(1));
+                    let bytes = std::slice::from_raw_parts(
+                        m.pDescription,
+                        m.DescriptionByteLength.saturating_sub(1),
+                    );
                     text.push_str(" | ");
                     text.push_str(&String::from_utf8_lossy(bytes));
                 }
@@ -498,9 +535,11 @@ impl Host {
                 pShaderBytecode: ps.as_ptr().cast(),
                 BytecodeLength: ps.len(),
             },
-            GS: gs.map_or(D3D12_SHADER_BYTECODE::default(), |gs| D3D12_SHADER_BYTECODE {
-                pShaderBytecode: gs.as_ptr().cast(),
-                BytecodeLength: gs.len(),
+            GS: gs.map_or(D3D12_SHADER_BYTECODE::default(), |gs| {
+                D3D12_SHADER_BYTECODE {
+                    pShaderBytecode: gs.as_ptr().cast(),
+                    BytecodeLength: gs.len(),
+                }
             }),
             SampleMask: u32::MAX,
             RasterizerState: D3D12_RASTERIZER_DESC {

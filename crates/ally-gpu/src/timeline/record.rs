@@ -118,7 +118,15 @@ pub(super) fn put(kind: Kind, name: &'static str, t: (u64, u64), a: u64, b: u64,
 }
 
 /// Records an event of `thread`.
-fn put_of(thread: u32, kind: Kind, name: &'static str, (t0, t1): (u64, u64), a: u64, b: u64, stack: u32) {
+fn put_of(
+    thread: u32,
+    kind: Kind,
+    name: &'static str,
+    (t0, t1): (u64, u64),
+    a: u64,
+    b: u64,
+    stack: u32,
+) {
     // After `end`, a place would be one of the next recording's.
     if !on() {
         return;
@@ -133,7 +141,17 @@ fn put_of(thread: u32, kind: Kind, name: &'static str, (t0, t1): (u64, u64), a: 
     }
     // SAFETY: a plain query.
     let cpu = unsafe { windows_sys::Win32::System::Threading::GetCurrentProcessorNumber() } as u16;
-    let event = Event { t0, t1, a, b, name, thread, stack, cpu, kind };
+    let event = Event {
+        t0,
+        t1,
+        a,
+        b,
+        name,
+        thread,
+        stack,
+        cpu,
+        kind,
+    };
     // SAFETY: within the buffer, and this place was given to this call alone.
     unsafe {
         let slot = &*slots.add(at);
@@ -281,7 +299,14 @@ pub(super) fn waited(name: &'static str, object: u64, t0: u64) {
     let us = micros(t1 - t0);
     if us >= 2 {
         let stack = if us >= DEEP { stack() } else { 0 };
-        put(Kind::Wait, name, (t0, t1), object, CARD.with(Cell::get), stack);
+        put(
+            Kind::Wait,
+            name,
+            (t0, t1),
+            object,
+            CARD.with(Cell::get),
+            stack,
+        );
     }
 }
 
@@ -305,7 +330,14 @@ pub(super) fn kernel(name: &'static str, bytes: u64, t0: u64) {
 pub(crate) fn sent(t0: u64, fence: u64, stamp: Option<usize>, compute: bool) {
     if on() {
         let b = stamp.map_or(0, |s| s as u64 + 1) | if compute { COMPUTE } else { 0 };
-        put(Kind::Sent, "ExecuteCommandLists", (t0, ticks()), fence, b, 0);
+        put(
+            Kind::Sent,
+            "ExecuteCommandLists",
+            (t0, ticks()),
+            fence,
+            b,
+            0,
+        );
     }
 }
 
@@ -359,7 +391,12 @@ pub(crate) fn title_thread() {
     for place in &TITLES {
         match place.load(Ordering::Relaxed) {
             there if there == id => return,
-            0 if place.compare_exchange(0, id, Ordering::Relaxed, Ordering::Relaxed).is_ok() => return,
+            0 if place
+                .compare_exchange(0, id, Ordering::Relaxed, Ordering::Relaxed)
+                .is_ok() =>
+            {
+                return;
+            }
             _ => {}
         }
     }
@@ -370,7 +407,9 @@ pub(crate) fn title_thread() {
 /// on a value in memory has no event of its own).
 fn sample() {
     use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::Diagnostics::Debug::{CONTEXT, CONTEXT_CONTROL_AMD64, GetThreadContext};
+    use windows_sys::Win32::System::Diagnostics::Debug::{
+        CONTEXT, CONTEXT_CONTROL_AMD64, GetThreadContext,
+    };
     use windows_sys::Win32::System::Threading::{
         OpenThread, ResumeThread, SuspendThread, THREAD_GET_CONTEXT, THREAD_SUSPEND_RESUME,
     };
@@ -388,7 +427,8 @@ fn sample() {
                 Some(o) => o.1,
                 None => {
                     // SAFETY: a thread of our own process.
-                    let handle = unsafe { OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, 0, id) };
+                    let handle =
+                        unsafe { OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, 0, id) };
                     open.push((id, handle));
                     handle
                 }
@@ -422,11 +462,22 @@ fn sample() {
             // What lies near the instruction may be a return address; where
             // the instruction is the system's, all of it may tell something.
             let mut frames = [0usize; DEPTH];
-            let near = words.iter().copied().filter(|w| *w != 0 && (at >> 40 == 0x7f || w.abs_diff(at) < 0x1000_0000));
+            let near = words
+                .iter()
+                .copied()
+                .filter(|w| *w != 0 && (at >> 40 == 0x7f || w.abs_diff(at) < 0x1000_0000));
             for (frame, word) in frames.iter_mut().zip(near) {
                 *frame = word;
             }
-            put_of(id, Kind::Sample, "a sample", (t, t), at as u64, 0, keep(frames));
+            put_of(
+                id,
+                Kind::Sample,
+                "a sample",
+                (t, t),
+                at as u64,
+                0,
+                keep(frames),
+            );
         }
         let until = ticks() + frequency() / 4000;
         while ticks() < until {
@@ -468,7 +519,10 @@ fn parse(text: &str) -> (Option<(Vec<f64>, u64)>, &str) {
     let mut parts = text.splitn(3, ',');
     let three = (parts.next(), parts.next(), parts.next());
     if let (Some(from), Some(frames), Some(file)) = three
-        && let Ok(from) = from.split('+').map(|f| f.trim().parse::<f64>()).collect::<Result<Vec<f64>, _>>()
+        && let Ok(from) = from
+            .split('+')
+            .map(|f| f.trim().parse::<f64>())
+            .collect::<Result<Vec<f64>, _>>()
         && let Ok(frames) = frames.trim().parse::<u64>()
     {
         return (Some((from, frames)), file);
@@ -483,7 +537,11 @@ fn asked() -> Option<&'static Asked> {
     ASKED
         .get_or_init(|| {
             let file = std::env::var_os("DEKUBI_TIMELINE").filter(|v| !v.is_empty())?;
-            let number = |name: &str| std::env::var(name).ok().and_then(|v| v.trim().parse::<f64>().ok());
+            let number = |name: &str| {
+                std::env::var(name)
+                    .ok()
+                    .and_then(|v| v.trim().parse::<f64>().ok())
+            };
             let text = file.to_string_lossy();
             let (when, file) = parse(&text);
             let (after, frames) = when.unwrap_or_else(|| {
@@ -557,10 +615,19 @@ pub(crate) fn presented() {
         stage.before = Some(super::report::Threads::now());
         tracing::info!(file = %asked.file.display(), frames = asked.frames, "the timeline begins (DEKUBI_TIMELINE)");
         begin();
-        if std::thread::Builder::new().name("dekubi-sample".into()).spawn(sample).is_err() {
+        if std::thread::Builder::new()
+            .name("dekubi-sample".into())
+            .spawn(sample)
+            .is_err()
+        {
             tracing::warn!("the timeline is without samples of the title's threads");
         }
-        if asked.stall > 0.0 && std::thread::Builder::new().name("dekubi-stall".into()).spawn(watch).is_err() {
+        if asked.stall > 0.0
+            && std::thread::Builder::new()
+                .name("dekubi-stall".into())
+                .spawn(watch)
+                .is_err()
+        {
             tracing::warn!("a hang will not write the timeline");
         }
         frame();
@@ -594,7 +661,11 @@ fn watch() {
         let Some(&after) = asked.after.get(stage.made) else {
             return;
         };
-        tracing::warn!(seconds = asked.stall, frames = stage.frames, "no present: the timeline is written as it stands");
+        tracing::warn!(
+            seconds = asked.stall,
+            frames = stage.frames,
+            "no present: the timeline is written as it stands"
+        );
         write(asked, stage, after, "stall.");
         return;
     }
@@ -605,12 +676,17 @@ fn watch() {
 fn write(asked: &Asked, mut stage: std::sync::MutexGuard<'_, Stage>, after: f64, mark: &str) {
     stage.writing = true;
     let before = stage.before.take().unwrap_or_default();
-    let kind = asked.file.extension().map_or("json".into(), |e| e.to_string_lossy().into_owned());
+    let kind = asked
+        .file
+        .extension()
+        .map_or("json".into(), |e| e.to_string_lossy().into_owned());
     // Several recordings: a file each.
     let file = match (asked.after.len(), mark) {
         (1, "") => asked.file.clone(),
         (1, _) => asked.file.with_extension(format!("{mark}{kind}")),
-        _ => asked.file.with_extension(format!("{after:.0}.{mark}{kind}")),
+        _ => asked
+            .file
+            .with_extension(format!("{after:.0}.{mark}{kind}")),
     };
     drop(stage);
     let write = move || {
@@ -624,7 +700,11 @@ fn write(asked: &Asked, mut stage: std::sync::MutexGuard<'_, Stage>, after: f64,
         (stage.began, stage.frames, stage.writing) = (false, 0, false);
         stage.made += 1;
     };
-    if std::thread::Builder::new().name("dekubi-timeline".into()).spawn(write).is_err() {
+    if std::thread::Builder::new()
+        .name("dekubi-timeline".into())
+        .spawn(write)
+        .is_err()
+    {
         tracing::warn!("no thread to write the timeline");
     }
 }
@@ -685,7 +765,8 @@ pub(super) fn end() -> Data {
     let count = NEXT_STACK.swap(0, Ordering::SeqCst).min(STACKS);
     // SAFETY: that many were given out; each was written before the event
     // that names it.
-    let stacks = unsafe { std::slice::from_raw_parts(STACK.load(Ordering::Acquire), count) }.to_vec();
+    let stacks =
+        unsafe { std::slice::from_raw_parts(STACK.load(Ordering::Acquire), count) }.to_vec();
     Data {
         events,
         stacks,
@@ -728,8 +809,14 @@ mod tests {
 
     #[test]
     fn a_timeline_is_asked_for_by_seconds_frames_and_a_file() {
-        assert_eq!(parse("120,20,D:/a.json"), (Some((vec![120.0], 20)), "D:/a.json"));
-        assert_eq!(parse("120+130.5,20,D:/a,b.json"), (Some((vec![120.0, 130.5], 20)), "D:/a,b.json"));
+        assert_eq!(
+            parse("120,20,D:/a.json"),
+            (Some((vec![120.0], 20)), "D:/a.json")
+        );
+        assert_eq!(
+            parse("120+130.5,20,D:/a,b.json"),
+            (Some((vec![120.0, 130.5], 20)), "D:/a,b.json")
+        );
         assert_eq!(parse("D:/a,1,2.json"), (None, "D:/a,1,2.json"));
         assert_eq!(parse("D:/a.json"), (None, "D:/a.json"));
     }

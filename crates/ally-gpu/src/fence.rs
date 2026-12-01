@@ -71,9 +71,10 @@ pub(crate) extern "system" fn create(
         flags,
         waiters: Mutex::new(Vec::new()),
     });
-    LIVE.lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert((&raw const fence.value) as usize, &raw const *fence as usize);
+    LIVE.lock().unwrap_or_else(|e| e.into_inner()).insert(
+        (&raw const fence.value) as usize,
+        &raw const *fence as usize,
+    );
     object::hand_out(FENCE, fence, iid, &FENCE_IIDS, out)
 }
 
@@ -128,7 +129,11 @@ impl FenceRef {
 #[cfg(windows)]
 impl Clone for FenceRef {
     fn clone(&self) -> Self {
-        if self.0 == 0 { Self(0) } else { Self::retain(self.as_this()) }
+        if self.0 == 0 {
+            Self(0)
+        } else {
+            Self::retain(self.as_this())
+        }
     }
 }
 
@@ -219,7 +224,12 @@ fn block_until(this: This, value: u64) -> HRESULT {
         if let Some(limit) = limit
             && waited >= limit
         {
-            tracing::warn!(value, current, ?waited, "blocking fence wait gave up (DEKUBI_FENCE_WAIT_MS)");
+            tracing::warn!(
+                value,
+                current,
+                ?waited,
+                "blocking fence wait gave up (DEKUBI_FENCE_WAIT_MS)"
+            );
             return WAIT_FAILED;
         }
         if !forced && waited >= FORCE_AFTER {
@@ -235,7 +245,12 @@ fn block_until(this: This, value: u64) -> HRESULT {
         }
         if waited >= told + Duration::from_secs(5) {
             told = waited;
-            tracing::warn!(value, current, ?waited, "a blocking fence wait is still waiting");
+            tracing::warn!(
+                value,
+                current,
+                ?waited,
+                "a blocking fence wait is still waiting"
+            );
         }
         // SAFETY: waits on the fence's value until a signal wakes it
         // (`WakeByAddressAll` in `set`) or 10 ms pass.
@@ -473,7 +488,8 @@ mod tests {
         let wait = slot::<extern "system" fn(This, u64, *mut c_void) -> HRESULT>(f, 0x48);
         let at = slot::<extern "system" fn(This) -> u64>(f, 0x60)(f) as *mut u8;
         // SAFETY: plain auto-reset events.
-        let events = [(); 2].map(|()| unsafe { CreateEventW(std::ptr::null(), 0, 0, std::ptr::null()) });
+        let events =
+            [(); 2].map(|()| unsafe { CreateEventW(std::ptr::null(), 0, 0, std::ptr::null()) });
         assert!(events.iter().all(|e| !e.is_null()));
         assert_eq!(wait(f, 5, events[0]), S_OK);
         assert_eq!(wait(f, 9, events[1]), S_OK);

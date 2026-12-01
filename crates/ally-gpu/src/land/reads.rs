@@ -26,7 +26,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use windows_sys::Win32::Foundation::{EXCEPTION_ACCESS_VIOLATION, NTSTATUS};
 use windows_sys::Win32::System::Diagnostics::Debug::{
-    AddVectoredExceptionHandler, EXCEPTION_CONTINUE_EXECUTION, EXCEPTION_CONTINUE_SEARCH, EXCEPTION_POINTERS,
+    AddVectoredExceptionHandler, EXCEPTION_CONTINUE_EXECUTION, EXCEPTION_CONTINUE_SEARCH,
+    EXCEPTION_POINTERS,
 };
 use windows_sys::Win32::System::Memory::{
     MEM_COMMIT, MEMORY_BASIC_INFORMATION, PAGE_NOACCESS, VirtualProtect, VirtualQuery,
@@ -92,7 +93,10 @@ fn query(at: usize) -> Option<(u32, usize)> {
     if got == 0 || info.State != MEM_COMMIT {
         return None;
     }
-    Some((info.Protect, info.BaseAddress as usize + info.RegionSize - at))
+    Some((
+        info.Protect,
+        info.BaseAddress as usize + info.RegionSize - at,
+    ))
 }
 
 /// Page `page` gets protection `old` back if it is no-access still; whether
@@ -112,7 +116,9 @@ fn open(page: usize, old: u32) -> bool {
 pub(super) fn watch(put: &[(usize, usize)]) {
     let mut pages: Vec<usize> = put.iter().map(|&(at, _)| at / PAGE).collect();
     pages.dedup();
-    pages.retain(|&p| p % (super::BLOCK / PAGE) != 0 && !crate::watch::guarded(p * PAGE, p * PAGE + PAGE));
+    pages.retain(|&p| {
+        p % (super::BLOCK / PAGE) != 0 && !crate::watch::guarded(p * PAGE, p * PAGE + PAGE)
+    });
     if pages.is_empty() {
         return;
     }
@@ -136,7 +142,16 @@ pub(super) fn watch(put: &[(usize, usize)]) {
         let mut was = 0;
         // SAFETY: committed pages of title memory; the fault handler below
         // gives each its protection back when it is touched.
-        if old != PAGE_NOACCESS && unsafe { VirtualProtect((first * PAGE) as *const _, n * PAGE, PAGE_NOACCESS, &mut was) } != 0 {
+        if old != PAGE_NOACCESS
+            && unsafe {
+                VirtualProtect(
+                    (first * PAGE) as *const _,
+                    n * PAGE,
+                    PAGE_NOACCESS,
+                    &mut was,
+                )
+            } != 0
+        {
             for page in first..first + n {
                 kept.insert(page, (old, frame));
                 region(page, 0, 1);
@@ -151,7 +166,10 @@ pub(super) fn watch(put: &[(usize, usize)]) {
 /// opened, as never touched.
 pub(super) fn again(at: usize, len: usize) {
     let mut kept = kept();
-    let pages: Vec<(usize, u32)> = kept.range(at / PAGE..(at + len).div_ceil(PAGE)).map(|(&p, &(old, _))| (p, old)).collect();
+    let pages: Vec<(usize, u32)> = kept
+        .range(at / PAGE..(at + len).div_ceil(PAGE))
+        .map(|(&p, &(old, _))| (p, old))
+        .collect();
     for (page, old) in pages {
         kept.remove(&page);
         if open(page, old) {
@@ -168,9 +186,11 @@ fn ours() -> (usize, usize) {
     static OURS: OnceLock<(usize, usize)> = OnceLock::new();
     *OURS.get_or_init(|| {
         use windows_sys::Win32::System::LibraryLoader::{
-            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, GetModuleHandleExW,
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            GetModuleHandleExW,
         };
-        const FLAGS: u32 = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
+        const FLAGS: u32 =
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
         let mut module = std::ptr::null_mut();
         // SAFETY: an address of ours, and room for the answer.
         if unsafe { GetModuleHandleExW(FLAGS, ours as *const u16, &mut module) } == 0 {
@@ -209,7 +229,11 @@ unsafe extern "system" fn on_fault(info: *mut EXCEPTION_POINTERS) -> i32 {
         // Another thread opened it first: a read goes on. A write is the
         // guards' to look at, if it is not writable now.
         let readable = query(at).is_some_and(|q| q.0 != PAGE_NOACCESS);
-        return if !write && readable { EXCEPTION_CONTINUE_EXECUTION } else { EXCEPTION_CONTINUE_SEARCH };
+        return if !write && readable {
+            EXCEPTION_CONTINUE_EXECUTION
+        } else {
+            EXCEPTION_CONTINUE_SEARCH
+        };
     };
     let opened = open(at / PAGE, old);
     drop(kept);
@@ -229,7 +253,17 @@ unsafe extern "system" fn on_fault(info: *mut EXCEPTION_POINTERS) -> i32 {
         1,
     );
     count(n::FRAMES, crate::frame::current().saturating_sub(frame));
-    region(at / PAGE, if by_us { 4 } else if write { 3 } else { 2 }, 1);
+    region(
+        at / PAGE,
+        if by_us {
+            4
+        } else if write {
+            3
+        } else {
+            2
+        },
+        1,
+    );
     EXCEPTION_CONTINUE_EXECUTION
 }
 
@@ -238,7 +272,10 @@ pub(super) fn log(frames: f64) {
     if !on() {
         return;
     }
-    let c: Vec<u64> = COUNTS.iter().map(|c| c.swap(0, Ordering::Relaxed)).collect();
+    let c: Vec<u64> = COUNTS
+        .iter()
+        .map(|c| c.swap(0, Ordering::Relaxed))
+        .collect();
     let touched = c[n::READ] + c[n::WRITTEN] + c[n::OURS_READ] + c[n::OURS_WRITTEN];
     let f = |i: usize| c[i] as f64 / frames;
     tracing::info!(
@@ -254,9 +291,18 @@ pub(super) fn log(frames: f64) {
         f(n::AGAIN),
         f(n::LOST),
         kept().len(),
-        if touched == 0 { 0.0 } else { c[n::FRAMES] as f64 / touched as f64 },
+        if touched == 0 {
+            0.0
+        } else {
+            c[n::FRAMES] as f64 / touched as f64
+        },
     );
-    let r: Vec<(usize, [u64; 5])> = REGIONS.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(&k, &v)| (k, v)).collect();
+    let r: Vec<(usize, [u64; 5])> = REGIONS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .map(|(&k, &v)| (k, v))
+        .collect();
     // Runs of MiB next to each other with no touch by other code count as one.
     let mut never: Vec<(usize, usize, u64, u64)> = Vec::new();
     for &(k, v) in &r {
@@ -275,17 +321,44 @@ pub(super) fn log(frames: f64) {
     let all: u64 = r.iter().map(|(_, v)| v[0]).sum();
     let left: u64 = never.iter().map(|n| n.2).sum();
     never.sort_by_key(|n| std::cmp::Reverse(n.2));
-    let list: Vec<String> =
-        never.iter().take(16).map(|n| format!("{:#x}+{:#x} {}/{}", n.0 * REGION, (n.1 - n.0) * REGION, n.3, n.2)).collect();
+    let list: Vec<String> = never
+        .iter()
+        .take(16)
+        .map(|n| {
+            format!(
+                "{:#x}+{:#x} {}/{}",
+                n.0 * REGION,
+                (n.1 - n.0) * REGION,
+                n.3,
+                n.2
+            )
+        })
+        .collect();
     let mut read: Vec<&(usize, [u64; 5])> = r.iter().filter(|(_, v)| v[2] + v[3] != 0).collect();
     read.sort_by_key(|(_, v)| std::cmp::Reverse(v[0]));
-    let read: Vec<String> =
-        read.iter().take(8).map(|(k, v)| format!("{:#x} {} read {} written {} again {}", k * REGION, v[0], v[2], v[3], v[1])).collect();
+    let read: Vec<String> = read
+        .iter()
+        .take(8)
+        .map(|(k, v)| {
+            format!(
+                "{:#x} {} read {} written {} again {}",
+                k * REGION,
+                v[0],
+                v[2],
+                v[3],
+                v[1]
+            )
+        })
+        .collect();
     tracing::info!(
         "landed MiB never touched by other code since the start (DEKUBI_LAND_READS=1): {} of {} pages watched ({:.0}%),          biggest (range, landed in again untouched/watched): {}; most watched of the touched: {}",
         left,
         all,
-        if all == 0 { 0.0 } else { left as f64 * 100.0 / all as f64 },
+        if all == 0 {
+            0.0
+        } else {
+            left as f64 * 100.0 / all as f64
+        },
         list.join(", "),
         read.join(", "),
     );
@@ -294,7 +367,9 @@ pub(super) fn log(frames: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc};
+    use windows_sys::Win32::System::Memory::{
+        MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc,
+    };
 
     fn snapshot() -> Vec<u64> {
         COUNTS.iter().map(|c| c.load(Ordering::Relaxed)).collect()
@@ -303,13 +378,25 @@ mod tests {
     #[test]
     fn a_landed_page_is_counted_when_read_and_when_landed_in_again() {
         // SAFETY: fresh memory of our own, never let go.
-        let block = unsafe { VirtualAlloc(std::ptr::null(), 5 * PAGE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE) } as usize;
+        let block = unsafe {
+            VirtualAlloc(
+                std::ptr::null(),
+                5 * PAGE,
+                MEM_COMMIT | MEM_RESERVE,
+                PAGE_READWRITE,
+            )
+        } as usize;
         assert_ne!(block, 0);
         // SAFETY: as above.
         unsafe { std::ptr::write_bytes(block as *mut u8, 7, 5 * PAGE) };
         let at = block + PAGE;
         let before = snapshot();
-        watch(&[(block, 8), (at, 16), (at + PAGE + 8, 8), (at + 2 * PAGE, PAGE)]);
+        watch(&[
+            (block, 8),
+            (at, 16),
+            (at + PAGE + 8, 8),
+            (at + 2 * PAGE, PAGE),
+        ]);
         assert_eq!(query(block).unwrap().0, PAGE_READWRITE);
         assert_eq!(query(at).unwrap().0, PAGE_NOACCESS);
         assert_eq!(query(at + 3 * PAGE).unwrap().0, PAGE_READWRITE);
@@ -327,6 +414,11 @@ mod tests {
         assert_eq!(d(n::OURS_WRITTEN), 1);
         assert_eq!(d(n::AGAIN), 1);
         assert_eq!(d(n::LOST), 0);
-        assert!(kept().range(block / PAGE..block / PAGE + 5).next().is_none());
+        assert!(
+            kept()
+                .range(block / PAGE..block / PAGE + 5)
+                .next()
+                .is_none()
+        );
     }
 }

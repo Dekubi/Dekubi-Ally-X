@@ -71,7 +71,10 @@ pub extern "C" fn curl_free(p: *mut c_void) {
     unsafe {
         let base = p.cast::<u8>().sub(8);
         let len = usize::from_le_bytes(base.cast::<[u8; 8]>().read());
-        drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(base, 8 + len)));
+        drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(
+            base,
+            8 + len,
+        )));
     }
 }
 
@@ -81,10 +84,24 @@ pub extern "C" fn curl_global_init(_flags: c_long) -> Code {
     tracing::info!("XCurl: initialized (offline: every transfer fails to resolve its host)");
     CURLE_OK
 }
-pub extern "C" fn curl_global_init_mem(_flags: c_long, _m: Ptr, _f: Ptr, _r: Ptr, _s: Ptr, _c: Ptr) -> Code {
+pub extern "C" fn curl_global_init_mem(
+    _flags: c_long,
+    _m: Ptr,
+    _f: Ptr,
+    _r: Ptr,
+    _s: Ptr,
+    _c: Ptr,
+) -> Code {
     curl_global_init(0)
 }
-pub extern "C" fn xcurl_global_init_mem(_flags: c_long, _m: Ptr, _f: Ptr, _r: Ptr, _s: Ptr, _c: Ptr) -> Code {
+pub extern "C" fn xcurl_global_init_mem(
+    _flags: c_long,
+    _m: Ptr,
+    _f: Ptr,
+    _r: Ptr,
+    _s: Ptr,
+    _c: Ptr,
+) -> Code {
     curl_global_init(0)
 }
 pub extern "C" fn curl_global_cleanup() {}
@@ -92,7 +109,11 @@ pub extern "C" fn xcurl_global_suspend() {}
 pub extern "C" fn xcurl_global_resume() {}
 pub extern "C" fn xcurl_global_set_request_limit(_limit: c_uint) {}
 /// `CURLSSLSET_OK`: the one backend there is.
-pub extern "C" fn curl_global_sslset(_id: c_int, _name: *const c_char, avail: *mut *const c_void) -> c_int {
+pub extern "C" fn curl_global_sslset(
+    _id: c_int,
+    _name: *const c_char,
+    avail: *mut *const c_void,
+) -> c_int {
     if !avail.is_null() {
         // SAFETY: the title's out parameter: an empty list.
         unsafe { avail.write(EMPTY.as_ptr().cast()) };
@@ -166,7 +187,11 @@ fn fail(e: &Easy) -> Code {
         let message = OFFLINE.to_bytes_with_nul();
         // SAFETY: the title's buffer of `CURL_ERROR_SIZE` bytes.
         unsafe {
-            std::ptr::copy_nonoverlapping(message.as_ptr(), e.error_buffer as *mut u8, message.len().min(CURL_ERROR_SIZE));
+            std::ptr::copy_nonoverlapping(
+                message.as_ptr(),
+                e.error_buffer as *mut u8,
+                message.len().min(CURL_ERROR_SIZE),
+            );
         }
     }
     CURLE_COULDNT_RESOLVE_HOST
@@ -187,7 +212,8 @@ pub extern "C" fn curl_easy_getinfo(h: *mut Easy, info: c_int, out: *mut c_void)
         match (info, info & CURLINFO_TYPEMASK) {
             (CURLINFO_PRIVATE, _) => out.cast::<usize>().write(e.private),
             (CURLINFO_EFFECTIVE_URL, _) => {
-                out.cast::<*const c_char>().write(e.url.as_deref().map_or(c"".as_ptr(), CStr::as_ptr));
+                out.cast::<*const c_char>()
+                    .write(e.url.as_deref().map_or(c"".as_ptr(), CStr::as_ptr));
             }
             (_, CURLINFO_STRING) => out.cast::<*const c_char>().write(c"".as_ptr()),
             (_, CURLINFO_LONG) => out.cast::<c_long>().write(0),
@@ -229,10 +255,14 @@ fn unescape(bytes: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        let hex = bytes.get(i + 1..i + 3).filter(|h| h.iter().all(u8::is_ascii_hexdigit));
+        let hex = bytes
+            .get(i + 1..i + 3)
+            .filter(|h| h.iter().all(u8::is_ascii_hexdigit));
         match (bytes[i], hex) {
             (b'%', Some(h)) => {
-                out.push(u8::from_str_radix(std::str::from_utf8(h).unwrap_or("0"), 16).unwrap_or(0));
+                out.push(
+                    u8::from_str_radix(std::str::from_utf8(h).unwrap_or("0"), 16).unwrap_or(0),
+                );
                 i += 3;
             }
             (b, _) => {
@@ -262,7 +292,12 @@ pub extern "C" fn curl_easy_escape(_h: *mut Easy, s: *const c_char, len: c_int) 
 pub extern "C" fn curl_escape(s: *const c_char, len: c_int) -> *mut c_char {
     curl_easy_escape(std::ptr::null_mut(), s, len)
 }
-pub extern "C" fn curl_easy_unescape(_h: *mut Easy, s: *const c_char, len: c_int, out_len: *mut c_int) -> *mut c_char {
+pub extern "C" fn curl_easy_unescape(
+    _h: *mut Easy,
+    s: *const c_char,
+    len: c_int,
+    out_len: *mut c_int,
+) -> *mut c_char {
     let Some(b) = input(s, len) else {
         return std::ptr::null_mut();
     };
@@ -294,7 +329,10 @@ pub extern "C" fn curl_slist_append(list: *mut Slist, s: *const c_char) -> *mut 
     let Some(s) = text(s) else {
         return std::ptr::null_mut();
     };
-    let node = Box::into_raw(Box::new(Slist { data: give(s.to_bytes()), next: std::ptr::null_mut() }));
+    let node = Box::into_raw(Box::new(Slist {
+        data: give(s.to_bytes()),
+        next: std::ptr::null_mut(),
+    }));
     if list.is_null() {
         return node;
     }
@@ -365,7 +403,14 @@ pub extern "C" fn curl_mime_filedata(_p: Ptr, _s: *const c_char) -> Code {
 pub extern "C" fn curl_mime_data(_p: Ptr, _data: *const c_char, _size: usize) -> Code {
     CURLE_OK
 }
-pub extern "C" fn curl_mime_data_cb(_p: Ptr, _size: i64, _read: Ptr, _seek: Ptr, _free: Ptr, _arg: Ptr) -> Code {
+pub extern "C" fn curl_mime_data_cb(
+    _p: Ptr,
+    _size: i64,
+    _read: Ptr,
+    _seek: Ptr,
+    _free: Ptr,
+    _arg: Ptr,
+) -> Code {
     CURLE_OK
 }
 /// The subpart's MIME belongs to the part from now on, as libcurl has it;
@@ -420,7 +465,11 @@ pub extern "C" fn curl_multi_init() -> *mut Multi {
     Box::into_raw(Box::new(Multi {
         handles: Vec::new(),
         messages: VecDeque::new(),
-        current: Message { msg: 0, easy: std::ptr::null_mut(), result: 0 },
+        current: Message {
+            msg: 0,
+            easy: std::ptr::null_mut(),
+            result: 0,
+        },
     }))
 }
 pub extern "C" fn curl_multi_cleanup(m: *mut Multi) -> MultiCode {
@@ -462,7 +511,11 @@ pub extern "C" fn curl_multi_perform(m: *mut Multi, running: *mut c_int) -> Mult
         if !*done {
             *done = true;
             let result = easy(*e).map_or(CURLE_COULDNT_RESOLVE_HOST, |e| fail(e));
-            m.messages.push_back(Message { msg: CURLMSG_DONE, easy: *e, result: result as usize });
+            m.messages.push_back(Message {
+                msg: CURLMSG_DONE,
+                easy: *e,
+                result: result as usize,
+            });
         }
     }
     if !running.is_null() {
@@ -489,7 +542,13 @@ pub extern "C" fn curl_multi_info_read(m: *mut Multi, left: *mut c_int) -> *mut 
     }
 }
 /// Nothing is ever in flight: no descriptor is ready, at once.
-pub extern "C" fn curl_multi_wait(m: *mut Multi, _fds: Ptr, _n: c_uint, _timeout_ms: c_int, ready: *mut c_int) -> MultiCode {
+pub extern "C" fn curl_multi_wait(
+    m: *mut Multi,
+    _fds: Ptr,
+    _n: c_uint,
+    _timeout_ms: c_int,
+    ready: *mut c_int,
+) -> MultiCode {
     if m.is_null() {
         return CURLM_BAD_HANDLE;
     }
@@ -499,14 +558,28 @@ pub extern "C" fn curl_multi_wait(m: *mut Multi, _fds: Ptr, _n: c_uint, _timeout
     }
     CURLM_OK
 }
-pub extern "C" fn curl_multi_poll(m: *mut Multi, fds: Ptr, n: c_uint, timeout_ms: c_int, ready: *mut c_int) -> MultiCode {
+pub extern "C" fn curl_multi_poll(
+    m: *mut Multi,
+    fds: Ptr,
+    n: c_uint,
+    timeout_ms: c_int,
+    ready: *mut c_int,
+) -> MultiCode {
     curl_multi_wait(m, fds, n, timeout_ms, ready)
 }
 pub extern "C" fn curl_multi_wakeup(m: *mut Multi) -> MultiCode {
-    if m.is_null() { CURLM_BAD_HANDLE } else { CURLM_OK }
+    if m.is_null() {
+        CURLM_BAD_HANDLE
+    } else {
+        CURLM_OK
+    }
 }
 pub extern "C" fn curl_multi_setopt(m: *mut Multi, _option: c_int, _value: usize) -> MultiCode {
-    if m.is_null() { CURLM_BAD_HANDLE } else { CURLM_OK }
+    if m.is_null() {
+        CURLM_BAD_HANDLE
+    } else {
+        CURLM_OK
+    }
 }
 pub extern "C" fn curl_multi_strerror(code: MultiCode) -> *const c_char {
     match code {
@@ -537,7 +610,12 @@ pub extern "C" fn curl_share_cleanup(s: *mut u8) -> c_int {
     0
 }
 pub extern "C" fn curl_share_strerror(code: c_int) -> *const c_char {
-    if code == 0 { c"No error" } else { c"Invalid share handle" }.as_ptr()
+    if code == 0 {
+        c"No error"
+    } else {
+        c"Invalid share handle"
+    }
+    .as_ptr()
 }
 
 // The URL API: a URL kept as its parts.
@@ -575,16 +653,28 @@ impl Url {
         let Some((scheme, rest)) = url.split_once("://") else {
             return false;
         };
-        let (rest, fragment) = rest.split_once('#').map_or((rest, None), |(a, b)| (a, Some(b)));
-        let (rest, query) = rest.split_once('?').map_or((rest, None), |(a, b)| (a, Some(b)));
-        let (authority, path) = rest.find('/').map_or((rest, "/"), |i| (&rest[..i], &rest[i..]));
-        let (user_info, host_port) = authority.rsplit_once('@').map_or((None, authority), |(a, b)| (Some(a), b));
+        let (rest, fragment) = rest
+            .split_once('#')
+            .map_or((rest, None), |(a, b)| (a, Some(b)));
+        let (rest, query) = rest
+            .split_once('?')
+            .map_or((rest, None), |(a, b)| (a, Some(b)));
+        let (authority, path) = rest
+            .find('/')
+            .map_or((rest, "/"), |i| (&rest[..i], &rest[i..]));
+        let (user_info, host_port) = authority
+            .rsplit_once('@')
+            .map_or((None, authority), |(a, b)| (Some(a), b));
         let (user, password) = match user_info {
-            Some(u) => u.split_once(':').map_or((Some(u), None), |(a, b)| (Some(a), Some(b))),
+            Some(u) => u
+                .split_once(':')
+                .map_or((Some(u), None), |(a, b)| (Some(a), Some(b))),
             None => (None, None),
         };
         let (host, port) = match host_port.rsplit_once(':') {
-            Some((h, p)) if !p.contains(']') && p.bytes().all(|b| b.is_ascii_digit()) => (h, Some(p)),
+            Some((h, p)) if !p.contains(']') && p.bytes().all(|b| b.is_ascii_digit()) => {
+                (h, Some(p))
+            }
             _ => (host_port, None),
         };
         if host.is_empty() {
@@ -651,7 +741,12 @@ pub extern "C" fn curl_url_dup(u: *mut Url) -> *mut Url {
 }
 /// `curl_url_set(url, part, content, flags)`: a whole URL is split into its
 /// parts; null content clears a part.
-pub extern "C" fn curl_url_set(u: *mut Url, what: c_int, content: *const c_char, _flags: c_uint) -> UrlCode {
+pub extern "C" fn curl_url_set(
+    u: *mut Url,
+    what: c_int,
+    content: *const c_char,
+    _flags: c_uint,
+) -> UrlCode {
     let Some(u) = url(u) else {
         return CURLUE_BAD_HANDLE;
     };
@@ -674,7 +769,12 @@ pub extern "C" fn curl_url_set(u: *mut Url, what: c_int, content: *const c_char,
 }
 /// `curl_url_get(url, part, out, flags)`: a copy the title frees with
 /// `curl_free`, or the "no such part" code.
-pub extern "C" fn curl_url_get(u: *mut Url, what: c_int, out: *mut *mut c_char, _flags: c_uint) -> UrlCode {
+pub extern "C" fn curl_url_get(
+    u: *mut Url,
+    what: c_int,
+    out: *mut *mut c_char,
+    _flags: c_uint,
+) -> UrlCode {
     let Some(u) = url(u) else {
         return CURLUE_BAD_HANDLE;
     };
@@ -741,7 +841,8 @@ unsafe impl<T> Sync for Shared<T> {}
 unsafe impl<T> Send for Shared<T> {}
 
 pub extern "C" fn curl_version_info(_age: c_int) -> *const VersionInfo {
-    static PROTOCOLS: Shared<[*const c_char; 3]> = Shared([c"http".as_ptr(), c"https".as_ptr(), std::ptr::null()]);
+    static PROTOCOLS: Shared<[*const c_char; 3]> =
+        Shared([c"http".as_ptr(), c"https".as_ptr(), std::ptr::null()]);
     static INFO: OnceLock<Shared<VersionInfo>> = OnceLock::new();
     let null = std::ptr::null();
     let info = INFO.get_or_init(|| {
@@ -860,20 +961,47 @@ mod tests {
         assert_eq!(curl_global_init(3), CURLE_OK);
         let e = curl_easy_init();
         let mut errors = [0u8; CURL_ERROR_SIZE];
-        assert_eq!(curl_easy_setopt(e, CURLOPT_ERRORBUFFER, errors.as_mut_ptr() as usize), CURLE_OK);
+        assert_eq!(
+            curl_easy_setopt(e, CURLOPT_ERRORBUFFER, errors.as_mut_ptr() as usize),
+            CURLE_OK
+        );
         assert_eq!(curl_easy_setopt(e, CURLOPT_PRIVATE, 0x77), CURLE_OK);
-        assert_eq!(curl_easy_setopt(e, CURLOPT_URL, c"https://example.com/x".as_ptr() as usize), CURLE_OK);
+        assert_eq!(
+            curl_easy_setopt(e, CURLOPT_URL, c"https://example.com/x".as_ptr() as usize),
+            CURLE_OK
+        );
         assert_eq!(curl_easy_setopt(e, 13, 30), CURLE_OK, "a timeout");
         assert_eq!(curl_easy_perform(e), CURLE_COULDNT_RESOLVE_HOST);
-        assert!(CStr::from_bytes_until_nul(&errors).unwrap().to_bytes().starts_with(b"Could not resolve host"));
-        let (mut private, mut code, mut effective) = (0usize, 9 as c_long, std::ptr::null::<c_char>());
-        assert_eq!(curl_easy_getinfo(e, CURLINFO_PRIVATE, (&raw mut private).cast()), CURLE_OK);
-        assert_eq!(curl_easy_getinfo(e, CURLINFO_LONG + 2, (&raw mut code).cast()), CURLE_OK);
-        assert_eq!(curl_easy_getinfo(e, CURLINFO_EFFECTIVE_URL, (&raw mut effective).cast()), CURLE_OK);
+        assert!(
+            CStr::from_bytes_until_nul(&errors)
+                .unwrap()
+                .to_bytes()
+                .starts_with(b"Could not resolve host")
+        );
+        let (mut private, mut code, mut effective) =
+            (0usize, 9 as c_long, std::ptr::null::<c_char>());
+        assert_eq!(
+            curl_easy_getinfo(e, CURLINFO_PRIVATE, (&raw mut private).cast()),
+            CURLE_OK
+        );
+        assert_eq!(
+            curl_easy_getinfo(e, CURLINFO_LONG + 2, (&raw mut code).cast()),
+            CURLE_OK
+        );
+        assert_eq!(
+            curl_easy_getinfo(e, CURLINFO_EFFECTIVE_URL, (&raw mut effective).cast()),
+            CURLE_OK
+        );
         assert_eq!((private, code), (0x77, 0));
-        assert_eq!(text(effective).unwrap().to_bytes(), b"https://example.com/x");
+        assert_eq!(
+            text(effective).unwrap().to_bytes(),
+            b"https://example.com/x"
+        );
         let copy = curl_easy_duphandle(e);
-        assert_eq!(curl_easy_getinfo(copy, CURLINFO_PRIVATE, (&raw mut private).cast()), CURLE_OK);
+        assert_eq!(
+            curl_easy_getinfo(copy, CURLINFO_PRIVATE, (&raw mut private).cast()),
+            CURLE_OK
+        );
         assert_eq!(private, 0x77);
         curl_easy_cleanup(copy);
         curl_easy_cleanup(e);
@@ -899,12 +1027,18 @@ mod tests {
             }
             // SAFETY: valid until the next call.
             let msg = unsafe { *msg };
-            assert_eq!((msg.msg, msg.result as c_int), (CURLMSG_DONE, CURLE_COULDNT_RESOLVE_HOST));
+            assert_eq!(
+                (msg.msg, msg.result as c_int),
+                (CURLMSG_DONE, CURLE_COULDNT_RESOLVE_HOST)
+            );
             seen.push(msg.easy);
         }
         assert_eq!((seen, left), (vec![a, b], 0));
         let mut ready = 9;
-        assert_eq!(curl_multi_poll(m, std::ptr::null(), 0, 1000, &mut ready), CURLM_OK);
+        assert_eq!(
+            curl_multi_poll(m, std::ptr::null(), 0, 1000, &mut ready),
+            CURLM_OK
+        );
         assert_eq!(ready, 0);
         assert_eq!(curl_multi_perform(m, &mut running), CURLM_OK, "nothing new");
         assert!(curl_multi_info_read(m, &mut left).is_null());
@@ -926,9 +1060,20 @@ mod tests {
         }
         curl_slist_free_all(list);
 
-        assert_eq!(taken(curl_easy_escape(std::ptr::null_mut(), c"a b/é".as_ptr(), 0)), "a%20b%2F%C3%A9");
+        assert_eq!(
+            taken(curl_easy_escape(std::ptr::null_mut(), c"a b/é".as_ptr(), 0)),
+            "a%20b%2F%C3%A9"
+        );
         let mut n = 0;
-        assert_eq!(taken(curl_easy_unescape(std::ptr::null_mut(), c"a%20b%2f".as_ptr(), 0, &mut n)), "a b/");
+        assert_eq!(
+            taken(curl_easy_unescape(
+                std::ptr::null_mut(),
+                c"a%20b%2f".as_ptr(),
+                0,
+                &mut n
+            )),
+            "a b/"
+        );
         assert_eq!(n, 4);
 
         let u = curl_url();
@@ -936,7 +1081,10 @@ mod tests {
         assert_eq!(curl_url_set(u, URL, input.as_ptr(), 0), CURLUE_OK);
         let get = |what| {
             let mut out = std::ptr::null_mut();
-            (curl_url_get(u, what, &mut out, 0), (!out.is_null()).then(|| taken(out)))
+            (
+                curl_url_get(u, what, &mut out, 0),
+                (!out.is_null()).then(|| taken(out)),
+            )
         };
         assert_eq!(get(5), (CURLUE_OK, Some("example.com".into())));
         assert_eq!(get(6), (CURLUE_OK, Some("8443".into())));
@@ -944,7 +1092,10 @@ mod tests {
         assert_eq!(get(URL), (CURLUE_OK, Some(input.to_str().unwrap().into())));
         assert_eq!(curl_url_set(u, 6, std::ptr::null(), 0), CURLUE_OK);
         assert_eq!(get(6), (15, None), "CURLUE_NO_PORT");
-        assert_eq!(curl_url_set(u, URL, c"not a url".as_ptr(), 0), CURLUE_MALFORMED_INPUT);
+        assert_eq!(
+            curl_url_set(u, URL, c"not a url".as_ptr(), 0),
+            CURLUE_MALFORMED_INPUT
+        );
         assert_eq!(get(42).0, CURLUE_UNKNOWN_PART);
         curl_url_cleanup(u);
 
@@ -952,6 +1103,9 @@ mod tests {
         let info = unsafe { &*curl_version_info(5) };
         assert_eq!(text(info.version).unwrap().to_bytes(), b"7.76.0");
         // SAFETY: the protocol list is NULL-terminated.
-        assert_eq!(text(unsafe { *info.protocols }).unwrap().to_bytes(), b"http");
+        assert_eq!(
+            text(unsafe { *info.protocols }).unwrap().to_bytes(),
+            b"http"
+        );
     }
 }

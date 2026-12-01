@@ -242,18 +242,18 @@ static CAPTURE_VTABLE: Methods<26> = with_spare([
     missing::<3> as *const (),    // 0x18 diagnostic screenshot
     missing::<4> as *const (),    // 0x20 diagnostic clip
     take_screenshot as *const (), // 0x28
-    missing::<6> as *const (), // 0x30 XAppCaptureOpenScreenshotStream
-    missing::<7> as *const (), // 0x38 XAppCaptureReadScreenshotStream
-    missing::<8> as *const (), // 0x40 XAppCaptureCloseScreenshotStream
-    missing::<9> as *const (), // 0x48 XAppCaptureEnableRecord
-    missing::<10> as *const (), // 0x50 XAppCaptureDisableRecord
-    missing::<11> as *const (), // 0x58 XAppCaptureGetVideoCaptureSettings
-    missing::<12> as *const (), // 0x60 XAppCaptureRecordTimespan
-    missing::<13> as *const (), // 0x68 XAppCaptureReadLocalStream
-    missing::<14> as *const (), // 0x70 XAppCaptureCloseLocalStream
-    missing::<15> as *const (), // 0x78 XAppCaptureStartUserRecord
-    missing::<16> as *const (), // 0x80 XAppCaptureStopUserRecord
-    missing::<17> as *const (), // 0x88 XAppCaptureCancelUserRecord
+    missing::<6> as *const (),    // 0x30 XAppCaptureOpenScreenshotStream
+    missing::<7> as *const (),    // 0x38 XAppCaptureReadScreenshotStream
+    missing::<8> as *const (),    // 0x40 XAppCaptureCloseScreenshotStream
+    missing::<9> as *const (),    // 0x48 XAppCaptureEnableRecord
+    missing::<10> as *const (),   // 0x50 XAppCaptureDisableRecord
+    missing::<11> as *const (),   // 0x58 XAppCaptureGetVideoCaptureSettings
+    missing::<12> as *const (),   // 0x60 XAppCaptureRecordTimespan
+    missing::<13> as *const (),   // 0x68 XAppCaptureReadLocalStream
+    missing::<14> as *const (),   // 0x70 XAppCaptureCloseLocalStream
+    missing::<15> as *const (),   // 0x78 XAppCaptureStartUserRecord
+    missing::<16> as *const (),   // 0x80 XAppCaptureStopUserRecord
+    missing::<17> as *const (),   // 0x88 XAppCaptureCancelUserRecord
 ]);
 
 #[cfg(all(test, windows))]
@@ -348,6 +348,10 @@ mod hdr {
         assert_eq!(info.min_tone_map_luminance, 0.0);
         assert_eq!(info.max_tone_map_luminance, 100.0);
         assert_eq!(info.max_full_frame_tone_map_luminance, 100.0);
-        assert_eq!(try_enable_hdr(&HDR_OBJECT, 1, std::ptr::null_mut()), 2, "no info asked for");
+        assert_eq!(
+            try_enable_hdr(&HDR_OBJECT, 1, std::ptr::null_mut()),
+            2,
+            "no info asked for"
+        );
     }
 }

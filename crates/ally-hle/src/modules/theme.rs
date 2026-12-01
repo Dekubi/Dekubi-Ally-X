@@ -108,7 +108,11 @@ mod imp {
                 0,
                 0,
                 0,
-                wm::SWP_FRAMECHANGED | wm::SWP_NOMOVE | wm::SWP_NOSIZE | wm::SWP_NOZORDER | wm::SWP_NOACTIVATE,
+                wm::SWP_FRAMECHANGED
+                    | wm::SWP_NOMOVE
+                    | wm::SWP_NOSIZE
+                    | wm::SWP_NOZORDER
+                    | wm::SWP_NOACTIVATE,
             );
         }
         tracing::debug!(dark, "title bar theme applied");
@@ -123,7 +127,10 @@ mod imp {
         // SAFETY: for this message the system passes a NUL-terminated string
         // (or null, handled above); read at most the length of the name we
         // look for plus its terminator.
-        let seen: Vec<u16> = (0..32).map(|i| unsafe { *text.add(i) }).take_while(|c| *c != 0).collect();
+        let seen: Vec<u16> = (0..32)
+            .map(|i| unsafe { *text.add(i) })
+            .take_while(|c| *c != 0)
+            .collect();
         if is_theme_setting(&seen) {
             apply(hwnd);
         }

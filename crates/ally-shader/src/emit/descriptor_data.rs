@@ -44,7 +44,10 @@ impl<'a> Lower<'a> {
                 (height && only(&[1, 2, 3])).then_some(true)
             }
             4 => {
-                let used = self.used_kind(&Source::Loaded { load: site, first: 0 })?;
+                let used = self.used_kind(&Source::Loaded {
+                    load: site,
+                    first: 0,
+                })?;
                 let a = self.scalar.get(&site)?;
                 let buffer = used.dwords == 4
                     && a.dynamic.is_none()
@@ -93,20 +96,38 @@ impl<'a> Lower<'a> {
 
     /// The offset is a whole number of 32-byte resource-heap entries.
     fn whole_heap_entry(&self, site: Site) -> bool {
-        let Some(a) = self.scalar.get(&site) else { return false };
-        if !self.x.native.layout.get(a.param).is_some_and(|p| p.root == RootType::ResourceHeap)
+        let Some(a) = self.scalar.get(&site) else {
+            return false;
+        };
+        if !self
+            .x
+            .native
+            .layout
+            .get(a.param)
+            .is_some_and(|p| p.root == RootType::ResourceHeap)
             || !a.offset.is_multiple_of(32)
         {
             return false;
         }
         [a.dynamic, a.dynamic2].into_iter().flatten().all(|index| {
-            let Some(&block) = self.def_block.get(&index) else { return false };
+            let Some(&block) = self.def_block.get(&index) else {
+                return false;
+            };
             self.x.p.blocks[block].insts.iter().any(|i| {
-                let Fields::Sop { dst: Some(Operand::Scalar { code, .. }), src, .. } = &i.fields else {
+                let Fields::Sop {
+                    dst: Some(Operand::Scalar { code, .. }),
+                    src,
+                    ..
+                } = &i.fields
+                else {
                     return false;
                 };
-                i.name() == "s_lshl_b32" && i.write(Reg::S(*code)) == Some(index)
-                    && matches!(src.get(1), Some(Operand::Const(133..=159) | Operand::Literal(5..=31)))
+                i.name() == "s_lshl_b32"
+                    && i.write(Reg::S(*code)) == Some(index)
+                    && matches!(
+                        src.get(1),
+                        Some(Operand::Const(133..=159) | Operand::Literal(5..=31))
+                    )
             })
         })
     }
@@ -118,13 +139,18 @@ impl<'a> Lower<'a> {
         if !self.whole_heap_entry(site) {
             return false;
         }
-        let (Some(low), Some(high)) = (inst.write(Reg::S(code)), inst.write(Reg::S(code + 1))) else {
+        let (Some(low), Some(high)) = (inst.write(Reg::S(code)), inst.write(Reg::S(code + 1)))
+        else {
             return false;
         };
         let payload = [inst.write(Reg::S(code + 2)), inst.write(Reg::S(code + 3))];
         let mut masked = Vec::new();
         for b in &self.x.p.blocks {
-            if b.phis.iter().any(|p| p.args.iter().any(|v| *v == high || payload.contains(&Some(*v)))) {
+            if b.phis.iter().any(|p| {
+                p.args
+                    .iter()
+                    .any(|v| *v == high || payload.contains(&Some(*v)))
+            }) {
                 return false;
             }
             for i in &b.insts {
@@ -134,10 +160,19 @@ impl<'a> Lower<'a> {
                 if !i.reads.iter().any(|r| r.1 == high) {
                     continue;
                 }
-                let Fields::Sop { dst: Some(Operand::Scalar { code, .. }), src, .. } = &i.fields else {
+                let Fields::Sop {
+                    dst: Some(Operand::Scalar { code, .. }),
+                    src,
+                    ..
+                } = &i.fields
+                else {
                     return false;
                 };
-                if i.name() != "s_and_b32" || !src.iter().any(|op| matches!(op, Operand::Literal(0..=0xffff))) {
+                if i.name() != "s_and_b32"
+                    || !src
+                        .iter()
+                        .any(|op| matches!(op, Operand::Literal(0..=0xffff)))
+                {
                     return false;
                 }
                 if src.contains(&Operand::Literal(0xffff)) {
@@ -149,21 +184,38 @@ impl<'a> Lower<'a> {
             return false;
         }
         self.x.p.blocks.iter().flat_map(|b| &b.insts).any(|i| {
-            let Fields::Sop { src, .. } = &i.fields else { return false };
-            let [Operand::Scalar { code, .. }, Operand::Const(136) | Operand::Literal(8)] = src.as_slice() else {
+            let Fields::Sop { src, .. } = &i.fields else {
                 return false;
             };
-            i.name() == "s_lshr_b64" && i.read(Reg::S(*code)) == Some(low)
-                && i.read(Reg::S(*code + 1)).is_some_and(|v| masked.contains(&v))
+            let [
+                Operand::Scalar { code, .. },
+                Operand::Const(136) | Operand::Literal(8),
+            ] = src.as_slice()
+            else {
+                return false;
+            };
+            i.name() == "s_lshr_b64"
+                && i.read(Reg::S(*code)) == Some(low)
+                && i.read(Reg::S(*code + 1))
+                    .is_some_and(|v| masked.contains(&v))
         })
     }
 
     fn heap_view_address(&mut self, site: Site) -> Result<(V, V), Why> {
         let slot = self.heap_index(site, 0, false)?;
-        let h = self.s.root_srv_handle(crate::emit::shader::SLOT_VIEW_ADDRESSES);
+        let h = self
+            .s
+            .root_srv_handle(crate::emit::shader::SLOT_VIEW_ADDRESSES);
         let zero = self.s.m.i32(0);
         let count = self.raw_dwords(h, zero, 1)[0];
-        let slot = self.s.op(self.cur, "binary.i32", Attr::ReadNone, self.s.t.i32, 40, &[slot, count]);
+        let slot = self.s.op(
+            self.cur,
+            "binary.i32",
+            Attr::ReadNone,
+            self.s.t.i32,
+            40,
+            &[slot, count],
+        );
         self.s.m.tag(slot, Tag::Clamp);
         let one = self.s.m.i32(1);
         let entry = self.s.m.bin(self.cur, Bin::Add, slot, one);
@@ -217,10 +269,13 @@ impl<'a> Lower<'a> {
                     })
                 })
         };
-        let by_scalar_load = |u: &(Site, u8)| {
-            matches!(x.p.blocks[u.0.0].insts[u.0.1].fields, Fields::Smem { .. })
+        let by_scalar_load =
+            |u: &(Site, u8)| matches!(x.p.blocks[u.0.0].insts[u.0.1].fields, Fields::Smem { .. });
+        let use_of = |of: Site| {
+            uses(of)
+                .find(|u| !by_scalar_load(u))
+                .or_else(|| uses(of).next())
         };
-        let use_of = |of: Site| uses(of).find(|u| !by_scalar_load(u)).or_else(|| uses(of).next());
         // The console compiler loads a descriptor again wherever it needs it, and for a
         // size it reads the dwords of a load that nothing uses as a descriptor (a texture
         // picked from the heap by an index held per lane: one load for its width, one for
@@ -250,7 +305,9 @@ impl<'a> Lower<'a> {
         // entry. Only an image whose layers or depth (dword 4) are not read: those are no 2D
         // texture's; and no buffer `sized_view` did not take (a stride of 4 or less may be a
         // typed view's component count, and the address is `view_address`'s below).
-        let layers = inst.write(Reg::S(code + 4)).is_some_and(|v| self.read_as_number(v));
+        let layers = inst
+            .write(Reg::S(code + 4))
+            .is_some_and(|v| self.read_as_number(v));
         let unused = if use_at.is_none() && sized.is_none() && count == 8 && !layers {
             self.unused_descriptor_kind(inst, site, code, count)
         } else {
@@ -259,135 +316,136 @@ impl<'a> Lower<'a> {
         let (first, props, image, uav, used) = if let Some(kind) = unused {
             kind
         } else {
-        let Some((at, first)) = use_at.or(sized.map(|_| (site, 0))) else {
-            // A descriptor kept per lane in VGPRs (`Resources::lane_copied`): the code only
-            // copies its dwords and compares them, lane against first lane, and every load
-            // that reaches those lanes reads one address. Each dword stands in as its place
-            // in the table, so the lanes compare equal as they do on the console.
-            if self.x.res.lane_copied.contains(&site)
-                && let Some(a) = self.scalar.get(&site).copied()
-            {
-                for k in 0..count {
-                    let x = self.s.m.i32(a.offset / 4 + k);
-                    self.write(inst, Reg::S(code + k as u8), x, None);
+            let Some((at, first)) = use_at.or(sized.map(|_| (site, 0))) else {
+                // A descriptor kept per lane in VGPRs (`Resources::lane_copied`): the code only
+                // copies its dwords and compares them, lane against first lane, and every load
+                // that reaches those lanes reads one address. Each dword stands in as its place
+                // in the table, so the lanes compare equal as they do on the console.
+                if self.x.res.lane_copied.contains(&site)
+                    && let Some(a) = self.scalar.get(&site).copied()
+                {
+                    for k in 0..count {
+                        let x = self.s.m.i32(a.offset / 4 + k);
+                        self.write(inst, Reg::S(code + k as u8), x, None);
+                    }
+                    return Ok(());
                 }
-                return Ok(());
-            }
-            // A sampler's descriptor: no program reads its dwords as numbers, so where one
-            // meets numbers at a join the register is dead on that path (`dead`), as a
-            // descriptor's address or format is.
-            let sampler = x.res.descriptors.iter().any(|d| {
-                d.role == Role::Sampler
-                    && d.source.leaves().into_iter().any(
-                        |l| matches!(*l, Source::Loaded { load, .. } if load == site),
-                    )
-            });
-            if sampler {
-                self.stale.extend(inst.writes.iter().map(|w| w.1));
-                return Err("a sampler's descriptor read as data");
-            }
-            // A buffer view the code only takes the address of, to walk
-            // the memory behind it (a ray-tracing structure): the address
-            // from the host, the other dwords have no value.
-            let address_words = if count == 4 && self.reads_heap_address(inst, site, code) {
-                Some(self.heap_view_address(site)?)
-            } else if count <= 4 {
-                self.view_address(site)
-            } else {
-                None
-            };
-            if let Some((lo, hi)) = address_words {
-                for k in 0..count {
-                    let reg = Reg::S(code + k as u8);
-                    match k {
-                        0 => self.write(inst, reg, lo, None),
-                        1 => self.write(inst, reg, hi, None),
-                        _ => {
-                            if let Some(v) = inst.write(reg) {
-                                self.vals.insert(v, Val::Missing(OTHER));
-                                self.stale.insert(v);
+                // A sampler's descriptor: no program reads its dwords as numbers, so where one
+                // meets numbers at a join the register is dead on that path (`dead`), as a
+                // descriptor's address or format is.
+                let sampler = x.res.descriptors.iter().any(|d| {
+                    d.role == Role::Sampler
+                        && d.source
+                            .leaves()
+                            .into_iter()
+                            .any(|l| matches!(*l, Source::Loaded { load, .. } if load == site))
+                });
+                if sampler {
+                    self.stale.extend(inst.writes.iter().map(|w| w.1));
+                    return Err("a sampler's descriptor read as data");
+                }
+                // A buffer view the code only takes the address of, to walk
+                // the memory behind it (a ray-tracing structure): the address
+                // from the host, the other dwords have no value.
+                let address_words = if count == 4 && self.reads_heap_address(inst, site, code) {
+                    Some(self.heap_view_address(site)?)
+                } else if count <= 4 {
+                    self.view_address(site)
+                } else {
+                    None
+                };
+                if let Some((lo, hi)) = address_words {
+                    for k in 0..count {
+                        let reg = Reg::S(code + k as u8);
+                        match k {
+                            0 => self.write(inst, reg, lo, None),
+                            1 => self.write(inst, reg, hi, None),
+                            _ => {
+                                if let Some(v) = inst.write(reg) {
+                                    self.vals.insert(v, Val::Missing(OTHER));
+                                    self.stale.insert(v);
+                                }
                             }
                         }
                     }
+                    return Ok(());
                 }
-                return Ok(());
-            }
-            if std::env::var_os("DEKUBI_DESC_WHY").is_some() {
-                eprintln!(
-                    "DESC-WHY {:#x} {} scalar={:?} lane_copied={}",
-                    inst.machine.offset,
-                    inst.name(),
-                    address,
-                    self.x.res.lane_copied.contains(&site)
-                );
-            }
-            return Err("a descriptor read only as data");
-        };
-        let src = Source::Loaded { load: site, first };
-        let used = self.used_kind(&src);
-        let ui: &Inst = &self.x.p.blocks[at.0].insts[at.1];
-        let un = ui.name();
-        let uav = un.contains("store")
-            || un.contains("atomic")
-            || used.is_some_and(|u| u.kind == ResourceType::Uav);
-        let u = if uav { 0x1000 } else { 0 };
-        let (props, image) = match &ui.fields {
-            _ if sized.is_some_and(|image| image) => ((2 | u, 0x409), Some(2)),
-            _ if sized.is_some() => ((11 | u, 0), None),
-            // A ray-tracing structure in a buffer of the host: read raw.
-            Fields::Image { .. } if un.starts_with("image_bvh") => ((11, 0), None),
-            Fields::Image { dim, .. } => {
-                let kind = match dim {
-                    0 => 1,
-                    1 => 2,
-                    2 => 4,
-                    4 => 6,
-                    5 => 7,
-                    _ => return Err("an image dimension (cube or MSAA)"),
-                };
-                ((kind | u, 0x409), Some(kind))
-            }
-            Fields::Buffer { idxen, format, .. } => {
-                let stride = used.map_or(0, |u| u.stride);
-                let counted = inst
-                    .write(Reg::S(code + first + 2))
-                    .is_some_and(|v| self.read_as_number(v));
-                let props = if un.starts_with("buffer_load_format")
-                    || un.starts_with("buffer_store_format")
-                {
-                    (10 | u, 0x409)
-                } else if !counted
-                    && *idxen
-                    && format.is_none()
-                    && stride >= 4
-                    && stride.is_multiple_of(4)
-                {
-                    // Nothing reads the count: the query is cleaned up.
-                    (12 | u, stride)
-                } else {
-                    // Structured ones too: the host's views of them are raw
-                    // (see `buffer`), which count bytes, and a size asked
-                    // for as a structured view's is that count on AMD.
-                    (11 | u, 0)
-                };
-                if used.is_some_and(|u| u.kind == ResourceType::Cbv) {
+                if std::env::var_os("DEKUBI_DESC_WHY").is_some() {
+                    eprintln!(
+                        "DESC-WHY {:#x} {} scalar={:?} lane_copied={}",
+                        inst.machine.offset,
+                        inst.name(),
+                        address,
+                        self.x.res.lane_copied.contains(&site)
+                    );
+                }
+                return Err("a descriptor read only as data");
+            };
+            let src = Source::Loaded { load: site, first };
+            let used = self.used_kind(&src);
+            let ui: &Inst = &self.x.p.blocks[at.0].insts[at.1];
+            let un = ui.name();
+            let uav = un.contains("store")
+                || un.contains("atomic")
+                || used.is_some_and(|u| u.kind == ResourceType::Uav);
+            let u = if uav { 0x1000 } else { 0 };
+            let (props, image) = match &ui.fields {
+                _ if sized.is_some_and(|image| image) => ((2 | u, 0x409), Some(2)),
+                _ if sized.is_some() => ((11 | u, 0), None),
+                // A ray-tracing structure in a buffer of the host: read raw.
+                Fields::Image { .. } if un.starts_with("image_bvh") => ((11, 0), None),
+                Fields::Image { dim, .. } => {
+                    let kind = match dim {
+                        0 => 1,
+                        1 => 2,
+                        2 => 4,
+                        4 => 6,
+                        5 => 7,
+                        _ => return Err("an image dimension (cube or MSAA)"),
+                    };
+                    ((kind | u, 0x409), Some(kind))
+                }
+                Fields::Buffer { idxen, format, .. } => {
+                    let stride = used.map_or(0, |u| u.stride);
+                    let counted = inst
+                        .write(Reg::S(code + first + 2))
+                        .is_some_and(|v| self.read_as_number(v));
+                    let props = if un.starts_with("buffer_load_format")
+                        || un.starts_with("buffer_store_format")
+                    {
+                        (10 | u, 0x409)
+                    } else if !counted
+                        && *idxen
+                        && format.is_none()
+                        && stride >= 4
+                        && stride.is_multiple_of(4)
+                    {
+                        // Nothing reads the count: the query is cleaned up.
+                        (12 | u, stride)
+                    } else {
+                        // Structured ones too: the host's views of them are raw
+                        // (see `buffer`), which count bytes, and a size asked
+                        // for as a structured view's is that count on AMD.
+                        (11 | u, 0)
+                    };
+                    if used.is_some_and(|u| u.kind == ResourceType::Cbv) {
+                        self.stale.extend(inst.writes.iter().map(|w| w.1));
+                        return Err("a constant buffer's descriptor read as data");
+                    }
+                    (props, None)
+                }
+                // Read by scalar buffer loads alone: the raw view `smem` reads it through.
+                Fields::Smem { .. } if used.is_some_and(|u| u.kind == ResourceType::Srv) => {
+                    ((11, 0), None)
+                }
+                // A constant buffer: nothing of its descriptor is a number.
+                Fields::Smem { .. } => {
                     self.stale.extend(inst.writes.iter().map(|w| w.1));
                     return Err("a constant buffer's descriptor read as data");
                 }
-                (props, None)
-            }
-            // Read by scalar buffer loads alone: the raw view `smem` reads it through.
-            Fields::Smem { .. } if used.is_some_and(|u| u.kind == ResourceType::Srv) => {
-                ((11, 0), None)
-            }
-            // A constant buffer: nothing of its descriptor is a number.
-            Fields::Smem { .. } => {
-                self.stale.extend(inst.writes.iter().map(|w| w.1));
-                return Err("a constant buffer's descriptor read as data");
-            }
-            _ => return Err("a scalar memory read as data"),
-        };
-        (first, props, image, uav, used)
+                _ => return Err("a scalar memory read as data"),
+            };
+            (first, props, image, uav, used)
         };
         let src = Source::Loaded { load: site, first };
         let h = self.size_view_handle(site, first, &src, props, image.is_none())?; // amd.rs (DexNom PR 62)
@@ -456,7 +514,9 @@ impl<'a> Lower<'a> {
                 {
                     // Picked from the heap: the host's table has the stride.
                     let (i32t, one) = (self.s.t.i32, self.s.m.i32(1));
-                    let k = self.s.op(c, "binary.i32", Attr::ReadNone, i32t, 39, &[stride, one]);
+                    let k = self
+                        .s
+                        .op(c, "binary.i32", Attr::ReadNone, i32t, 39, &[stride, one]);
                     self.s.m.bin(c, Bin::UDiv, n, k)
                 } else {
                     n
@@ -516,9 +576,10 @@ impl<'a> Lower<'a> {
         if self.x.res.lane_copied.contains(&site)
             || self.x.res.descriptors.iter().any(|d| {
                 d.role == Role::Sampler
-                    && d.source.leaves().into_iter().any(
-                        |l| matches!(*l, Source::Loaded { load, .. } if load == site),
-                    )
+                    && d.source
+                        .leaves()
+                        .into_iter()
+                        .any(|l| matches!(*l, Source::Loaded { load, .. } if load == site))
             })
         {
             return None;

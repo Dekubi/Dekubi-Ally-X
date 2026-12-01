@@ -37,7 +37,8 @@ pub(crate) fn note_mesh_bind() {
 /// and its draws dropped without a host pipeline. With
 /// `DEKUBI_MESH_REST=off` the mesh binds are those the title asks for.
 pub(crate) fn line(frames: f64) {
-    let [mesh, rests, draws] = [0, 1, 2].map(|i| COUNTS[i].swap(0, Ordering::Relaxed) as f64 / frames);
+    let [mesh, rests, draws] =
+        [0, 1, 2].map(|i| COUNTS[i].swap(0, Ordering::Relaxed) as f64 / frames);
     if mesh + rests > 0.0 {
         tracing::info!(
             "mesh pipelines per frame (DEKUBI_MESH_REST={:?}): {mesh:.1} bound, {rests:.1} rest pipelines bound in their place before other work ({draws:.1} with a draw)",
@@ -72,7 +73,10 @@ pub(crate) fn mode() -> Mode {
             _ => Mode::Off,
         };
         if mode != Mode::Off {
-            tracing::info!(?mode, "mesh pipelines are unbound before other work (DEKUBI_MESH_REST)");
+            tracing::info!(
+                ?mode,
+                "mesh pipelines are unbound before other work (DEKUBI_MESH_REST)"
+            );
         }
         mode
     })
@@ -80,7 +84,9 @@ pub(crate) fn mode() -> Mode {
 
 /// Whether `device` is an Intel card's.
 fn intel(device: &ID3D12Device) -> bool {
-    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter1, IDXGIFactory4};
+    use windows::Win32::Graphics::Dxgi::{
+        CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter1, IDXGIFactory4,
+    };
     // SAFETY: plain queries.
     unsafe {
         CreateDXGIFactory2::<IDXGIFactory4>(DXGI_CREATE_FACTORY_FLAGS(0))
@@ -112,7 +118,9 @@ unsafe impl Sync for Rest {}
 pub(crate) fn rest() -> Option<&'static Rest> {
     static REST: OnceLock<Option<Rest>> = OnceLock::new();
     REST.get_or_init(|| {
-        let made = crate::host::host().ok_or_else(windows::core::Error::empty).and_then(|h| make(&h.device));
+        let made = crate::host::host()
+            .ok_or_else(windows::core::Error::empty)
+            .and_then(|h| make(&h.device));
         match made {
             Ok(rest) => Some(rest),
             Err(e) => {
@@ -143,7 +151,8 @@ fn make(device: &ID3D12Device) -> windows::core::Result<Rest> {
             None,
         )?;
         let vs = code.ok_or_else(windows::core::Error::empty)?;
-        let bytes = std::slice::from_raw_parts(vs.GetBufferPointer().cast::<u8>(), vs.GetBufferSize());
+        let bytes =
+            std::slice::from_raw_parts(vs.GetBufferPointer().cast::<u8>(), vs.GetBufferSize());
         let root: ID3D12RootSignature = device.CreateRootSignature(0, bytes)?;
         let desc = D3D12_GRAPHICS_PIPELINE_STATE_DESC {
             pRootSignature: std::mem::transmute_copy(&root),
@@ -160,7 +169,10 @@ fn make(device: &ID3D12Device) -> windows::core::Result<Rest> {
             },
             PrimitiveTopologyType: D3D12_PRIMITIVE_TOPOLOGY_TYPE_POINT,
             NumRenderTargets: 0,
-            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            SampleDesc: DXGI_SAMPLE_DESC {
+                Count: 1,
+                Quality: 0,
+            },
             ..Default::default()
         };
         let pso = device.CreateGraphicsPipelineState(&desc)?;
@@ -202,14 +214,17 @@ mod tests {
     /// point, then copies, closes and runs with the device still there.
     #[test]
     fn rest_pipeline_binds_draws_and_runs() {
-        let Some(host) = crate::host::host() else { return };
+        let Some(host) = crate::host::host() else {
+            return;
+        };
         let rest = make(&host.device).expect("the rest pipeline");
         let list = host.new_list().unwrap();
         // SAFETY: an open list and live objects.
         unsafe {
             list.list.SetGraphicsRootSignature(&rest.root);
             list.list.SetPipelineState(&rest.pso);
-            list.list.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_POINTLIST);
+            list.list
+                .IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_POINTLIST);
             list.list.DrawInstanced(1, 1, 0, 0);
         }
         list.close();

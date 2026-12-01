@@ -65,7 +65,9 @@ fn inside_saves(parts: &[&str]) -> Option<PathBuf> {
 }
 
 fn env(name: &str) -> Option<PathBuf> {
-    std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from)
+    std::env::var_os(name)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
 }
 
 /// `<data>\<title id>`: where the running title's saves are (`DEKUBI_SAVE_DATA`, set by [`start`]).
@@ -88,7 +90,10 @@ fn now() -> windows_sys::Win32::Foundation::SYSTEMTIME {
 /// The local time as a file name can hold it: `2026-11-27 23-45-10`.
 pub fn stamp() -> String {
     let t = now();
-    format!("{:04}-{:02}-{:02} {:02}-{:02}-{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond)
+    format!(
+        "{:04}-{:02}-{:02} {:02}-{:02}-{:02}",
+        t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond
+    )
 }
 
 fn bad(text: impl Into<String>) -> io::Error {
@@ -112,7 +117,10 @@ mod zip {
 
     fn deflate(data: &[u8]) -> Option<Vec<u8>> {
         let mut buf = vec![0u8; zlib_rs::compress_bound(data.len())];
-        let config = zlib_rs::DeflateConfig { window_bits: -15, ..zlib_rs::DeflateConfig::new(6) };
+        let config = zlib_rs::DeflateConfig {
+            window_bits: -15,
+            ..zlib_rs::DeflateConfig::new(6)
+        };
         let (packed, rc) = zlib_rs::compress_slice(&mut buf, data, config);
         (rc == zlib_rs::ReturnCode::Ok && packed.len() < data.len()).then(|| packed.to_vec())
     }
@@ -122,7 +130,11 @@ mod zip {
             return Some(Vec::new());
         }
         let mut out = vec![0u8; size];
-        let (got, rc) = zlib_rs::decompress_slice(&mut out, packed, zlib_rs::InflateConfig { window_bits: -15 });
+        let (got, rc) = zlib_rs::decompress_slice(
+            &mut out,
+            packed,
+            zlib_rs::InflateConfig { window_bits: -15 },
+        );
         let n = got.len();
         (rc == zlib_rs::ReturnCode::Ok && n == size).then_some(out)
     }
@@ -134,7 +146,11 @@ mod zip {
         }
         let (mut out, mut central) = (Vec::new(), Vec::new());
         for (name, data) in entries {
-            let packed = if name.ends_with('/') { None } else { deflate(data) };
+            let packed = if name.ends_with('/') {
+                None
+            } else {
+                deflate(data)
+            };
             let (method, body): (u16, &[u8]) = match &packed {
                 Some(p) => (8, p),
                 None => (0, data),
@@ -183,11 +199,15 @@ mod zip {
     }
 
     fn u16_at(b: &[u8], at: usize) -> io::Result<u16> {
-        b.get(at..at + 2).map(|s| u16::from_le_bytes([s[0], s[1]])).ok_or_else(|| bad("the zip is cut short"))
+        b.get(at..at + 2)
+            .map(|s| u16::from_le_bytes([s[0], s[1]]))
+            .ok_or_else(|| bad("the zip is cut short"))
     }
 
     fn u32_at(b: &[u8], at: usize) -> io::Result<u32> {
-        b.get(at..at + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]])).ok_or_else(|| bad("the zip is cut short"))
+        b.get(at..at + 4)
+            .map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+            .ok_or_else(|| bad("the zip is cut short"))
     }
 
     /// The entries of the zip `b`, unpacked and checked.
@@ -207,9 +227,15 @@ mod zip {
             let (flags, method) = (u16_at(b, at + 8)?, u16_at(b, at + 10)?);
             let crc = u32_at(b, at + 16)?;
             let (packed, size) = (u32_at(b, at + 20)? as usize, u32_at(b, at + 24)? as usize);
-            let (name_len, extra, comment) = (u16_at(b, at + 28)? as usize, u16_at(b, at + 30)? as usize, u16_at(b, at + 32)? as usize);
+            let (name_len, extra, comment) = (
+                u16_at(b, at + 28)? as usize,
+                u16_at(b, at + 30)? as usize,
+                u16_at(b, at + 32)? as usize,
+            );
             let local = u32_at(b, at + 42)? as usize;
-            let name = b.get(at + 46..at + 46 + name_len).ok_or_else(|| bad("the zip is cut short"))?;
+            let name = b
+                .get(at + 46..at + 46 + name_len)
+                .ok_or_else(|| bad("the zip is cut short"))?;
             let name = String::from_utf8_lossy(name).replace('\\', "/");
             at += 46 + name_len + extra + comment;
             if flags & 1 != 0 {
@@ -225,12 +251,21 @@ mod zip {
             if u32_at(b, local)? != LOCAL {
                 return Err(bad("the zip is damaged"));
             }
-            let start = local + 30 + u16_at(b, local + 26)? as usize + u16_at(b, local + 28)? as usize;
-            let body = b.get(start..start + packed).ok_or_else(|| bad("the zip is cut short"))?;
+            let start =
+                local + 30 + u16_at(b, local + 26)? as usize + u16_at(b, local + 28)? as usize;
+            let body = b
+                .get(start..start + packed)
+                .ok_or_else(|| bad("the zip is cut short"))?;
             let data = match method {
                 0 if packed == size => body.to_vec(),
-                8 => inflate(body, size).ok_or_else(|| bad(format!("{name}: damaged in the zip")))?,
-                _ => return Err(bad(format!("{name}: packed in a way that is not read (method {method})"))),
+                8 => {
+                    inflate(body, size).ok_or_else(|| bad(format!("{name}: damaged in the zip")))?
+                }
+                _ => {
+                    return Err(bad(format!(
+                        "{name}: packed in a way that is not read (method {method})"
+                    )));
+                }
             };
             if zlib_rs::crc32::crc32(0, &data) != crc {
                 return Err(bad(format!("{name}: damaged in the zip")));
@@ -272,9 +307,16 @@ fn gather(dir: &Path, prefix: &str, out: &mut Vec<zip::Entry>) -> io::Result<()>
 /// `storage/...`, with at most one folder around them. `None`: not part of
 /// a save (a readme, say). A name that could reach out of the folder is refused.
 fn place(name: &str) -> io::Result<Option<PathBuf>> {
-    let parts: Vec<&str> = name.split('/').filter(|p| !p.is_empty() && *p != ".").collect();
+    let parts: Vec<&str> = name
+        .split('/')
+        .filter(|p| !p.is_empty() && *p != ".")
+        .collect();
     for p in &parts {
-        if *p == ".." || p.chars().any(|c| c.is_control() || r#"<>:"|?*"#.contains(c)) || p.ends_with([' ', '.']) {
+        if *p == ".."
+            || p.chars()
+                .any(|c| c.is_control() || r#"<>:"|?*"#.contains(c))
+            || p.ends_with([' ', '.'])
+        {
             return Err(bad(format!("{name}: not a name a save has")));
         }
     }
@@ -284,9 +326,18 @@ fn place(name: &str) -> io::Result<Option<PathBuf>> {
     }
     // The part as [`PARTS`] names it: a zip's `Saves` was found here, but [`unzip`] looks
     // for the import's `saves` by its exact name and refused it ("no save in that zip").
-    let part = parts.iter().take(2).enumerate().find_map(|(at, p)| PARTS.iter().find(|k| p.eq_ignore_ascii_case(k)).map(|k| (at, *k)));
+    let part = parts.iter().take(2).enumerate().find_map(|(at, p)| {
+        PARTS
+            .iter()
+            .find(|k| p.eq_ignore_ascii_case(k))
+            .map(|k| (at, *k))
+    });
     match part {
-        Some((at, part)) => Ok(Some(std::iter::once(part).chain(parts[at + 1..].iter().copied()).collect::<PathBuf>())),
+        Some((at, part)) => Ok(Some(
+            std::iter::once(part)
+                .chain(parts[at + 1..].iter().copied())
+                .collect::<PathBuf>(),
+        )),
         None => Ok(inside_saves(&parts)),
     }
 }
@@ -298,7 +349,10 @@ pub fn export(data: &Path, share: &Path, name: &str) -> io::Result<PathBuf> {
     }
     let to = share.join(format!("{name}.zip"));
     if to.exists() {
-        return Err(io::Error::new(io::ErrorKind::AlreadyExists, format!("{} exists", to.display())));
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            format!("{} exists", to.display()),
+        ));
     }
     let mut entries = Vec::new();
     for part in PARTS {
@@ -319,7 +373,9 @@ pub fn export(data: &Path, share: &Path, name: &str) -> io::Result<PathBuf> {
 /// What `share` holds to import, newest first: its zip files, and save
 /// folders (with a `saves` folder) put there as they are.
 pub fn exports(share: &Path) -> Vec<String> {
-    let Ok(entries) = std::fs::read_dir(share) else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(share) else {
+        return Vec::new();
+    };
     let mut found: Vec<(std::time::SystemTime, String)> = entries
         .flatten()
         .filter(|e| {
@@ -327,11 +383,15 @@ pub fn exports(share: &Path) -> Vec<String> {
             if path.is_dir() {
                 path.join(NEEDED).is_dir()
             } else {
-                path.extension().is_some_and(|x| x.eq_ignore_ascii_case("zip"))
+                path.extension()
+                    .is_some_and(|x| x.eq_ignore_ascii_case("zip"))
             }
         })
         .filter_map(|e| {
-            let when = e.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+            let when = e
+                .metadata()
+                .and_then(|m| m.modified())
+                .unwrap_or(std::time::UNIX_EPOCH);
             Some((when, e.file_name().into_string().ok()?))
         })
         .collect();
@@ -371,7 +431,10 @@ fn unzip(bytes: &[u8], to: &Path) -> io::Result<()> {
         }
     }
     if !placed.iter().any(|(_, at, _)| at.starts_with(NEEDED)) {
-        return Err(io::Error::new(io::ErrorKind::NotFound, "no save in that zip (no saves folder)"));
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "no save in that zip (no saves folder)",
+        ));
     }
     for (folder, at, data) in placed {
         let path = to.join(at);
@@ -393,12 +456,17 @@ pub fn stage(data: &Path, share: &Path, name: &str) -> io::Result<()> {
     let from = share.join(name);
     let is_zip = from.is_file();
     if !is_zip && !from.join(NEEDED).is_dir() {
-        return Err(io::Error::new(io::ErrorKind::NotFound, format!("{} has no save", from.display())));
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("{} has no save", from.display()),
+        ));
     }
 
     // Prepare the replacement alongside the pending import so promotion can use a rename.
     std::fs::create_dir_all(data)?;
-    let scratch = tempfile::Builder::new().prefix("import-staging-").tempdir_in(data)?;
+    let scratch = tempfile::Builder::new()
+        .prefix("import-staging-")
+        .tempdir_in(data)?;
     let replacement = scratch.path().join("replacement");
     if is_zip {
         unzip(&std::fs::read(&from)?, &replacement)?;
@@ -473,7 +541,9 @@ pub fn apply(data: &Path, share: &Path, stamp: &str) -> io::Result<Option<PathBu
         .into_iter()
         .filter(|&part| part == NEEDED || pending.join(part).is_dir())
         .collect();
-    let work = tempfile::Builder::new().prefix("import-apply-").tempdir_in(data)?;
+    let work = tempfile::Builder::new()
+        .prefix("import-apply-")
+        .tempdir_in(data)?;
     let prepared = work.path().join("prepared");
     let previous = work.path().join("previous");
     std::fs::create_dir(&previous)?;
@@ -557,7 +627,10 @@ pub fn start(data: &Path, game: &Path) -> Option<String> {
         Ok(None) => None,
         Ok(Some(backup)) => {
             tracing::info!(backup = %backup.display(), "save import: put in place; the save it replaced was zipped first");
-            Some(format!("save imported (the save it replaced was zipped to {})", backup.display()))
+            Some(format!(
+                "save imported (the save it replaced was zipped to {})",
+                backup.display()
+            ))
         }
         Err(e) => {
             tracing::warn!(error = %e, "save import could not be applied");
@@ -571,7 +644,8 @@ mod tests {
     use super::*;
 
     fn folder(name: &str) -> PathBuf {
-        let p = std::env::temp_dir().join(format!("dekubi-save-share-{name}-{}", std::process::id()));
+        let p =
+            std::env::temp_dir().join(format!("dekubi-save-share-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&p);
         std::fs::create_dir_all(&p).unwrap();
         p
@@ -586,7 +660,8 @@ mod tests {
         std::fs::read_to_string(path).unwrap_or_default()
     }
 
-    const SLOT: &str = "saves/0009000000000001/00000000-0000-0000-0000-00007952987a/Player~333dc56ddffd8ea0/v34/0";
+    const SLOT: &str =
+        "saves/0009000000000001/00000000-0000-0000-0000-00007952987a/Player~333dc56ddffd8ea0/v34/0";
 
     #[test]
     fn a_failed_import_keeps_the_pending_save() {
@@ -643,8 +718,14 @@ mod tests {
         put(&data.path().join(SLOT), "current progress");
         put(&data.path().join(&settings), "current settings");
         put(&live_storage, "current storage");
-        put(&share.path().join("replacement").join(SLOT), "replacement progress");
-        put(&share.path().join("replacement/storage/cache"), "replacement storage");
+        put(
+            &share.path().join("replacement").join(SLOT),
+            "replacement progress",
+        );
+        put(
+            &share.path().join("replacement/storage/cache"),
+            "replacement storage",
+        );
         stage(data.path(), share.path(), "replacement").unwrap();
 
         let held = std::fs::OpenOptions::new()
@@ -661,7 +742,9 @@ mod tests {
         drop(held);
 
         put(&data.path().join(&settings), "updated settings");
-        apply(data.path(), share.path(), "unlocked").unwrap().unwrap();
+        apply(data.path(), share.path(), "unlocked")
+            .unwrap()
+            .unwrap();
         assert_eq!(read(&data.path().join(SLOT)), "replacement progress");
         assert_eq!(read(&data.path().join(&settings)), "updated settings");
         assert_eq!(read(&live_storage), "replacement storage");
@@ -670,7 +753,12 @@ mod tests {
 
     #[test]
     fn an_exported_zip_imports_on_another_pc_and_the_old_save_is_kept() {
-        let (mine, theirs, share, third) = (folder("mine"), folder("theirs"), folder("share"), folder("third"));
+        let (mine, theirs, share, third) = (
+            folder("mine"),
+            folder("theirs"),
+            folder("share"),
+            folder("third"),
+        );
         let big = "progress ".repeat(10_000); // packs small: deflated
         put(&mine.join(SLOT), &big);
         put(&mine.join("storage/settings/a"), "my storage");
@@ -681,12 +769,19 @@ mod tests {
         assert_eq!(out, share.join("save 1.zip"));
         assert!(std::fs::metadata(&out).unwrap().len() < 10_000, "deflated");
         assert_eq!(read(&mine.join(SLOT)), big);
-        assert!(export(&mine, &share, "save 1").is_err(), "an export never writes over another");
+        assert!(
+            export(&mine, &share, "save 1").is_err(),
+            "an export never writes over another"
+        );
         assert_eq!(exports(&share), ["save 1.zip"]);
         // Import on the other PC: staged, put in place at the next start.
         stage(&theirs, &share, "save 1.zip").unwrap();
         assert!(staged(&theirs));
-        assert_eq!(read(&theirs.join(SLOT)), "their progress", "nothing changes while the game runs");
+        assert_eq!(
+            read(&theirs.join(SLOT)),
+            "their progress",
+            "nothing changes while the game runs"
+        );
         let backup = apply(&theirs, &share, "t1").unwrap().unwrap();
         assert_eq!(read(&theirs.join(SLOT)), big);
         assert_eq!(read(&theirs.join("storage/settings/a")), "my storage");
@@ -711,7 +806,10 @@ mod tests {
         let wrapped = zip::write(
             &[
                 ("save 1/".to_owned(), Vec::new()),
-                (format!("save 1\\{}", SLOT.replace('/', "\\")), b"progress".to_vec()),
+                (
+                    format!("save 1\\{}", SLOT.replace('/', "\\")),
+                    b"progress".to_vec(),
+                ),
                 ("save 1/readme.txt".to_owned(), b"hi".to_vec()),
             ],
             t,
@@ -724,18 +822,33 @@ mod tests {
         assert!(!data.join("readme.txt").exists());
         // Names that would land outside the save are refused, and nothing is staged.
         for name in ["saves/../../evil.dll", "saves/C:/evil", "../saves/x"] {
-            let zipped = zip::write(&[("saves/ok".to_owned(), b"1".to_vec()), (name.to_owned(), b"x".to_vec())], t).unwrap();
+            let zipped = zip::write(
+                &[
+                    ("saves/ok".to_owned(), b"1".to_vec()),
+                    (name.to_owned(), b"x".to_vec()),
+                ],
+                t,
+            )
+            .unwrap();
             std::fs::write(share.join("evil.zip"), zipped).unwrap();
             assert!(stage(&data, &share, "evil.zip").is_err(), "{name}");
             assert!(!staged(&data), "{name}");
         }
         // A damaged zip, and one with no save in it.
-        let mut damaged = zip::write(&[("saves/a".to_owned(), b"some bytes here".to_vec())], t).unwrap();
+        let mut damaged =
+            zip::write(&[("saves/a".to_owned(), b"some bytes here".to_vec())], t).unwrap();
         damaged[30 + "saves/a".len() + 2] ^= 0xff; // in the file's bytes, after its local header
         std::fs::write(share.join("damaged.zip"), damaged).unwrap();
         assert!(stage(&data, &share, "damaged.zip").is_err());
-        std::fs::write(share.join("other.zip"), zip::write(&[("photo.png".to_owned(), vec![1])], t).unwrap()).unwrap();
-        assert_eq!(stage(&data, &share, "other.zip").unwrap_err().kind(), io::ErrorKind::NotFound);
+        std::fs::write(
+            share.join("other.zip"),
+            zip::write(&[("photo.png".to_owned(), vec![1])], t).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            stage(&data, &share, "other.zip").unwrap_err().kind(),
+            io::ErrorKind::NotFound
+        );
         std::fs::write(share.join("not a zip.zip"), b"hello").unwrap();
         assert!(stage(&data, &share, "not a zip.zip").is_err());
         assert!(!staged(&data));
@@ -764,8 +877,15 @@ mod tests {
         apply(&data, &share, "t").unwrap();
         assert_eq!(read(&data.join(SLOT)), "progress");
         assert_eq!(read(&data.join("storage/settings/a")), "storage");
-        let names: Vec<String> = std::fs::read_dir(&data).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
-        assert!(names.contains(&"saves".to_owned()) && names.contains(&"storage".to_owned()), "{names:?}");
+        let names: Vec<String> = std::fs::read_dir(&data)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert!(
+            names.contains(&"saves".to_owned()) && names.contains(&"storage".to_owned()),
+            "{names:?}"
+        );
         assert_eq!(place("Saves/a").unwrap(), Some(PathBuf::from("saves/a")));
         for f in [data, share] {
             let _ = std::fs::remove_dir_all(f);
@@ -778,10 +898,20 @@ mod tests {
         let t = (0, 0);
         let slot = SLOT.strip_prefix("saves/").unwrap();
         let from_scid = slot.strip_prefix("0009000000000001/").unwrap();
-        let from_container = from_scid.strip_prefix("00000000-0000-0000-0000-00007952987a/").unwrap();
+        let from_container = from_scid
+            .strip_prefix("00000000-0000-0000-0000-00007952987a/")
+            .unwrap();
         // Zipped from the player's folder (as one shared save was), from the title's, from the
         // containers themselves, and inside another folder of the zip's own.
-        for (n, name) in [slot.to_owned(), from_scid.to_owned(), from_container.to_owned(), format!("mine/{slot}")].iter().enumerate() {
+        for (n, name) in [
+            slot.to_owned(),
+            from_scid.to_owned(),
+            from_container.to_owned(),
+            format!("mine/{slot}"),
+        ]
+        .iter()
+        .enumerate()
+        {
             let text = format!("progress {n}");
             let mut dirs: Vec<(String, Vec<u8>)> = Vec::new();
             let mut at = 0;
@@ -795,7 +925,10 @@ mod tests {
             stage(&data, &share, "inside.zip").unwrap();
             apply(&data, &share, &format!("t{n}")).unwrap();
             assert_eq!(read(&data.join(SLOT)), text, "{name}");
-            assert!(!data.join("readme.txt").exists() && !data.join("saves").join("readme.txt").exists());
+            assert!(
+                !data.join("readme.txt").exists()
+                    && !data.join("saves").join("readme.txt").exists()
+            );
         }
         for f in [data, share] {
             let _ = std::fs::remove_dir_all(f);
@@ -804,7 +937,11 @@ mod tests {
 
     #[test]
     fn the_game_settings_are_never_shared_and_the_players_own_are_kept() {
-        let (mine, theirs, share) = (folder("set-mine"), folder("set-theirs"), folder("set-share"));
+        let (mine, theirs, share) = (
+            folder("set-mine"),
+            folder("set-theirs"),
+            folder("set-share"),
+        );
         let user = "saves/0009000000000001/00000000-0000-0000-0000-00007952987a";
         let settings = format!("{user}/SettingsProfileSettings~0b4e25fca06268d0/v5/0");
         put(&mine.join(SLOT), "my progress");
@@ -813,16 +950,30 @@ mod tests {
         put(&theirs.join(&settings), "their settings");
         // Export: no settings in the zip.
         let out = export(&mine, &share, "save").unwrap();
-        let names: Vec<String> = zip::read(&std::fs::read(&out).unwrap()).unwrap().into_iter().map(|e| e.0).collect();
+        let names: Vec<String> = zip::read(&std::fs::read(&out).unwrap())
+            .unwrap()
+            .into_iter()
+            .map(|e| e.0)
+            .collect();
         assert!(names.iter().any(|n| n == SLOT), "{names:?}");
-        assert!(!names.iter().any(|n| n.contains("SettingsProfileSettings")), "{names:?}");
+        assert!(
+            !names.iter().any(|n| n.contains("SettingsProfileSettings")),
+            "{names:?}"
+        );
         // Import: their progress replaced, their settings kept.
         stage(&theirs, &share, "save.zip").unwrap();
         apply(&theirs, &share, "t").unwrap();
         assert_eq!(read(&theirs.join(SLOT)), "my progress");
         assert_eq!(read(&theirs.join(&settings)), "their settings");
         // A zip made before settings were left out: they are passed over on import.
-        let older = zip::write(&[(SLOT.to_owned(), b"old progress".to_vec()), (settings.clone(), b"old settings".to_vec())], (0, 0)).unwrap();
+        let older = zip::write(
+            &[
+                (SLOT.to_owned(), b"old progress".to_vec()),
+                (settings.clone(), b"old settings".to_vec()),
+            ],
+            (0, 0),
+        )
+        .unwrap();
         std::fs::write(share.join("older.zip"), older).unwrap();
         stage(&theirs, &share, "older.zip").unwrap();
         apply(&theirs, &share, "t2").unwrap();

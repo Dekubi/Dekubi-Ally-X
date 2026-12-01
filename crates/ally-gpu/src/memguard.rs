@@ -78,9 +78,14 @@ impl Verdict {
 /// The floors the switches name; a value that is not a number is the default.
 pub(crate) fn floors_of(physical_mb: Option<&str>, commit_mb: Option<&str>) -> Floors {
     let mb = |v: Option<&str>, default: u64| {
-        v.and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(default).saturating_mul(1 << 20)
+        v.and_then(|v| v.trim().parse::<u64>().ok())
+            .unwrap_or(default)
+            .saturating_mul(1 << 20)
     };
-    Floors { physical: mb(physical_mb, PHYSICAL_FLOOR_MB), commit: mb(commit_mb, COMMIT_FLOOR_MB) }
+    Floors {
+        physical: mb(physical_mb, PHYSICAL_FLOOR_MB),
+        commit: mb(commit_mb, COMMIT_FLOOR_MB),
+    }
 }
 
 /// Whether `size` more bytes may be taken. Unknown figures (the call failed)
@@ -101,7 +106,11 @@ pub(crate) fn decide(size: u64, figures: Option<Figures>, floors: Floors) -> Ver
 /// The system's figures now (`crate::residency`'s own query).
 pub(crate) fn figures_now() -> Option<Figures> {
     let m = crate::residency::memory_status()?;
-    Some(Figures { physical: m.ullTotalPhys, free_physical: m.ullAvailPhys, free_commit: m.ullAvailPageFile })
+    Some(Figures {
+        physical: m.ullTotalPhys,
+        free_physical: m.ullAvailPhys,
+        free_commit: m.ullAvailPageFile,
+    })
 }
 
 /// The floors of this run.
@@ -175,7 +184,11 @@ mod tests {
     const GB: u64 = 1 << 30;
 
     fn figures(free_physical: u64, free_commit: u64) -> Option<Figures> {
-        Some(Figures { physical: 31 * GB, free_physical, free_commit })
+        Some(Figures {
+            physical: 31 * GB,
+            free_physical,
+            free_commit,
+        })
     }
 
     fn floors() -> Floors {
@@ -184,23 +197,54 @@ mod tests {
 
     #[test]
     fn the_defaults_are_one_gb_of_memory_and_four_of_commit() {
-        assert_eq!(floors(), Floors { physical: GB, commit: 4 * GB });
-        assert_eq!(floors_of(Some(" 1024 "), Some("0")), Floors { physical: GB, commit: 0 });
-        assert_eq!(floors_of(Some("many"), Some("")), floors(), "what is not a number is the default");
+        assert_eq!(
+            floors(),
+            Floors {
+                physical: GB,
+                commit: 4 * GB
+            }
+        );
+        assert_eq!(
+            floors_of(Some(" 1024 "), Some("0")),
+            Floors {
+                physical: GB,
+                commit: 0
+            }
+        );
+        assert_eq!(
+            floors_of(Some("many"), Some("")),
+            floors(),
+            "what is not a number is the default"
+        );
     }
 
     #[test]
     fn plenty_of_room_lets_a_compile_through() {
-        assert_eq!(decide(GB, figures(20 * GB, 40 * GB), floors()), Verdict::Allow);
+        assert_eq!(
+            decide(GB, figures(20 * GB, 40 * GB), floors()),
+            Verdict::Allow
+        );
         // Just on the floors: what remains is the floor, which is allowed.
-        assert_eq!(decide(GB, figures(2 * GB, 5 * GB), floors()), Verdict::Allow);
+        assert_eq!(
+            decide(GB, figures(2 * GB, 5 * GB), floors()),
+            Verdict::Allow
+        );
     }
 
     #[test]
     fn free_memory_under_its_floor_throttles_and_refuses_nothing() {
-        assert_eq!(decide(0, figures(GB - 1, 40 * GB), floors()), Verdict::Throttle);
-        assert_eq!(decide(64 * MB, figures(GB + 63 * MB, 40 * GB), floors()), Verdict::Throttle);
-        assert_eq!(decide(64 * MB, figures(GB + 64 * MB, 40 * GB), floors()), Verdict::Allow);
+        assert_eq!(
+            decide(0, figures(GB - 1, 40 * GB), floors()),
+            Verdict::Throttle
+        );
+        assert_eq!(
+            decide(64 * MB, figures(GB + 63 * MB, 40 * GB), floors()),
+            Verdict::Throttle
+        );
+        assert_eq!(
+            decide(64 * MB, figures(GB + 64 * MB, 40 * GB), floors()),
+            Verdict::Allow
+        );
         // More than is free: throttled, not wrapped around, and not refused.
         let v = decide(40 * GB, figures(2 * GB, 400 * GB), floors());
         assert_eq!(v, Verdict::Throttle);
@@ -212,9 +256,18 @@ mod tests {
 
     #[test]
     fn commit_under_its_floor_refuses_even_with_free_memory() {
-        assert_eq!(decide(0, figures(20 * GB, 4 * GB - 1), floors()), Verdict::Commit);
-        assert_eq!(decide(GB, figures(20 * GB, 4 * GB + GB - 1), floors()), Verdict::Commit);
-        assert_eq!(decide(GB, figures(20 * GB, 5 * GB), floors()), Verdict::Allow);
+        assert_eq!(
+            decide(0, figures(20 * GB, 4 * GB - 1), floors()),
+            Verdict::Commit
+        );
+        assert_eq!(
+            decide(GB, figures(20 * GB, 4 * GB + GB - 1), floors()),
+            Verdict::Commit
+        );
+        assert_eq!(
+            decide(GB, figures(20 * GB, 5 * GB), floors()),
+            Verdict::Allow
+        );
     }
 
     #[test]

@@ -44,13 +44,16 @@ fn ask() -> Option<bool> {
     // SAFETY: COM is set up on this thread for the call and taken down after.
     unsafe {
         CoInitializeEx(None, COINIT_MULTITHREADED).ok().ok()?;
-        let answer = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL)
-            .ok()
-            .and_then(|devices| match devices.GetDefaultAudioEndpoint(eRender, eConsole) {
-                Ok(_) => Some(true),
-                Err(e) if e.code() == E_NOTFOUND => Some(false),
-                Err(_) => None,
-            });
+        let answer =
+            CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL)
+                .ok()
+                .and_then(
+                    |devices| match devices.GetDefaultAudioEndpoint(eRender, eConsole) {
+                        Ok(_) => Some(true),
+                        Err(e) if e.code() == E_NOTFOUND => Some(false),
+                        Err(_) => None,
+                    },
+                );
         CoUninitialize();
         answer
     }
@@ -65,7 +68,9 @@ mod tests {
         for line in NO_OUTPUT_NOTICE {
             assert!(line.len() <= 52, "{line}");
             assert!(
-                line.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || " .,:()/-+".contains(c)),
+                line.chars().all(|c| c.is_ascii_uppercase()
+                    || c.is_ascii_digit()
+                    || " .,:()/-+".contains(c)),
                 "{line}"
             );
         }

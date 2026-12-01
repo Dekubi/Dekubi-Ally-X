@@ -186,7 +186,10 @@ pub(crate) fn sections(p: &Program, block: usize) -> HashMap<usize, Section> {
         };
         let (vec, uni) = simulate(&insts[i + 1..end], wave, saved);
         let mut reads = HashMap::new();
-        for later in insts[end + 1..].iter().filter(|i| i.name() == "v_readlane_b32") {
+        for later in insts[end + 1..]
+            .iter()
+            .filter(|i| i.name() == "v_readlane_b32")
+        {
             if let Fields::Valu(v) = &later.fields
                 && let (Some(Operand::Scalar { code, .. }), [Operand::Vector { reg, .. }, lane]) =
                     (v.dst, &v.src[..])
@@ -355,9 +358,11 @@ fn simulate(insts: &[Inst], wave: u32, saved: Value) -> Left {
                 && let Some(w) = inst.write(Reg::S(*dc))
             {
                 let sym = match *s0 {
-                    Operand::Scalar { code, .. } if code != NULL => inst
-                        .read(Reg::S(code))
-                        .map_or(Sym::Unknown, |x| uni.get(&x).copied().unwrap_or(Sym::Uni(x))),
+                    Operand::Scalar { code, .. } if code != NULL => {
+                        inst.read(Reg::S(code)).map_or(Sym::Unknown, |x| {
+                            uni.get(&x).copied().unwrap_or(Sym::Uni(x))
+                        })
+                    }
                     Operand::Const(c) => crate::resource::inline(c).map_or(Sym::Unknown, Sym::K),
                     Operand::Literal(x) => Sym::K(x),
                     _ => Sym::Unknown,
@@ -774,9 +779,10 @@ fn per_lane(lanes: &[Sym], all: u64) -> Option<Shape> {
     // A vector copy is an identity only when every lane retains
     // its own source. A broadcast or shuffle is not that copy.
     if let Sym::Own(x, 0) = first
-        && lanes.iter().enumerate().all(|(l, &s)| {
-            s == Sym::Own(x, l as u32)
-        })
+        && lanes
+            .iter()
+            .enumerate()
+            .all(|(l, &s)| s == Sym::Own(x, l as u32))
     {
         return Some(Shape::Value(x));
     }
@@ -947,10 +953,7 @@ mod tests {
             let restore_op = if wave64 { 0x04 } else { 0x03 };
             let lane: u16 = if wave64 { 63 } else { 31 };
 
-            let mut words = vec![
-                sop1(0, save_op, 193),
-                vop1(7, 0x01, 135),
-            ];
+            let mut words = vec![sop1(0, save_op, 193), vop1(7, 0x01, 135)];
 
             words.extend(vop3(6, 0x360, 263, 128 + lane, 0));
             words.push(sop1(EXEC, restore_op, 0));
@@ -959,17 +962,16 @@ mod tests {
             let p = build(&words, wave64);
             let insts = &p.blocks[0].insts;
 
-            let read = insts.iter()
+            let read = insts
+                .iter()
                 .find(|i| i.name() == "v_readlane_b32")
                 .expect("readlane instruction");
 
-            let value = read.write(Reg::S(6))
-                .expect("readlane scalar result");
+            let value = read.write(Reg::S(6)).expect("readlane scalar result");
 
             let found = sections(&p, 0);
 
-            let sec = found.get(&0)
-                .expect("whole-wave section");
+            let sec = found.get(&0).expect("whole-wave section");
 
             assert_eq!(
                 sec.shapes.get(&value),
@@ -992,14 +994,9 @@ mod tests {
                     continue;
                 }
 
-                let mut words = vec![
-                    sop1(0, save_op, 193),
-                    vop1(7, 0x01, 256),
-                ];
+                let mut words = vec![sop1(0, save_op, 193), vop1(7, 0x01, 256)];
 
-                words.extend(vop3(
-                    6, 0x360, 263, 128 + lane, 0
-                ));
+                words.extend(vop3(6, 0x360, 263, 128 + lane, 0));
 
                 words.push(sop1(EXEC, restore_op, 0));
 
@@ -1012,7 +1009,8 @@ mod tests {
                 let p = build(&words, wave64);
                 let insts = &p.blocks[0].insts;
 
-                let read = insts.iter()
+                let read = insts
+                    .iter()
                     .find(|i| i.name() == "v_readlane_b32")
                     .expect("readlane must survive IR unspill");
 
@@ -1021,31 +1019,23 @@ mod tests {
                     "readlane must consume the vector source"
                 );
 
-                let value = read.write(Reg::S(6))
-                    .expect("readlane scalar result");
+                let value = read.write(Reg::S(6)).expect("readlane scalar result");
 
                 let found = sections(&p, 0);
 
                 assert_eq!(found.len(), 1);
 
-                let sec = found.get(&0)
-                    .expect("whole-wave section");
+                let sec = found.get(&0).expect("whole-wave section");
 
                 let shape = sec.shapes.get(&value);
 
-
                 if shape.is_some() {
-                    defects.push(format!(
-                        "wave64={wave64}, lane={lane}, shape={shape:?}"
-                    ));
+                    defects.push(format!("wave64={wave64}, lane={lane}, shape={shape:?}"));
                 }
             }
         }
 
-        assert!(
-            defects.is_empty(),
-            "NV05A_LANE_PROVENANCE: {defects:?}"
-        );
+        assert!(defects.is_empty(), "NV05A_LANE_PROVENANCE: {defects:?}");
     }
 
     #[test]
@@ -1055,70 +1045,39 @@ mod tests {
         for wave in [32u32, 64u32] {
             let all = u64::MAX >> (64 - wave);
 
-            let identity: Vec<_> = (0..wave)
-                .map(|l| Sym::Own(src, l))
-                .collect();
+            let identity: Vec<_> = (0..wave).map(|l| Sym::Own(src, l)).collect();
 
-            assert_eq!(
-                per_lane(&identity, all),
-                Some(Shape::Value(src))
-            );
+            assert_eq!(per_lane(&identity, all), Some(Shape::Value(src)));
 
             // A lane-specific VGPR value cannot be emitted
             // as an ordinary scalar or lane-local value.
             for lane in 0..wave {
-                assert_eq!(
-                    single(Sym::Own(src, lane), wave),
-                    None
-                );
+                assert_eq!(single(Sym::Own(src, lane), wave), None);
 
-                let broadcast =
-                    vec![Sym::Own(src, lane); wave as usize];
+                let broadcast = vec![Sym::Own(src, lane); wave as usize];
 
-                assert_eq!(
-                    per_lane(&broadcast, all),
-                    None
-                );
+                assert_eq!(per_lane(&broadcast, all), None);
             }
 
-            let shuffled: Vec<_> = (0..wave)
-                .map(|l| Sym::Own(src, l ^ 1))
-                .collect();
+            let shuffled: Vec<_> = (0..wave).map(|l| Sym::Own(src, l ^ 1)).collect();
 
-            assert_eq!(
-                per_lane(&shuffled, all),
-                None
-            );
+            assert_eq!(per_lane(&shuffled, all), None);
 
             let mut mixed = identity.clone();
             mixed[wave as usize - 1] = Sym::Own(src, 0);
 
-            assert_eq!(
-                per_lane(&mixed, all),
-                None
-            );
+            assert_eq!(per_lane(&mixed, all), None);
 
             // Genuine uniform sources remain supported.
-            let uniform =
-                vec![Sym::Uni(src); wave as usize];
+            let uniform = vec![Sym::Uni(src); wave as usize];
 
-            assert_eq!(
-                per_lane(&uniform, all),
-                Some(Shape::Value(src))
-            );
+            assert_eq!(per_lane(&uniform, all), Some(Shape::Value(src)));
 
-            assert_eq!(
-                single(Sym::Uni(src), wave),
-                Some(Shape::Value(src))
-            );
+            assert_eq!(single(Sym::Uni(src), wave), Some(Shape::Value(src)));
 
-            let constant =
-                vec![Sym::K(7); wave as usize];
+            let constant = vec![Sym::K(7); wave as usize];
 
-            assert_eq!(
-                per_lane(&constant, all),
-                Some(Shape::K(7))
-            );
+            assert_eq!(per_lane(&constant, all), Some(Shape::K(7)));
         }
     }
 
@@ -1326,10 +1285,17 @@ mod tests {
             let p = build(&words(lane), true);
             let insts = &p.blocks[0].insts;
             let saved = insts[0].write(Reg::S(4)).unwrap();
-            let v7 = p.inputs.iter().find_map(|&(r, v)| (r == Reg::V(7)).then_some(v)).unwrap();
+            let v7 = p
+                .inputs
+                .iter()
+                .find_map(|&(r, v)| (r == Reg::V(7)).then_some(v))
+                .unwrap();
             let got = insts[insts.len() - 2].write(Reg::S(6)).unwrap();
             let sec = &sections(&p, 0)[&0];
-            (sec.reads.get(&got).copied(), Shape::Active(Op::Or, v7, saved, 0))
+            (
+                sec.reads.get(&got).copied(),
+                Shape::Active(Op::Or, v7, saved, 0),
+            )
         };
         let (found, whole) = read(63);
         assert_eq!(found, Some(whole));
@@ -1372,10 +1338,17 @@ mod tests {
             let p = build(w, true);
             let insts = &p.blocks[0].insts;
             let saved = insts[0].write(Reg::S(4)).unwrap();
-            let v7 = p.inputs.iter().find_map(|&(r, v)| (r == Reg::V(7)).then_some(v)).unwrap();
+            let v7 = p
+                .inputs
+                .iter()
+                .find_map(|&(r, v)| (r == Reg::V(7)).then_some(v))
+                .unwrap();
             // ..., v_readlane_b32 s7, v1, 0; s_mov_b64 exec, s[4:5]; s_endpgm
             let total = insts[insts.len() - 3].write(Reg::S(7)).unwrap();
-            (sections(&p, 0)[&0].shapes.get(&total).copied(), Shape::Active(Op::AddH, v7, saved, 0))
+            (
+                sections(&p, 0)[&0].shapes.get(&total).copied(),
+                Shape::Active(Op::AddH, v7, saved, 0),
+            )
         };
         let (found, want) = shape(&words(pairs, quads));
         assert_eq!(found, Some(want));
@@ -1519,13 +1492,13 @@ mod tests {
         };
 
         let (zero_shape, v0_in, saved) = run(128);
-        assert_eq!(
-            zero_shape,
-            Some(Shape::Active(Op::AddH, v0_in, saved, 0))
-        );
+        assert_eq!(zero_shape, Some(Shape::Active(Op::AddH, v0_in, saved, 0)));
         for c in 240..=248u16 {
             let (shape, _, _) = run(c);
-            assert_eq!(shape, None, "inline float const {c} was treated as identity");
+            assert_eq!(
+                shape, None,
+                "inline float const {c} was treated as identity"
+            );
         }
 
         // Also verify `v_add_f16 v1, <const>, 0` preserves the exact GFX10 f16
@@ -1536,8 +1509,8 @@ mod tests {
         for (i, &want) in expected_f16.iter().enumerate() {
             let c = 240u16 + i as u16;
             let w = [
-                sop1(0, 0x3D, 193), // s_or_saveexec_b32 s0, -1
-                vop1(2, 0x01, 128), // v_mov_b32 v2, 0
+                sop1(0, 0x3D, 193),  // s_or_saveexec_b32 s0, -1
+                vop1(2, 0x01, 128),  // v_mov_b32 v2, 0
                 vop2(1, 0x32, c, 2), // v_add_f16 v1, <const>, v2
                 sop1(EXEC, 0x03, 0), // s_mov_b32 exec_lo, s0
             ];

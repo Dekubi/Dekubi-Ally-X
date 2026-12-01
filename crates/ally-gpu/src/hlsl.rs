@@ -62,12 +62,19 @@ pub(crate) fn compile_compute_by(
 /// and others compile at run time; Wine's builtin compiler refuses many of
 /// them (the ambient light's stand-in, the card compare, the depth planes'
 /// passes, the scatter, the upload check, keeping the card awake).
-pub(crate) fn compile_for(name: &str, source: &str, entry: &str, target: &str) -> windows::core::Result<Vec<u8>> {
+pub(crate) fn compile_for(
+    name: &str,
+    source: &str,
+    entry: &str,
+    target: &str,
+) -> windows::core::Result<Vec<u8>> {
     match system_compile_for(name, source, entry, target) {
         Ok(code) => Ok(code),
         Err((e, messages)) => {
             tracing::info!(error = %e, "{name} ({entry}, {target}): the system's HLSL compiler refused it ({}); trying DXC", messages.trim());
-            let six = target.replacen("_5_1", "_6_0", 1).replacen("_5_0", "_6_0", 1);
+            let six = target
+                .replacen("_5_1", "_6_0", 1)
+                .replacen("_5_0", "_6_0", 1);
             match dxc_compile_for(name, source, entry, &six) {
                 Ok(code) => {
                     tracing::info!("{name} ({entry}): compiled by DXC as {six}");
@@ -88,7 +95,11 @@ pub(crate) fn blob(bytes: &[u8]) -> windows::core::Result<ID3DBlob> {
     // SAFETY: a blob of `bytes.len()` bytes, filled before it is handed out.
     unsafe {
         let blob = windows::Win32::Graphics::Direct3D::Fxc::D3DCreateBlob(bytes.len())?;
-        std::ptr::copy_nonoverlapping(bytes.as_ptr(), blob.GetBufferPointer().cast::<u8>(), bytes.len());
+        std::ptr::copy_nonoverlapping(
+            bytes.as_ptr(),
+            blob.GetBufferPointer().cast::<u8>(),
+            bytes.len(),
+        );
         Ok(blob)
     }
 }
@@ -166,8 +177,14 @@ fn system_compile_for(
 /// The four-character codes of the parts of the shader container `code`
 /// (DXBC and DXIL code alike are in one); none if it is not one.
 fn parts(code: &[u8]) -> impl Iterator<Item = [u8; 4]> + '_ {
-    let word = |at: usize| -> Option<usize> { Some(u32::from_le_bytes(code.get(at..at + 4)?.try_into().ok()?) as usize) };
-    let count = if code.starts_with(b"DXBC") { word(28).unwrap_or(0) } else { 0 };
+    let word = |at: usize| -> Option<usize> {
+        Some(u32::from_le_bytes(code.get(at..at + 4)?.try_into().ok()?) as usize)
+    };
+    let count = if code.starts_with(b"DXBC") {
+        word(28).unwrap_or(0)
+    } else {
+        0
+    };
     (0..count.min(64)).filter_map(move |i| {
         let at = word(32 + 4 * i)?;
         code.get(at..at + 4)?.try_into().ok()
@@ -186,7 +203,8 @@ fn declares_root_signature(source: &str, entry: &str) -> bool {
     source.match_indices("[RootSignature").any(|(at, _)| {
         let head = &source[at..];
         let head = &head[..head.find('{').unwrap_or(head.len())];
-        head.split(|c: char| !(c.is_alphanumeric() || c == '_')).any(|word| word == entry)
+        head.split(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .any(|word| word == entry)
     })
 }
 
@@ -248,7 +266,12 @@ pub(crate) fn dxc_compile(name: &str, source: &str) -> windows::core::Result<Vec
 }
 
 /// [`dxc_compile`] of function `entry` for `target` (a 6.x target).
-pub(crate) fn dxc_compile_for(name: &str, source: &str, entry: &str, target: &str) -> windows::core::Result<Vec<u8>> {
+pub(crate) fn dxc_compile_for(
+    name: &str,
+    source: &str,
+    entry: &str,
+    target: &str,
+) -> windows::core::Result<Vec<u8>> {
     use windows::Win32::Graphics::Direct3D::Dxc::{
         CLSID_DxcCompiler, DXC_CP_UTF8, DxcBuffer, IDxcCompiler3, IDxcResult,
     };
@@ -275,8 +298,17 @@ pub(crate) fn dxc_compile_for(name: &str, source: &str, entry: &str, target: &st
             Size: source.len(),
             Encoding: DXC_CP_UTF8.0,
         };
-        let (target, entry) = (windows::core::HSTRING::from(target), windows::core::HSTRING::from(entry));
-        let arguments = [w!("-T"), PCWSTR(target.as_ptr()), w!("-E"), PCWSTR(entry.as_ptr()), w!("-O3")];
+        let (target, entry) = (
+            windows::core::HSTRING::from(target),
+            windows::core::HSTRING::from(entry),
+        );
+        let arguments = [
+            w!("-T"),
+            PCWSTR(target.as_ptr()),
+            w!("-E"),
+            PCWSTR(entry.as_ptr()),
+            w!("-O3"),
+        ];
         let result: IDxcResult = compiler.Compile(&buffer, Some(&arguments), None)?;
         if let Err(e) = result.GetStatus()?.ok() {
             if let Ok(errors) = result.GetErrorBuffer() {

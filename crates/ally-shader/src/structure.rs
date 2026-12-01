@@ -912,7 +912,11 @@ impl<'a> Lanes<'a> {
                 .filter(|(lo, hi)| lo != hi)
                 .map(|&(lo, hi)| (hi, lo))
                 .collect(),
-            paired_masks: if self.p.wave64 { self.masks } else { Map::default() },
+            paired_masks: if self.p.wave64 {
+                self.masks
+            } else {
+                Map::default()
+            },
             active: self.active,
             wide: self.wide,
             host_wide: self.host,
@@ -1341,7 +1345,11 @@ impl<'a> Lanes<'a> {
                     let e = exec.unwrap_or(Bool::TRUE);
                     let own = self.b.given(m, e);
                     if self.b.implies(m, e)
-                        && self.b.support(own).iter().all(|a| matches!(a, Atom::Uniform(_)))
+                        && self
+                            .b
+                            .support(own)
+                            .iter()
+                            .all(|a| matches!(a, Atom::Uniform(_)))
                     {
                         self.scc_lane.insert(scc, own);
                     }
@@ -1557,7 +1565,10 @@ mod tests {
     fn selecting_lane_masks_preserves_both_branches() {
         let mut b = Bools::new();
         let atoms: Vec<_> = (0..8).map(|i| b.atom(Atom::Lane(Value(i)), 0)).collect();
-        let parity = atoms[..6].iter().copied().fold(Bool::FALSE, |p, a| b.xor(p, a));
+        let parity = atoms[..6]
+            .iter()
+            .copied()
+            .fold(Bool::FALSE, |p, a| b.xor(p, a));
         let selected = b.ite(parity, atoms[6], atoms[7]);
         assert_eq!(b.ite(parity, atoms[6], atoms[7]), selected);
         for bits in 0u32..256 {
@@ -1565,7 +1576,11 @@ mod tests {
             while let Some((Atom::Lane(Value(i)), low, high)) = b.node(node) {
                 node = if bits & (1 << i) != 0 { high } else { low };
             }
-            let output = if (bits & 63).count_ones() % 2 == 1 { 6 } else { 7 };
+            let output = if (bits & 63).count_ones() % 2 == 1 {
+                6
+            } else {
+                7
+            };
             assert_eq!(node == Bool::TRUE, bits & (1 << output) != 0);
         }
     }

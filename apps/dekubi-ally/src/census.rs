@@ -4,10 +4,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
 use ally_hle::{HleResolver, HostPolicy};
 use ally_loader::Provenance;
 use ally_pe::{ImageInfo, ImportSymbol};
+use anyhow::{Context, Result};
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 enum FunctionKey {

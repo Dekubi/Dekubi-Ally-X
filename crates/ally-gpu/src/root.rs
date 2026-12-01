@@ -160,7 +160,14 @@ pub extern "system" fn create_deserializer(
     out: *mut *mut c_void,
 ) -> HRESULT {
     static FUNCTION: OnceLock<Option<usize>> = OnceLock::new();
-    deserializer(&FUNCTION, c"D3D12CreateRootSignatureDeserializer", blob, size, iid, out)
+    deserializer(
+        &FUNCTION,
+        c"D3D12CreateRootSignatureDeserializer",
+        blob,
+        size,
+        iid,
+        out,
+    )
 }
 
 /// `d3d12_xs!D3D12CreateVersionedRootSignatureDeserializer` (the
@@ -175,7 +182,14 @@ pub extern "system" fn create_versioned_deserializer(
     out: *mut *mut c_void,
 ) -> HRESULT {
     static FUNCTION: OnceLock<Option<usize>> = OnceLock::new();
-    deserializer(&FUNCTION, c"D3D12CreateVersionedRootSignatureDeserializer", blob, size, iid, out)
+    deserializer(
+        &FUNCTION,
+        c"D3D12CreateVersionedRootSignatureDeserializer",
+        blob,
+        size,
+        iid,
+        out,
+    )
 }
 
 fn deserializer(
@@ -379,8 +393,14 @@ mod tests {
         let iid = ROOT_SIGNATURE_IIDS[0];
         let mut out = std::ptr::null_mut();
         let create = create_versioned_deserializer;
-        assert_eq!(create(std::ptr::null(), BLOB.len(), &iid, &mut out), E_INVALIDARG);
-        assert_eq!(create(BLOB.as_ptr(), BLOB.len(), std::ptr::null(), &mut out), E_INVALIDARG);
+        assert_eq!(
+            create(std::ptr::null(), BLOB.len(), &iid, &mut out),
+            E_INVALIDARG
+        );
+        assert_eq!(
+            create(BLOB.as_ptr(), BLOB.len(), std::ptr::null(), &mut out),
+            E_INVALIDARG
+        );
         assert_eq!(create(BLOB.as_ptr(), 0, &iid, &mut out), E_INVALIDARG);
         assert!(out.is_null());
     }

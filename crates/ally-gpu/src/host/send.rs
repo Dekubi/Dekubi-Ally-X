@@ -92,7 +92,9 @@ struct Pass {
 fn away() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        ["DEKUBI_SEND_PASS_AWAY", "DEKUBI_SEND_PASS_ASIDE"].iter().any(|name| std::env::var_os(name).is_some_and(|v| v == "1"))
+        ["DEKUBI_SEND_PASS_AWAY", "DEKUBI_SEND_PASS_ASIDE"]
+            .iter()
+            .any(|name| std::env::var_os(name).is_some_and(|v| v == "1"))
     })
 }
 
@@ -180,7 +182,11 @@ fn kept() -> u64 {
 /// when commit is critical (as the copy sources' spares are, `spare_trim_to`
 /// in `host.rs`). The sweep calls this with the others.
 pub(super) fn trim() {
-    let floor = if crate::residency::critical_commit() { 0 } else { 16 << 20 };
+    let floor = if crate::residency::critical_commit() {
+        0
+    } else {
+        16 << 20
+    };
     let mut spare = SPARE.lock().unwrap_or_else(|e| e.into_inner());
     while spare.iter().map(|m| m.size).sum::<u64>() > floor && !spare.is_empty() {
         spare.remove(0);
@@ -215,7 +221,12 @@ fn writeback() -> bool {
 fn memory(host: &Host, size: u64) -> Option<Memory> {
     {
         let mut spare = SPARE.lock().unwrap_or_else(|e| e.into_inner());
-        let fit = spare.iter().enumerate().filter(|(_, m)| m.size >= size).min_by_key(|(_, m)| m.size).map(|(i, _)| i);
+        let fit = spare
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.size >= size)
+            .min_by_key(|(_, m)| m.size)
+            .map(|(i, _)| i);
         if let Some(i) = fit {
             return Some(spare.swap_remove(i));
         }
@@ -223,7 +234,11 @@ fn memory(host: &Host, size: u64) -> Option<Memory> {
     // By doubles, so that the next of about this size finds it: what
     // submissions send differs from frame to frame.
     let size = size.max(8 << 20).next_power_of_two();
-    let mapped = if on_card() { host.mapped_card_buffer(size, false) } else { None };
+    let mapped = if on_card() {
+        host.mapped_card_buffer(size, false)
+    } else {
+        None
+    };
     let (buffer, data) = match mapped {
         Some(made) => made,
         None => {
@@ -251,7 +266,8 @@ pub(super) fn give_back(memory: Memory) {
 
 /// Since the last frame-rate line: bytes copied, runs copied, words stored,
 /// microseconds of taking them out of the CPU sides.
-pub(super) static STATS: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
+pub(super) static STATS: [std::sync::atomic::AtomicU64; 4] =
+    [const { std::sync::atomic::AtomicU64::new(0) }; 4];
 
 /// One copy's sends: ranges copied (offset in the copy, in the memory,
 /// bytes), and its pairs (where in the memory, how many).
@@ -304,7 +320,9 @@ fn parallel_copy_work(beside: bool, moves: usize, total_run_bytes: u64, scatter:
 /// into contiguous task ranges `(piece_start, piece_end)` of ~[`COPY_TASK_BYTES`]
 /// so parallel workers fill upload memory concurrently without fine-grained
 /// claiming overhead.
-fn pack_copy_tasks(moves: &[(usize, usize, usize)]) -> (Vec<(usize, usize, usize)>, Vec<(usize, usize)>) {
+fn pack_copy_tasks(
+    moves: &[(usize, usize, usize)],
+) -> (Vec<(usize, usize, usize)>, Vec<(usize, usize)>) {
     let mut pieces = Vec::with_capacity(moves.len());
     let mut tasks = Vec::new();
     let mut task_start = 0usize;
@@ -340,7 +358,10 @@ fn pack_copy_tasks(moves: &[(usize, usize, usize)]) -> (Vec<(usize, usize, usize
 }
 
 /// Takes what `dirty` sends up out of the CPU sides.
-pub(super) fn take(host: &Host, dirty: &[(std::sync::Arc<Shadow>, crate::shadow::DirtyRanges)]) -> Option<Own> {
+pub(super) fn take(
+    host: &Host,
+    dirty: &[(std::sync::Arc<Shadow>, crate::shadow::DirtyRanges)],
+) -> Option<Own> {
     let began = std::time::Instant::now();
     pass(host)?;
     // Runs of whole words of the copy: only those are pairs. (A byte beside
@@ -371,7 +392,12 @@ pub(super) fn take(host: &Host, dirty: &[(std::sync::Arc<Shadow>, crate::shadow:
             }
             if idx + 1 - chunk_start == RUNS_AT_A_TIME || idx + 1 == ranges.len() {
                 if chunk_words > 0 {
-                    chunk_plans.push((dirty_idx, chunk_start, idx + 1, (chunk_rel_words * 8) as u64));
+                    chunk_plans.push((
+                        dirty_idx,
+                        chunk_start,
+                        idx + 1,
+                        (chunk_rel_words * 8) as u64,
+                    ));
                     chunk_rel_words += chunk_words;
                     chunk_words = 0;
                 }
@@ -380,7 +406,10 @@ pub(super) fn take(host: &Host, dirty: &[(std::sync::Arc<Shadow>, crate::shadow:
         }
         total_moves += runs.len();
         total_pair_words += words as u64;
-        copies.push(Copy { runs, pairs: (at, words as u32) });
+        copies.push(Copy {
+            runs,
+            pairs: (at, words as u32),
+        });
         at += (words as u64 * 8).next_multiple_of(16);
     }
     if at == 0 {
@@ -391,7 +420,11 @@ pub(super) fn take(host: &Host, dirty: &[(std::sync::Arc<Shadow>, crate::shadow:
     for ((shadow, _), copy) in dirty.iter().zip(&copies) {
         if !copy.runs.is_empty() {
             let from = shadow.card_data() as usize;
-            moves.extend(copy.runs.iter().map(|&(a, to, n)| (from + a, memory.data + to as usize, n)));
+            moves.extend(
+                copy.runs
+                    .iter()
+                    .map(|&(a, to, n)| (from + a, memory.data + to as usize, n)),
+            );
         }
     }
     let work: Vec<(usize, &[(usize, usize)], usize)> = chunk_plans
@@ -423,7 +456,8 @@ pub(super) fn take(host: &Host, dirty: &[(std::sync::Arc<Shadow>, crate::shadow:
     STATS[0].fetch_add(total_run_bytes, Ordering::Relaxed);
     STATS[1].fetch_add(moves.len() as u64, Ordering::Relaxed);
     let beside = beside();
-    let parallelize_copies = parallel_copy_work(beside, moves.len(), total_run_bytes, !work.is_empty());
+    let parallelize_copies =
+        parallel_copy_work(beside, moves.len(), total_run_bytes, !work.is_empty());
     let mut copying = None;
     if parallelize_copies {
         let (copy_pieces, copy_tasks) = pack_copy_tasks(&moves);
@@ -465,7 +499,12 @@ pub(super) fn take(host: &Host, dirty: &[(std::sync::Arc<Shadow>, crate::shadow:
     }
     STATS[2].fetch_add(total_pair_words, Ordering::Relaxed);
     STATS[3].fetch_add(began.elapsed().as_micros() as u64, Ordering::Relaxed);
-    Some(Own { memory, copies, used: at, copying: std::sync::Mutex::new(copying) })
+    Some(Own {
+        memory,
+        copies,
+        used: at,
+        copying: std::sync::Mutex::new(copying),
+    })
 }
 
 impl Own {
@@ -479,7 +518,11 @@ impl Own {
     /// Waits for the long runs still being copied into the memory; its time
     /// is counted with taking them.
     pub(super) fn copied(&self) {
-        let copying = self.copying.lock().unwrap_or_else(|e| e.into_inner()).take();
+        let copying = self
+            .copying
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
         if let Some(copying) = copying {
             let began = std::time::Instant::now();
             copying.join();
@@ -537,7 +580,11 @@ impl Own {
                 list.SetComputeRootSignature(&pass.root);
                 list.SetPipelineState(&pass.pso);
                 list.SetComputeRootShaderResourceView(1, source.GetGPUVirtualAddress());
-                for ((shadow, _), copy) in dirty.iter().zip(&self.copies).filter(|(_, c)| c.pairs.1 > 0) {
+                for ((shadow, _), copy) in dirty
+                    .iter()
+                    .zip(&self.copies)
+                    .filter(|(_, c)| c.pairs.1 > 0)
+                {
                     list.SetComputeRootUnorderedAccessView(2, shadow.buffer_gpu());
                     const MOST: u32 = 64 * D3D12_CS_DISPATCH_MAX_THREAD_GROUPS_PER_DIMENSION;
                     let (at, words) = copy.pairs;
@@ -567,8 +614,8 @@ impl Own {
 #[cfg(test)]
 mod tests {
     use super::{
-        COPY_TASK_BYTES, PARALLEL_COPY_MIN_BYTES, PARALLEL_COPY_MIN_RUNS, PARALLEL_COPY_SMALL_BYTES,
-        pack_copy_tasks, parallel_copy_work,
+        COPY_TASK_BYTES, PARALLEL_COPY_MIN_BYTES, PARALLEL_COPY_MIN_RUNS,
+        PARALLEL_COPY_SMALL_BYTES, pack_copy_tasks, parallel_copy_work,
     };
 
     #[test]
@@ -593,7 +640,12 @@ mod tests {
         ));
         assert!(parallel_copy_work(false, 1, PARALLEL_COPY_MIN_BYTES, false));
         assert!(parallel_copy_work(false, 1, 0, true));
-        assert!(!parallel_copy_work(true, PARALLEL_COPY_MIN_RUNS, u64::MAX, true));
+        assert!(!parallel_copy_work(
+            true,
+            PARALLEL_COPY_MIN_RUNS,
+            u64::MAX,
+            true
+        ));
     }
 
     #[test]
@@ -622,8 +674,22 @@ mod tests {
         assert_eq!(actual_bytes, expected_bytes);
         // Verify contiguous reconstruction of the large split move
         assert_eq!(reconstructed[2], (0x10_0000, 0x20_0000, COPY_TASK_BYTES));
-        assert_eq!(reconstructed[3], (0x10_0000 + COPY_TASK_BYTES, 0x20_0000 + COPY_TASK_BYTES, COPY_TASK_BYTES));
-        assert_eq!(reconstructed[4], (0x10_0000 + COPY_TASK_BYTES * 2, 0x20_0000 + COPY_TASK_BYTES * 2, 5000));
+        assert_eq!(
+            reconstructed[3],
+            (
+                0x10_0000 + COPY_TASK_BYTES,
+                0x20_0000 + COPY_TASK_BYTES,
+                COPY_TASK_BYTES
+            )
+        );
+        assert_eq!(
+            reconstructed[4],
+            (
+                0x10_0000 + COPY_TASK_BYTES * 2,
+                0x20_0000 + COPY_TASK_BYTES * 2,
+                5000
+            )
+        );
     }
 
     #[test]
@@ -655,7 +721,11 @@ mod tests {
         let host = host().expect("a real D3D12 host is required");
         let pass = pass(host).expect("the submission-owned scatter shader must be available");
         let initial: [u32; 64] = std::array::from_fn(|i| 0x1234_0000 | i as u32);
-        let updates = [(3usize, 0xdead_beefu32), (29, 0x0123_4567), (61, 0x89ab_cdef)];
+        let updates = [
+            (3usize, 0xdead_beefu32),
+            (29, 0x0123_4567),
+            (61, 0x89ab_cdef),
+        ];
         let mut expected = initial;
         for &(index, value) in &updates {
             expected[index] = value;
@@ -667,7 +737,8 @@ mod tests {
         // SAFETY: all mappings and copies stay inside their owned buffers.
         // Every resource remains alive until the synchronous submission ends.
         let actual = unsafe {
-            data.cast::<u32>().copy_from_nonoverlapping(initial.as_ptr(), initial.len());
+            data.cast::<u32>()
+                .copy_from_nonoverlapping(initial.as_ptr(), initial.len());
             data.add(256).write_bytes(0, 40);
             for (i, &(index, value)) in updates.iter().enumerate() {
                 let pair = data.add(272 + i * 8).cast::<u32>();
@@ -675,31 +746,52 @@ mod tests {
                 pair.add(1).write(value);
             }
             commands.list.ResourceBarrier(&[transition(
-                &output, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST,
+                &output,
+                D3D12_RESOURCE_STATE_COMMON,
+                D3D12_RESOURCE_STATE_COPY_DEST,
             )]);
             commands.list.CopyBufferRegion(&output, 0, &upload, 0, 256);
             commands.list.ResourceBarrier(&[transition(
-                &output, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                &output,
+                D3D12_RESOURCE_STATE_COPY_DEST,
+                D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
             )]);
             commands.list.SetComputeRootSignature(&pass.root);
             commands.list.SetPipelineState(&pass.pso);
             let constants = [16u32, updates.len() as u32];
-            commands.list.SetComputeRoot32BitConstants(0, 2, constants.as_ptr().cast(), 0);
-            commands.list.SetComputeRootShaderResourceView(1, upload.GetGPUVirtualAddress() + 256);
-            commands.list.SetComputeRootUnorderedAccessView(2, output.GetGPUVirtualAddress());
+            commands
+                .list
+                .SetComputeRoot32BitConstants(0, 2, constants.as_ptr().cast(), 0);
+            commands
+                .list
+                .SetComputeRootShaderResourceView(1, upload.GetGPUVirtualAddress() + 256);
+            commands
+                .list
+                .SetComputeRootUnorderedAccessView(2, output.GetGPUVirtualAddress());
             commands.list.Dispatch(1, 1, 1);
             commands.list.ResourceBarrier(&[transition(
-                &output, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE,
+                &output,
+                D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                D3D12_RESOURCE_STATE_COPY_SOURCE,
             )]);
-            commands.list.CopyBufferRegion(&readback, 0, &output, 0, 256);
+            commands
+                .list
+                .CopyBufferRegion(&readback, 0, &output, 0, 256);
             commands.list.Close().expect("close scatter list");
             host.execute_sync_internal(&commands);
             let mut mapped = std::ptr::null_mut();
-            readback.Map(0, Some(&D3D12_RANGE { Begin: 0, End: 256 }), Some(&mut mapped))
+            readback
+                .Map(
+                    0,
+                    Some(&D3D12_RANGE { Begin: 0, End: 256 }),
+                    Some(&mut mapped),
+                )
                 .expect("map completed readback");
             let words = *mapped.cast::<[u32; 64]>();
             readback.Unmap(0, Some(&D3D12_RANGE { Begin: 0, End: 0 }));
-            host.device.GetDeviceRemovedReason().expect("device remains healthy");
+            host.device
+                .GetDeviceRemovedReason()
+                .expect("device remains healthy");
             words
         };
         assert_eq!(actual, expected, "changed words and untouched neighbors");

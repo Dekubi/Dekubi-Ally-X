@@ -63,7 +63,19 @@ fn compile() -> windows::core::Result<ID3DBlob> {
     let mut code: Option<ID3DBlob> = None;
     // SAFETY: the source and names live through the call.
     unsafe {
-        D3DCompile(SOURCE.as_ptr().cast(), SOURCE.len(), s!("upscale_fallback"), None, None, s!("cs"), s!("cs_5_1"), 0, 0, &mut code, None)?;
+        D3DCompile(
+            SOURCE.as_ptr().cast(),
+            SOURCE.len(),
+            s!("upscale_fallback"),
+            None,
+            None,
+            s!("cs"),
+            s!("cs_5_1"),
+            0,
+            0,
+            &mut code,
+            None,
+        )?;
     }
     code.ok_or_else(windows::core::Error::empty)
 }
@@ -73,22 +85,36 @@ impl Pass {
         let cs = compile()?;
         // SAFETY: the blob's own bytes, alive through the calls.
         unsafe {
-            let bytes = std::slice::from_raw_parts(cs.GetBufferPointer().cast::<u8>(), cs.GetBufferSize());
+            let bytes =
+                std::slice::from_raw_parts(cs.GetBufferPointer().cast::<u8>(), cs.GetBufferSize());
             let root: ID3D12RootSignature = host.device.CreateRootSignature(0, bytes)?;
             let desc = D3D12_COMPUTE_PIPELINE_STATE_DESC {
                 pRootSignature: std::mem::transmute_copy(&root),
-                CS: D3D12_SHADER_BYTECODE { pShaderBytecode: cs.GetBufferPointer(), BytecodeLength: cs.GetBufferSize() },
+                CS: D3D12_SHADER_BYTECODE {
+                    pShaderBytecode: cs.GetBufferPointer(),
+                    BytecodeLength: cs.GetBufferSize(),
+                },
                 ..Default::default()
             };
             let pso = host.device.CreateComputePipelineState(&desc)?;
-            let views = host.device.CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
-                Type: D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
-                NumDescriptors: 2 * RING,
-                Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
-                NodeMask: 0,
-            })?;
-            let step = host.device.GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-            Ok(Pass { root, pso, views, step, next: 0 })
+            let views = host
+                .device
+                .CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
+                    Type: D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
+                    NumDescriptors: 2 * RING,
+                    Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
+                    NodeMask: 0,
+                })?;
+            let step = host
+                .device
+                .GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+            Ok(Pass {
+                root,
+                pso,
+                views,
+                step,
+                next: 0,
+            })
         }
     }
 }
@@ -132,7 +158,10 @@ pub(crate) fn record(
     let (Some(read), Some(store)) = (read_format(s.Format), store_format(o.Format)) else {
         return false;
     };
-    if s.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D || o.Flags & D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS != D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS {
+    if s.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D
+        || o.Flags & D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS
+            != D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS
+    {
         return false;
     }
     let mut pass = PASS.lock().unwrap_or_else(|e| e.into_inner());
@@ -149,7 +178,11 @@ pub(crate) fn record(
     let slot = p.next % RING;
     p.next = p.next.wrapping_add(1);
     let size = [size[0].min(o.Width as u32), size[1].min(o.Height)];
-    let scale = [render[0] as f32 / s.Width as f32, render[1] as f32 / s.Height as f32].map(|v| v.clamp(0.0, 1.0));
+    let scale = [
+        render[0] as f32 / s.Width as f32,
+        render[1] as f32 / s.Height as f32,
+    ]
+    .map(|v| v.clamp(0.0, 1.0));
     let texels = [s.Width as f32, s.Height as f32];
     let low = texels.map(|t| 0.5 / t);
     let high = [0, 1].map(|i| ((render[i] as f32 - 0.5) / texels[i]).max(low[i]));
@@ -167,32 +200,50 @@ pub(crate) fn record(
     unsafe {
         let cpu = p.views.GetCPUDescriptorHandleForHeapStart();
         let gpu = p.views.GetGPUDescriptorHandleForHeapStart();
-        let at = |i: u32| D3D12_CPU_DESCRIPTOR_HANDLE { ptr: cpu.ptr + ((2 * slot + i) * p.step) as usize };
+        let at = |i: u32| D3D12_CPU_DESCRIPTOR_HANDLE {
+            ptr: cpu.ptr + ((2 * slot + i) * p.step) as usize,
+        };
         let srv = D3D12_SHADER_RESOURCE_VIEW_DESC {
             Format: read,
             ViewDimension: D3D12_SRV_DIMENSION_TEXTURE2D,
             Shader4ComponentMapping: D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
-            Anonymous: D3D12_SHADER_RESOURCE_VIEW_DESC_0 { Texture2D: D3D12_TEX2D_SRV { MipLevels: 1, ..Default::default() } },
+            Anonymous: D3D12_SHADER_RESOURCE_VIEW_DESC_0 {
+                Texture2D: D3D12_TEX2D_SRV {
+                    MipLevels: 1,
+                    ..Default::default()
+                },
+            },
         };
-        host.device.CreateShaderResourceView(source, Some(&srv), at(0));
+        host.device
+            .CreateShaderResourceView(source, Some(&srv), at(0));
         let uav = D3D12_UNORDERED_ACCESS_VIEW_DESC {
             Format: store,
             ViewDimension: D3D12_UAV_DIMENSION_TEXTURE2D,
-            Anonymous: D3D12_UNORDERED_ACCESS_VIEW_DESC_0 { Texture2D: D3D12_TEX2D_UAV::default() },
+            Anonymous: D3D12_UNORDERED_ACCESS_VIEW_DESC_0 {
+                Texture2D: D3D12_TEX2D_UAV::default(),
+            },
         };
-        host.device.CreateUnorderedAccessView(output, None, Some(&uav), at(1));
+        host.device
+            .CreateUnorderedAccessView(output, None, Some(&uav), at(1));
         list.SetDescriptorHeaps(&[Some(p.views.clone())]);
         list.SetComputeRootSignature(&p.root);
         list.SetPipelineState(&p.pso);
         list.SetComputeRoot32BitConstants(0, 8, constants.as_ptr().cast(), 0);
-        list.SetComputeRootDescriptorTable(1, D3D12_GPU_DESCRIPTOR_HANDLE { ptr: gpu.ptr + u64::from(2 * slot * p.step) });
+        list.SetComputeRootDescriptorTable(
+            1,
+            D3D12_GPU_DESCRIPTOR_HANDLE {
+                ptr: gpu.ptr + u64::from(2 * slot * p.step),
+            },
+        );
         list.Dispatch(size[0].div_ceil(8), size[1].div_ceil(8), 1);
         // What reads the output next sees all of it.
         list.ResourceBarrier(&[D3D12_RESOURCE_BARRIER {
             Type: D3D12_RESOURCE_BARRIER_TYPE_UAV,
             Flags: D3D12_RESOURCE_BARRIER_FLAG_NONE,
             Anonymous: D3D12_RESOURCE_BARRIER_0 {
-                UAV: std::mem::ManuallyDrop::new(D3D12_RESOURCE_UAV_BARRIER { pResource: std::mem::transmute_copy(output) }),
+                UAV: std::mem::ManuallyDrop::new(D3D12_RESOURCE_UAV_BARRIER {
+                    pResource: std::mem::transmute_copy(output),
+                }),
             },
         }]);
     }
@@ -204,7 +255,11 @@ pub(crate) fn record(
 /// host). Whether it was put there.
 pub fn upscale(up: &Upscale) -> bool {
     let (colour, output) = (up.resources[COLOUR].0, up.resources[OUTPUT].0);
-    if colour.is_null() || output.is_null() || up.camera.render.contains(&0) || up.camera.output.contains(&0) {
+    if colour.is_null()
+        || output.is_null()
+        || up.camera.render.contains(&0)
+        || up.camera.output.contains(&0)
+    {
         return false;
     }
     if !crate::resource::is_resource(colour) || !crate::resource::is_resource(output) {
@@ -216,15 +271,27 @@ pub fn upscale(up: &Upscale) -> bool {
     crate::list::external(
         up.list,
         Box::new(move |host_list| {
-            let (colour, output) = (colour_at as *const crate::object::Object, output_at as *const crate::object::Object);
-            let Some(host) = crate::host::host() else { return false };
+            let (colour, output) = (
+                colour_at as *const crate::object::Object,
+                output_at as *const crate::object::Object,
+            );
+            let Some(host) = crate::host::host() else {
+                return false;
+            };
             const SHADER_READ: u32 = 0x40; // non-pixel shader resource
             const UNORDERED: u32 = 0x8;
             if crate::external::prepare_input(host_list, colour).is_none() {
                 return false;
             }
-            let Some((source, read)) = crate::external::host_texture(host_list, colour, SHADER_READ) else { return false };
-            let Some((target, write)) = crate::external::host_texture(host_list, output, UNORDERED) else { return false };
+            let Some((source, read)) =
+                crate::external::host_texture(host_list, colour, SHADER_READ)
+            else {
+                return false;
+            };
+            let Some((target, write)) = crate::external::host_texture(host_list, output, UNORDERED)
+            else {
+                return false;
+            };
             if read & SHADER_READ == 0 || write != UNORDERED {
                 return false;
             }
@@ -234,7 +301,12 @@ pub fn upscale(up: &Upscale) -> bool {
             crate::external::output_written(output);
             let n = RAN.fetch_add(1, Relaxed) + 1;
             if n == 1 || n.is_power_of_two() {
-                tracing::info!(n, ?render, ?size, "fallback upscaling (bilinear) where DLSS took none and the title's own cannot run");
+                tracing::info!(
+                    n,
+                    ?render,
+                    ?size,
+                    "fallback upscaling (bilinear) where DLSS took none and the title's own cannot run"
+                );
             }
             true
         }),
@@ -262,7 +334,10 @@ mod tests {
                 DepthOrArraySize: 1,
                 MipLevels: 1,
                 Format: DXGI_FORMAT_R8G8B8A8_UNORM,
-                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
                 Flags: flags,
                 ..Default::default()
             };
@@ -270,7 +345,10 @@ mod tests {
             unsafe {
                 host.device
                     .CreateCommittedResource(
-                        &D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() },
+                        &D3D12_HEAP_PROPERTIES {
+                            Type: D3D12_HEAP_TYPE_DEFAULT,
+                            ..Default::default()
+                        },
                         D3D12_HEAP_FLAG_NONE,
                         &desc,
                         D3D12_RESOURCE_STATE_COMMON,
@@ -287,20 +365,47 @@ mod tests {
         let cmds = &list.list;
         // SAFETY: an open list and textures of ours.
         unsafe {
-            cmds.ResourceBarrier(&[crate::host::transition(&source, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_RENDER_TARGET)]);
+            cmds.ResourceBarrier(&[crate::host::transition(
+                &source,
+                D3D12_RESOURCE_STATE_COMMON,
+                D3D12_RESOURCE_STATE_RENDER_TARGET,
+            )]);
             let rtv = host.rtv(Some(&source), None);
-            let colors = [[1.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0], [0.0, 0.0, 1.0, 1.0]];
+            let colors = [
+                [1.0, 0.0, 0.0, 1.0],
+                [0.0, 1.0, 0.0, 1.0],
+                [0.0, 0.0, 1.0, 1.0],
+                [0.0, 0.0, 1.0, 1.0],
+            ];
             for (i, color) in colors.iter().enumerate() {
-                let rect = windows::Win32::Foundation::RECT { left: i as i32, right: i as i32 + 1, top: 0, bottom: 1 };
+                let rect = windows::Win32::Foundation::RECT {
+                    left: i as i32,
+                    right: i as i32 + 1,
+                    top: 0,
+                    bottom: 1,
+                };
                 cmds.ClearRenderTargetView(rtv, color, Some(&[rect]));
             }
             cmds.ResourceBarrier(&[
-                crate::host::transition(&source, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
-                crate::host::transition(&output, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
+                crate::host::transition(
+                    &source,
+                    D3D12_RESOURCE_STATE_RENDER_TARGET,
+                    D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                ),
+                crate::host::transition(
+                    &output,
+                    D3D12_RESOURCE_STATE_COMMON,
+                    D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                ),
             ]);
             assert!(record(host, cmds, &source, [2, 1], &output, [4, 1]));
-            cmds.ResourceBarrier(&[crate::host::transition(&output, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
-            let (buffer, footprint) = crate::capture::read_back(&host.device, cmds, &output).unwrap();
+            cmds.ResourceBarrier(&[crate::host::transition(
+                &output,
+                D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                D3D12_RESOURCE_STATE_COPY_SOURCE,
+            )]);
+            let (buffer, footprint) =
+                crate::capture::read_back(&host.device, cmds, &output).unwrap();
             list.close();
             host.execute(&[&list]);
             host.device.GetDeviceRemovedReason().unwrap();
@@ -315,7 +420,11 @@ mod tests {
             let expect = [[255, 0, 0], [191, 64, 0], [64, 191, 0], [0, 255, 0]];
             for (i, e) in expect.iter().enumerate() {
                 for c in 0..3 {
-                    assert!(px[4 * i + c].abs_diff(e[c]) <= 2, "pixel {i}: {:?}", &px[4 * i..4 * i + 4]);
+                    assert!(
+                        px[4 * i + c].abs_diff(e[c]) <= 2,
+                        "pixel {i}: {:?}",
+                        &px[4 * i..4 * i + 4]
+                    );
                 }
             }
         }

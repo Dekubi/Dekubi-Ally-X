@@ -33,14 +33,14 @@ pub mod media;
 pub mod net;
 pub mod rpcrt4;
 pub mod speech;
+pub mod storage;
 #[cfg(windows)]
 pub mod theme;
-pub mod storage;
 pub mod xasync;
-pub mod xg;
 #[cfg(windows)]
 pub mod xaudio2;
 pub mod xcurl;
+pub mod xg;
 pub mod xgame;
 pub mod xgameruntime;
 pub mod xgamesave;

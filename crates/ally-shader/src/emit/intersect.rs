@@ -78,7 +78,13 @@ enum NodeAt {
     /// first 64 bytes and the node's byte in it ([`Lower::bvh_memory`]),
     /// the node's address, for the second half of a 128-byte node, and
     /// whether there is a copy.
-    Memory { handle: V, byte: V, low: V, high: V, mapped: V },
+    Memory {
+        handle: V,
+        byte: V,
+        low: V,
+        high: V,
+        mapped: V,
+    },
 }
 
 /// The ray operands, as floats.
@@ -348,29 +354,55 @@ impl<'a> Lower<'a> {
             NodeAt::Buffer { handle, byte } => {
                 let size = self.s.m.i32(64);
                 let byte = self.s.m.bin(self.cur, Bin::Add, byte, size);
-                (self.bvh_node_words(NodeAt::Buffer { handle, byte }, None, 0, 12), None)
+                (
+                    self.bvh_node_words(NodeAt::Buffer { handle, byte }, None, 0, 12),
+                    None,
+                )
             }
             NodeAt::Memory { low, high, .. } if !crate::emit::memory_near() => {
                 // (As it was: `DEKUBI_MEMORY_NEAR=0`.)
                 let (low, high) = self.address_plus(low, high, 64);
                 let (handle, byte, mapped) = self.bvh_memory(low, high, None, false);
-                let second = NodeAt::Memory { handle, byte, low, high, mapped };
+                let second = NodeAt::Memory {
+                    handle,
+                    byte,
+                    low,
+                    high,
+                    mapped,
+                };
                 (self.bvh_node_words(second, None, 0, 12), Some(mapped))
             }
-            NodeAt::Memory { handle, byte, low, high, mapped } => {
+            NodeAt::Memory {
+                handle,
+                byte,
+                low,
+                high,
+                mapped,
+            } => {
                 let head = self.cur;
-                let (in_page, last_whole, size) = (self.s.m.i32(0xFFFF), self.s.m.i32(0xFF80), self.s.m.i32(64));
+                let (in_page, last_whole, size) =
+                    (self.s.m.i32(0xFFFF), self.s.m.i32(0xFF80), self.s.m.i32(64));
                 let within = self.s.m.bin(head, Bin::And, low, in_page);
                 // The second half ends at `within` + 127: inside the page up
                 // to 0xFF80, whether the address is on 64 bytes (a node's
                 // always is, [`Lower::bvh_address`]) or not.
                 let leaves = self.s.m.cmp(head, pred::IUGT, within, last_whole);
-                let (far, near, join) = (self.s.m.new_block(), self.s.m.new_block(), self.s.m.new_block());
+                let (far, near, join) = (
+                    self.s.m.new_block(),
+                    self.s.m.new_block(),
+                    self.s.m.new_block(),
+                );
                 self.s.m.terminate(head, Term::CondBr(leaves, far, near));
                 // The same page: the same copy, 64 bytes on.
                 self.cur = near;
                 let near_byte = self.s.m.bin(near, Bin::Add, byte, size);
-                let near_at = NodeAt::Memory { handle, byte: near_byte, low, high, mapped };
+                let near_at = NodeAt::Memory {
+                    handle,
+                    byte: near_byte,
+                    low,
+                    high,
+                    mapped,
+                };
                 let near_words = self.bvh_node_words(near_at, None, 0, 12);
                 let near_end = self.cur;
                 self.s.m.terminate(near_end, Term::Br(join));
@@ -378,7 +410,8 @@ impl<'a> Lower<'a> {
                 self.cur = far;
                 let (far_low, far_high) = self.address_plus(low, high, 64);
                 // Every lane in this block runs the instruction.
-                let (far_handle, far_byte, far_mapped) = self.bvh_memory(far_low, far_high, None, false);
+                let (far_handle, far_byte, far_mapped) =
+                    self.bvh_memory(far_low, far_high, None, false);
                 let far_at = NodeAt::Memory {
                     handle: far_handle,
                     byte: far_byte,
@@ -402,7 +435,9 @@ impl<'a> Lower<'a> {
                     .collect();
                 let i1t = self.s.m.type_of(mapped);
                 let there = self.s.m.phi(join, i1t);
-                self.s.m.set_phi(there, vec![(mapped, near_end), (far_mapped, far_end)]);
+                self.s
+                    .m
+                    .set_phi(there, vec![(mapped, near_end), (far_mapped, far_end)]);
                 (words, Some(there))
             }
         }

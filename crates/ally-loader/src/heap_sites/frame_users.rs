@@ -1097,15 +1097,17 @@ pub(super) const TESTED: &[usize] = &[
 /// distinguishes them.
 pub(super) fn sites() -> Vec<Site> {
     ROWS.iter()
-        .map(|&(window, len, digest, recipe, span, flags_live, tls)| Site {
-            name: "frame user",
-            window: window as usize,
-            len,
-            digest,
-            tls: TLS[usize::from(tls)],
-            span: usize::from(span),
-            insns: RECIPES[usize::from(recipe)],
-            flags_live,
-        })
+        .map(
+            |&(window, len, digest, recipe, span, flags_live, tls)| Site {
+                name: "frame user",
+                window: window as usize,
+                len,
+                digest,
+                tls: TLS[usize::from(tls)],
+                span: usize::from(span),
+                insns: RECIPES[usize::from(recipe)],
+                flags_live,
+            },
+        )
         .collect()
 }

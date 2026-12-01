@@ -75,7 +75,11 @@ pub(super) fn folder() -> Option<PathBuf> {
 /// list or merge another library's pipelines.
 fn library_dir() -> Option<PathBuf> {
     static SHARED: OnceLock<Option<PathBuf>> = OnceLock::new();
-    let shared = SHARED.get_or_init(|| std::env::var_os("DEKUBI_LIBRARY_DIR").filter(|v| !v.is_empty()).map(PathBuf::from));
+    let shared = SHARED.get_or_init(|| {
+        std::env::var_os("DEKUBI_LIBRARY_DIR")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    });
     shared.clone().or_else(folder)
 }
 
@@ -84,7 +88,12 @@ fn library_dir() -> Option<PathBuf> {
 /// temporary file at once. Tried for `wait`; `None` if another run still
 /// holds it.
 fn writer(dir: &std::path::Path, wait: std::time::Duration) -> Option<std::fs::File> {
-    let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(LOCK_FILE)).ok()?;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join(LOCK_FILE))
+        .ok()?;
     let began = std::time::Instant::now();
     loop {
         match file.try_lock() {
@@ -146,7 +155,8 @@ impl Mapped {
         use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::Foundation::CloseHandle;
         use windows_sys::Win32::System::Memory::{
-            CreateFileMappingW, FILE_MAP_READ, FILE_MAP_WRITE, MapViewOfFile, PAGE_READONLY, PAGE_READWRITE,
+            CreateFileMappingW, FILE_MAP_READ, FILE_MAP_WRITE, MapViewOfFile, PAGE_READONLY,
+            PAGE_READWRITE,
         };
         if len == 0 {
             return None;
@@ -165,11 +175,21 @@ impl Mapped {
             if mapping.is_null() {
                 return None;
             }
-            let at = MapViewOfFile(mapping, if write { FILE_MAP_WRITE } else { FILE_MAP_READ }, 0, 0, 0);
+            let at = MapViewOfFile(
+                mapping,
+                if write { FILE_MAP_WRITE } else { FILE_MAP_READ },
+                0,
+                0,
+                0,
+            );
             CloseHandle(mapping);
             at
         };
-        (!at.Value.is_null()).then_some(Mapped { at, len, _file: None })
+        (!at.Value.is_null()).then_some(Mapped {
+            at,
+            len,
+            _file: None,
+        })
     }
 
     /// The file at `path`, mapped for reading; `None` if it is not there,
@@ -248,7 +268,9 @@ impl Blob {
             && let Some(_lock) = writer(dir, std::time::Duration::ZERO)
             && std::fs::rename(&next, &path).is_err()
         {
-            tracing::warn!("the host pipeline library saved last could not take the old one's place");
+            tracing::warn!(
+                "the host pipeline library saved last could not take the old one's place"
+            );
         }
         if mapped()
             && let Some(file) = Mapped::open(&path)
@@ -273,7 +295,8 @@ impl Blob {
 /// The mapped library file's view (address, bytes; 0: not mapped), when a
 /// pipeline was last loaded from the library (`crate::host::now_ms`), and
 /// whether the view's pages were let go since ([`trim`]).
-static VIEW: [std::sync::atomic::AtomicUsize; 2] = [const { std::sync::atomic::AtomicUsize::new(0) }; 2];
+static VIEW: [std::sync::atomic::AtomicUsize; 2] =
+    [const { std::sync::atomic::AtomicUsize::new(0) }; 2];
 static LOADED_AT: AtomicU64 = AtomicU64::new(0);
 static TRIMMED: AtomicBool = AtomicBool::new(false);
 /// The bytes of the view let go so far, for the memory line.
@@ -336,7 +359,10 @@ pub(crate) fn with_static_samplers(samplers: bool, places: Option<&[u32]>) -> St
         Some(places) => format!("static samplers at {places:?}"),
         None => String::new(),
     };
-    StaticSamplers(STATIC_SAMPLERS.replace(samplers && !kept), PLACES.replace(text))
+    StaticSamplers(
+        STATIC_SAMPLERS.replace(samplers && !kept),
+        PLACES.replace(text),
+    )
 }
 
 /// While it lives, the pipelines this thread makes skip the library if they
@@ -357,7 +383,9 @@ impl Drop for StaticSamplers {
 fn static_samplers_kept() -> Option<bool> {
     static ON: OnceLock<Option<bool>> = OnceLock::new();
     *ON.get_or_init(|| {
-        std::env::var("DEKUBI_LIBRARY_STATIC_SAMPLERS").ok().map(|v| v.trim() == "1")
+        std::env::var("DEKUBI_LIBRARY_STATIC_SAMPLERS")
+            .ok()
+            .map(|v| v.trim() == "1")
     })
 }
 
@@ -372,10 +400,12 @@ struct Call(u32, u64);
 fn call(what: &'static str, name: &str) -> Call {
     let (thread, since) = (crate::host::thread_id(), crate::host::now_us());
     let label = LABEL.with(|l| l.borrow().clone());
-    CALLS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .push((thread, what, format!("{name} {label}"), since));
+    CALLS.lock().unwrap_or_else(|e| e.into_inner()).push((
+        thread,
+        what,
+        format!("{name} {label}"),
+        since,
+    ));
     Call(thread, since)
 }
 
@@ -413,7 +443,10 @@ pub(crate) fn removal_note() -> String {
             );
         }
     }
-    let (at, len) = (VIEW[0].load(Ordering::Relaxed), VIEW[1].load(Ordering::Relaxed));
+    let (at, len) = (
+        VIEW[0].load(Ordering::Relaxed),
+        VIEW[1].load(Ordering::Relaxed),
+    );
     if at == 0 {
         text.push_str("; its file is not mapped");
         return text;
@@ -422,7 +455,11 @@ pub(crate) fn removal_note() -> String {
     let _ = write!(
         text,
         "; its file is mapped ({len} bytes), the handle {}",
-        if holds() { "kept open" } else { "closed (DEKUBI_LIBRARY_HANDLE=0)" }
+        if holds() {
+            "kept open"
+        } else {
+            "closed (DEKUBI_LIBRARY_HANDLE=0)"
+        }
     );
     match REPLACED[0].load(Ordering::Relaxed) {
         0 => text.push_str("; this run has not replaced the file"),
@@ -435,7 +472,11 @@ pub(crate) fn removal_note() -> String {
         }
     }
     if TRIMMED_BYTES.load(Ordering::Relaxed) > 0 {
-        let _ = write!(text, "; its pages were last let go {:.1} s ago", ago(TRIMMED_AT.load(Ordering::Relaxed)));
+        let _ = write!(
+            text,
+            "; its pages were last let go {:.1} s ago",
+            ago(TRIMMED_AT.load(Ordering::Relaxed))
+        );
     }
     // Within two seconds: pages not in memory come from the disk.
     let started = std::time::Instant::now();
@@ -454,9 +495,15 @@ pub(crate) fn removal_note() -> String {
             }
         }
     }
-    let _ = write!(text, "; {zero} of the {looked} pages looked at read as zeros now");
+    let _ = write!(
+        text,
+        "; {zero} of the {looked} pages looked at read as zeros now"
+    );
     if let Some(first) = first {
-        let _ = write!(text, " (the first is page {first}): the library's contents were lost there");
+        let _ = write!(
+            text,
+            " (the first is page {first}): the library's contents were lost there"
+        );
     }
     text
 }
@@ -473,7 +520,10 @@ pub(crate) fn removal_note() -> String {
 /// `DEKUBI_LIBRARY_TRIM=0`: the pages stay until Windows takes them.
 pub(crate) fn trim() {
     static ON: OnceLock<bool> = OnceLock::new();
-    let (at, len) = (VIEW[0].load(Ordering::Relaxed), VIEW[1].load(Ordering::Relaxed));
+    let (at, len) = (
+        VIEW[0].load(Ordering::Relaxed),
+        VIEW[1].load(Ordering::Relaxed),
+    );
     if at == 0
         || TRIMMED.load(Ordering::Relaxed)
         || !*ON.get_or_init(|| std::env::var_os("DEKUBI_LIBRARY_TRIM").is_none_or(|v| v != "0"))
@@ -494,9 +544,15 @@ pub(crate) fn trim() {
         unsafe { windows_sys::Win32::System::Memory::VirtualUnlock(at as *const _, len) };
         TRIMMED_BYTES.fetch_add(len as u64, Ordering::Relaxed);
         TRIMMED_AT.store(crate::host::now_ms(), Ordering::Relaxed);
-        crate::host::trail(|| format!("pipeline library: the mapped file's pages let go from memory ({len} bytes)"));
+        crate::host::trail(|| {
+            format!("pipeline library: the mapped file's pages let go from memory ({len} bytes)")
+        });
     };
-    if std::thread::Builder::new().name("dekubi-library-trim".into()).spawn(work).is_err() {
+    if std::thread::Builder::new()
+        .name("dekubi-library-trim".into())
+        .spawn(work)
+        .is_err()
+    {
         TRIMMED.store(false, Ordering::Relaxed);
     }
 }
@@ -527,8 +583,12 @@ unsafe impl Sync for Library {}
 /// locks, so two different names seldom wait.
 fn same_name(name: &str) -> MutexGuard<'static, ()> {
     static LOADING: [Mutex<()>; 64] = [const { Mutex::new(()) }; 64];
-    let at = name.bytes().fold(0usize, |h, b| h.wrapping_mul(31).wrapping_add(usize::from(b)));
-    LOADING[at % LOADING.len()].lock().unwrap_or_else(|e| e.into_inner())
+    let at = name.bytes().fold(0usize, |h, b| {
+        h.wrapping_mul(31).wrapping_add(usize::from(b))
+    });
+    LOADING[at % LOADING.len()]
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
 }
 
 /// Set while a save serialises the library.
@@ -540,7 +600,10 @@ static SAVING: AtomicBool = AtomicBool::new(false);
 fn load_turn() -> Option<LoadTurn> {
     static MOST: OnceLock<usize> = OnceLock::new();
     let most = *MOST.get_or_init(|| {
-        std::env::var("DEKUBI_LIBRARY_LOADS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0)
+        std::env::var("DEKUBI_LIBRARY_LOADS")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(0)
     });
     if most == 0 {
         return None;
@@ -577,7 +640,12 @@ fn hold_for_save() -> bool {
 /// load has run for that long; the save at exit does not.
 fn save_quiet_ms() -> u64 {
     static MS: OnceLock<u64> = OnceLock::new();
-    *MS.get_or_init(|| std::env::var("DEKUBI_LIBRARY_SAVE_QUIET").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0))
+    *MS.get_or_init(|| {
+        std::env::var("DEKUBI_LIBRARY_SAVE_QUIET")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(0)
+    })
 }
 
 /// With `DEKUBI_LIBRARY_LOCK=1`: held by every library call, as before.
@@ -609,7 +677,14 @@ fn library() -> Option<&'static Library> {
             if library.is_none() {
                 tracing::warn!("no host pipeline library: pipelines are not kept");
             }
-            OPENED.store(if library.as_ref().is_some_and(|l| l.warm) { 2 } else { 1 }, Ordering::Relaxed);
+            OPENED.store(
+                if library.as_ref().is_some_and(|l| l.warm) {
+                    2
+                } else {
+                    1
+                },
+                Ordering::Relaxed,
+            );
             library
         })
         .as_ref()
@@ -639,7 +714,9 @@ fn make(device: &ID3D12Device1, bytes: &[u8]) -> windows::core::Result<ID3D12Pip
         )
         .ok()?;
     }
-    library.ok_or_else(|| windows::core::Error::from(windows::Win32::Foundation::E_POINTER))?.cast()
+    library
+        .ok_or_else(|| windows::core::Error::from(windows::Win32::Foundation::E_POINTER))?
+        .cast()
 }
 
 /// The library in `blob`, or an empty one if the host rejects the blob (an
@@ -650,7 +727,11 @@ fn open(device: &ID3D12Device1, blob: Blob) -> Option<Library> {
             Ok(library) => {
                 let bytes = blob.bytes().len();
                 BLOB.store(bytes as u64, Ordering::Relaxed);
-                tracing::info!(bytes, mapped = matches!(blob, Blob::Mapped(_)), "host pipeline library loaded");
+                tracing::info!(
+                    bytes,
+                    mapped = matches!(blob, Blob::Mapped(_)),
+                    "host pipeline library loaded"
+                );
                 if let Blob::Mapped(file) = &blob {
                     VIEW[1].store(file.len, Ordering::Relaxed);
                     VIEW[0].store(file.at.Value as usize, Ordering::Relaxed);
@@ -664,7 +745,9 @@ fn open(device: &ID3D12Device1, blob: Blob) -> Option<Library> {
                     warm: true,
                 });
             }
-            Err(e) => tracing::info!(error = %e, "host pipeline library rejected; starting an empty one"),
+            Err(e) => {
+                tracing::info!(error = %e, "host pipeline library rejected; starting an empty one")
+            }
         }
     } else {
         tracing::info!("no host pipeline library yet; starting an empty one");
@@ -759,7 +842,9 @@ fn shards(library: &'static Library) -> &'static [Shard] {
 
 /// Which of the `n` libraries loads `name` (a hash in hex; 0: the library).
 fn shard_of(name: &str, n: usize) -> usize {
-    name.get(..8).and_then(|h| u32::from_str_radix(h, 16).ok()).map_or(0, |h| h as usize % n)
+    name.get(..8)
+        .and_then(|h| u32::from_str_radix(h, 16).ok())
+        .map_or(0, |h| h as usize % n)
 }
 
 /// Loads `name` from its shard, or from the library when the shard does not
@@ -774,8 +859,14 @@ fn load_sharded(
     let at = shard_of(text, copies.len() + 1);
     let done = SHARD_LOADS[at].fetch_add(1, Ordering::Relaxed) + 1;
     if done % 500 == 0 {
-        let per: Vec<u64> = (0..=copies.len()).map(|i| SHARD_LOADS[i].load(Ordering::Relaxed)).collect();
-        tracing::info!(?per, missed = SHARD_MISSES.load(Ordering::Relaxed), "host pipeline library shard loads");
+        let per: Vec<u64> = (0..=copies.len())
+            .map(|i| SHARD_LOADS[i].load(Ordering::Relaxed))
+            .collect();
+        tracing::info!(
+            ?per,
+            missed = SHARD_MISSES.load(Ordering::Relaxed),
+            "host pipeline library shard loads"
+        );
     }
     if at == 0 {
         return load(&library.library, name);
@@ -790,7 +881,11 @@ fn load_sharded(
 /// description holds.
 pub(crate) fn name(kind: &str, root: &[u8], code: &[&[u8]], state: &str) -> String {
     let mut h = blake3::Hasher::new();
-    for part in [kind.as_bytes(), root].into_iter().chain(code.iter().copied()).chain([state.as_bytes()]) {
+    for part in [kind.as_bytes(), root]
+        .into_iter()
+        .chain(code.iter().copied())
+        .chain([state.as_bytes()])
+    {
         h.update(&(part.len() as u64).to_le_bytes());
         h.update(part);
     }
@@ -836,14 +931,23 @@ pub(crate) fn pipeline(
     let began = std::time::Instant::now();
     let (loaded, named, held, during_save) = if never_load() {
         let none = std::time::Duration::ZERO;
-        (Err(windows::core::Error::new(windows::Win32::Foundation::E_INVALIDARG, "DEKUBI_LIBRARY_LOADS=never")), none, none, false)
+        (
+            Err(windows::core::Error::new(
+                windows::Win32::Foundation::E_INVALIDARG,
+                "DEKUBI_LIBRARY_LOADS=never",
+            )),
+            none,
+            none,
+            false,
+        )
     } else {
         let loaded = {
             let _turn = load_turn();
             let _all = one_call();
             let _one = same_name(name);
             let named = began.elapsed();
-            let _save = hold_for_save().then(|| library.saving.read().unwrap_or_else(|e| e.into_inner()));
+            let _save =
+                hold_for_save().then(|| library.saving.read().unwrap_or_else(|e| e.into_inner()));
             let held = began.elapsed();
             let during_save = SAVING.load(Ordering::Relaxed);
             let _call = call("load", name);
@@ -881,7 +985,10 @@ pub(crate) fn pipeline(
             LOAD_US.fetch_add(began.elapsed().as_micros() as u64, Ordering::Relaxed);
             crate::host::trail(|| {
                 let label = LABEL.with(|l| l.borrow().clone());
-                format!("pipeline library: loaded {label} in {:.1} ms", began.elapsed().as_secs_f64() * 1e3)
+                format!(
+                    "pipeline library: loaded {label} in {:.1} ms",
+                    began.elapsed().as_secs_f64() * 1e3
+                )
             });
             return Ok(pso);
         }
@@ -910,7 +1017,10 @@ pub(crate) fn pipeline(
         Ok(_stores) => store(library, &wide, &pso),
         // A save is writing the library out: stored after it ([`store_later`]).
         Err(std::sync::TryLockError::WouldBlock) if store_later() => {
-            LATER.lock().unwrap_or_else(|e| e.into_inner()).push((wide, Later(pso.clone())));
+            LATER
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push((wide, Later(pso.clone())));
         }
         Err(_) => {
             let _stores = library.saving.read().unwrap_or_else(|e| e.into_inner());
@@ -922,14 +1032,20 @@ pub(crate) fn pipeline(
 
 /// Whether a load from the library is running on any thread.
 fn loads_running() -> bool {
-    CALLS.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|c| c.1 == "load")
+    CALLS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .any(|c| c.1 == "load")
 }
 
 /// `DEKUBI_LIBRARY_SAVE_AFTER_LOADS=1`: [`save_while_busy`] waits for a
 /// moment no load runs. Off by default.
 fn save_after_loads() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("DEKUBI_LIBRARY_SAVE_AFTER_LOADS").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| {
+        std::env::var_os("DEKUBI_LIBRARY_SAVE_AFTER_LOADS").is_some_and(|v| v == "1")
+    })
 }
 
 /// As [`save`], from a worker while more pipelines are still queued.
@@ -952,7 +1068,10 @@ pub(crate) fn save_while_busy() {
     static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None);
     static EVERY: OnceLock<std::time::Duration> = OnceLock::new();
     let every = *EVERY.get_or_init(|| {
-        let secs = std::env::var("DEKUBI_LIBRARY_SAVE_BUSY_S").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(180);
+        let secs = std::env::var("DEKUBI_LIBRARY_SAVE_BUSY_S")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(180);
         std::time::Duration::from_secs(secs)
     });
     // A cold run is one burst from start to end, so it saved nothing until
@@ -963,9 +1082,14 @@ pub(crate) fn save_while_busy() {
     // added (at most every 20 s).
     static MADE_EVERY: OnceLock<u64> = OnceLock::new();
     let made_every = *MADE_EVERY.get_or_init(|| {
-        let n = std::env::var("DEKUBI_LIBRARY_SAVE_MADE").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0);
+        let n = std::env::var("DEKUBI_LIBRARY_SAVE_MADE")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(0);
         let dir = DIR.get();
-        let at_launch = dir.and_then(|d| std::fs::metadata(d.join(LIBRARY_FILE)).ok()).map_or(0, |m| m.len());
+        let at_launch = dir
+            .and_then(|d| std::fs::metadata(d.join(LIBRARY_FILE)).ok())
+            .map_or(0, |m| m.len());
         if at_launch < 64 << 20 { n } else { 0 }
     });
     if made_every > 0 && library().is_some_and(|l| l.added.load(Ordering::Relaxed) >= made_every) {
@@ -1041,13 +1165,19 @@ fn store_waiting(library: &Library) {
 pub(crate) fn save(now: bool) {
     static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None);
     const SAVE_EVERY_PRESSURED: std::time::Duration = std::time::Duration::from_secs(600);
-    let (Some(dir), Some(library)) = (DIR.get(), library()) else { return };
+    let (Some(dir), Some(library)) = (DIR.get(), library()) else {
+        return;
+    };
     {
         let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
         let every = if crate::residency::pressured() {
             SAVE_EVERY_PRESSURED
         } else {
-            save_every(SAVED.load(Ordering::Relaxed).max(BLOB.load(Ordering::Relaxed)))
+            save_every(
+                SAVED
+                    .load(Ordering::Relaxed)
+                    .max(BLOB.load(Ordering::Relaxed)),
+            )
         };
         if !now && last.is_some_and(|t| t.elapsed() < every) {
             return;
@@ -1078,12 +1208,20 @@ pub(crate) fn save(now: bool) {
         let _alone = library.saving.write().unwrap_or_else(|e| e.into_inner());
         // (Once the library was rebuilt at the end of the run, what is
         // stored later is not written over it: [`compact`].)
-        let added = if COMPACTED.load(Ordering::Relaxed) { 0 } else { library.added.load(Ordering::Relaxed) };
+        let added = if COMPACTED.load(Ordering::Relaxed) {
+            0
+        } else {
+            library.added.load(Ordering::Relaxed)
+        };
         if !USED_CHANGED.swap(false, Ordering::Relaxed) && added == 0 {
             return;
         }
         let wait = std::time::Duration::from_secs(if now { 30 } else { 0 });
-        let lock = if added == 0 { None } else { writer(&shared, wait) };
+        let lock = if added == 0 {
+            None
+        } else {
+            writer(&shared, wait)
+        };
         if added > 0 && lock.is_none() {
             tracing::warn!("host pipeline library not saved this time: another run is saving it");
         }
@@ -1110,7 +1248,11 @@ pub(crate) fn save(now: bool) {
     // must not write the earlier runs' list over with nothing.
     let used: Vec<String> = used().iter().flatten().cloned().collect();
     store_waiting(library);
-    let library_written = if bytes > 0 { replace_library(&shared, &tmp) } else { Ok(()) };
+    let library_written = if bytes > 0 {
+        replace_library(&shared, &tmp)
+    } else {
+        Ok(())
+    };
     if bytes > 0 && library_written.is_ok() {
         // In place unless the system refused and the new one waits beside it.
         let in_place = !shared.join(NEXT_FILE).exists();
@@ -1121,11 +1263,19 @@ pub(crate) fn save(now: bool) {
         crate::host::trail(|| {
             format!(
                 "pipeline library: saved {bytes} bytes, {}",
-                if in_place { "renamed over the library's file" } else { "left beside the library's file for the next start" }
+                if in_place {
+                    "renamed over the library's file"
+                } else {
+                    "left beside the library's file for the next start"
+                }
             )
         });
     }
-    let slow: Vec<String> = slow_ones().iter().flatten().map(|(key, ms)| format!("{key} {ms}")).collect();
+    let slow: Vec<String> = slow_ones()
+        .iter()
+        .flatten()
+        .map(|(key, ms)| format!("{key} {ms}"))
+        .collect();
     let written = library_written
         .and_then(|()| write_atomically(&dir.join(SLOW_FILE), slow.join("\n").as_bytes()))
         .and_then(|()| write_atomically(&dir.join(EARLY_FILE), used.join("\n").as_bytes()));
@@ -1136,8 +1286,10 @@ pub(crate) fn save(now: bool) {
             made = MADE.load(Ordering::Relaxed),
             loaded = LOADED.load(Ordering::Relaxed),
             started_early = EARLY.load(Ordering::Relaxed),
-            load_ms_each = LOAD_US.load(Ordering::Relaxed) / LOADED.load(Ordering::Relaxed).max(1) / 1000,
-            make_ms_each = MAKE_US.load(Ordering::Relaxed) / MADE.load(Ordering::Relaxed).max(1) / 1000,
+            load_ms_each =
+                LOAD_US.load(Ordering::Relaxed) / LOADED.load(Ordering::Relaxed).max(1) / 1000,
+            make_ms_each =
+                MAKE_US.load(Ordering::Relaxed) / MADE.load(Ordering::Relaxed).max(1) / 1000,
             "host pipeline library saved"
         ),
         Err(e) => tracing::warn!(error = %e, "host pipeline library not saved"),
@@ -1152,7 +1304,9 @@ static COMPACTED: AtomicBool = AtomicBool::new(false);
 
 fn note_live(name: &HSTRING, pso: &ID3D12PipelineState) {
     if keep_bytes() != 0 {
-        LIVE.lock().unwrap_or_else(|e| e.into_inner()).push((name.clone(), Later(pso.clone())));
+        LIVE.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push((name.clone(), Later(pso.clone())));
     }
 }
 
@@ -1165,7 +1319,11 @@ fn note_live(name: &HSTRING, pso: &ID3D12PipelineState) {
 fn keep_bytes() -> u64 {
     static BYTES: OnceLock<u64> = OnceLock::new();
     *BYTES.get_or_init(|| {
-        std::env::var("DEKUBI_LIBRARY_KEEP_MB").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(1024) << 20
+        std::env::var("DEKUBI_LIBRARY_KEEP_MB")
+            .ok()
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .unwrap_or(1024)
+            << 20
     })
 }
 
@@ -1196,7 +1354,11 @@ fn rebuild(
     live: &[(HSTRING, Later)],
 ) -> windows::core::Result<(ID3D12PipelineLibrary1, Rebuilt)> {
     // SAFETY: an empty library reads no bytes.
-    let fresh: ID3D12PipelineLibrary1 = unsafe { device.CreatePipelineLibrary::<ID3D12PipelineLibrary>(&[])?.cast()? };
+    let fresh: ID3D12PipelineLibrary1 = unsafe {
+        device
+            .CreatePipelineLibrary::<ID3D12PipelineLibrary>(&[])?
+            .cast()?
+    };
     let mut seen = HashSet::new();
     let mut rebuilt = Rebuilt::default();
     for (name, Later(pso)) in live {
@@ -1224,7 +1386,9 @@ fn compact() {
     let (Some(dir), Some(library), Some(host)) = (DIR.get(), library(), crate::host::host()) else {
         return;
     };
-    let Ok(device) = host.device.cast::<ID3D12Device1>() else { return };
+    let Ok(device) = host.device.cast::<ID3D12Device1>() else {
+        return;
+    };
     let live = std::mem::take(&mut *LIVE.lock().unwrap_or_else(|e| e.into_inner()));
     let _all = one_call();
     let _alone = library.saving.write().unwrap_or_else(|e| e.into_inner());
@@ -1241,19 +1405,28 @@ fn compact() {
         return;
     }
     let _call = call("rebuild", "the whole library");
-    let written = rebuild(&device, &live).map_err(|e| std::io::Error::other(e.to_string())).and_then(|(fresh, rebuilt)| {
-        // SAFETY: a plain query.
-        let size = unsafe { fresh.GetSerializedSize() };
-        let tmp = dir.join(LIBRARY_FILE).with_extension("tmp");
-        if let Err(e) = serialise(&fresh, &tmp, size) {
-            let _ = std::fs::remove_file(&tmp);
-            return Err(e);
-        }
-        replace_library(dir, &tmp)?;
-        Ok((rebuilt, size))
-    });
+    let written = rebuild(&device, &live)
+        .map_err(|e| std::io::Error::other(e.to_string()))
+        .and_then(|(fresh, rebuilt)| {
+            // SAFETY: a plain query.
+            let size = unsafe { fresh.GetSerializedSize() };
+            let tmp = dir.join(LIBRARY_FILE).with_extension("tmp");
+            if let Err(e) = serialise(&fresh, &tmp, size) {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(e);
+            }
+            replace_library(dir, &tmp)?;
+            Ok((rebuilt, size))
+        });
     match written {
-        Ok((Rebuilt { kept, again, refused }, size)) => {
+        Ok((
+            Rebuilt {
+                kept,
+                again,
+                refused,
+            },
+            size,
+        )) => {
             COMPACTED.store(true, Ordering::Relaxed);
             library.added.store(0, Ordering::Relaxed);
             SAVED.store(size as u64, Ordering::Relaxed);
@@ -1289,14 +1462,20 @@ pub(crate) fn finish() {
 /// (20: as before).
 fn save_every(bytes: u64) -> std::time::Duration {
     static ASKED: OnceLock<Option<u64>> = OnceLock::new();
-    let asked = *ASKED.get_or_init(|| std::env::var("DEKUBI_LIBRARY_SAVE_S").ok().and_then(|v| v.trim().parse().ok()));
+    let asked = *ASKED.get_or_init(|| {
+        std::env::var("DEKUBI_LIBRARY_SAVE_S")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+    });
     save_every_for(bytes, asked)
 }
 
 fn save_every_for(bytes: u64, asked: Option<u64>) -> std::time::Duration {
     const BASE_S: u64 = 20;
     const BASE_BYTES: u64 = 256 << 20;
-    std::time::Duration::from_secs(asked.unwrap_or_else(|| (BASE_S * bytes / BASE_BYTES).max(BASE_S)))
+    std::time::Duration::from_secs(
+        asked.unwrap_or_else(|| (BASE_S * bytes / BASE_BYTES).max(BASE_S)),
+    )
 }
 
 /// Writes the library's `size` serialised bytes to the file `tmp`: through
@@ -1304,7 +1483,11 @@ fn save_every_for(bytes: u64, asked: Option<u64>) -> std::time::Duration {
 /// 1.3 GB more of the process's own memory for the seconds a save takes;
 /// through a buffer where the file cannot be mapped (and with
 /// `DEKUBI_LIBRARY_MAP=0`).
-fn serialise(library: &ID3D12PipelineLibrary1, tmp: &std::path::Path, size: usize) -> std::io::Result<()> {
+fn serialise(
+    library: &ID3D12PipelineLibrary1,
+    tmp: &std::path::Path,
+    size: usize,
+) -> std::io::Result<()> {
     let failed = |e: windows::core::Error| std::io::Error::other(e.to_string());
     if mapped()
         && let Some(mut file) = Mapped::create(tmp, size)
@@ -1316,7 +1499,8 @@ fn serialise(library: &ID3D12PipelineLibrary1, tmp: &std::path::Path, size: usiz
     // an allocation of that size that cannot fail aborted the whole process
     // ("memory allocation of 2650101862 bytes failed", RTX 4050 Laptop).
     // Refused, the save waits for a later one and the pipelines stay added.
-    let mut bytes = zeroed(size).ok_or_else(|| std::io::Error::from(std::io::ErrorKind::OutOfMemory))?;
+    let mut bytes =
+        zeroed(size).ok_or_else(|| std::io::Error::from(std::io::ErrorKind::OutOfMemory))?;
     // SAFETY: a buffer of the size the library asks for.
     unsafe { library.Serialize(&mut bytes) }.map_err(failed)?;
     std::fs::write(tmp, &bytes)
@@ -1337,7 +1521,8 @@ fn zeroed(n: usize) -> Option<Vec<u8>> {
 /// stay: the rest read as zeros). Where a system refuses, the new library
 /// is left beside it as [`NEXT_FILE`] for the next start.
 fn replace_library(dir: &std::path::Path, tmp: &std::path::Path) -> std::io::Result<()> {
-    std::fs::rename(tmp, dir.join(LIBRARY_FILE)).or_else(|_| std::fs::rename(tmp, dir.join(NEXT_FILE)))
+    std::fs::rename(tmp, dir.join(LIBRARY_FILE))
+        .or_else(|_| std::fs::rename(tmp, dir.join(NEXT_FILE)))
 }
 
 /// Writes `bytes` to a temporary file beside `path`, then renames it over
@@ -1369,7 +1554,10 @@ static SLOW: Mutex<Option<std::collections::HashMap<String, u64>>> = Mutex::new(
 fn slow_ones() -> std::sync::MutexGuard<'static, Option<std::collections::HashMap<String, u64>>> {
     let mut slow = SLOW.lock().unwrap_or_else(|e| e.into_inner());
     if slow.is_none() {
-        let listed = DIR.get().and_then(|d| std::fs::read_to_string(d.join(SLOW_FILE)).ok()).unwrap_or_default();
+        let listed = DIR
+            .get()
+            .and_then(|d| std::fs::read_to_string(d.join(SLOW_FILE)).ok())
+            .unwrap_or_default();
         *slow = Some(
             listed
                 .lines()
@@ -1390,7 +1578,10 @@ pub(crate) fn slow(key: &str) -> bool {
 /// The longest making the title pipeline with `key` took, in ms (0 if it is
 /// not a slow one).
 pub(crate) fn slow_ms(key: &str) -> u64 {
-    slow_ones().as_ref().and_then(|s| s.get(key).copied()).unwrap_or(0)
+    slow_ones()
+        .as_ref()
+        .and_then(|s| s.get(key).copied())
+        .unwrap_or(0)
 }
 
 /// The title pipeline with `key` took `ms` to make. One listed as slow that
@@ -1409,7 +1600,10 @@ pub(crate) fn note_time(key: &str, ms: u64) {
         return;
     }
     let mut slow = slow_ones();
-    let known = slow.get_or_insert_default().entry(key.to_owned()).or_insert(0);
+    let known = slow
+        .get_or_insert_default()
+        .entry(key.to_owned())
+        .or_insert(0);
     if ms > *known {
         *known = ms;
         // With the next save of the early list.
@@ -1428,7 +1622,11 @@ fn used() -> std::sync::MutexGuard<'static, Option<HashSet<String>>> {
             .get()
             .and_then(|d| std::fs::read_to_string(d.join(EARLY_FILE)).ok())
             .unwrap_or_default();
-        let set: HashSet<String> = listed.lines().filter(|l| !l.is_empty()).map(str::to_owned).collect();
+        let set: HashSet<String> = listed
+            .lines()
+            .filter(|l| !l.is_empty())
+            .map(str::to_owned)
+            .collect();
         tracing::info!(pipelines = set.len(), "title pipelines to start early");
         *used = Some(set);
     }
@@ -1499,12 +1697,14 @@ mod tests {
     /// opens again from its bytes.
     #[test]
     fn a_rebuilt_library_holds_the_pipelines_it_was_given() {
-        const CS: &str = "#define R \"RootFlags(0)\"\n[RootSignature(R)] [numthreads(1, 1, 1)] void main() {}";
+        const CS: &str =
+            "#define R \"RootFlags(0)\"\n[RootSignature(R)] [numthreads(1, 1, 1)] void main() {}";
         let Some(host) = crate::host::host() else {
             return; // no host GPU here
         };
         let device = host.device.cast::<ID3D12Device1>().unwrap();
-        let code = crate::host::compile(CS, windows::core::s!("main"), windows::core::s!("cs_5_1")).unwrap();
+        let code = crate::host::compile(CS, windows::core::s!("main"), windows::core::s!("cs_5_1"))
+            .unwrap();
         // SAFETY: plain object creation; the code lives through the calls,
         // the root signature is inside it.
         let pso: ID3D12PipelineState = unsafe {
@@ -1521,9 +1721,19 @@ mod tests {
                 .unwrap()
         };
         let name = HSTRING::from("rebuilt");
-        let live = vec![(name.clone(), Later(pso.clone())), (name.clone(), Later(pso.clone()))];
+        let live = vec![
+            (name.clone(), Later(pso.clone())),
+            (name.clone(), Later(pso.clone())),
+        ];
         let (fresh, rebuilt) = rebuild(&device, &live).expect("rebuilt");
-        assert_eq!(rebuilt, Rebuilt { kept: 1, again: 1, refused: 0 });
+        assert_eq!(
+            rebuilt,
+            Rebuilt {
+                kept: 1,
+                again: 1,
+                refused: 0
+            }
+        );
         // SAFETY: a live pipeline; the name is there already, so refused.
         assert!(unsafe { fresh.StorePipeline(PCWSTR(name.as_ptr()), &pso) }.is_err());
         let dir = tempfile::tempdir().unwrap();
@@ -1532,7 +1742,10 @@ mod tests {
         let size = unsafe { fresh.GetSerializedSize() };
         serialise(&fresh, &tmp, size).unwrap();
         let reopened = open(&device, Blob::Held(std::fs::read(&tmp).unwrap())).expect("a library");
-        assert!(!matches!(reopened._blob, Blob::None), "the rebuilt library was refused");
+        assert!(
+            !matches!(reopened._blob, Blob::None),
+            "the rebuilt library was refused"
+        );
     }
 
     #[test]
@@ -1614,7 +1827,11 @@ mod tests {
             assert_ne!(at, plain);
             {
                 let _other = with_static_samplers(true, Some(&[1, 3]));
-                assert_ne!(name("graphics", b"root", &[b"vs", b"ps"], "state"), at, "other places, another name");
+                assert_ne!(
+                    name("graphics", b"root", &[b"vs", b"ps"], "state"),
+                    at,
+                    "other places, another name"
+                );
             }
             assert_eq!(name("graphics", b"root", &[b"vs", b"ps"], "state"), at);
             {
@@ -1627,10 +1844,12 @@ mod tests {
 
     #[test]
     fn a_rejected_blob_gives_an_empty_library() {
-        let Some(device) = crate::host::host().and_then(|h| h.device.cast::<ID3D12Device1>().ok()) else {
+        let Some(device) = crate::host::host().and_then(|h| h.device.cast::<ID3D12Device1>().ok())
+        else {
             return; // no host GPU here
         };
-        let library = open(&device, Blob::Held(b"not a pipeline library".repeat(16))).expect("an empty library");
+        let library = open(&device, Blob::Held(b"not a pipeline library".repeat(16)))
+            .expect("an empty library");
         // SAFETY: a plain query on a live library.
         assert!(unsafe { library.library.GetSerializedSize() } > 0);
         assert!(matches!(library._blob, Blob::None));
@@ -1672,7 +1891,9 @@ mod tests {
     /// The bytes at `at` of the pattern the test below writes.
     fn pattern(at: usize, out: &mut [u8]) {
         for (i, word) in out.chunks_exact_mut(4).enumerate() {
-            let v = ((at / 4 + i) as u32).wrapping_mul(2_654_435_761).wrapping_add(1);
+            let v = ((at / 4 + i) as u32)
+                .wrapping_mul(2_654_435_761)
+                .wrapping_add(1);
             word.copy_from_slice(&v.to_le_bytes());
         }
     }
@@ -1734,7 +1955,10 @@ mod tests {
         let mut expected = vec![0u8; 4096];
         for (page, bytes) in mapped.bytes().chunks(4096).enumerate() {
             pattern(page * 4096, &mut expected);
-            assert!(bytes == &expected[..], "page {page} of the replaced library no longer reads as the old file");
+            assert!(
+                bytes == &expected[..],
+                "page {page} of the replaced library no longer reads as the old file"
+            );
         }
     }
 

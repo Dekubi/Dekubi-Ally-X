@@ -63,7 +63,12 @@ struct Pool {
     bytes: u64,
 }
 
-static POOLS: [Mutex<Pool>; 3] = [const { Mutex::new(Pool { kept: Vec::new(), bytes: 0 }) }; 3];
+static POOLS: [Mutex<Pool>; 3] = [const {
+    Mutex::new(Pool {
+        kept: Vec::new(),
+        bytes: 0,
+    })
+}; 3];
 /// Taken again, made (and kept), made and not kept, let go; per kind.
 static COUNTS: [[AtomicU64; 4]; 3] = [const { [const { AtomicU64::new(0) }; 4] }; 3];
 
@@ -75,7 +80,9 @@ pub(crate) fn class(size: u64) -> Option<u64> {
 /// A buffer of `class` bytes no one else holds, rested; with its mapping.
 pub(crate) fn take(kind: Kind, class: u64) -> Option<(ID3D12Resource, *mut u8)> {
     let now = super::now_ms();
-    let mut pool = POOLS[kind as usize].lock().unwrap_or_else(|e| e.into_inner());
+    let mut pool = POOLS[kind as usize]
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let mut found = None;
     let mut gone = 0;
     let mut i = 0;
@@ -112,19 +119,28 @@ pub(crate) fn take(kind: Kind, class: u64) -> Option<(ID3D12Resource, *mut u8)> 
 
 /// A buffer just made of `class` bytes: kept, if there is room.
 pub(crate) fn keep(kind: Kind, class: u64, buffer: &ID3D12Resource, data: *mut u8) {
-    let mut pool = POOLS[kind as usize].lock().unwrap_or_else(|e| e.into_inner());
+    let mut pool = POOLS[kind as usize]
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     if pool.bytes + class > MOST {
         COUNTS[kind as usize][2].fetch_add(1, Relaxed);
         return;
     }
     pool.bytes += class;
-    pool.kept.push(Kept { buffer: buffer.clone(), data: data as usize, class, unheld_since: 0 });
+    pool.kept.push(Kept {
+        buffer: buffer.clone(),
+        data: data as usize,
+        class,
+        unheld_since: 0,
+    });
     COUNTS[kind as usize][1].fetch_add(1, Relaxed);
 }
 
 fn say(kind: Kind) {
     let c = &COUNTS[kind as usize];
-    let pool = POOLS[kind as usize].lock().unwrap_or_else(|e| e.into_inner());
+    let pool = POOLS[kind as usize]
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     tracing::info!(
         kind = ["shared", "upload", "card"][kind as usize],
         again = c[0].load(Relaxed),

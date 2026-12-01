@@ -108,7 +108,11 @@ pub(crate) fn role(container: &[u8]) -> Option<Role> {
 fn is_miss(container: &[u8]) -> bool {
     const NAME: &[u8] = b"CS_RayMiss_";
     container.windows(NAME.len() + 9).any(|w| {
-        w.starts_with(NAME) && w[NAME.len()..NAME.len() + 8].iter().all(u8::is_ascii_hexdigit) && w[NAME.len() + 8] == b'_'
+        w.starts_with(NAME)
+            && w[NAME.len()..NAME.len() + 8]
+                .iter()
+                .all(u8::is_ascii_hexdigit)
+            && w[NAME.len() + 8] == b'_'
     })
 }
 
@@ -138,7 +142,12 @@ enum Set {
 
 fn parse(set: &str) -> Set {
     let set = set.trim();
-    let number = |t: &str| t.trim().parse::<f32>().ok().filter(|v| v.is_finite() && *v > 0.0);
+    let number = |t: &str| {
+        t.trim()
+            .parse::<f32>()
+            .ok()
+            .filter(|v| v.is_finite() && *v > 0.0)
+    };
     match set.strip_prefix("constant:") {
         Some(level) => number(level).map_or(Set::Off, Set::Constant),
         None => number(set).map_or(Set::Off, Set::Estimate),
@@ -161,7 +170,13 @@ pub(crate) fn on(role: Role) -> bool {
         return false;
     }
     let builder = crate::pipeline::builder_runs();
-    runs(role, true, matches!(set, Set::Estimate(_)), builder, builder && band_now().is_some())
+    runs(
+        role,
+        true,
+        matches!(set, Set::Estimate(_)),
+        builder,
+        builder && band_now().is_some(),
+    )
 }
 
 /// [`on`] from what it depends on: `any` stand-in set, the diffuse one an
@@ -190,10 +205,18 @@ struct Band {
 
 /// What `DEKUBI_AMBIENT_RT` is when only `DEKUBI_AB` names it.
 #[cfg(feature = "diagnostics")]
-const BAND: Band = Band { least: 0.7, most: 1.5 };
+const BAND: Band = Band {
+    least: 0.7,
+    most: 1.5,
+};
 
 fn parse_band(set: &str) -> Option<Band> {
-    let mut parts = set.split(',').map(|p| p.trim().parse::<f32>().ok().filter(|v| v.is_finite() && *v >= 0.0));
+    let mut parts = set.split(',').map(|p| {
+        p.trim()
+            .parse::<f32>()
+            .ok()
+            .filter(|v| v.is_finite() && *v >= 0.0)
+    });
     let least = parts.next().flatten()?;
     // The top is never under the floor; a missing top is four times, as without rays.
     let most = parts.next().flatten().unwrap_or(4.0).max(least).max(1e-3);
@@ -209,13 +232,19 @@ fn rt_band() -> Option<Band> {
             return None;
         };
         if !matches!(set(), Set::Estimate(_)) {
-            tracing::warn!("DEKUBI_AMBIENT_RT needs DEKUBI_AMBIENT=<share> (the estimate): no band");
+            tracing::warn!(
+                "DEKUBI_AMBIENT_RT needs DEKUBI_AMBIENT=<share> (the estimate): no band"
+            );
             return None;
         }
         if text.split(',').count() > 2 {
             tracing::warn!(set = %text, "DEKUBI_AMBIENT_RT: only <least>,<most> are taken");
         }
-        tracing::info!(least = band.least, most = band.most, "the stand-in keeps the traced indirect light in a band (DEKUBI_AMBIENT_RT)");
+        tracing::info!(
+            least = band.least,
+            most = band.most,
+            "the stand-in keeps the traced indirect light in a band (DEKUBI_AMBIENT_RT)"
+        );
         Some(band)
     })
 }
@@ -260,7 +289,9 @@ struct Specular {
 }
 
 fn parse_specular(set: &str) -> Option<Specular> {
-    let mut parts = set.split(',').map(|t| t.trim().parse::<f32>().ok().filter(|v| v.is_finite()));
+    let mut parts = set
+        .split(',')
+        .map(|t| t.trim().parse::<f32>().ok().filter(|v| v.is_finite()));
     let share = parts.next().flatten().filter(|v| *v > 0.0)?;
     let sky = parts.next().flatten().map_or(0.0, |v| v.clamp(0.0, 1.0));
     Some(Specular { share, sky })
@@ -268,7 +299,9 @@ fn parse_specular(set: &str) -> Option<Specular> {
 
 fn specular() -> Option<Specular> {
     static SET: OnceLock<Option<Specular>> = OnceLock::new();
-    *SET.get_or_init(|| parse_specular(&std::env::var("DEKUBI_AMBIENT_SPECULAR").unwrap_or_default()))
+    *SET.get_or_init(|| {
+        parse_specular(&std::env::var("DEKUBI_AMBIENT_SPECULAR").unwrap_or_default())
+    })
 }
 
 /// `DEKUBI_AMBIENT_ONCE=1`: the estimate is one bounce of the light the
@@ -297,7 +330,11 @@ fn air() -> f32 {
     static SET: OnceLock<f32> = OnceLock::new();
     *SET.get_or_init(|| {
         let set = std::env::var("DEKUBI_AMBIENT_AIR").unwrap_or_default();
-        set.trim().parse().ok().filter(|v: &f32| v.is_finite() && *v > 0.0).unwrap_or(0.0)
+        set.trim()
+            .parse()
+            .ok()
+            .filter(|v: &f32| v.is_finite() && *v > 0.0)
+            .unwrap_or(0.0)
     })
 }
 
@@ -691,7 +728,10 @@ unsafe impl Send for Pass {}
 // SAFETY: as above.
 unsafe impl Sync for Pass {}
 
-fn make(device: &ID3D12Device, buffer: impl Fn(u64) -> Option<ID3D12Resource>) -> windows::core::Result<Pass> {
+fn make(
+    device: &ID3D12Device,
+    buffer: impl Fn(u64) -> Option<ID3D12Resource>,
+) -> windows::core::Result<Pass> {
     let mut root: Option<ID3D12RootSignature> = None;
     let mut pipeline = |part: &str, entry| -> windows::core::Result<ID3D12PipelineState> {
         let code = crate::host::compile(&format!("#define {part}\n{SOURCE}"), entry, s!("cs_5_1"))?;
@@ -702,7 +742,10 @@ fn make(device: &ID3D12Device, buffer: impl Fn(u64) -> Option<ID3D12Resource>) -
             }
             let desc = D3D12_COMPUTE_PIPELINE_STATE_DESC {
                 pRootSignature: std::mem::transmute_copy(&root),
-                CS: D3D12_SHADER_BYTECODE { pShaderBytecode: code.as_ptr().cast(), BytecodeLength: code.len() },
+                CS: D3D12_SHADER_BYTECODE {
+                    pShaderBytecode: code.as_ptr().cast(),
+                    BytecodeLength: code.len(),
+                },
                 ..Default::default()
             };
             device.CreateComputePipelineState(&desc)
@@ -716,7 +759,9 @@ fn make(device: &ID3D12Device, buffer: impl Fn(u64) -> Option<ID3D12Resource>) -
     let air = pipeline("AIR", s!("clear_air"))?;
     let reflect = pipeline("REFLECT", s!("reflect_light"))?;
     let bound = pipeline("BOUND", s!("bound_light"))
-        .inspect_err(|e| tracing::warn!(error = %e, "no stand-in for reflections without the scene's depth"))
+        .inspect_err(
+            |e| tracing::warn!(error = %e, "no stand-in for reflections without the scene's depth"),
+        )
         .ok();
     let made = |bytes| buffer(bytes).ok_or_else(windows::core::Error::empty);
     Ok(Pass {
@@ -799,13 +844,21 @@ pub(crate) fn around() -> Option<(&'static ID3D12Resource, &'static ID3D12Resour
 }
 
 fn uav_barrier(list: &ID3D12GraphicsCommandList) {
-    let barrier = D3D12_RESOURCE_BARRIER { Type: D3D12_RESOURCE_BARRIER_TYPE_UAV, ..Default::default() };
+    let barrier = D3D12_RESOURCE_BARRIER {
+        Type: D3D12_RESOURCE_BARRIER_TYPE_UAV,
+        ..Default::default()
+    };
     // SAFETY: an open list; the barrier names no resource.
     unsafe { crate::barstat::rb(list, &[barrier]) };
 }
 
 fn parse_neutral(value: &str) -> Option<f32> {
-    value.trim().parse::<f32>().ok().filter(|v| v.is_finite() && *v > 0.0).map(|v| v.min(2.0))
+    value
+        .trim()
+        .parse::<f32>()
+        .ok()
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .map(|v| v.min(2.0))
 }
 
 pub(crate) fn neutral_level() -> Option<f32> {
@@ -819,13 +872,17 @@ fn neutral_image(role: Role, desc: &D3D12_RESOURCE_DESC) -> bool {
         && desc.Format == windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R32_UINT
         && desc.SampleDesc.Count == 1
         && desc.DepthOrArraySize == 1
-        && desc.Width > 0 && desc.Width <= u64::from(u32::MAX) && desc.Height > 0
+        && desc.Width > 0
+        && desc.Width <= u64::from(u32::MAX)
+        && desc.Height > 0
 }
 
 /// A default UAV uses mip zero; explicit views must name a 2D R32_UINT
 /// mip-zero colour plane so full-resource dispatch bounds are valid.
 pub(crate) fn neutral_uav(words: Option<&[u32; 10]>) -> bool {
-    words.is_none_or(|d| crate::resource::pc_format(d[0]) == 42 && d[1] == 4 && d[4] == 0 && d[5] == 0)
+    words.is_none_or(|d| {
+        crate::resource::pc_format(d[0]) == 42 && d[1] == 4 && d[4] == 0 && d[5] == 0
+    })
 }
 
 const NEUTRAL_SOURCE: &str = r#"
@@ -862,17 +919,30 @@ fn make_neutral(device: &ID3D12Device) -> windows::core::Result<NeutralPass> {
         let root: ID3D12RootSignature = device.CreateRootSignature(0, &code)?;
         let desc = D3D12_COMPUTE_PIPELINE_STATE_DESC {
             pRootSignature: std::mem::transmute_copy(&root),
-            CS: D3D12_SHADER_BYTECODE { pShaderBytecode: code.as_ptr().cast(), BytecodeLength: code.len() },
+            CS: D3D12_SHADER_BYTECODE {
+                pShaderBytecode: code.as_ptr().cast(),
+                BytecodeLength: code.len(),
+            },
             ..Default::default()
         };
-        Ok(NeutralPass { root, pipeline: device.CreateComputePipelineState(&desc)? })
+        Ok(NeutralPass {
+            root,
+            pipeline: device.CreateComputePipelineState(&desc)?,
+        })
     }
 }
 
 /// Replaces only the diffuse probe UAV, before materials and the UI are composed.
 /// Called after a direct nonempty dispatch, even when no matching depth exists.
-pub(crate) fn neutral_after(list: &HostList, role: Role, desc: &D3D12_RESOURCE_DESC, image: D3D12_GPU_DESCRIPTOR_HANDLE) -> bool {
-    let Some(level) = neutral_level().filter(|_| neutral_image(role, desc)) else { return false };
+pub(crate) fn neutral_after(
+    list: &HostList,
+    role: Role,
+    desc: &D3D12_RESOURCE_DESC,
+    image: D3D12_GPU_DESCRIPTOR_HANDLE,
+) -> bool {
+    let Some(level) = neutral_level().filter(|_| neutral_image(role, desc)) else {
+        return false;
+    };
     // With rays (here only with `DEKUBI_AMBIENT_RT`'s band, [`on`]) the
     // band's keep and raise run instead: the traced light is kept, not replaced.
     if crate::pipeline::builder_runs() {
@@ -883,7 +953,9 @@ pub(crate) fn neutral_after(list: &HostList, role: Role, desc: &D3D12_RESOURCE_D
         make_neutral(&host()?.device)
             .inspect_err(|error| tracing::warn!(%error, "neutral probe replacement unavailable"))
             .ok()
-    }) else { return false };
+    }) else {
+        return false;
+    };
     let words = [level.to_bits(), desc.Width as u32, desc.Height];
     let l = &list.list;
     // SAFETY: the title just wrote this UAV; its heap remains set and its
@@ -898,7 +970,12 @@ pub(crate) fn neutral_after(list: &HostList, role: Role, desc: &D3D12_RESOURCE_D
         uav_barrier(l);
     }
     static SAID: std::sync::Once = std::sync::Once::new();
-    SAID.call_once(|| tracing::info!(level, "neutral probe replacement recorded (DEKUBI_PROBE_NEUTRAL)"));
+    SAID.call_once(|| {
+        tracing::info!(
+            level,
+            "neutral probe replacement recorded (DEKUBI_PROBE_NEUTRAL)"
+        )
+    });
     true
 }
 
@@ -1018,7 +1095,10 @@ pub(crate) fn note_miss(note: MissNote) {
         .filter(|(bit, _)| layers & bit != 0)
         .map(|(_, name)| *name)
         .collect();
-    let Specular { share, sky } = specular().unwrap_or(Specular { share: 0.0, sky: 0.0 });
+    let Specular { share, sky } = specular().unwrap_or(Specular {
+        share: 0.0,
+        sky: 0.0,
+    });
     tracing::info!(
         "a stand-in for reflections (DEKUBI_AMBIENT_SPECULAR={share},{sky}) in the last {:.0} s: \
          {} frames, {} dispatches of CS_RayMiss followed (surfaces: {}), each by an estimate along \
@@ -1028,7 +1108,11 @@ pub(crate) fn note_miss(note: MissNote) {
         now.duration_since(since).as_secs_f32(),
         s.frames.swap(0, Relaxed),
         s.ran.swap(0, Relaxed),
-        if named.is_empty() { "none".to_owned() } else { named.join(", ") },
+        if named.is_empty() {
+            "none".to_owned()
+        } else {
+            named.join(", ")
+        },
         s.water.swap(0, Relaxed),
         s.not_ready.swap(0, Relaxed),
         s.bound.swap(0, Relaxed),
@@ -1070,7 +1154,11 @@ pub(crate) fn without_depth(list: &HostList, views: &Views) -> bool {
     });
     list.keep(&pass.cells);
     list.keep(&pass.points);
-    let gathered = if GATHERED.load(Ordering::Relaxed) { 1.0f32 } else { 0.0 };
+    let gathered = if GATHERED.load(Ordering::Relaxed) {
+        1.0f32
+    } else {
+        0.0
+    };
     let mut words = [0u32; 12];
     for (to, v) in words.iter_mut().zip([share, sky, gathered]) {
         *to = v.to_bits();
@@ -1171,14 +1259,24 @@ pub(crate) fn after(list: &HostList, role: Role, views: &Views) -> bool {
                 run(&pass.mean, 1, 1, 1);
                 KEPT.store(true, Ordering::Relaxed);
             }
-            Role::Air => run(&pass.air, views.size[0].div_ceil(8), views.size[1].div_ceil(8), views.slices.div_ceil(2)),
+            Role::Air => run(
+                &pass.air,
+                views.size[0].div_ceil(8),
+                views.size[1].div_ceil(8),
+                views.slices.div_ceil(2),
+            ),
             Role::Resolve => {
                 if constant == 0.0 {
                     run(&pass.place, 8, 9, 1);
                     run(&pass.gather, 20, 45, 1);
                     GATHERED.store(true, Ordering::Relaxed);
                 }
-                run(&pass.raise, views.size[0].div_ceil(8), views.size[1].div_ceil(8), 1);
+                run(
+                    &pass.raise,
+                    views.size[0].div_ceil(8),
+                    views.size[1].div_ceil(8),
+                    1,
+                );
             }
             Role::Miss => {
                 // The points afresh, from this frame's depth: the diffuse
@@ -1186,7 +1284,12 @@ pub(crate) fn after(list: &HostList, role: Role, views: &Views) -> bool {
                 run(&pass.place, 8, 9, 1);
                 run(&pass.gather, 20, 45, 1);
                 GATHERED.store(true, Ordering::Relaxed);
-                run(&pass.reflect, views.size[0].div_ceil(8), views.size[1].div_ceil(8), 1);
+                run(
+                    &pass.reflect,
+                    views.size[0].div_ceil(8),
+                    views.size[1].div_ceil(8),
+                    1,
+                );
             }
         }
     }
@@ -1212,8 +1315,14 @@ mod tests {
             ("BOUND", s!("bound_light")),
         ];
         for (part, entry) in passes {
-            let code = crate::host::compile(&format!("#define {part}
-{SOURCE}"), entry, s!("cs_5_1"));
+            let code = crate::host::compile(
+                &format!(
+                    "#define {part}
+{SOURCE}"
+                ),
+                entry,
+                s!("cs_5_1"),
+            );
             assert!(code.is_ok(), "{part}: {:?}", code.err());
         }
     }
@@ -1238,8 +1347,13 @@ mod tests {
         let image = D3D12_RESOURCE_DESC {
             Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
             Format: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R32_UINT,
-            Width: 1280, Height: 720, DepthOrArraySize: 1,
-            SampleDesc: windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            Width: 1280,
+            Height: 720,
+            DepthOrArraySize: 1,
+            SampleDesc: windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC {
+                Count: 1,
+                Quality: 0,
+            },
             ..Default::default()
         };
         assert!(neutral_image(Role::Resolve, &image));
@@ -1248,9 +1362,18 @@ mod tests {
         }
         for bad in [
             D3D12_RESOURCE_DESC { Width: 0, ..image },
-            D3D12_RESOURCE_DESC { DepthOrArraySize: 2, ..image },
-            D3D12_RESOURCE_DESC { Format: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R11G11B10_FLOAT, ..image },
-            D3D12_RESOURCE_DESC { Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE3D, ..image },
+            D3D12_RESOURCE_DESC {
+                DepthOrArraySize: 2,
+                ..image
+            },
+            D3D12_RESOURCE_DESC {
+                Format: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R11G11B10_FLOAT,
+                ..image
+            },
+            D3D12_RESOURCE_DESC {
+                Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE3D,
+                ..image
+            },
         ] {
             assert!(!neutral_image(Role::Resolve, &bad));
         }
@@ -1277,30 +1400,53 @@ mod tests {
         // SAFETY: live mapped buffers and D3D12 objects, all kept until the
         // submitted command list completes. No depth descriptor exists here.
         unsafe {
-            std::ptr::copy_nonoverlapping([0, gray, bright, red, green, blue, magenta, sentinel].as_ptr(), initial_bytes.cast(), 8);
+            std::ptr::copy_nonoverlapping(
+                [0, gray, bright, red, green, blue, magenta, sentinel].as_ptr(),
+                initial_bytes.cast(),
+                8,
+            );
             let mut texture = None;
-            gpu.device.CreateCommittedResource(
-                &D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() },
-                D3D12_HEAP_FLAG_NONE,
-                &D3D12_RESOURCE_DESC {
-                    Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
-                    Width: 8, Height: 1, DepthOrArraySize: 1, MipLevels: 1,
-                    Format: DXGI_FORMAT_R32_UINT,
-                    SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-                    Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
-                    ..Default::default()
-                },
-                D3D12_RESOURCE_STATE_COPY_DEST, None, &mut texture,
-            ).unwrap();
+            gpu.device
+                .CreateCommittedResource(
+                    &D3D12_HEAP_PROPERTIES {
+                        Type: D3D12_HEAP_TYPE_DEFAULT,
+                        ..Default::default()
+                    },
+                    D3D12_HEAP_FLAG_NONE,
+                    &D3D12_RESOURCE_DESC {
+                        Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+                        Width: 8,
+                        Height: 1,
+                        DepthOrArraySize: 1,
+                        MipLevels: 1,
+                        Format: DXGI_FORMAT_R32_UINT,
+                        SampleDesc: DXGI_SAMPLE_DESC {
+                            Count: 1,
+                            Quality: 0,
+                        },
+                        Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+                        ..Default::default()
+                    },
+                    D3D12_RESOURCE_STATE_COPY_DEST,
+                    None,
+                    &mut texture,
+                )
+                .unwrap();
             let texture: ID3D12Resource = texture.unwrap();
-            let heap: ID3D12DescriptorHeap = gpu.device.CreateDescriptorHeap(
-                &D3D12_DESCRIPTOR_HEAP_DESC {
-                    Type: D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, NumDescriptors: 1,
-                    Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE, ..Default::default()
-                },
-            ).unwrap();
+            let heap: ID3D12DescriptorHeap = gpu
+                .device
+                .CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
+                    Type: D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
+                    NumDescriptors: 1,
+                    Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
+                    ..Default::default()
+                })
+                .unwrap();
             gpu.device.CreateUnorderedAccessView(
-                &texture, None::<&ID3D12Resource>, None, heap.GetCPUDescriptorHandleForHeapStart(),
+                &texture,
+                None::<&ID3D12Resource>,
+                None,
+                heap.GetCPUDescriptorHandleForHeapStart(),
             );
             let placed = |r: &ID3D12Resource| D3D12_TEXTURE_COPY_LOCATION {
                 pResource: std::mem::transmute_copy(r),
@@ -1309,7 +1455,11 @@ mod tests {
                     PlacedFootprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
                         Offset: 0,
                         Footprint: D3D12_SUBRESOURCE_FOOTPRINT {
-                            Format: DXGI_FORMAT_R32_UINT, Width: 8, Height: 1, Depth: 1, RowPitch: 256,
+                            Format: DXGI_FORMAT_R32_UINT,
+                            Width: 8,
+                            Height: 1,
+                            Depth: 1,
+                            RowPitch: 256,
                         },
                     },
                 },
@@ -1317,11 +1467,20 @@ mod tests {
             let image = D3D12_TEXTURE_COPY_LOCATION {
                 pResource: std::mem::transmute_copy(&texture),
                 Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 },
+                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
+                    SubresourceIndex: 0,
+                },
             };
             let l = &gpu.list;
             l.CopyTextureRegion(&image, 0, 0, 0, &placed(&initial), None);
-            crate::barstat::rb(l, &[crate::host::transition(&texture, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS)]);
+            crate::barstat::rb(
+                l,
+                &[crate::host::transition(
+                    &texture,
+                    D3D12_RESOURCE_STATE_COPY_DEST,
+                    D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                )],
+            );
             l.SetDescriptorHeaps(&[Some(heap.clone())]);
             l.SetComputeRootSignature(&pass.root);
             let mut words = [0u32; 3];
@@ -1332,7 +1491,14 @@ mod tests {
             l.SetComputeRootDescriptorTable(1, heap.GetGPUDescriptorHandleForHeapStart());
             l.SetPipelineState(&pass.pipeline);
             l.Dispatch(1, 1, 1);
-            crate::barstat::rb(l, &[crate::host::transition(&texture, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
+            crate::barstat::rb(
+                l,
+                &[crate::host::transition(
+                    &texture,
+                    D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                    D3D12_RESOURCE_STATE_COPY_SOURCE,
+                )],
+            );
             l.CopyTextureRegion(&placed(&readback), 0, 0, 0, &image, None);
             gpu.submit_and_wait();
             let pixels = std::slice::from_raw_parts(readback_bytes.cast::<u32>(), 8);
@@ -1342,11 +1508,20 @@ mod tests {
             };
             let neutral = |pixel| {
                 for (value, wanted) in rgb(pixel).iter().zip([0.3, 0.294, 0.282]) {
-                    assert!((value - wanted).abs() < 0.002, "neutral ambient {:?}", rgb(pixel));
+                    assert!(
+                        (value - wanted).abs() < 0.002,
+                        "neutral ambient {:?}",
+                        rgb(pixel)
+                    );
                 }
             };
-            for pixel in &pixels[..7] { neutral(*pixel); }
-            assert_eq!(pixels[7], sentinel, "pixels outside the declared size stay intact");
+            for pixel in &pixels[..7] {
+                neutral(*pixel);
+            }
+            assert_eq!(
+                pixels[7], sentinel,
+                "pixels outside the declared size stay intact"
+            );
             eprintln!("depth-free ambient readback: {:?}", rgb(pixels[0]));
         }
     }
@@ -1366,20 +1541,74 @@ mod tests {
         assert_eq!(parse_specular(""), None);
         assert_eq!(parse_specular("0"), None);
         assert_eq!(parse_specular("off"), None);
-        assert_eq!(parse_specular("1"), Some(Specular { share: 1.0, sky: 0.0 }));
-        assert_eq!(parse_specular("0.6, 0.25"), Some(Specular { share: 0.6, sky: 0.25 }));
-        assert_eq!(parse_specular("0.6,7"), Some(Specular { share: 0.6, sky: 1.0 }));
-        assert_eq!(parse_specular("0.6,x"), Some(Specular { share: 0.6, sky: 0.0 }));
+        assert_eq!(
+            parse_specular("1"),
+            Some(Specular {
+                share: 1.0,
+                sky: 0.0
+            })
+        );
+        assert_eq!(
+            parse_specular("0.6, 0.25"),
+            Some(Specular {
+                share: 0.6,
+                sky: 0.25
+            })
+        );
+        assert_eq!(
+            parse_specular("0.6,7"),
+            Some(Specular {
+                share: 0.6,
+                sky: 1.0
+            })
+        );
+        assert_eq!(
+            parse_specular("0.6,x"),
+            Some(Specular {
+                share: 0.6,
+                sky: 0.0
+            })
+        );
     }
 
     #[test]
     fn the_band_with_rays() {
-        assert_eq!(parse_band("0.7,1.5"), Some(Band { least: 0.7, most: 1.5 }));
-        assert_eq!(parse_band(" 1 , 1 "), Some(Band { least: 1.0, most: 1.0 }));
+        assert_eq!(
+            parse_band("0.7,1.5"),
+            Some(Band {
+                least: 0.7,
+                most: 1.5
+            })
+        );
+        assert_eq!(
+            parse_band(" 1 , 1 "),
+            Some(Band {
+                least: 1.0,
+                most: 1.0
+            })
+        );
         // The top is never under the floor; a missing top is four times.
-        assert_eq!(parse_band("2,1"), Some(Band { least: 2.0, most: 2.0 }));
-        assert_eq!(parse_band("0.7"), Some(Band { least: 0.7, most: 4.0 }));
-        assert_eq!(parse_band("0,0"), Some(Band { least: 0.0, most: 1e-3 }));
+        assert_eq!(
+            parse_band("2,1"),
+            Some(Band {
+                least: 2.0,
+                most: 2.0
+            })
+        );
+        assert_eq!(
+            parse_band("0.7"),
+            Some(Band {
+                least: 0.7,
+                most: 4.0
+            })
+        );
+        assert_eq!(
+            parse_band("0,0"),
+            Some(Band {
+                least: 0.0,
+                most: 1e-3
+            })
+        );
         assert_eq!(parse_band(""), None);
         assert_eq!(parse_band("x,1"), None);
         assert_eq!(parse_band("-1,1"), None);
@@ -1399,12 +1628,24 @@ mod tests {
         let all = [Role::Resolve, Role::Radiance, Role::Air, Role::Miss];
         for role in all {
             for estimate in [false, true] {
-                assert!(runs(role, true, estimate, false, false), "{role:?} without rays");
-                assert!(!runs(role, false, estimate, false, false), "{role:?} not set");
-                assert!(!runs(role, true, estimate, true, false), "{role:?} with rays, no band");
+                assert!(
+                    runs(role, true, estimate, false, false),
+                    "{role:?} without rays"
+                );
+                assert!(
+                    !runs(role, false, estimate, false, false),
+                    "{role:?} not set"
+                );
+                assert!(
+                    !runs(role, true, estimate, true, false),
+                    "{role:?} with rays, no band"
+                );
             }
             // A constant or the reflections' stand-in alone: no band with rays.
-            assert!(!runs(role, true, false, true, true), "{role:?} with rays and band, no estimate");
+            assert!(
+                !runs(role, true, false, true, true),
+                "{role:?} with rays and band, no estimate"
+            );
         }
         assert!(runs(Role::Resolve, true, true, true, true));
         assert!(runs(Role::Radiance, true, true, true, true));
@@ -1420,17 +1661,30 @@ mod tests {
         let start = SOURCE.find("cbuffer Set").expect("the cbuffer");
         let block = &SOURCE[start..start + SOURCE[start..].find("};").expect("its end")];
         let block = &block[block.find('{').expect("its start") + 1..];
-        let names: Vec<&str> =
-            block.split(';').map(str::trim).filter(|d| !d.is_empty()).map(|d| d.rsplit(' ').next().unwrap_or(d)).collect();
+        let names: Vec<&str> = block
+            .split(';')
+            .map(str::trim)
+            .filter(|d| !d.is_empty())
+            .map(|d| d.rsplit(' ').next().unwrap_or(d))
+            .collect();
         assert_eq!(names.len(), WORDS, "{names:?}");
         assert_eq!((names[MOST], names[LEAST]), ("most", "least"), "{names:?}");
     }
 
     #[test]
     fn roles_by_name() {
-        assert_eq!(role(b"..CS_ScreenProbes_TemporalResolve_a911b49c_Wrapped.."), Some(Role::Resolve));
-        assert_eq!(role(b"..CS_CacheScreenSpaceRadiance_eed2fc35.."), Some(Role::Radiance));
-        assert_eq!(role(b"CS_AccumulateLocalLightInscatteringVolume_7e2f5eef"), Some(Role::Air));
+        assert_eq!(
+            role(b"..CS_ScreenProbes_TemporalResolve_a911b49c_Wrapped.."),
+            Some(Role::Resolve)
+        );
+        assert_eq!(
+            role(b"..CS_CacheScreenSpaceRadiance_eed2fc35.."),
+            Some(Role::Radiance)
+        );
+        assert_eq!(
+            role(b"CS_AccumulateLocalLightInscatteringVolume_7e2f5eef"),
+            Some(Role::Air)
+        );
         assert_eq!(role(b"CS_TemporalResolve"), None);
         assert_eq!(role(b"..CS_RayMiss_de6b91a6_Wrapped.."), Some(Role::Miss));
         assert_eq!(role(b"..CS_RayMiss_Volumetrics_3c5d8c00_Wrapped.."), None);
@@ -1488,7 +1742,13 @@ mod tests {
     #[test]
     fn scrub_channel_keeps_valid_channels() {
         let scrub = |v: [f32; 3]| -> [f32; 3] {
-            v.map(|c| if c.is_nan() || c.is_infinite() { 0.0 } else { c.max(0.0) })
+            v.map(|c| {
+                if c.is_nan() || c.is_infinite() {
+                    0.0
+                } else {
+                    c.max(0.0)
+                }
+            })
         };
         assert_eq!(scrub([f32::NAN, 0.4, 0.8]), [0.0, 0.4, 0.8]);
         assert_eq!(scrub([0.3, f32::INFINITY, 0.7]), [0.3, 0.0, 0.7]);
@@ -1778,25 +2038,32 @@ mod tests {
                     &placed(&up_depth, DXGI_FORMAT_R32_FLOAT),
                     None,
                 );
-                harness.list.CopyBufferRegion(&pass.cells, 0, &up_cells, 0, CELL_BYTES);
-                harness.list.CopyBufferRegion(&pass.points, 0, &up_points, 0, POINT_BYTES);
-                crate::barstat::rb(&harness.list, &[
-                    transition(
-                        &depth,
-                        D3D12_RESOURCE_STATE_COPY_DEST,
-                        D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
-                    ),
-                    transition(
-                        &pass.cells,
-                        D3D12_RESOURCE_STATE_COPY_DEST,
-                        D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
-                    ),
-                    transition(
-                        &pass.points,
-                        D3D12_RESOURCE_STATE_COPY_DEST,
-                        D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
-                    ),
-                ]);
+                harness
+                    .list
+                    .CopyBufferRegion(&pass.cells, 0, &up_cells, 0, CELL_BYTES);
+                harness
+                    .list
+                    .CopyBufferRegion(&pass.points, 0, &up_points, 0, POINT_BYTES);
+                crate::barstat::rb(
+                    &harness.list,
+                    &[
+                        transition(
+                            &depth,
+                            D3D12_RESOURCE_STATE_COPY_DEST,
+                            D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                        ),
+                        transition(
+                            &pass.cells,
+                            D3D12_RESOURCE_STATE_COPY_DEST,
+                            D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                        ),
+                        transition(
+                            &pass.points,
+                            D3D12_RESOURCE_STATE_COPY_DEST,
+                            D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                        ),
+                    ],
+                );
                 harness.submit_and_wait();
 
                 for scrub_on in [false, true] {
@@ -1809,11 +2076,14 @@ mod tests {
                         &placed(&up_light, DXGI_FORMAT_R32_UINT),
                         None,
                     );
-                    crate::barstat::rb(list, &[transition(
-                        &light,
-                        D3D12_RESOURCE_STATE_COPY_DEST,
-                        D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
-                    )]);
+                    crate::barstat::rb(
+                        list,
+                        &[transition(
+                            &light,
+                            D3D12_RESOURCE_STATE_COPY_DEST,
+                            D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                        )],
+                    );
 
                     // RS: RootConstants(14, b0), SRV(t0)=depth, UAV(u0)=light, UAV(u1)=cells, UAV(u2)=points.
                     let mut words = [0u32; WORDS];
@@ -1842,11 +2112,14 @@ mod tests {
                     list.SetComputeRootUnorderedAccessView(4, pass.points.GetGPUVirtualAddress());
                     list.Dispatch(2, 1, 1);
 
-                    crate::barstat::rb(list, &[transition(
-                        &light,
-                        D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
-                        D3D12_RESOURCE_STATE_COPY_SOURCE,
-                    )]);
+                    crate::barstat::rb(
+                        list,
+                        &[transition(
+                            &light,
+                            D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                            D3D12_RESOURCE_STATE_COPY_SOURCE,
+                        )],
+                    );
                     list.CopyTextureRegion(
                         &placed(&readback, DXGI_FORMAT_R32_UINT),
                         0,
@@ -1855,11 +2128,14 @@ mod tests {
                         &sub(&light),
                         None,
                     );
-                    crate::barstat::rb(list, &[transition(
-                        &light,
-                        D3D12_RESOURCE_STATE_COPY_SOURCE,
-                        D3D12_RESOURCE_STATE_COPY_DEST,
-                    )]);
+                    crate::barstat::rb(
+                        list,
+                        &[transition(
+                            &light,
+                            D3D12_RESOURCE_STATE_COPY_SOURCE,
+                            D3D12_RESOURCE_STATE_COPY_DEST,
+                        )],
+                    );
                     harness.submit_and_wait();
 
                     readback.Map(0, None, Some(&mut ptr)).unwrap();

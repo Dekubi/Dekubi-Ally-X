@@ -45,29 +45,29 @@ pub mod mousehook;
 mod registry;
 pub mod runtime;
 
-pub use host::HostPolicy;
-pub use registry::{HleExport, HleModule, registry};
 pub use ally_gpu::console;
 /// The title's acceleration-structure builder, watched for sizes answered
 /// at its call (`DEKUBI_BVH_SIZE_ANSWER`).
 #[cfg(windows)]
 pub use ally_gpu::dxr;
-/// DLSS and frame generation (`DEKUBI_DLSS`, `DEKUBI_FRAMEGEN`).
+#[cfg(all(windows, feature = "diagnostics"))]
+pub use ally_gpu::replay;
 #[cfg(windows)]
-pub use ally_gpu::streamline;
+pub use ally_gpu::reserve_upload_space;
 pub use ally_gpu::save_share;
 /// Lines the start adds to the notice at the top of the picture.
 #[cfg(windows)]
 pub use ally_gpu::start_notice;
+/// DLSS and frame generation (`DEKUBI_DLSS`, `DEKUBI_FRAMEGEN`).
 #[cfg(windows)]
-pub use ally_gpu::reserve_upload_space;
-#[cfg(all(windows, feature = "diagnostics"))]
-pub use ally_gpu::replay;
+pub use ally_gpu::streamline;
+pub use host::HostPolicy;
+pub use registry::{HleExport, HleModule, registry};
 
 #[cfg(windows)]
-pub use ally_gpu::pipeline::known as known_pipelines;
-#[cfg(windows)]
 pub use ally_gpu::heap_hooks;
+#[cfg(windows)]
+pub use ally_gpu::pipeline::known as known_pipelines;
 
 use ally_loader::{ImportResolver, Provenance, Resolution};
 use ally_pe::ImportSymbol;

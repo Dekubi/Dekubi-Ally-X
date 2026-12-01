@@ -4,10 +4,10 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use anyhow::Result;
 use ally_game::sgd5;
 use ally_shader::gfx10::{self, Instruction};
 use ally_shader::{Container, DxilProgram, FourCC, HwStage, ShaderError, native_programs};
+use anyhow::Result;
 
 /// Files above this size are skipped (read whole into memory for now).
 pub(crate) const MAX_FILE: u64 = 2 << 30;
@@ -42,16 +42,15 @@ pub(crate) fn sources(data: &[u8]) -> Vec<Source<'_>> {
     if sgd5::is_sgd5(data) {
         out.extend(sgd5::records(data).map(Source::Packed));
     }
-    let raw = memchr::memmem::find_iter(data, b"DXBC")
-        .filter_map(|offset| {
-            let tail = &data[offset..];
-            // DXBC total size, validated below. Hash the container, not the
-            // rest of its carrier, so offline warming uses the runtime key.
-            let size = u32::from_le_bytes(tail.get(0x18..0x1c)?.try_into().ok()?) as usize;
-            let data = tail.get(..size)?;
-            Container::parse(data).ok()?;
-            Some(Source::Raw { offset, data })
-        });
+    let raw = memchr::memmem::find_iter(data, b"DXBC").filter_map(|offset| {
+        let tail = &data[offset..];
+        // DXBC total size, validated below. Hash the container, not the
+        // rest of its carrier, so offline warming uses the runtime key.
+        let size = u32::from_le_bytes(tail.get(0x18..0x1c)?.try_into().ok()?) as usize;
+        let data = tail.get(..size)?;
+        Container::parse(data).ok()?;
+        Some(Source::Raw { offset, data })
+    });
     out.extend(raw);
     out
 }
@@ -101,9 +100,12 @@ pub fn run(paths: Vec<PathBuf>, verbose: bool, disasm: bool) -> Result<()> {
     // `DEKUBI_SHADER_ONLY=<hash>,<hash>`: only the containers with these hashes (the 16
     // digits a run's log names a shader by); `DEKUBI_SHADER_SAVE=<folder>`: each one's
     // bytes written there as `<hash>.bin`.
-    let only: Option<Vec<String>> = std::env::var("DEKUBI_SHADER_ONLY")
-        .ok()
-        .map(|v| v.split(',').map(|h| h.trim().to_ascii_lowercase()).filter(|h| !h.is_empty()).collect());
+    let only: Option<Vec<String>> = std::env::var("DEKUBI_SHADER_ONLY").ok().map(|v| {
+        v.split(',')
+            .map(|h| h.trim().to_ascii_lowercase())
+            .filter(|h| !h.is_empty())
+            .collect()
+    });
     let save = std::env::var_os("DEKUBI_SHADER_SAVE").map(PathBuf::from);
     for root in &paths {
         for entry in walkdir::WalkDir::new(root)
@@ -142,7 +144,9 @@ pub fn run(paths: Vec<PathBuf>, verbose: bool, disasm: bool) -> Result<()> {
                 };
                 found_here += 1;
                 t.containers += 1;
-                let dxil = container.part(FourCC::DXIL).or(container.part(FourCC::ACCC));
+                let dxil = container
+                    .part(FourCC::DXIL)
+                    .or(container.part(FourCC::ACCC));
                 t.with_dxil_part += usize::from(dxil.is_some());
                 let program = dxil.and_then(|p| DxilProgram::parse(p.data).ok());
                 let mut listing = Vec::new();
@@ -214,7 +218,12 @@ pub fn run(paths: Vec<PathBuf>, verbose: bool, disasm: bool) -> Result<()> {
                 if verbose {
                     // As a run's log and a replay name it (`hash=`).
                     let hash = blake3::hash(&bytes).to_hex();
-                    println!("{}{} #{}: {line}", path.display(), source.label(), &hash[..16]);
+                    println!(
+                        "{}{} #{}: {line}",
+                        path.display(),
+                        source.label(),
+                        &hash[..16]
+                    );
                     for l in &listing {
                         println!("{l}");
                     }

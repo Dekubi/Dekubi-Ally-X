@@ -156,7 +156,10 @@ fn key_label(virtual_key: u8) -> Option<&'static str> {
 }
 
 fn input_labels(controls: &[PadControl]) -> Option<Vec<&'static str>> {
-    controls.iter().map(|&control| key_label(fallback_key(control))).collect()
+    controls
+        .iter()
+        .map(|&control| key_label(fallback_key(control)))
+        .collect()
 }
 
 /// The key cap: a rounded square, clockwise.
@@ -569,7 +572,9 @@ mod tests {
         DEFINE_SHAPE_3, PLACE_OBJECT_3, SHOW_FRAME, icon_movie, known_icons, mask, parts, picture,
         place, tag,
     };
-    use super::{Glyph, ICONS, Refusal, controls, icon_number, input_labels, key_caps, key_label, label};
+    use super::{
+        Glyph, ICONS, Refusal, controls, icon_number, input_labels, key_caps, key_label, label,
+    };
 
     #[test]
     fn look_prompts_match_the_stock_controls() {

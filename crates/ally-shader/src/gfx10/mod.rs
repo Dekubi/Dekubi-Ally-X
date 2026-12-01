@@ -69,7 +69,14 @@ pub struct Instruction {
 impl Instruction {
     /// An instruction of these words, its name resolved.
     pub fn new(offset: usize, encoding: Encoding, opcode: u16, words: Vec<u32>) -> Self {
-        Self { offset, encoding, opcode, words, vgpr_base: (0, 0), name: name(encoding, opcode) }
+        Self {
+            offset,
+            encoding,
+            opcode,
+            words,
+            vgpr_base: (0, 0),
+            name: name(encoding, opcode),
+        }
     }
 
     /// AMD's name for the opcode, if it is in our table.

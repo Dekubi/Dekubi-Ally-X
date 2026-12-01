@@ -139,15 +139,18 @@ fn patch(object: Ptr, methods: usize, ours: &[(usize, usize)]) {
     static COPIES: Mutex<Option<HashMap<(usize, usize), usize>>> = Mutex::new(None);
     let host = table(object);
     let mut copies = COPIES.lock().unwrap_or_else(|e| e.into_inner());
-    let copy = *copies.get_or_insert_with(HashMap::new).entry((host as usize, methods)).or_insert_with(|| {
-        // SAFETY: the host's table has `methods` entries.
-        let mut copy: Vec<usize> = (0..methods).map(|i| unsafe { *host.add(i) }).collect();
-        for &(slot, f) in ours {
-            copy[slot] = f;
-        }
-        copy.push(host as usize);
-        Box::leak(copy.into_boxed_slice()).as_ptr() as usize
-    });
+    let copy = *copies
+        .get_or_insert_with(HashMap::new)
+        .entry((host as usize, methods))
+        .or_insert_with(|| {
+            // SAFETY: the host's table has `methods` entries.
+            let mut copy: Vec<usize> = (0..methods).map(|i| unsafe { *host.add(i) }).collect();
+            for &(slot, f) in ours {
+                copy[slot] = f;
+            }
+            copy.push(host as usize);
+            Box::leak(copy.into_boxed_slice()).as_ptr() as usize
+        });
     // SAFETY: the object's first field is its table pointer, which we own
     // the object enough to change: it is the host's object we were given.
     unsafe { object.cast::<usize>().write(copy) };
@@ -176,19 +179,33 @@ extern "system" fn create_source_voice(
     effects: Ptr,
 ) -> HRESULT {
     // SAFETY: the host's `CreateSourceVoice`.
-    let create: extern "system" fn(Ptr, *mut Ptr, *const WaveFormat, u32, f32, Ptr, Ptr, Ptr) -> HRESULT =
-        unsafe { original(this, ENGINE_METHODS, CREATE_SOURCE_VOICE) };
+    let create: extern "system" fn(
+        Ptr,
+        *mut Ptr,
+        *const WaveFormat,
+        u32,
+        f32,
+        Ptr,
+        Ptr,
+        Ptr,
+    ) -> HRESULT = unsafe { original(this, ENGINE_METHODS, CREATE_SOURCE_VOICE) };
     let flags = flags & !XBOX_FLAGS;
     // SAFETY: the title's format, if any: at least a `WAVEFORMATEX`.
     let tag = (!format.is_null()).then(|| unsafe { format.read_unaligned() }.tag);
     if tag != Some(WAVE_FORMAT_XMA2) {
-        return create(this, voice, format, flags, max_ratio, callback, sends, effects);
+        return create(
+            this, voice, format, flags, max_ratio, callback, sends, effects,
+        );
     }
     // SAFETY: an XMA2 format is an `XMA2WAVEFORMATEX`.
     let xma2 = unsafe { format.cast::<Xma2Format>().read_unaligned() };
     let Some(streams) = streams(xma2.wfx.channels, xma2.streams) else {
         let (channels, streams) = (xma2.wfx.channels, xma2.streams);
-        tracing::warn!(channels, streams, "XAudio2: an XMA2 format with channels and streams that do not fit");
+        tracing::warn!(
+            channels,
+            streams,
+            "XAudio2: an XMA2 format with channels and streams that do not fit"
+        );
         return E_INVALIDARG;
     };
     let (channels, rate) = (xma2.wfx.channels, xma2.wfx.rate);
@@ -201,7 +218,9 @@ extern "system" fn create_source_voice(
         bits: 16,
         extra: 0,
     };
-    let hr = create(this, voice, &pcm, flags, max_ratio, callback, sends, effects);
+    let hr = create(
+        this, voice, &pcm, flags, max_ratio, callback, sends, effects,
+    );
     if hr < 0 || voice.is_null() {
         return hr;
     }
@@ -215,13 +234,34 @@ extern "system" fn create_source_voice(
         SOURCE_METHODS,
         &[
             (DESTROY_VOICE, destroy_voice as *const () as usize),
-            (SUBMIT_SOURCE_BUFFER, submit_source_buffer as *const () as usize),
-            (FLUSH_SOURCE_BUFFERS, flush_source_buffers as *const () as usize),
+            (
+                SUBMIT_SOURCE_BUFFER,
+                submit_source_buffer as *const () as usize,
+            ),
+            (
+                FLUSH_SOURCE_BUFFERS,
+                flush_source_buffers as *const () as usize,
+            ),
         ],
     );
-    let decoders = streams.iter().map(|&c| (xma::Decoder::new(c, rate), c)).collect();
-    voices().insert(made as usize, Arc::new(Mutex::new(Xma { decoders, channels: channels.into(), kept: VecDeque::new() })));
-    once!(info, channels, rate, "XAudio2: an XMA2 source voice, decoded here into a PCM voice");
+    let decoders = streams
+        .iter()
+        .map(|&c| (xma::Decoder::new(c, rate), c))
+        .collect();
+    voices().insert(
+        made as usize,
+        Arc::new(Mutex::new(Xma {
+            decoders,
+            channels: channels.into(),
+            kept: VecDeque::new(),
+        })),
+    );
+    once!(
+        info,
+        channels,
+        rate,
+        "XAudio2: an XMA2 source voice, decoded here into a PCM voice"
+    );
     hr
 }
 
@@ -238,7 +278,16 @@ extern "system" fn create_submix_voice(
     // SAFETY: the host's `CreateSubmixVoice`.
     let create: extern "system" fn(Ptr, *mut Ptr, u32, u32, u32, u32, Ptr, Ptr) -> HRESULT =
         unsafe { original(this, ENGINE_METHODS, CREATE_SUBMIX_VOICE) };
-    create(this, voice, channels, rate, flags & !XBOX_FLAGS, stage, sends, effects)
+    create(
+        this,
+        voice,
+        channels,
+        rate,
+        flags & !XBOX_FLAGS,
+        stage,
+        sends,
+        effects,
+    )
 }
 
 extern "system" fn create_mastering_voice(
@@ -254,7 +303,16 @@ extern "system" fn create_mastering_voice(
     // SAFETY: the host's `CreateMasteringVoice`.
     let create: extern "system" fn(Ptr, *mut Ptr, u32, u32, u32, *const u16, Ptr, u32) -> HRESULT =
         unsafe { original(this, ENGINE_METHODS, CREATE_MASTERING_VOICE) };
-    create(this, voice, channels, rate, flags & !XBOX_FLAGS, device, effects, category)
+    create(
+        this,
+        voice,
+        channels,
+        rate,
+        flags & !XBOX_FLAGS,
+        device,
+        effects,
+        category,
+    )
 }
 
 /// The channels of each stream of an XMA2 format: one each when there are
@@ -267,8 +325,14 @@ fn streams(channels: u16, streams: u16) -> Option<Vec<usize>> {
     if channels == streams {
         return Some(vec![1; streams]);
     }
-    let last = channels.checked_sub(2 * (streams - 1)).filter(|c| (1..=2).contains(c))?;
-    Some((0..streams).map(|s| if s + 1 == streams { last } else { 2 }).collect())
+    let last = channels
+        .checked_sub(2 * (streams - 1))
+        .filter(|c| (1..=2).contains(c))?;
+    Some(
+        (0..streams)
+            .map(|s| if s + 1 == streams { last } else { 2 })
+            .collect(),
+    )
 }
 
 // XMA2 source voices.
@@ -317,9 +381,18 @@ fn decode(voice: &mut Xma, data: &[u8]) -> Vec<i16> {
         outs.push(out);
     }
     if bad > 0 {
-        once!(warn, bad, "XAudio2: XMA2 frames that did not decode (silence in their place)");
+        once!(
+            warn,
+            bad,
+            "XAudio2: XMA2 frames that did not decode (silence in their place)"
+        );
     }
-    let frames = outs.iter().zip(&voice.decoders).map(|(o, (_, c))| o.len() / c).min().unwrap_or(0);
+    let frames = outs
+        .iter()
+        .zip(&voice.decoders)
+        .map(|(o, (_, c))| o.len() / c)
+        .min()
+        .unwrap_or(0);
     let mut pcm = Vec::with_capacity(frames * voice.channels);
     for f in 0..frames {
         for (out, (_, c)) in outs.iter().zip(&voice.decoders) {
@@ -337,8 +410,16 @@ fn fit(buffer: &Buffer, frames: u32) -> Buffer {
     if b.play_begin >= frames || b.play_begin.saturating_add(b.play_length) > frames {
         (b.play_begin, b.play_length) = (0, 0);
     }
-    let play_end = if b.play_length == 0 { frames } else { b.play_begin + b.play_length };
-    let loop_end = if b.loop_length == 0 { play_end } else { b.loop_begin.saturating_add(b.loop_length) };
+    let play_end = if b.play_length == 0 {
+        frames
+    } else {
+        b.play_begin + b.play_length
+    };
+    let loop_end = if b.loop_length == 0 {
+        play_end
+    } else {
+        b.loop_begin.saturating_add(b.loop_length)
+    };
     if b.loop_count != 0 && (b.loop_begin >= play_end || loop_end > play_end) {
         (b.loop_begin, b.loop_length, b.loop_count) = (0, 0, 0);
     }
@@ -390,7 +471,11 @@ extern "system" fn submit_source_buffer(this: Ptr, buffer: *const Buffer, wma: P
     // SAFETY: the host's `GetState`.
     let get_state: extern "system" fn(Ptr, *mut VoiceState, u32) =
         unsafe { original(this, SOURCE_METHODS, GET_STATE) };
-    let mut state = VoiceState { context: std::ptr::null_mut(), queued: u32::MAX, samples_played: 0 };
+    let mut state = VoiceState {
+        context: std::ptr::null_mut(),
+        queued: u32::MAX,
+        samples_played: 0,
+    };
     get_state(this, &mut state, NO_SAMPLES_PLAYED);
     let mut v = lock(&voice);
     // The buffers still queued are the newest; one more is kept in case the
@@ -403,7 +488,8 @@ extern "system" fn submit_source_buffer(this: Ptr, buffer: *const Buffer, wma: P
 
 extern "system" fn flush_source_buffers(this: Ptr) -> HRESULT {
     // SAFETY: the host's `FlushSourceBuffers`.
-    let flush: extern "system" fn(Ptr) -> HRESULT = unsafe { original(this, SOURCE_METHODS, FLUSH_SOURCE_BUFFERS) };
+    let flush: extern "system" fn(Ptr) -> HRESULT =
+        unsafe { original(this, SOURCE_METHODS, FLUSH_SOURCE_BUFFERS) };
     let hr = flush(this);
     if let Some(voice) = voice(this) {
         // What is submitted next starts a new stream.
@@ -433,9 +519,18 @@ fn engine(out: *mut Ptr, hr: HRESULT) -> HRESULT {
                 made,
                 ENGINE_METHODS,
                 &[
-                    (CREATE_SOURCE_VOICE, create_source_voice as *const () as usize),
-                    (CREATE_SUBMIX_VOICE, create_submix_voice as *const () as usize),
-                    (CREATE_MASTERING_VOICE, create_mastering_voice as *const () as usize),
+                    (
+                        CREATE_SOURCE_VOICE,
+                        create_source_voice as *const () as usize,
+                    ),
+                    (
+                        CREATE_SUBMIX_VOICE,
+                        create_submix_voice as *const () as usize,
+                    ),
+                    (
+                        CREATE_MASTERING_VOICE,
+                        create_mastering_voice as *const () as usize,
+                    ),
                 ],
             );
         }
@@ -452,14 +547,19 @@ fn engine(out: *mut Ptr, hr: HRESULT) -> HRESULT {
 fn keep_com() {
     static KEPT: OnceLock<()> = OnceLock::new();
     KEPT.get_or_init(|| {
-        let hr = crate::host::function("ole32.dll", "CoIncrementMTAUsage").map_or(PROC_NOT_FOUND, |f| {
-            // SAFETY: `CoIncrementMTAUsage(CO_MTA_USAGE_COOKIE*)`; the cookie
-            // is never given back.
-            let keep: extern "system" fn(*mut usize) -> HRESULT = unsafe { std::mem::transmute(f) };
-            keep(&mut 0)
-        });
+        let hr =
+            crate::host::function("ole32.dll", "CoIncrementMTAUsage").map_or(PROC_NOT_FOUND, |f| {
+                // SAFETY: `CoIncrementMTAUsage(CO_MTA_USAGE_COOKIE*)`; the cookie
+                // is never given back.
+                let keep: extern "system" fn(*mut usize) -> HRESULT =
+                    unsafe { std::mem::transmute(f) };
+                keep(&mut 0)
+            });
         if hr < 0 {
-            tracing::warn!(hr = format_args!("{hr:#x}"), "XAudio2: the multithreaded apartment was not kept; a mastering voice may fail");
+            tracing::warn!(
+                hr = format_args!("{hr:#x}"),
+                "XAudio2: the multithreaded apartment was not kept; a mastering voice may fail"
+            );
         }
     });
 }
@@ -467,11 +567,14 @@ fn keep_com() {
 fn host_create(out: *mut Ptr, flags: u32, processor: u32) -> HRESULT {
     keep_com();
     static CREATE: OnceLock<Option<usize>> = OnceLock::new();
-    let Some(create) = *CREATE.get_or_init(|| crate::host::function("xaudio2_9.dll", "XAudio2Create")) else {
+    let Some(create) =
+        *CREATE.get_or_init(|| crate::host::function("xaudio2_9.dll", "XAudio2Create"))
+    else {
         return PROC_NOT_FOUND;
     };
     // SAFETY: the host's `XAudio2Create(IXAudio2**, UINT32, XAUDIO2_PROCESSOR)`.
-    let create: extern "system" fn(*mut Ptr, u32, u32) -> HRESULT = unsafe { std::mem::transmute(create) };
+    let create: extern "system" fn(*mut Ptr, u32, u32) -> HRESULT =
+        unsafe { std::mem::transmute(create) };
     engine(out, create(out, flags & !XBOX_FLAGS, processor))
 }
 
@@ -480,7 +583,12 @@ pub extern "system" fn XAudio2Create(out: *mut Ptr, flags: u32, processor: u32) 
 }
 
 /// The desktop headers' entry point; the version is the host's business.
-pub extern "system" fn XAudio2CreateWithVersionInfo(out: *mut Ptr, flags: u32, processor: u32, _ntddi: u32) -> HRESULT {
+pub extern "system" fn XAudio2CreateWithVersionInfo(
+    out: *mut Ptr,
+    flags: u32,
+    processor: u32,
+    _ntddi: u32,
+) -> HRESULT {
     host_create(out, flags, processor)
 }
 
@@ -495,7 +603,6 @@ pub extern "system" fn XAudio2CreateWithSharedContexts(
     host_create(out, flags, processor)
 }
 
-
 pub(crate) fn module() -> HleModule {
     HleModule {
         name: "xaudio2",
@@ -503,7 +610,10 @@ pub(crate) fn module() -> HleModule {
         exports: vec![
             hle_export!(XAudio2Create),
             // Ordinal 1 is XAudio2Create, on the console and the host.
-            HleExport { name: "#1", address: XAudio2Create as *const () as usize },
+            HleExport {
+                name: "#1",
+                address: XAudio2Create as *const () as usize,
+            },
             hle_export!(XAudio2CreateWithVersionInfo),
             hle_export!(XAudio2CreateWithSharedContexts),
         ],
@@ -556,19 +666,36 @@ mod tests {
 
     #[test]
     fn play_and_loop_regions_fit_the_decoded_samples() {
-        let r = |b: Buffer| (b.play_begin, b.play_length, b.loop_begin, b.loop_length, b.loop_count);
+        let r = |b: Buffer| {
+            (
+                b.play_begin,
+                b.play_length,
+                b.loop_begin,
+                b.loop_length,
+                b.loop_count,
+            )
+        };
         // Fits: kept as asked, with the flags and context.
         let b = fit(&buffer((128, 512), (256, 128, 255)), 1024);
         assert_eq!(r(b), (128, 512, 256, 128, 255));
         assert_eq!((b.flags, b.context as usize), (0x40, 0x1234));
         // A play region past the samples plays all of them; a loop past the
         // play region does not loop.
-        assert_eq!(r(fit(&buffer((900, 512), (0, 0, 0)), 1024)), (0, 0, 0, 0, 0));
-        assert_eq!(r(fit(&buffer((0, 0), (1000, 100, 2)), 1024)), (0, 0, 0, 0, 0));
+        assert_eq!(
+            r(fit(&buffer((900, 512), (0, 0, 0)), 1024)),
+            (0, 0, 0, 0, 0)
+        );
+        assert_eq!(
+            r(fit(&buffer((0, 0), (1000, 100, 2)), 1024)),
+            (0, 0, 0, 0, 0)
+        );
         // No loop count: no loop region either.
         assert_eq!(r(fit(&buffer((0, 0), (10, 10, 0)), 1024)), (0, 0, 0, 0, 0));
         // A loop to the end of the play region.
-        assert_eq!(r(fit(&buffer((0, 0), (512, 0, 1)), 1024)), (0, 0, 512, 0, 1));
+        assert_eq!(
+            r(fit(&buffer((0, 0), (512, 0, 1)), 1024)),
+            (0, 0, 512, 0, 1)
+        );
     }
 
     fn xma2(channels: u16, streams: u16) -> Xma2Format {
@@ -602,12 +729,23 @@ mod tests {
     fn xma2_voices_play_through_the_host() {
         let mut engine = std::ptr::null_mut();
         assert_eq!(XAudio2Create(&mut engine, 0x0400, 1), S_OK);
-        type CreateMastering = extern "system" fn(Ptr, *mut Ptr, u32, u32, u32, *const u16, Ptr, u32) -> HRESULT;
+        type CreateMastering =
+            extern "system" fn(Ptr, *mut Ptr, u32, u32, u32, *const u16, Ptr, u32) -> HRESULT;
         // SAFETY: slot 7 of our engine is `CreateMasteringVoice`.
-        let mastering_fn: CreateMastering = unsafe { std::mem::transmute(*table(engine).add(CREATE_MASTERING_VOICE)) };
+        let mastering_fn: CreateMastering =
+            unsafe { std::mem::transmute(*table(engine).add(CREATE_MASTERING_VOICE)) };
         let mut mastering = std::ptr::null_mut();
         // The console's flag for game DVR, which the host would not know.
-        let hr = mastering_fn(engine, &mut mastering, 0, 0, 0x4000, std::ptr::null(), std::ptr::null_mut(), 6);
+        let hr = mastering_fn(
+            engine,
+            &mut mastering,
+            0,
+            0,
+            0x4000,
+            std::ptr::null(),
+            std::ptr::null_mut(),
+            6,
+        );
         // CO_E_NOTINITIALIZED: COM was not kept for the title (`keep_com`).
         assert_ne!(hr, 0x8004_01F0_u32 as i32, "the mastering voice needs COM");
         if hr < 0 {
@@ -615,46 +753,90 @@ mod tests {
             release(engine);
             return;
         }
-        type CreateSource = extern "system" fn(Ptr, *mut Ptr, *const WaveFormat, u32, f32, Ptr, Ptr, Ptr) -> HRESULT;
+        type CreateSource = extern "system" fn(
+            Ptr,
+            *mut Ptr,
+            *const WaveFormat,
+            u32,
+            f32,
+            Ptr,
+            Ptr,
+            Ptr,
+        ) -> HRESULT;
         let format = xma2(2, 1);
         let null = std::ptr::null_mut();
         // SAFETY: the host's own `CreateSourceVoice`, behind ours.
         let host: CreateSource = unsafe { original(engine, ENGINE_METHODS, CREATE_SOURCE_VOICE) };
         let mut voice = null;
-        assert!(host(engine, &mut voice, (&raw const format).cast(), 0, 2.0, null, null, null) < 0, "the host takes XMA2");
+        assert!(
+            host(
+                engine,
+                &mut voice,
+                (&raw const format).cast(),
+                0,
+                2.0,
+                null,
+                null,
+                null
+            ) < 0,
+            "the host takes XMA2"
+        );
         // SAFETY: slot 5 of our engine is ours.
-        let ours: CreateSource = unsafe { std::mem::transmute(*table(engine).add(CREATE_SOURCE_VOICE)) };
-        let hr = ours(engine, &mut voice, (&raw const format).cast(), 0x0400, 2.0, null, null, null);
+        let ours: CreateSource =
+            unsafe { std::mem::transmute(*table(engine).add(CREATE_SOURCE_VOICE)) };
+        let hr = ours(
+            engine,
+            &mut voice,
+            (&raw const format).cast(),
+            0x0400,
+            2.0,
+            null,
+            null,
+            null,
+        );
         assert_eq!(hr, S_OK, "{hr:#x}");
         assert!(super::voice(voice).is_some());
 
         // A packet in which no frame begins: nothing decodes, and a moment
         // of silence is queued in its place.
         let packet = [0u8; xma::PACKET_BYTES];
-        let b = Buffer { bytes: packet.len() as u32, data: packet.as_ptr(), ..buffer((0, 0), (0, 0, 0)) };
+        let b = Buffer {
+            bytes: packet.len() as u32,
+            data: packet.as_ptr(),
+            ..buffer((0, 0), (0, 0, 0))
+        };
         type Submit = extern "system" fn(Ptr, *const Buffer, Ptr) -> HRESULT;
         // SAFETY: slot 21 of the voice is ours.
-        let submit: Submit = unsafe { std::mem::transmute(*table(voice).add(SUBMIT_SOURCE_BUFFER)) };
+        let submit: Submit =
+            unsafe { std::mem::transmute(*table(voice).add(SUBMIT_SOURCE_BUFFER)) };
         assert_eq!(submit(voice, &b, null), S_OK);
         // SAFETY: slot 25 is the host's `GetState`.
-        let get_state: extern "system" fn(Ptr, *mut VoiceState, u32) = unsafe { std::mem::transmute(*table(voice).add(GET_STATE)) };
-        let mut state = VoiceState { context: null, queued: 0, samples_played: 0 };
+        let get_state: extern "system" fn(Ptr, *mut VoiceState, u32) =
+            unsafe { std::mem::transmute(*table(voice).add(GET_STATE)) };
+        let mut state = VoiceState {
+            context: null,
+            queued: 0,
+            samples_played: 0,
+        };
         get_state(voice, &mut state, NO_SAMPLES_PLAYED);
         assert_eq!((state.queued, state.context as usize), (1, 0x1234));
 
         // SAFETY: slot 18 of the voice is ours, then the mastering voice's own.
-        let destroy: extern "system" fn(Ptr) = unsafe { std::mem::transmute(*table(voice).add(DESTROY_VOICE)) };
+        let destroy: extern "system" fn(Ptr) =
+            unsafe { std::mem::transmute(*table(voice).add(DESTROY_VOICE)) };
         destroy(voice);
         assert!(super::voice(voice).is_none());
         // SAFETY: as above.
-        let destroy: extern "system" fn(Ptr) = unsafe { std::mem::transmute(*table(mastering).add(DESTROY_VOICE)) };
+        let destroy: extern "system" fn(Ptr) =
+            unsafe { std::mem::transmute(*table(mastering).add(DESTROY_VOICE)) };
         destroy(mastering);
         release(engine);
     }
 
     fn release(object: Ptr) {
         // SAFETY: slot 2 is `Release`.
-        let release: extern "system" fn(Ptr) -> u32 = unsafe { std::mem::transmute(*table(object).add(2)) };
+        let release: extern "system" fn(Ptr) -> u32 =
+            unsafe { std::mem::transmute(*table(object).add(2)) };
         release(object);
     }
 }

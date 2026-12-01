@@ -850,7 +850,9 @@ fn memory_bench_reclaims_and_regrows_with_correct_bytes() {
     };
     struct Pressure;
     impl Drop for Pressure {
-        fn drop(&mut self) { FREE_RAM_SAID.store(0, Relaxed); }
+        fn drop(&mut self) {
+            FREE_RAM_SAID.store(0, Relaxed);
+        }
     }
     let _pressure = Pressure;
     let pace = std::time::Duration::from_millis(16);
@@ -864,18 +866,30 @@ fn memory_bench_reclaims_and_regrows_with_correct_bytes() {
         // Make every piece differ in both bursts so the second one must
         // grow the fetch buffer again, rather than reuse a small matching tail.
         // SAFETY: the owned source allocation is idle and has SRC bytes.
-        unsafe { std::slice::from_raw_parts_mut(rig.src.1 as *mut u8, SRC).fill(0x35 + round); }
+        unsafe {
+            std::slice::from_raw_parts_mut(rig.src.1 as *mut u8, SRC).fill(0x35 + round);
+        }
         rig.spike();
-        let active_fetch = if relay() { "fetch buffer (relay)" } else { "fetch buffer (no relay)" };
+        let active_fetch = if relay() {
+            "fetch buffer (relay)"
+        } else {
+            "fetch buffer (no relay)"
+        };
         let fetched = value(&census(), "card copies", active_fetch);
-        assert!(fetched >= BIG as u64, "round {round}: the burst fetched only {fetched} bytes of capacity" );
+        assert!(
+            fetched >= BIG as u64,
+            "round {round}: the burst fetched only {fetched} bytes of capacity"
+        );
         // SAFETY: the rig owns both mapped allocations and spike waited for
         // every submitted copy and merge; no CPU or GPU writer is outstanding.
         unsafe {
             let want = std::slice::from_raw_parts(rig.src.1 as *const u8, SPIKE_BIG);
             let got = std::slice::from_raw_parts(rig.big.1 as *const u8, BIG);
             for (chunk, bytes) in got.chunks_exact(SPIKE_BIG).enumerate() {
-                assert!(bytes == want, "round {round}, fetched chunk {chunk} differs");
+                assert!(
+                    bytes == want,
+                    "round {round}, fetched chunk {chunk} differs"
+                );
             }
         }
         frames(&mut rig, 32, WINDOWS, pace);
@@ -886,14 +900,22 @@ fn memory_bench_reclaims_and_regrows_with_correct_bytes() {
         frames_for(&mut rig, 3_500, 1);
         quiesce();
         let short = census();
-        assert!(value(&short, "host lists", "idle in the pool") < value(&peak, "host lists", "idle in the pool"),
-            "round {round}: old idle lists were retained");
+        assert!(
+            value(&short, "host lists", "idle in the pool")
+                < value(&peak, "host lists", "idle in the pool"),
+            "round {round}: old idle lists were retained"
+        );
         for what in ["fetch buffer (no relay)", "fetch buffer (relay)"] {
             let before = value(&peak, "card copies", what);
             if before > 16 << 20 {
-                assert!(value(&short, "card copies", what) < before, "round {round}: {what} retained its peak");
+                assert!(
+                    value(&short, "card copies", what) < before,
+                    "round {round}: {what} retained its peak"
+                );
             }
         }
-        println!("reclaim/regrow round {round}: copied bytes match; idle lists and peak fetch capacity reclaimed");
+        println!(
+            "reclaim/regrow round {round}: copied bytes match; idle lists and peak fetch capacity reclaimed"
+        );
     }
 }

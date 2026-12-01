@@ -160,7 +160,9 @@ fn split() -> bool {
 #[cfg(windows)]
 pub(crate) fn cuts() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    waits() && split() && *ON.get_or_init(|| std::env::var_os("DEKUBI_CUT_WAITS").is_none_or(|v| v != "0"))
+    waits()
+        && split()
+        && *ON.get_or_init(|| std::env::var_os("DEKUBI_CUT_WAITS").is_none_or(|v| v != "0"))
 }
 
 /// Whether a present runs what queues still hold (on by default: a wait
@@ -212,7 +214,9 @@ fn submit_cut(this: This, lists: &[This]) {
         // from the title's lists (which it may reset before they have run)
         // and come back, with their tables' slots, when they are settled.
         let (taken, order) = crate::list::detach(&lists[..first]);
-        crate::host::two_queues::for_title(Some(queue(this).kind), 0, || host.execute_late(taken, order));
+        crate::host::two_queues::for_title(Some(queue(this).kind), 0, || {
+            host.execute_late(taken, order)
+        });
     } else if first > 0 {
         let now: Vec<_> = lists[..first]
             .iter()
@@ -366,14 +370,19 @@ pub(crate) fn release_held(all: bool) {
 /// How many entries each queue's line has given up so far: a queue whose
 /// count is the same at two presents stood at one entry all along.
 #[cfg(windows)]
-static PROGRESS: std::sync::Mutex<Option<std::collections::HashMap<usize, u64>>> = std::sync::Mutex::new(None);
+static PROGRESS: std::sync::Mutex<Option<std::collections::HashMap<usize, u64>>> =
+    std::sync::Mutex::new(None);
 /// [`PROGRESS`] of the queues that held something at the last present.
 #[cfg(windows)]
-static AT_PRESENT: std::sync::Mutex<Option<std::collections::HashMap<usize, u64>>> = std::sync::Mutex::new(None);
+static AT_PRESENT: std::sync::Mutex<Option<std::collections::HashMap<usize, u64>>> =
+    std::sync::Mutex::new(None);
 
 #[cfg(windows)]
 fn progress(q: usize) -> u64 {
-    lock(&PROGRESS).as_ref().and_then(|p| p.get(&q).copied()).unwrap_or(0)
+    lock(&PROGRESS)
+        .as_ref()
+        .and_then(|p| p.get(&q).copied())
+        .unwrap_or(0)
 }
 
 /// What a present runs of what queues hold ([`forces`]), on the path
@@ -406,7 +415,10 @@ fn release_at_present(this: This) {
             release_where(&|q| stuck.contains(&q));
         }
     }
-    let now = lock(&WAITING).iter().map(|&(q, _)| (q, progress(q))).collect();
+    let now = lock(&WAITING)
+        .iter()
+        .map(|&(q, _)| (q, progress(q)))
+        .collect();
     *lock(&AT_PRESENT) = Some(now);
 }
 
@@ -417,7 +429,11 @@ fn stuck_since(
     waiting: &[usize],
     progress: impl Fn(usize) -> u64,
 ) -> Vec<usize> {
-    waiting.iter().copied().filter(|&q| before.get(&q) == Some(&progress(q))).collect()
+    waiting
+        .iter()
+        .copied()
+        .filter(|&q| before.get(&q) == Some(&progress(q)))
+        .collect()
 }
 
 /// [`release_held`], running all that queue `q` holds where `force(q)`.
@@ -454,7 +470,10 @@ fn release_where(force: &dyn Fn(usize) -> bool) {
                     Some(Held::Value(wait)) if !all && !value_met(wait) => break,
                     Some(_) => {}
                 }
-                *lock(&PROGRESS).get_or_insert_with(Default::default).entry(q).or_default() += 1;
+                *lock(&PROGRESS)
+                    .get_or_insert_with(Default::default)
+                    .entry(q)
+                    .or_default() += 1;
                 match held.remove(0) {
                     Held::Wait(..) => {}
                     Held::Value(wait) => {
@@ -485,10 +504,15 @@ fn release_where(force: &dyn Fn(usize) -> bool) {
                         // each range shaders write compared once).
                         #[cfg(feature = "diagnostics")]
                         {
-                            let waits = held.iter().take_while(|h| matches!(h, Held::Value(_))).count();
+                            let waits = held
+                                .iter()
+                                .take_while(|h| matches!(h, Held::Value(_)))
+                                .count();
                             if waits > 0
                                 && matches!(held.get(waits), Some(Held::Run(..)))
-                                && held[..waits].iter().all(|h| matches!(h, Held::Value(w) if w.met()))
+                                && held[..waits]
+                                    .iter()
+                                    .all(|h| matches!(h, Held::Value(w) if w.met()))
                             {
                                 crate::copystat::add(crate::copystat::C::PartsTogether, 1);
                             }
@@ -498,7 +522,9 @@ fn release_where(force: &dyn Fn(usize) -> bool) {
                         {
                             // Not waited for: the host keeps the lists
                             // until they are settled.
-                            crate::host::two_queues::for_title(kind_of(q), 0, || host.execute_late(lists, order));
+                            crate::host::two_queues::for_title(kind_of(q), 0, || {
+                                host.execute_late(lists, order)
+                            });
                         } else {
                             let ran = {
                                 let runs: Vec<&crate::host::HostList> =
@@ -660,7 +686,10 @@ fn census_line(frames: f64) {
             )
         })
         .collect();
-    tracing::info!("the title's queues per frame (DEKUBI_QUEUE_CENSUS=1): {}", each.join(", "));
+    tracing::info!(
+        "the title's queues per frame (DEKUBI_QUEUE_CENSUS=1): {}",
+        each.join(", ")
+    );
 }
 
 /// Whether a queue may pass `wait`: memory holds the value, or, with
@@ -818,7 +847,11 @@ extern "system" fn execute(this: This, count: u32, lists: *const This) {
             if !unmet.is_empty() {
                 static SEEN: AtomicU64 = AtomicU64::new(0);
                 if SEEN.fetch_add(1, Ordering::Relaxed) < 8 {
-                    tracing::info!(kind = queue(this).kind, ?unmet, "a submission is held for a memory value");
+                    tracing::info!(
+                        kind = queue(this).kind,
+                        ?unmet,
+                        "a submission is held for a memory value"
+                    );
                 }
                 lock(&queue(this).held.commands).extend(unmet.into_iter().map(Held::Value));
                 register(this);
@@ -895,7 +928,10 @@ const _: () = assert!(size_of::<RetailPlane>() == 72);
 #[cfg(windows)]
 fn placement(parameters: *const Plane, index: usize, texture: This) -> crate::compose::Placement {
     let mut whole = crate::compose::Placement::WHOLE;
-    let at = parameters.cast::<RetailPlane>().wrapping_add(index).cast::<u8>();
+    let at = parameters
+        .cast::<RetailPlane>()
+        .wrapping_add(index)
+        .cast::<u8>();
     let mut bytes = [0; size_of::<RetailPlane>()];
     if parameters.is_null() || !crate::host::read_into(at, &mut bytes) {
         return whole;
@@ -912,14 +948,18 @@ fn placement(parameters: *const Plane, index: usize, texture: This) -> crate::co
     {
         let mut rect = [0; 16];
         if crate::host::read_into(plane.source_rects.cast(), &mut rect) {
-            let r: [i32; 4] = std::array::from_fn(|i| i32::from_ne_bytes(rect[i * 4..i * 4 + 4].try_into().unwrap()));
+            let r: [i32; 4] = std::array::from_fn(|i| {
+                i32::from_ne_bytes(rect[i * 4..i * 4 + 4].try_into().unwrap())
+            });
             whole.source = source_rect(r, width, height);
         }
     }
     if !plane.destination.is_null() {
         let mut rect = [0; 16];
         if crate::host::read_into(plane.destination.cast(), &mut rect) {
-            let r: [f32; 4] = std::array::from_fn(|i| f32::from_ne_bytes(rect[i * 4..i * 4 + 4].try_into().unwrap()));
+            let r: [f32; 4] = std::array::from_fn(|i| {
+                f32::from_ne_bytes(rect[i * 4..i * 4 + 4].try_into().unwrap())
+            });
             whole.dest = dest_rect(r);
         }
     }
@@ -929,7 +969,8 @@ fn placement(parameters: *const Plane, index: usize, texture: This) -> crate::co
 /// A source rectangle (left, top, right, bottom) inside a `width` by
 /// `height` texture, with an area.
 fn source_rect([l, t, r, b]: [i32; 4], width: u64, height: u32) -> Option<[i32; 4]> {
-    let inside = 0 <= l && l < r && i64::from(r) <= width as i64 && 0 <= t && t < b && b as u32 <= height;
+    let inside =
+        0 <= l && l < r && i64::from(r) <= width as i64 && 0 <= t && t < b && b as u32 <= height;
     inside.then_some([l, t, r, b])
 }
 
@@ -945,7 +986,10 @@ fn dest_rect([l, t, r, b]: [f32; 4]) -> Option<[f32; 4]> {
 fn overlay_resource(parameters: *const Plane) -> Option<This> {
     // Read only the second prefix at the 72-byte retail PresentX stride. A
     // caller using a different layout can still present its base plane safely.
-    let second = parameters.cast::<RetailPlane>().wrapping_add(1).cast::<u8>();
+    let second = parameters
+        .cast::<RetailPlane>()
+        .wrapping_add(1)
+        .cast::<u8>();
     let mut prefix = [0; size_of::<Plane>()];
     if !crate::host::read_into(second, &mut prefix) {
         return None;
@@ -992,7 +1036,9 @@ extern "system" fn signal(this: This, fence: This, value: u64) -> HRESULT {
     }
     // A queue that waits signals after what it holds.
     #[cfg(windows)]
-    if hold(this, || Held::Signal(crate::fence::FenceRef::retain(fence), value)) {
+    if hold(this, || {
+        Held::Signal(crate::fence::FenceRef::retain(fence), value)
+    }) {
         return S_OK;
     }
     // Behind the submissions sent to the card and not waited for: the
@@ -1031,11 +1077,21 @@ extern "system" fn wait(this: This, fence: This, value: u64) -> HRESULT {
         {
             static CALLS: AtomicU64 = AtomicU64::new(0);
             if CALLS.fetch_add(1, Ordering::Relaxed) < 8 {
-                tracing::info!(kind = queue(this).kind, now, value, "a queue is told to wait for a fence");
+                tracing::info!(
+                    kind = queue(this).kind,
+                    now,
+                    value,
+                    "a queue is told to wait for a fence"
+                );
             }
         }
         #[cfg(feature = "diagnostics")]
-        crate::capture::op(this as usize, || format!("WAIT queue kind {} for fence {fence:?} value {value} (now {now})", queue(this).kind));
+        crate::capture::op(this as usize, || {
+            format!(
+                "WAIT queue kind {} for fence {fence:?} value {value} (now {now})",
+                queue(this).kind
+            )
+        });
         if behind::on() && waits() {
             behind::wait(this, fence, value);
             return S_OK;
@@ -1192,7 +1248,10 @@ impl Written {
 fn gpu_load() -> u64 {
     static LOAD: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     *LOAD.get_or_init(|| {
-        let ms = std::env::var("DEKUBI_GPU_LOAD_MS").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0);
+        let ms = std::env::var("DEKUBI_GPU_LOAD_MS")
+            .ok()
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .unwrap_or(0);
         ms * (TIMESTAMP_FREQUENCY / 1000)
     })
 }
@@ -1344,11 +1403,16 @@ extern "system" fn present(
         };
         let take_copy = |resource: This| {
             crate::resource::host_copy(resource).map(|copy| {
-                let state = crate::resource::host_transition(resource, COPY_SOURCE).map_or(COPY_SOURCE, |(_, before)| before);
+                let state = crate::resource::host_transition(resource, COPY_SOURCE)
+                    .map_or(COPY_SOURCE, |(_, before)| before);
                 crate::resource::host_transition(resource, state);
                 // (Lists not translated yet leave it in no state yet: the
                 // one it is in when its turn in the line comes.)
-                let state = if crate::list::thin::wanted() { u32::MAX } else { state };
+                let state = if crate::list::thin::wanted() {
+                    u32::MAX
+                } else {
+                    state
+                };
                 (resource as usize, copy, state)
             })
         };
@@ -1364,13 +1428,22 @@ extern "system" fn present(
         // caused it, and carry the answer with the present.
         let video = crate::streamline::take_movie_plane(frame);
         let placement = base_res.map_or([crate::compose::Placement::WHOLE; 2], |base| {
-            placements(plane_parameters, base, over_res.filter(|_| overlay.is_some()))
+            placements(
+                plane_parameters,
+                base,
+                over_res.filter(|_| overlay.is_some()),
+            )
         });
         behind::present(
             this,
             texture.map(|(_, copy, state)| (copy, state)),
             overlay.map(|(_, copy, state)| (copy, state)),
-            Shown { frame, resource, video, placement },
+            Shown {
+                frame,
+                resource,
+                video,
+                placement,
+            },
         );
         called.end();
         #[cfg(feature = "diagnostics")]
@@ -1405,12 +1478,21 @@ extern "system" fn present(
                 })
             });
         let video = crate::streamline::take_movie_plane(frame);
-        let placement = placements(plane_parameters, resource, overlay.as_ref().map(|(over_res, ..)| *over_res));
+        let placement = placements(
+            plane_parameters,
+            resource,
+            overlay.as_ref().map(|(over_res, ..)| *over_res),
+        );
         show_planes(
             texture,
             state,
             overlay.as_ref().map(|(_, tex, st)| (*tex, *st)),
-            Shown { frame, resource: resource as usize, video, placement },
+            Shown {
+                frame,
+                resource: resource as usize,
+                video,
+                placement,
+            },
         );
         crate::resource::host_transition(resource, state);
         if let Some((over_res, _, over_state)) = overlay {
@@ -1467,12 +1549,21 @@ fn planes_seen(frame: u64, planes: u32, at: *const Plane) {
             // SAFETY: a live host resource.
             Some(r) => {
                 let d = unsafe { r.GetDesc() };
-                format!("plane {i}: {count} resources, the first {}x{} format {}", d.Width, d.Height, d.Format.0)
+                format!(
+                    "plane {i}: {count} resources, the first {}x{} format {}",
+                    d.Width, d.Height, d.Format.0
+                )
             }
             None => format!("plane {i}: {count} resources, the first not on the host"),
         });
     }
-    tracing::info!(frame, planes, raw = words.join(" "), seen = seen.join("; "), "the title's present passes another number of planes (only the first plane's first resource is shown)");
+    tracing::info!(
+        frame,
+        planes,
+        raw = words.join(" "),
+        seen = seen.join("; "),
+        "the title's present passes another number of planes (only the first plane's first resource is shown)"
+    );
 }
 
 /// Diagnostics: the title's present is over.
@@ -1502,10 +1593,16 @@ struct Shown {
 /// Where the base plane (`base`) and the overlay (`overlay`) of a present
 /// are shown.
 #[cfg(windows)]
-fn placements(parameters: *const Plane, base: This, overlay: Option<This>) -> [crate::compose::Placement; 2] {
+fn placements(
+    parameters: *const Plane,
+    base: This,
+    overlay: Option<This>,
+) -> [crate::compose::Placement; 2] {
     [
         placement(parameters, 0, base),
-        overlay.map_or(crate::compose::Placement::WHOLE, |o| placement(parameters, 1, o)),
+        overlay.map_or(crate::compose::Placement::WHOLE, |o| {
+            placement(parameters, 1, o)
+        }),
     ]
 }
 
@@ -1523,7 +1620,14 @@ fn show_planes(
     if held(what.frame) {
         return;
     }
-    let shown = host.present_placed(texture, state, overlay, what.placement, what.frame, what.video);
+    let shown = host.present_placed(
+        texture,
+        state,
+        overlay,
+        what.placement,
+        what.frame,
+        what.video,
+    );
     #[cfg(feature = "diagnostics")]
     blinks(what.frame, what.resource as This, state, shown);
     #[cfg(not(feature = "diagnostics"))]
@@ -1547,25 +1651,40 @@ fn held(frame: u64) -> bool {
     use std::time::{Duration, Instant};
     static MOST: std::sync::OnceLock<Option<Duration>> = std::sync::OnceLock::new();
     let most = *MOST.get_or_init(|| {
-        std::env::var_os("DEKUBI_HOLD_DROPPED").is_some_and(|v| v == "1").then(|| {
-            let millis = std::env::var("DEKUBI_HOLD_DROPPED_MS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(2_000);
-            tracing::info!(millis, "frames with dropped draws are held after a whole one");
-            Duration::from_millis(millis)
-        })
+        std::env::var_os("DEKUBI_HOLD_DROPPED")
+            .is_some_and(|v| v == "1")
+            .then(|| {
+                let millis = std::env::var("DEKUBI_HOLD_DROPPED_MS")
+                    .ok()
+                    .and_then(|v| v.trim().parse().ok())
+                    .unwrap_or(2_000);
+                tracing::info!(
+                    millis,
+                    "frames with dropped draws are held after a whole one"
+                );
+                Duration::from_millis(millis)
+            })
     });
     let Some(most) = most else {
         return false;
     };
     // Drops counted so far, whether the last frame shown had none, and
     // when the frames held in a row began and how many.
-    static LAST: std::sync::Mutex<(u64, bool, Option<(Instant, u64)>)> = std::sync::Mutex::new((0, false, None));
+    static LAST: std::sync::Mutex<(u64, bool, Option<(Instant, u64)>)> =
+        std::sync::Mutex::new((0, false, None));
     let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
     let all = crate::draw::dropped_all();
     let dropped = all - last.0;
     last.0 = all;
     if dropped == 0 || !last.1 {
         if let Some((began, frames)) = last.2.take() {
-            tracing::info!(frame, frames, ms = began.elapsed().as_millis() as u64, whole = dropped == 0, "frames with dropped draws held");
+            tracing::info!(
+                frame,
+                frames,
+                ms = began.elapsed().as_millis() as u64,
+                whole = dropped == 0,
+                "frames with dropped draws held"
+            );
         }
         last.1 = dropped == 0;
         return false;
@@ -1575,7 +1694,12 @@ fn held(frame: u64) -> bool {
         *frames += 1;
         return true;
     }
-    tracing::info!(frame, frames = *frames, ms = began.elapsed().as_millis() as u64, "frames with dropped draws held to the limit; shown again as they are");
+    tracing::info!(
+        frame,
+        frames = *frames,
+        ms = began.elapsed().as_millis() as u64,
+        "frames with dropped draws held to the limit; shown again as they are"
+    );
     last.2 = None;
     last.1 = false;
     false
@@ -1781,7 +1905,9 @@ extern "system" fn copy_page_mappings(
     }
     if !ok {
         static ONCE: std::sync::Once = std::sync::Once::new();
-        ONCE.call_once(|| tracing::warn!(pool = format_args!("{pool:#x}"), "a page mapping failed"));
+        ONCE.call_once(|| {
+            tracing::warn!(pool = format_args!("{pool:#x}"), "a page mapping failed")
+        });
     }
     S_OK
 }
@@ -1873,14 +1999,34 @@ mod tests {
     /// leaves the plane whole.
     #[test]
     fn present_rectangles_are_kept_only_when_they_make_sense() {
-        assert_eq!(source_rect([0, 0, 1280, 720], 1920, 1080), Some([0, 0, 1280, 720]));
-        assert_eq!(source_rect([0, 0, 1920, 1080], 1920, 1080), Some([0, 0, 1920, 1080]));
-        for bad in [[0, 0, 1921, 1080], [0, 0, 1920, 1081], [-1, 0, 10, 10], [10, 0, 10, 10], [0, 10, 10, 5]] {
+        assert_eq!(
+            source_rect([0, 0, 1280, 720], 1920, 1080),
+            Some([0, 0, 1280, 720])
+        );
+        assert_eq!(
+            source_rect([0, 0, 1920, 1080], 1920, 1080),
+            Some([0, 0, 1920, 1080])
+        );
+        for bad in [
+            [0, 0, 1921, 1080],
+            [0, 0, 1920, 1081],
+            [-1, 0, 10, 10],
+            [10, 0, 10, 10],
+            [0, 10, 10, 5],
+        ] {
             assert_eq!(source_rect(bad, 1920, 1080), None, "{bad:?}");
         }
         assert_eq!(dest_rect([0.0, 0.0, 1.0, 1.0]), Some([0.0, 0.0, 1.0, 1.0]));
-        assert_eq!(dest_rect([0.125, 0.0, 0.875, 1.0]), Some([0.125, 0.0, 0.875, 1.0]));
-        for bad in [[0.0, 0.0, 1.5, 1.0], [-0.1, 0.0, 1.0, 1.0], [0.5, 0.0, 0.5, 1.0], [f32::NAN, 0.0, 1.0, 1.0]] {
+        assert_eq!(
+            dest_rect([0.125, 0.0, 0.875, 1.0]),
+            Some([0.125, 0.0, 0.875, 1.0])
+        );
+        for bad in [
+            [0.0, 0.0, 1.5, 1.0],
+            [-0.1, 0.0, 1.0, 1.0],
+            [0.5, 0.0, 0.5, 1.0],
+            [f32::NAN, 0.0, 1.0, 1.0],
+        ] {
             assert_eq!(dest_rect(bad), None, "{bad:?}");
         }
         assert_eq!(size_of::<RetailPlane>(), 72);
@@ -1897,7 +2043,10 @@ mod tests {
     #[test]
     fn queue_tables_cover_every_console_slot() {
         // The newer table answers `WaitX` at 0x128 (`wait_x`).
-        for (table, offsets) in [(&FUNCTIONS, &[0x120, 0x128][..]), (&NEWER_FUNCTIONS, &[0x120][..])] {
+        for (table, offsets) in [
+            (&FUNCTIONS, &[0x120, 0x128][..]),
+            (&NEWER_FUNCTIONS, &[0x120][..]),
+        ] {
             for &offset in offsets {
                 // SAFETY: an unwritten slot holds `object::missing`, which
                 // takes no arguments.
@@ -1957,20 +2106,30 @@ mod tests {
     #[test]
     fn a_present_keeps_another_queues_wait_for_one_frame() {
         let null = std::ptr::null();
-        let desc = QueueDesc { kind: 0, priority: 0, flags: 0, nodes: 0 };
+        let desc = QueueDesc {
+            kind: 0,
+            priority: 0,
+            flags: 0,
+            nodes: 0,
+        };
         let compute = QueueDesc { kind: 2, ..desc };
         let (mut presenting, mut other) = (null, null);
         assert_eq!(create(null, &desc, &QUEUE_IIDS[0], &mut presenting), S_OK);
         assert_eq!(create(null, &compute, &QUEUE_IIDS[0], &mut other), S_OK);
         let fence = || {
             let mut f = null;
-            assert_eq!(crate::fence::create(null, 0, 0, &crate::fence::FENCE_IIDS[0], &mut f), S_OK);
+            assert_eq!(
+                crate::fence::create(null, 0, 0, &crate::fence::FENCE_IIDS[0], &mut f),
+                S_OK
+            );
             f
         };
         let (never, done) = (fence(), fence());
         let value = |f: This| slot::<extern "system" fn(This) -> u64>(f, 0x40)(f);
-        let wait = slot::<extern "system" fn(This, This, u64) -> HRESULT>(other, signal_slot(other) + 8);
-        let signal = slot::<extern "system" fn(This, This, u64) -> HRESULT>(other, signal_slot(other));
+        let wait =
+            slot::<extern "system" fn(This, This, u64) -> HRESULT>(other, signal_slot(other) + 8);
+        let signal =
+            slot::<extern "system" fn(This, This, u64) -> HRESULT>(other, signal_slot(other));
 
         // The other queue waits for a value nothing writes, then signals.
         assert_eq!(wait(other, never, 1), S_OK);
@@ -2076,7 +2235,10 @@ mod tests {
     #[test]
     fn a_pair_of_timestamps_shows_the_load_it_is_given() {
         let (start, end) = (0x000d_0419_6698, 0x000d_0419_6690);
-        assert_eq!(as_loaded(5_000_000, end, 4_000_000) - as_loaded(5_000_000, start, 4_000_000), 4_000_000);
+        assert_eq!(
+            as_loaded(5_000_000, end, 4_000_000) - as_loaded(5_000_000, start, 4_000_000),
+            4_000_000
+        );
         assert_eq!(as_loaded(5_000_000, start, 0), 5_000_000);
         assert_eq!(as_loaded(5, start, 100), 1);
     }
@@ -2103,7 +2265,12 @@ mod tests {
 
     fn new_queue() -> This {
         let null = std::ptr::null();
-        let desc = QueueDesc { kind: 0, priority: 0, flags: 0, nodes: 1 };
+        let desc = QueueDesc {
+            kind: 0,
+            priority: 0,
+            flags: 0,
+            nodes: 1,
+        };
         let mut q = null;
         assert_eq!(create(null, &desc, &QUEUE_IIDS[0], &mut q), S_OK);
         q
@@ -2112,7 +2279,10 @@ mod tests {
     fn new_fence() -> This {
         let null = std::ptr::null();
         let mut f = null;
-        assert_eq!(crate::fence::create(null, 0, 0, &crate::fence::FENCE_IIDS[0], &mut f), S_OK);
+        assert_eq!(
+            crate::fence::create(null, 0, 0, &crate::fence::FENCE_IIDS[0], &mut f),
+            S_OK
+        );
         f
     }
 
@@ -2140,7 +2310,9 @@ mod tests {
         register(q);
         let worker = {
             let waiting = lock(&WAITING);
-            let mut matches = waiting.iter().filter(|(_, line)| Arc::ptr_eq(line, &queue(q).held));
+            let mut matches = waiting
+                .iter()
+                .filter(|(_, line)| Arc::ptr_eq(line, &queue(q).held));
             let line = matches.next().expect("registered").1.clone();
             assert!(matches.next().is_none(), "registered once");
             line
@@ -2148,8 +2320,15 @@ mod tests {
         assert!(!worker.retired.load(Ordering::Acquire));
         assert_eq!(title_release(q), 0);
         assert!(worker.retired.load(Ordering::Acquire));
-        assert!(!lock(&WAITING).iter().any(|(_, line)| Arc::ptr_eq(line, &worker)));
-        assert!(matches!(&lock(&worker.commands)[..], [Held::Run(..)]), "what it held is still there to read");
+        assert!(
+            !lock(&WAITING)
+                .iter()
+                .any(|(_, line)| Arc::ptr_eq(line, &worker))
+        );
+        assert!(
+            matches!(&lock(&worker.commands)[..], [Held::Run(..)]),
+            "what it held is still there to read"
+        );
     }
 
     /// A retired line is not run: what a thread that took the line before the
@@ -2170,7 +2349,10 @@ mod tests {
         assert_eq!(lock(&line.commands).len(), 1, "left as it was");
         line.retired.store(false, Ordering::Release);
         release_held(false);
-        assert!(lock(&line.commands).is_empty(), "run once it is not retired");
+        assert!(
+            lock(&line.commands).is_empty(),
+            "run once it is not retired"
+        );
         assert_eq!(title_release(q), 0);
         title_release(gate);
     }
@@ -2207,7 +2389,11 @@ mod tests {
         assert_eq!(wait(q, gate, 1), S_OK);
         assert_eq!(refs(gate), 2);
         assert_eq!(title_release(q), 0);
-        assert_eq!(refs(gate), 1, "the queue is gone and took its reference with it");
+        assert_eq!(
+            refs(gate),
+            1,
+            "the queue is gone and took its reference with it"
+        );
         title_release(gate);
     }
 

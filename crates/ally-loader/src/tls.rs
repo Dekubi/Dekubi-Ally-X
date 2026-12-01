@@ -9,8 +9,8 @@
 
 use std::ffi::c_void;
 
-use anyhow::{Result, bail};
 use ally_pe::ImageInfo;
+use anyhow::{Result, bail};
 use windows_sys::Win32::System::Diagnostics::Debug::FlushInstructionCache;
 use windows_sys::Win32::System::Memory::{
     MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READ, PAGE_EXECUTE_READWRITE, PAGE_READWRITE,

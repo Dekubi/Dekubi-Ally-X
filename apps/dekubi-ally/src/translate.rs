@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use anyhow::Result;
 use ally_shader::emit::host::{self, Host};
 use ally_shader::emit::{self, validator::Validator};
 use ally_shader::structure::{self, Atom, LaneExit};
@@ -16,6 +15,7 @@ use ally_shader::{
     Container, FourCC, HwStage, NativeProgram, RootType, ShaderError, ir, native_programs,
 };
 use ally_shader::{io, resource};
+use anyhow::Result;
 
 use crate::shader::{MAX_FILE, Source, sources};
 
@@ -172,11 +172,17 @@ pub fn warm(paths: Vec<PathBuf>, file: &Path, jobs: Option<usize>) -> Result<()>
                 }
             }
         }
-        anyhow::ensure!(!wanted.is_empty(), "no 16-digit shader hash in {}", file.display());
+        anyhow::ensure!(
+            !wanted.is_empty(),
+            "no 16-digit shader hash in {}",
+            file.display()
+        );
     }
     // `DEKUBI_WARM_SECONDS=<n>`: stop taking new shaders after n seconds
     // (what is done stays in the cache; the next warm-up goes on from there).
-    let limit = std::env::var("DEKUBI_WARM_SECONDS").ok().and_then(|v| v.trim().parse::<u64>().ok());
+    let limit = std::env::var("DEKUBI_WARM_SECONDS")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok());
     let cfg = ally_core::Config::load()?;
     ally_hle::modules::d3d12x::use_shader_cache(cfg.cache_subdir("shaders")?);
     let paths = crate::default_paths(paths)?;
@@ -192,7 +198,10 @@ pub fn warm(paths: Vec<PathBuf>, file: &Path, jobs: Option<usize>) -> Result<()>
     let done = Mutex::new(HashSet::new());
     let counts = [const { AtomicUsize::new(0) }; 5];
     for root in &paths {
-        for entry in walkdir::WalkDir::new(root).into_iter().filter_map(Result::ok) {
+        for entry in walkdir::WalkDir::new(root)
+            .into_iter()
+            .filter_map(Result::ok)
+        {
             // Avoid reading common texture, media, audio, and metadata packs.
             // They cannot contain shader containers and are frequent in title dumps.
             if !entry.file_type().is_file()
@@ -218,7 +227,9 @@ pub fn warm(paths: Vec<PathBuf>, file: &Path, jobs: Option<usize>) -> Result<()>
                                 counts[3].fetch_add(1, Ordering::Relaxed);
                                 break;
                             }
-                            if (!all && !wanted.contains(&hash)) || !lock(&done).insert(hash.clone()) {
+                            if (!all && !wanted.contains(&hash))
+                                || !lock(&done).insert(hash.clone())
+                            {
                                 continue;
                             }
                             // `DEKUBI_SHADER_SAVE=<dir>` (outside the repository): each container asked for,
@@ -228,7 +239,10 @@ pub fn warm(paths: Vec<PathBuf>, file: &Path, jobs: Option<usize>) -> Result<()>
                             }
                             let n = counts[4].fetch_add(1, Ordering::Relaxed) + 1;
                             if n.is_multiple_of(1000) {
-                                println!("warm-up      {n} shaders so far, {:.0} s", began.elapsed().as_secs_f64());
+                                println!(
+                                    "warm-up      {n} shaders so far, {:.0} s",
+                                    began.elapsed().as_secs_f64()
+                                );
                             }
                             let which = match ally_hle::modules::d3d12x::warm_shader(&bytes) {
                                 Ok(true) => 0,
@@ -243,8 +257,16 @@ pub fn warm(paths: Vec<PathBuf>, file: &Path, jobs: Option<usize>) -> Result<()>
         }
     }
     let [translated, there, failed] = [0, 1, 2].map(|i| counts[i].load(Ordering::Relaxed));
-    let asked = if all { "all".to_owned() } else { wanted.len().to_string() };
-    let stopped = if counts[3].load(Ordering::Relaxed) > 0 { " (stopped at the time limit)" } else { "" };
+    let asked = if all {
+        "all".to_owned()
+    } else {
+        wanted.len().to_string()
+    };
+    let stopped = if counts[3].load(Ordering::Relaxed) > 0 {
+        " (stopped at the time limit)"
+    } else {
+        ""
+    };
     println!(
         "warm-up      {asked} hashes asked, {} found: {translated} translated now, {there} in the cache already, {failed} do not translate; {:.1} s on {threads} threads{stopped}",
         translated + there + failed,
@@ -267,11 +289,16 @@ pub fn run(
     let paths = crate::default_paths(paths)?;
     // `DEKUBI_HOST_MAX_WAVE=32`: translate as for a host whose waves have
     // at most 32 lanes (as the runtime does on such a card).
-    if let Some(n) = std::env::var("DEKUBI_HOST_MAX_WAVE").ok().and_then(|v| v.parse().ok()) {
+    if let Some(n) = std::env::var("DEKUBI_HOST_MAX_WAVE")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
         ally_shader::emit::set_host_max_wave(n);
     }
     // `DEKUBI_HOST_RDNA=1`: as for an AMD RDNA card (`DEKUBI_RDNA_FLOAT`).
-    ally_shader::emit::set_host_rdna(std::env::var_os("DEKUBI_HOST_RDNA").is_some_and(|v| v == "1"));
+    ally_shader::emit::set_host_rdna(
+        std::env::var_os("DEKUBI_HOST_RDNA").is_some_and(|v| v == "1"),
+    );
     let dll = validate.then(Validator::default_path).flatten();
     if validate {
         Validator::load(dll.as_deref()).map_err(anyhow::Error::msg)?;
@@ -396,15 +423,18 @@ pub fn run(
                     && emit::mesh_link_enabled()
                     && emit::mesh_requires_link(&vs.dxil).unwrap_or(false)
                 {
-                    emit::link_pixel(pixel_source).map_err(|e| e.to_string()).and_then(|mut ps| {
-                        let mut ms = emit::link_mesh(source, Some(&ps.dxil)).map_err(|e| e.to_string())?;
-                        if validate {
-                            let mut validator = Validator::load(dll.as_deref())?;
-                            validator.validate(&mut ps.dxil)?;
-                            validator.validate(&mut ms.dxil)?;
-                        }
-                        host.mesh_pipeline(&ms, &ps)
-                    })
+                    emit::link_pixel(pixel_source)
+                        .map_err(|e| e.to_string())
+                        .and_then(|mut ps| {
+                            let mut ms = emit::link_mesh(source, Some(&ps.dxil))
+                                .map_err(|e| e.to_string())?;
+                            if validate {
+                                let mut validator = Validator::load(dll.as_deref())?;
+                                validator.validate(&mut ps.dxil)?;
+                                validator.validate(&mut ms.dxil)?;
+                            }
+                            host.mesh_pipeline(&ms, &ps)
+                        })
                 } else if vs.stage == HwStage::Ms {
                     host.mesh_pipeline(vs, ps)
                 } else {
@@ -458,7 +488,10 @@ fn may_hold_shaders(path: &std::path::Path) -> bool {
 fn contain_panic<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     match catch_unwind(AssertUnwindSafe(f)) {
         Ok(result) => result,
-        Err(payload) => Err(format!("translation panicked: {}", panic_text(payload.as_ref()))),
+        Err(payload) => Err(format!(
+            "translation panicked: {}",
+            panic_text(payload.as_ref())
+        )),
     }
 }
 
@@ -481,8 +514,19 @@ mod scan_tests {
     #[test]
     fn skips_known_non_shader_assets_case_insensitively() {
         for extension in [
-            "ttpf", "png", "jpg", "jpeg", "dds", "bik", "bk2", "wem", "bnk", "xml", "pri",
-            "config", "alignmentchunk",
+            "ttpf",
+            "png",
+            "jpg",
+            "jpeg",
+            "dds",
+            "bik",
+            "bk2",
+            "wem",
+            "bnk",
+            "xml",
+            "pri",
+            "config",
+            "alignmentchunk",
         ] {
             assert!(!may_hold_shaders(Path::new(&format!("asset.{extension}"))));
             assert!(!may_hold_shaders(Path::new(&format!(
@@ -532,7 +576,9 @@ fn precompile_visits_each_source_once_and_singletons_stay_on_the_caller() {
     for (n, threads) in [(0, 8), (1, 8), (7, 1), (137, 6)] {
         let jobs: Vec<_> = (0..n).map(|_| AtomicUsize::new(0)).collect();
         for_sources(&jobs, threads, |seen| {
-            if n.min(threads) == 1 { assert_eq!(caller, std::thread::current().id()); }
+            if n.min(threads) == 1 {
+                assert_eq!(caller, std::thread::current().id());
+            }
             seen.fetch_add(1, Ordering::Relaxed);
         });
         assert!(jobs.into_iter().all(|s| s.into_inner() == 1));
@@ -564,7 +610,10 @@ pub fn precompile(paths: Vec<PathBuf>, jobs: Option<usize>) -> Result<()> {
     // Counted first, from metadata alone, so progress has a total to print against.
     let mut files = Vec::new();
     for root in &paths {
-        for entry in walkdir::WalkDir::new(root).into_iter().filter_map(Result::ok) {
+        for entry in walkdir::WalkDir::new(root)
+            .into_iter()
+            .filter_map(Result::ok)
+        {
             if !entry.file_type().is_file() || !may_hold_shaders(entry.path()) {
                 continue;
             }
@@ -598,7 +647,10 @@ pub fn precompile(paths: Vec<PathBuf>, jobs: Option<usize>) -> Result<()> {
                 }
                 Err(why) => {
                     let mut failed = lock(&failed);
-                    failed.entry(why).or_insert_with(|| (0, hash.to_hex()[..16].to_owned())).0 += 1;
+                    failed
+                        .entry(why)
+                        .or_insert_with(|| (0, hash.to_hex()[..16].to_owned()))
+                        .0 += 1;
                 }
             }
         });
@@ -649,7 +701,11 @@ fn translate(
     let Ok(container) = Container::parse(&bytes) else {
         return t.fail("no DXIL part (SM5 or older)".into(), example);
     };
-    let Some(dxil) = container.part(FourCC::DXIL).or(container.part(FourCC::ACCC)).map(|p| p.data) else {
+    let Some(dxil) = container
+        .part(FourCC::DXIL)
+        .or(container.part(FourCC::ACCC))
+        .map(|p| p.data)
+    else {
         return t.fail("no DXIL part (SM5 or older)".into(), example);
     };
     // `~`: the hash of the code alone; containers that differ only around
@@ -663,7 +719,10 @@ fn translate(
         && let Some((dir, texts)) = spec.split_once(';')
     {
         let line = example();
-        if texts.split('|').any(|text| !text.is_empty() && line.contains(text)) {
+        if texts
+            .split('|')
+            .any(|text| !text.is_empty() && line.contains(text))
+        {
             let name: String = source
                 .label()
                 .chars()
@@ -672,7 +731,10 @@ fn translate(
                 .take(70)
                 .collect();
             let _ = std::fs::create_dir_all(dir);
-            let _ = std::fs::write(std::path::Path::new(dir).join(format!("{name}.{hash}.cdxil")), &bytes[..]);
+            let _ = std::fs::write(
+                std::path::Path::new(dir).join(format!("{name}.{hash}.cdxil")),
+                &bytes[..],
+            );
         }
     }
     if !lock(seen).insert(code) {
@@ -689,15 +751,24 @@ fn translate(
     // `DEKUBI_FAIL_DUMP=<dir>`: the first 3 containers of each failure reason, as the title
     // has them (`.cdxil`), to work on a translator gap offline
     let dump = std::env::var_os("DEKUBI_FAIL_DUMP");
-    let before: Option<BTreeMap<String, usize>> = dump.as_ref().map(|_| t.failed.iter().map(|(k, v)| (k.clone(), v.0)).collect());
+    let before: Option<BTreeMap<String, usize>> = dump
+        .as_ref()
+        .map(|_| t.failed.iter().map(|(k, v)| (k.clone(), v.0)).collect());
     translate_programs(&container, &bytes, programs, &example, t, checks);
     if let (Some(dir), Some(before)) = (dump, before) {
         for (reason, (n, _)) in &t.failed {
             let was = before.get(reason).copied().unwrap_or(0);
             if *n > was && was < 3 {
-                let stem: String = reason.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).take(60).collect();
+                let stem: String = reason
+                    .chars()
+                    .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+                    .take(60)
+                    .collect();
                 let _ = std::fs::create_dir_all(&dir);
-                let _ = std::fs::write(std::path::Path::new(&dir).join(format!("{stem}_{was}.cdxil")), &bytes[..]);
+                let _ = std::fs::write(
+                    std::path::Path::new(&dir).join(format!("{stem}_{was}.cdxil")),
+                    &bytes[..],
+                );
             }
         }
     }
@@ -779,9 +850,15 @@ fn translate_programs(
                             census_line(&label(), &p, &program, &shader);
                             // `DEKUBI_EMIT_OUT=<dir>`: each emitted shader's DXIL, to read with `dxc -dumpbin`
                             if let Some(dir) = std::env::var_os("DEKUBI_EMIT_OUT") {
-                                let name: String = label().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+                                let name: String = label()
+                                    .chars()
+                                    .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+                                    .collect();
                                 let _ = std::fs::create_dir_all(&dir);
-                                let _ = std::fs::write(std::path::Path::new(&dir).join(format!("{name}.dxil")), &shader.dxil);
+                                let _ = std::fs::write(
+                                    std::path::Path::new(&dir).join(format!("{name}.dxil")),
+                                    &shader.dxil,
+                                );
                             }
                             let line = label();
                             if line.contains("02384a60fda6f2d0") {
@@ -818,12 +895,16 @@ fn translate_programs(
 /// static count of the whole program, not of one thread's path), and the
 /// host module's instructions by kind (`emit::census::KINDS`).
 fn census_line(label: &str, native: &NativeProgram, p: &ir::Program, shader: &emit::HostShader) {
-    use std::io::Write;
     use ally_shader::gfx10::Fields;
+    use std::io::Write;
     static OUT: std::sync::OnceLock<Option<Mutex<std::fs::File>>> = std::sync::OnceLock::new();
     let Some(out) = OUT.get_or_init(|| {
         let path = std::env::var_os("DEKUBI_SHADER_CENSUS")?;
-        let file = std::fs::OpenOptions::new().create(true).append(true).open(path).ok()?;
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .ok()?;
         Some(Mutex::new(file))
     }) else {
         return;
@@ -848,7 +929,12 @@ fn census_line(label: &str, native: &NativeProgram, p: &ir::Program, shader: &em
         console[k] += 1;
     }
     let mut line = format!("{label}\twave64={}", u8::from(native.wave64));
-    for (name, n) in ["c_total", "c_valu", "c_sop", "c_smem", "c_buffer", "c_image", "c_ds", "c_sopp", "c_other"].iter().zip(console) {
+    for (name, n) in [
+        "c_total", "c_valu", "c_sop", "c_smem", "c_buffer", "c_image", "c_ds", "c_sopp", "c_other",
+    ]
+    .iter()
+    .zip(console)
+    {
         line.push_str(&format!("\t{name}={n}"));
     }
     for (name, n) in emit::census::KINDS.iter().zip(census.counts) {
@@ -871,7 +957,11 @@ fn check(
         && emit::mesh_requires_link(&shader.dxil).unwrap_or(false);
     if let Some(keep) = &checks.keep {
         let name = label();
-        if checks.pairs.iter().any(|(vs, ps)| name.contains(vs) || name.contains(ps)) {
+        if checks
+            .pairs
+            .iter()
+            .any(|(vs, ps)| name.contains(vs) || name.contains(ps))
+        {
             lock(keep).push((name, shader.clone(), source.to_vec()));
         }
     }
@@ -883,14 +973,16 @@ fn check(
             Err(e) => return t.fail(format!("mesh link: {e}"), label),
         }
         if t.list {
-            t.lines.push(format!("{}  linked (no pixel inputs)", label()));
+            t.lines
+                .push(format!("{}  linked (no pixel inputs)", label()));
         }
     }
     // With `--list`: a hash of the module and of what the host binds for it,
     // to show which shaders a change to the translator touches.
     if t.list {
         let hash = blake3::hash(format!("{shader:?}").as_bytes()).to_hex();
-        t.lines.push(format!("{}  emitted {}", label(), &hash[..16]));
+        t.lines
+            .push(format!("{}  emitted {}", label(), &hash[..16]));
     }
     // `DEKUBI_EMIT_DUMP` with `--list`: every emitted shader as a file.
     if t.list
@@ -1145,9 +1237,11 @@ mod tests {
         let failed: Result<(), String> = super::contain_panic(|| panic!("bad shader"));
         assert_eq!(failed, Err("translation panicked: bad shader".to_owned()));
         assert_eq!(super::contain_panic(|| Ok::<_, String>(7)), Ok(7));
-        let unknown: Result<(), String> =
-            super::contain_panic(|| std::panic::panic_any(17_u32));
-        assert_eq!(unknown, Err("translation panicked: non-string panic".to_owned()));
+        let unknown: Result<(), String> = super::contain_panic(|| std::panic::panic_any(17_u32));
+        assert_eq!(
+            unknown,
+            Err("translation panicked: non-string panic".to_owned())
+        );
     }
 
     #[test]

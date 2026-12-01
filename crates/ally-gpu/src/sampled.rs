@@ -10,15 +10,14 @@
 //! The marks alone only count how many such textures it could let go; with
 //! `DEKUBI_SAMPLED_EVICT=1` it lets them go ([`evict_on`]).
 
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use ally_shader::emit::SAMPLED_MARKS;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use windows::Win32::Graphics::Direct3D12::{
     D3D12_RANGE, D3D12_RESOURCE_BARRIER, D3D12_RESOURCE_BARRIER_0,
     D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, D3D12_RESOURCE_BARRIER_FLAG_NONE,
     D3D12_RESOURCE_BARRIER_TYPE_TRANSITION, D3D12_RESOURCE_STATE_COMMON,
-    D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE,
-    D3D12_RESOURCE_STATES, D3D12_RESOURCE_TRANSITION_BARRIER,
-    ID3D12GraphicsCommandList, ID3D12Resource,
+    D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATES,
+    D3D12_RESOURCE_TRANSITION_BARRIER, ID3D12GraphicsCommandList, ID3D12Resource,
 };
 
 struct Marks {
@@ -124,7 +123,10 @@ fn used_words_for(null: u32) -> usize {
         0 => SAMPLED_MARKS as usize * 32,
         null => null as usize + 1,
     };
-    slots.div_ceil(32).next_multiple_of(4 * PARTS).min(SAMPLED_MARKS as usize)
+    slots
+        .div_ceil(32)
+        .next_multiple_of(4 * PARTS)
+        .min(SAMPLED_MARKS as usize)
 }
 
 /// With `DEKUBI_SAMPLED_EVICT=1` (and the marks): slot eviction lets go
@@ -134,7 +136,8 @@ fn used_words_for(null: u32) -> usize {
 pub(crate) fn evict_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
-        ally_shader::emit::sampled_marks_on() && std::env::var_os("DEKUBI_SAMPLED_EVICT").is_some_and(|v| v == "1")
+        ally_shader::emit::sampled_marks_on()
+            && std::env::var_os("DEKUBI_SAMPLED_EVICT").is_some_and(|v| v == "1")
     })
 }
 
@@ -201,7 +204,11 @@ fn barrier(
 /// GPU copy of the VRAM bitmask into `readback` followed by a GPU clear.
 /// Returns `true` if a copy was recorded (caller must invoke [`sent`] after
 /// executing the command list).
-pub(crate) fn on_present(host: &crate::host::Host, list: &ID3D12GraphicsCommandList, frame: u64) -> bool {
+pub(crate) fn on_present(
+    host: &crate::host::Host,
+    list: &ID3D12GraphicsCommandList,
+    frame: u64,
+) -> bool {
     let Some(m) = MARKS.get().and_then(|o| o.as_ref()) else {
         return false;
     };
@@ -224,10 +231,18 @@ pub(crate) fn on_present(host: &crate::host::Host, list: &ID3D12GraphicsCommandL
     // COMMON so the next frame's shaders promote it to UNORDERED_ACCESS.
     unsafe {
         list.CopyResource(&m.readback, &m.buffer);
-        let to_dest = barrier(&m.buffer, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
+        let to_dest = barrier(
+            &m.buffer,
+            D3D12_RESOURCE_STATE_COPY_SOURCE,
+            D3D12_RESOURCE_STATE_COPY_DEST,
+        );
         list.ResourceBarrier(&[to_dest]);
         list.CopyResource(&m.buffer, &m.zero);
-        let to_common = barrier(&m.buffer, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON);
+        let to_common = barrier(
+            &m.buffer,
+            D3D12_RESOURCE_STATE_COPY_DEST,
+            D3D12_RESOURCE_STATE_COMMON,
+        );
         list.ResourceBarrier(&[to_common]);
     }
     true
@@ -276,7 +291,10 @@ fn consume_readback(m: &Marks, frame: u64) {
     if !again.is_empty() {
         let back: Vec<(u32, Vec<usize>)> = {
             let mut e = EVICTED.lock().unwrap_or_else(|e| e.into_inner());
-            let found = again.iter().filter_map(|&i| Some((i, e.remove(&i)?))).collect();
+            let found = again
+                .iter()
+                .filter_map(|&i| Some((i, e.remove(&i)?)))
+                .collect();
             if e.is_empty() {
                 EVICTED_ANY.store(false, Relaxed);
             }
@@ -319,7 +337,10 @@ fn consume_readback(m: &Marks, frame: u64) {
 /// without marks.
 pub(crate) fn sampled_since(index: u32, cutoff: u64) -> Option<bool> {
     let m = MARKS.get()?.as_ref()?;
-    Some(seen_since(m.seen.get(index as usize)?.load(Relaxed), cutoff))
+    Some(seen_since(
+        m.seen.get(index as usize)?.load(Relaxed),
+        cutoff,
+    ))
 }
 
 /// Whether `DEKUBI_SAMPLED_MARKS=1` has read its marks back at least once and a shader marked slot `index` within the last `frames`
@@ -332,7 +353,10 @@ pub(crate) fn sampled_lately(index: u32, frames: u64) -> Option<bool> {
         return None;
     }
     let cutoff = last.saturating_sub(frames);
-    Some(seen_since(m.seen.get(index as usize)?.load(Relaxed), cutoff))
+    Some(seen_since(
+        m.seen.get(index as usize)?.load(Relaxed),
+        cutoff,
+    ))
 }
 
 /// Whether a `seen` stamp is of frame `cutoff` or later (both by their low
@@ -348,7 +372,10 @@ mod tests {
         use super::{PARTS, SAMPLED_MARKS, used_words_for};
         for null in [0, 999_999, (1 << 21) - 1, (1 << 22) - 1, 31] {
             let w = used_words_for(null);
-            assert!(w.is_multiple_of(4 * PARTS) && w <= SAMPLED_MARKS as usize, "{null}");
+            assert!(
+                w.is_multiple_of(4 * PARTS) && w <= SAMPLED_MARKS as usize,
+                "{null}"
+            );
             assert!(null == 0 || w * 32 > null as usize, "{null}");
         }
         assert_eq!(used_words_for(0), SAMPLED_MARKS as usize);

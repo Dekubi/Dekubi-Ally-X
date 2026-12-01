@@ -104,7 +104,8 @@ const BACKDROP_PROP: PCWSTR = w!("victory.backdrop");
 /// Fullscreen, the English keyboard and the mouse capture are asked for
 /// (`=1`, or the F1 menu): left unset, the window and input stay as before.
 pub(super) fn enabled(name: &str) -> bool {
-    std::env::var_os(name).is_some_and(|v| v == "1" || (name == "DEKUBI_FULLSCREEN" && v == "stretch"))
+    std::env::var_os(name)
+        .is_some_and(|v| v == "1" || (name == "DEKUBI_FULLSCREEN" && v == "stretch"))
 }
 
 /// Opts the process into Per-Monitor V2 DPI awareness (`DEKUBI_DPI_AWARE=0`
@@ -123,7 +124,8 @@ fn ensure_dpi_aware() {
         unsafe {
             let user32 = GetModuleHandleW(w!("user32.dll"));
             if !user32.is_null()
-                && let Some(proc) = GetProcAddress(user32, c"SetProcessDpiAwarenessContext".as_ptr().cast())
+                && let Some(proc) =
+                    GetProcAddress(user32, c"SetProcessDpiAwarenessContext".as_ptr().cast())
             {
                 let set_dpi: unsafe extern "system" fn(isize) -> i32 = std::mem::transmute(proc);
                 let ok = set_dpi(PER_MONITOR_AWARE_V2);
@@ -230,9 +232,22 @@ fn fullscreen(hwnd: HWND, orig_w: i32, orig_h: i32) {
             .ok()
             .as_deref()
             .and_then(parse_window_limit)
-            .unwrap_or_else(|| (wm::GetSystemMetrics(wm::SM_CXSCREEN), wm::GetSystemMetrics(wm::SM_CYSCREEN)));
+            .unwrap_or_else(|| {
+                (
+                    wm::GetSystemMetrics(wm::SM_CXSCREEN),
+                    wm::GetSystemMetrics(wm::SM_CYSCREEN),
+                )
+            });
         let (x, y, width, height) = fullscreen_box(sw, sh, cw, ch, stretch);
-        enter_borderless(hwnd, RECT { left: x, top: y, right: x + width, bottom: y + height });
+        enter_borderless(
+            hwnd,
+            RECT {
+                left: x,
+                top: y,
+                right: x + width,
+                bottom: y + height,
+            },
+        );
         let bars = std::env::var_os("DEKUBI_FULLSCREEN_BARS").is_none_or(|v| v != "0");
         if bars && cw >= 320 && ch >= 200 && (width < sw || height < sh) {
             spawn_backdrop(hwnd, sw, sh);
@@ -252,7 +267,10 @@ fn fullscreen(hwnd: HWND, orig_w: i32, orig_h: i32) {
 fn borderless_style(style: u32, ex: u32) -> (u32, u32) {
     (
         (style & !wm::WS_OVERLAPPEDWINDOW) | wm::WS_POPUP,
-        ex & !(wm::WS_EX_CLIENTEDGE | wm::WS_EX_WINDOWEDGE | wm::WS_EX_DLGMODALFRAME | wm::WS_EX_STATICEDGE),
+        ex & !(wm::WS_EX_CLIENTEDGE
+            | wm::WS_EX_WINDOWEDGE
+            | wm::WS_EX_DLGMODALFRAME
+            | wm::WS_EX_STATICEDGE),
     )
 }
 
@@ -277,12 +295,24 @@ unsafe fn enter_borderless(hwnd: HWND, area: RECT) {
         let ex = wm::GetWindowLongW(hwnd, wm::GWL_EXSTYLE) as u32;
         let mut rect = RECT::default();
         wm::GetWindowRect(hwnd, &mut rect);
-        *WINDOWED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Windowed { window: hwnd as usize, style, ex, rect });
+        *WINDOWED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Windowed {
+            window: hwnd as usize,
+            style,
+            ex,
+            rect,
+        });
         let (style, ex) = borderless_style(style, ex);
         wm::SetWindowLongW(hwnd, wm::GWL_STYLE, style as i32);
         wm::SetWindowLongW(hwnd, wm::GWL_EXSTYLE, ex as i32);
-        wm::SetWindowPos(hwnd, std::ptr::null_mut(), area.left, area.top, area.right - area.left, area.bottom - area.top,
-            wm::SWP_FRAMECHANGED | wm::SWP_NOZORDER | wm::SWP_NOACTIVATE);
+        wm::SetWindowPos(
+            hwnd,
+            std::ptr::null_mut(),
+            area.left,
+            area.top,
+            area.right - area.left,
+            area.bottom - area.top,
+            wm::SWP_FRAMECHANGED | wm::SWP_NOZORDER | wm::SWP_NOACTIVATE,
+        );
     }
 }
 
@@ -297,7 +327,11 @@ fn toggle_fullscreen(hwnd: HWND) {
     unsafe {
         let saved = {
             let mut windowed = WINDOWED.lock().unwrap_or_else(|e| e.into_inner());
-            if windowed.as_ref().is_some_and(|w| w.window == hwnd as usize) { windowed.take() } else { None }
+            if windowed.as_ref().is_some_and(|w| w.window == hwnd as usize) {
+                windowed.take()
+            } else {
+                None
+            }
         };
         if let Some(saved) = saved {
             let backdrop = wm::RemovePropW(hwnd, BACKDROP_PROP);
@@ -307,8 +341,15 @@ fn toggle_fullscreen(hwnd: HWND) {
             wm::SetWindowLongW(hwnd, wm::GWL_STYLE, saved.style as i32);
             wm::SetWindowLongW(hwnd, wm::GWL_EXSTYLE, saved.ex as i32);
             let r = saved.rect;
-            wm::SetWindowPos(hwnd, std::ptr::null_mut(), r.left, r.top, r.right - r.left, r.bottom - r.top,
-                wm::SWP_FRAMECHANGED | wm::SWP_NOZORDER | wm::SWP_NOACTIVATE);
+            wm::SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                r.left,
+                r.top,
+                r.right - r.left,
+                r.bottom - r.top,
+                wm::SWP_FRAMECHANGED | wm::SWP_NOZORDER | wm::SWP_NOACTIVATE,
+            );
             return;
         }
         let mut info: gdi::MONITORINFO = std::mem::zeroed();
@@ -342,13 +383,26 @@ fn english_input() {
     unsafe {
         static ENGLISH: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
         let layout = *ENGLISH.get_or_init(|| {
-            let mut layouts = vec![std::ptr::null_mut(); kb::GetKeyboardLayoutList(0, std::ptr::null_mut()).max(0) as usize];
-            let count = kb::GetKeyboardLayoutList(layouts.len() as i32, layouts.as_mut_ptr()).max(0) as usize;
-            let found = layouts.iter().take(count).find(|&&h| h as usize & 0xffff_ffff == 0x0409_0409).copied();
-            if found.is_none() { tracing::warn!("en-US keyboard layout unavailable; keeping current input language"); }
+            let mut layouts = vec![
+                std::ptr::null_mut();
+                kb::GetKeyboardLayoutList(0, std::ptr::null_mut()).max(0)
+                    as usize
+            ];
+            let count = kb::GetKeyboardLayoutList(layouts.len() as i32, layouts.as_mut_ptr()).max(0)
+                as usize;
+            let found = layouts
+                .iter()
+                .take(count)
+                .find(|&&h| h as usize & 0xffff_ffff == 0x0409_0409)
+                .copied();
+            if found.is_none() {
+                tracing::warn!("en-US keyboard layout unavailable; keeping current input language");
+            }
             found.unwrap_or(std::ptr::null_mut()) as usize
         });
-        if layout != 0 { kb::ActivateKeyboardLayout(layout as kb::HKL, 0); }
+        if layout != 0 {
+            kb::ActivateKeyboardLayout(layout as kb::HKL, 0);
+        }
     }
 }
 
@@ -378,11 +432,15 @@ pub(crate) fn mouse_dragging() -> bool {
 }
 
 fn capture_mouse(hwnd: HWND, active: bool) {
-    if super::gameinput::native_mouse_enabled() || !mouse_capture_enabled() || offscreen() { return; }
+    if super::gameinput::native_mouse_enabled() || !mouse_capture_enabled() || offscreen() {
+        return;
+    }
     let mut state = MOUSE_CAPTURE.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: runs on the window thread; local geometry, balanced cursor count.
     unsafe {
-        if active && !wm::GetParent(hwnd).is_null() { return; }
+        if active && !wm::GetParent(hwnd).is_null() {
+            return;
+        }
         let active = active
             && !MOUSE_DRAGGING.load(Ordering::Relaxed)
             && wm::GetForegroundWindow() == hwnd
@@ -390,31 +448,50 @@ fn capture_mouse(hwnd: HWND, active: bool) {
         if !active {
             if state.window == hwnd as usize {
                 wm::ClipCursor(std::ptr::null());
-                for _ in 0..state.hidden { wm::ShowCursor(1); }
+                for _ in 0..state.hidden {
+                    wm::ShowCursor(1);
+                }
                 *state = MouseCapture::default();
             }
             return;
         }
-        if state.window != 0 && state.window != hwnd as usize { return; }
+        if state.window != 0 && state.window != hwnd as usize {
+            return;
+        }
         let (mut area, mut origin) = (RECT::default(), POINT::default());
-        if wm::GetClientRect(hwnd, &mut area) == 0 || ClientToScreen(hwnd, &mut origin) == 0
-            || area.right <= 0 || area.bottom <= 0 { return; }
+        if wm::GetClientRect(hwnd, &mut area) == 0
+            || ClientToScreen(hwnd, &mut origin) == 0
+            || area.right <= 0
+            || area.bottom <= 0
+        {
+            return;
+        }
         let center = (origin.x + area.right / 2, origin.y + area.bottom / 2);
-        area.left += origin.x; area.right += origin.x;
-        area.top += origin.y; area.bottom += origin.y;
-        if wm::ClipCursor(&area) == 0 { return; }
+        area.left += origin.x;
+        area.right += origin.x;
+        area.top += origin.y;
+        area.bottom += origin.y;
+        if wm::ClipCursor(&area) == 0 {
+            return;
+        }
         if state.window == 0 {
             state.hidden = 1 + (wm::ShowCursor(0) + 1).max(0);
-            for _ in 1..state.hidden { wm::ShowCursor(0); }
+            for _ in 1..state.hidden {
+                wm::ShowCursor(0);
+            }
         }
-        if state.center != center { state.reference = None; }
+        if state.center != center {
+            state.reference = None;
+        }
         state.window = hwnd as usize;
         state.center = center;
     }
 }
 
 pub(super) fn captured_mouse_delta() -> Option<(i64, i64)> {
-    if super::gameinput::native_mouse_enabled() || !mouse_capture_enabled() { return None; }
+    if super::gameinput::native_mouse_enabled() || !mouse_capture_enabled() {
+        return None;
+    }
     let mut state = MOUSE_CAPTURE.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: sampling and warping serialize with capture/focus messages.
     unsafe {
@@ -425,18 +502,29 @@ pub(super) fn captured_mouse_delta() -> Option<(i64, i64)> {
             return None;
         }
         let mut point = POINT::default();
-        if wm::GetCursorPos(&mut point) == 0 { state.reference = None; return None; }
+        if wm::GetCursorPos(&mut point) == 0 {
+            state.reference = None;
+            return None;
+        }
         let point = (point.x, point.y);
         let warp = std::env::var_os("DEKUBI_MOUSE_WARP").is_some_and(|v| v == "1");
-        let warped = (warp && wm::SetCursorPos(state.center.0, state.center.1) != 0)
-            .then_some(state.center);
+        let warped =
+            (warp && wm::SetCursorPos(state.center.0, state.center.1) != 0).then_some(state.center);
         Some(mouse_motion(&mut state.reference, point, warped))
     }
 }
 
-fn mouse_motion(reference: &mut Option<(i32, i32)>, point: (i32, i32), warped: Option<(i32, i32)>) -> (i64, i64) {
-    let delta = reference.map_or((0, 0), |(x, y)|
-        (i64::from(point.0) - i64::from(x), i64::from(point.1) - i64::from(y)));
+fn mouse_motion(
+    reference: &mut Option<(i32, i32)>,
+    point: (i32, i32),
+    warped: Option<(i32, i32)>,
+) -> (i64, i64) {
+    let delta = reference.map_or((0, 0), |(x, y)| {
+        (
+            i64::from(point.0) - i64::from(x),
+            i64::from(point.1) - i64::from(y),
+        )
+    });
     *reference = Some(warped.unwrap_or(point));
     delta
 }
@@ -520,7 +608,11 @@ fn offscreen_at_creation(parent: HWND, ex_style: u32, x: i32, y: i32) -> (u32, i
         return (ex_style, x, y);
     }
     tracing::info!("the title's window is kept off the screen (DEKUBI_WINDOW_OFFSCREEN=1)");
-    (ex_style | wm::WS_EX_TOOLWINDOW | wm::WS_EX_NOACTIVATE, OFFSCREEN, OFFSCREEN)
+    (
+        ex_style | wm::WS_EX_TOOLWINDOW | wm::WS_EX_NOACTIVATE,
+        OFFSCREEN,
+        OFFSCREEN,
+    )
 }
 
 /// A console title sizes its window to its render target (
@@ -578,12 +670,7 @@ fn window_limit() -> Option<(i32, i32)> {
     })
 }
 
-fn fit_with_limit(
-    area: &RECT,
-    width: i32,
-    height: i32,
-    limit: Option<(i32, i32)>,
-) -> (i32, i32) {
+fn fit_with_limit(area: &RECT, width: i32, height: i32, limit: Option<(i32, i32)>) -> (i32, i32) {
     let Some((max_width, max_height)) = limit else {
         return fit_into(area, width, height);
     };
@@ -650,7 +737,11 @@ extern "system" fn window_proc(
         // F1 open: the arrow, for the mouse is free then.
         let menu = ally_gpu::SETTINGS_MENU_OPEN.load(std::sync::atomic::Ordering::Relaxed);
         unsafe {
-            wm::SetCursor(if menu { wm::LoadCursorW(std::ptr::null_mut(), wm::IDC_ARROW) } else { std::ptr::null_mut() })
+            wm::SetCursor(if menu {
+                wm::LoadCursorW(std::ptr::null_mut(), wm::IDC_ARROW)
+            } else {
+                std::ptr::null_mut()
+            })
         };
         return 1;
     }
@@ -659,7 +750,10 @@ extern "system" fn window_proc(
     }
     // The title's own icon is let through; ours arrive the same way.
     if message == wm::WM_SETICON && !super::icon::is_ours(lparam) {
-        tracing::debug!(big = wparam == wm::ICON_BIG as usize, "icon: the title set its own");
+        tracing::debug!(
+            big = wparam == wm::ICON_BIG as usize,
+            "icon: the title set its own"
+        );
     }
     // A live theme switch: the top-level window's caption follows it.
     // SAFETY: a plain query on our window.
@@ -812,7 +906,10 @@ extern "system" fn window_proc(
     if is_alt_enter(message, wparam, lparam) {
         // Not on key repeat (bit 30), and only for a top-level window.
         // SAFETY: a plain query on the window of this call.
-        if message == wm::WM_SYSKEYDOWN && lparam & (1 << 30) == 0 && unsafe { wm::GetParent(hwnd) }.is_null() {
+        if message == wm::WM_SYSKEYDOWN
+            && lparam & (1 << 30) == 0
+            && unsafe { wm::GetParent(hwnd) }.is_null()
+        {
             toggle_fullscreen(hwnd);
         }
         return 0;
@@ -1006,13 +1103,21 @@ mod tests {
 
     #[test]
     fn mouse_reference_handles_focus_reset_and_warp() {
-        if !mouse_capture_enabled() { assert_eq!(captured_mouse_delta(), None); }
+        if !mouse_capture_enabled() {
+            assert_eq!(captured_mouse_delta(), None);
+        }
         let mut reference = None;
         assert_eq!(mouse_motion(&mut reference, (480, 390), None), (0, 0));
         assert_eq!(mouse_motion(&mut reference, (500, 400), None), (20, 10));
         reference = None; // Refocus never reports motion from another application.
-        assert_eq!(mouse_motion(&mut reference, (500, 400), Some((960, 540))), (0, 0));
-        assert_eq!(mouse_motion(&mut reference, (970, 535), Some((960, 540))), (10, -5));
+        assert_eq!(
+            mouse_motion(&mut reference, (500, 400), Some((960, 540))),
+            (0, 0)
+        );
+        assert_eq!(
+            mouse_motion(&mut reference, (970, 535), Some((960, 540))),
+            (10, -5)
+        );
         assert_eq!(mouse_motion(&mut reference, (960, 540), None), (0, 0));
         assert_eq!(reference, Some((960, 540))); // Failed/disabled warp uses the sample.
     }
@@ -1093,8 +1198,14 @@ mod tests {
             right: 2660,
             bottom: 1490,
         };
-        assert_eq!(fit_with_limit(&area, 3840, 2160, Some((1920, 1080))), (1920, 1080));
-        assert_eq!(fit_with_limit(&area, 640, 480, Some((1920, 1080))), (640, 480));
+        assert_eq!(
+            fit_with_limit(&area, 3840, 2160, Some((1920, 1080))),
+            (1920, 1080)
+        );
+        assert_eq!(
+            fit_with_limit(&area, 640, 480, Some((1920, 1080))),
+            (640, 480)
+        );
         assert_eq!(fit_with_limit(&area, 3840, 2160, None), (2560, 1440));
     }
 
@@ -1106,7 +1217,10 @@ mod tests {
             right: 1920,
             bottom: 1040,
         };
-        assert_eq!(fit_with_limit(&area, 3840, 2160, Some((2560, 1440))), (1848, 1040));
+        assert_eq!(
+            fit_with_limit(&area, 3840, 2160, Some((2560, 1440))),
+            (1848, 1040)
+        );
         assert_eq!(
             fit_with_limit(&area, wm::CW_USEDEFAULT, 0, Some((1920, 1080))),
             (wm::CW_USEDEFAULT, 0)
@@ -1121,7 +1235,10 @@ mod tests {
             right: 2560,
             bottom: 1440,
         };
-        assert_eq!(fit_with_limit(&area, 1600, 1200, Some((1920, 1080))), (1440, 1080));
+        assert_eq!(
+            fit_with_limit(&area, 1600, 1200, Some((1920, 1080))),
+            (1440, 1080)
+        );
     }
 
     #[test]
@@ -1145,15 +1262,30 @@ mod tests {
     #[test]
     fn fullscreen_box_preserves_aspect_on_ultrawide_and_tall_screens() {
         // 4K 16:9 on a 5120x2160 (21:9) display: native 1:1 3840x2160 centred with 640px bars.
-        assert_eq!(fullscreen_box(5120, 2160, 3840, 2160, false), (640, 0, 3840, 2160));
+        assert_eq!(
+            fullscreen_box(5120, 2160, 3840, 2160, false),
+            (640, 0, 3840, 2160)
+        );
         // 1440p 16:9 on a 5120x2160 (21:9) display: scaled 1.5x to 3840x2160 centred.
-        assert_eq!(fullscreen_box(5120, 2160, 2560, 1440, false), (640, 0, 3840, 2160));
+        assert_eq!(
+            fullscreen_box(5120, 2160, 2560, 1440, false),
+            (640, 0, 3840, 2160)
+        );
         // 1440p 16:9 on a 5120x1440 (32:9) display: 2560x1440 centred with 1280px bars.
-        assert_eq!(fullscreen_box(5120, 1440, 2560, 1440, false), (1280, 0, 2560, 1440));
+        assert_eq!(
+            fullscreen_box(5120, 1440, 2560, 1440, false),
+            (1280, 0, 2560, 1440)
+        );
         // 16:9 on a 16:10 (2560x1600) display: letterboxed vertically at 2560x1440.
-        assert_eq!(fullscreen_box(2560, 1600, 2560, 1440, false), (0, 80, 2560, 1440));
+        assert_eq!(
+            fullscreen_box(2560, 1600, 2560, 1440, false),
+            (0, 80, 2560, 1440)
+        );
         // Explicit stretch fills the screen.
-        assert_eq!(fullscreen_box(5120, 2160, 3840, 2160, true), (0, 0, 5120, 2160));
+        assert_eq!(
+            fullscreen_box(5120, 2160, 3840, 2160, true),
+            (0, 0, 5120, 2160)
+        );
     }
 
     #[test]
@@ -1200,7 +1332,10 @@ mod tests {
         let mut text = [0u16; 16];
         // SAFETY: our window; the buffer holds 16 characters.
         unsafe {
-            assert_eq!(wm::GetWindowLongW(hwnd, wm::GWL_STYLE) as u32 & wm::WS_POPUP != 0, enabled("DEKUBI_FULLSCREEN"));
+            assert_eq!(
+                wm::GetWindowLongW(hwnd, wm::GWL_STYLE) as u32 & wm::WS_POPUP != 0,
+                enabled("DEKUBI_FULLSCREEN")
+            );
             wm::SetWindowTextW(hwnd, w!("after"));
             let n = wm::GetWindowTextW(hwnd, text.as_mut_ptr(), 16);
             assert_eq!(String::from_utf16_lossy(&text[..n as usize]), "after");
@@ -1276,7 +1411,10 @@ mod tests {
         let command = |c: u32| close_request(wm::WM_SYSCOMMAND, c as usize, true);
         assert_eq!(command(wm::SC_CLOSE), Some("window closed"));
         assert_eq!(command(wm::SC_CLOSE | 2), Some("window closed")); // the low bits are the system's
-        assert_eq!(close_request(wm::WM_CLOSE, 0, true), Some("window closed (WM_CLOSE)"));
+        assert_eq!(
+            close_request(wm::WM_CLOSE, 0, true),
+            Some("window closed (WM_CLOSE)")
+        );
         assert_eq!(close_request(wm::WM_CLOSE, 0, false), None); // a child window's
         for c in [wm::SC_KEYMENU, wm::SC_MINIMIZE, wm::SC_MAXIMIZE] {
             assert_eq!(command(c), None);
@@ -1291,5 +1429,7 @@ mod tests {
 /// to `WM_KEYLAST`, `WM_MOUSEFIRST` to `WM_MOUSELAST`).
 #[cfg(windows)]
 fn keys_or_mouse(message: u32) -> bool {
-    message == 0x00FF || (0x0100..=0x0109).contains(&message) || (0x0200..=0x020E).contains(&message)
+    message == 0x00FF
+        || (0x0100..=0x0109).contains(&message)
+        || (0x0200..=0x020E).contains(&message)
 }

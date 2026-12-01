@@ -147,7 +147,9 @@ fn percent_decode(s: &str) -> String {
 /// The title's NUL-terminated wide string, without its NUL.
 fn units<'a>(s: *const u16) -> &'a [u16] {
     // SAFETY: a non-null, NUL-terminated wide string from the title.
-    let len = (0..).take_while(|&i| unsafe { s.add(i).read() } != 0).count();
+    let len = (0..)
+        .take_while(|&i| unsafe { s.add(i).read() } != 0)
+        .count();
     // SAFETY: as above, `len` characters before the NUL.
     unsafe { std::slice::from_raw_parts(s, len) }
 }
@@ -665,7 +667,11 @@ fn no_gpu_video(call: &'static str) {
     }
 }
 
-pub extern "system" fn MFResetDXGIDeviceManagerX(manager: Unknown, device: Unknown, _token: u32) -> HRESULT {
+pub extern "system" fn MFResetDXGIDeviceManagerX(
+    manager: Unknown,
+    device: Unknown,
+    _token: u32,
+) -> HRESULT {
     if manager.is_null() || device.is_null() {
         return E_POINTER;
     }
@@ -1054,13 +1060,22 @@ mod tests {
     #[test]
     fn gpu_video_calls_refuse_the_titles_device() {
         let object = 0x1000usize as Unknown;
-        assert_eq!(MFResetDXGIDeviceManagerX(object, object, 7), UNSUPPORTED_D3D_TYPE);
-        assert_eq!(MFResetDXGIDeviceManagerX(std::ptr::null_mut(), object, 7), E_POINTER);
+        assert_eq!(
+            MFResetDXGIDeviceManagerX(object, object, 7),
+            UNSUPPORTED_D3D_TYPE
+        );
+        assert_eq!(
+            MFResetDXGIDeviceManagerX(std::ptr::null_mut(), object, 7),
+            E_POINTER
+        );
         let mut buffer = 1usize as Unknown;
         let hr = MFCreateDXGISurfaceBufferX(&IID_IUNKNOWN, object, 0, 0, &mut buffer);
         assert_eq!((hr, buffer), (UNSUPPORTED_D3D_TYPE, std::ptr::null_mut()));
         let names: Vec<_> = module().exports.iter().map(|e| e.name).collect();
-        assert!(names.contains(&"MFResetDXGIDeviceManagerX") && names.contains(&"MFCreateDXGISurfaceBufferX"));
+        assert!(
+            names.contains(&"MFResetDXGIDeviceManagerX")
+                && names.contains(&"MFCreateDXGISurfaceBufferX")
+        );
     }
 
     #[test]

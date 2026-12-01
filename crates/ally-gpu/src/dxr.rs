@@ -32,8 +32,10 @@ pub fn parse_answers(value: Option<&str>) -> bool {
 /// Whether compacted sizes are answered at the builder's call.
 pub fn answers() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| parse_answers(std::env::var("DEKUBI_BVH_SIZE_ANSWER").ok().as_deref())
-        && crate::pipeline::builder_allowed())
+    *ON.get_or_init(|| {
+        parse_answers(std::env::var("DEKUBI_BVH_SIZE_ANSWER").ok().as_deref())
+            && crate::pipeline::builder_allowed()
+    })
 }
 
 /// `D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC`, as the title
@@ -158,7 +160,14 @@ impl Inputs {
         (self.top, self.flags, self.count).hash(&mut h);
         for g in geometries {
             match *g {
-                Geometry::Triangles { flags, index_format, vertex_format, indices, vertices, .. } => {
+                Geometry::Triangles {
+                    flags,
+                    index_format,
+                    vertex_format,
+                    indices,
+                    vertices,
+                    ..
+                } => {
                     (0u8, flags, index_format, vertex_format, indices, vertices).hash(&mut h);
                 }
                 Geometry::Boxes { flags, count, .. } => (1u8, flags, count).hash(&mut h),
@@ -280,7 +289,12 @@ const PREBUILD: usize = 1;
 
 /// `XboxBvhBuilder::GetRaytracingAccelerationStructurePrebuildInfo`: the
 /// sizes the builder says a structure and its scratch memory need.
-extern "system" fn prebuild(this: *mut c_void, inputs: *const c_void, stream: *const c_void, info: *mut u64) {
+extern "system" fn prebuild(
+    this: *mut c_void,
+    inputs: *const c_void,
+    stream: *const c_void,
+    info: *mut u64,
+) {
     let real = REAL[PREBUILD].load(Ordering::Relaxed);
     if real == 0 {
         return;
@@ -289,11 +303,16 @@ extern "system" fn prebuild(this: *mut c_void, inputs: *const c_void, stream: *c
     let real: Prebuild = unsafe { std::mem::transmute(real) };
     real(this, inputs, stream, info);
     STREAMS[usize::from(!stream.is_null())].fetch_add(1, Ordering::Relaxed);
-    let read = title_bytes(inputs as u64, INPUTS_BYTES).as_deref().and_then(Inputs::parse);
+    let read = title_bytes(inputs as u64, INPUTS_BYTES)
+        .as_deref()
+        .and_then(Inputs::parse);
     let said = title_bytes(info as u64, 24).map(|b| [0, 8, 16].map(|at| qword(&b, at)));
     let key = read.as_ref().and_then(|i| Some(i.key(&geometries(i)?)));
     if let (Some(key), Some([size, ..])) = (key, said) {
-        TOLD_SIZES.lock().unwrap_or_else(|e| e.into_inner()).put(key, size);
+        TOLD_SIZES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .put(key, size);
     }
 }
 
@@ -313,14 +332,22 @@ fn max_size(this: *mut c_void, inputs: &Inputs, at: u64) -> Option<(u64, &'stati
         Some(size) => (size, "told to the title"),
         None => {
             let real = REAL[PREBUILD].load(Ordering::Relaxed);
-            if real == 0 || STREAMS[0].load(Ordering::Relaxed) == 0 || STREAMS[1].load(Ordering::Relaxed) != 0 {
+            if real == 0
+                || STREAMS[0].load(Ordering::Relaxed) == 0
+                || STREAMS[1].load(Ordering::Relaxed) != 0
+            {
                 return None;
             }
             let mut info = [0u64; 3];
             // SAFETY: the builder's method, with the builder the title is
             // calling and the inputs the title passed to the batched build.
             let real: Prebuild = unsafe { std::mem::transmute(real) };
-            real(this, at as *const c_void, std::ptr::null(), info.as_mut_ptr());
+            real(
+                this,
+                at as *const c_void,
+                std::ptr::null(),
+                info.as_mut_ptr(),
+            );
             (info[0], "asked again")
         }
     };
@@ -346,7 +373,10 @@ fn hold_slot(slot: u64) -> bool {
 
 fn free_slot(slot: u64) {
     if slot < SPAN[1].load(Ordering::Relaxed) {
-        SLOTS.lock().unwrap_or_else(|e| e.into_inner()).remove(&slot);
+        SLOTS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&slot);
     }
 }
 
@@ -372,7 +402,10 @@ pub(crate) fn keep_answers(at: usize, title: &[u8], merged: &[u8]) -> Option<Vec
     let slots = SLOTS.lock().unwrap_or_else(|e| e.into_inner());
     let mut kept: Option<Vec<u8>> = None;
     for &slot in slots.range(from.saturating_sub(7)..to) {
-        let (a, b) = ((slot.max(from) - from) as usize, ((slot + 8).min(to) - from) as usize);
+        let (a, b) = (
+            (slot.max(from) - from) as usize,
+            ((slot + 8).min(to) - from) as usize,
+        );
         if merged[a..b] == title[a..b] {
             continue;
         }
@@ -393,10 +426,15 @@ fn answer_sizes(this: *mut c_void, n: u32, descs: u64) -> Vec<(u64, u64)> {
         return answered;
     };
     for (k, bytes) in bytes.chunks_exact(ELEMENT_BYTES).enumerate() {
-        let Some(element) = Element::parse(bytes).filter(|e| e.desc.plausible() && (1..=8).contains(&e.postbuilds)) else {
+        let Some(element) =
+            Element::parse(bytes).filter(|e| e.desc.plausible() && (1..=8).contains(&e.postbuilds))
+        else {
             continue;
         };
-        let Some(posts) = title_bytes(element.postbuild_descs, POSTBUILD_DESC_BYTES * element.postbuilds as usize) else {
+        let Some(posts) = title_bytes(
+            element.postbuild_descs,
+            POSTBUILD_DESC_BYTES * element.postbuilds as usize,
+        ) else {
             continue;
         };
         for post in posts.chunks_exact(POSTBUILD_DESC_BYTES) {
@@ -431,7 +469,8 @@ extern "system" fn batched(this: *mut c_void, list: *mut c_void, n: u32, descs: 
     let real = REAL[BATCHED].load(Ordering::Relaxed);
     if real != 0 {
         // SAFETY: the method the title imported, with the title's arguments.
-        let real: extern "system" fn(*mut c_void, *mut c_void, u32, *const c_void) = unsafe { std::mem::transmute(real) };
+        let real: extern "system" fn(*mut c_void, *mut c_void, u32, *const c_void) =
+            unsafe { std::mem::transmute(real) };
         real(this, list, n, descs);
     }
     // The builder may have recorded a size while it ran; the title needs
@@ -608,7 +647,12 @@ mod tests {
     }
 
     /// The builder's prebuild method in the test below: 0x1000 a geometry.
-    extern "system" fn told(_: *mut c_void, inputs: *const c_void, _: *const c_void, info: *mut u64) {
+    extern "system" fn told(
+        _: *mut c_void,
+        inputs: *const c_void,
+        _: *const c_void,
+        info: *mut u64,
+    ) {
         // SAFETY: the test's inputs and its three qwords.
         unsafe {
             let n = inputs.cast::<u32>().add(2).read_unaligned();
@@ -647,18 +691,42 @@ mod tests {
         );
         assert_eq!(info[0], 0x2000);
         // Three builds: one was told, two are asked of the builder again.
-        let (one, two, three) = (geometry_bytes(600, 120), geometry_bytes(30, 90), geometry_bytes(30, 90));
+        let (one, two, three) = (
+            geometry_bytes(600, 120),
+            geometry_bytes(30, 90),
+            geometry_bytes(30, 90),
+        );
         let descs = [
-            element_bytes(&desc_bytes(0xd_6000_0100, 0xa, 2, one.as_ptr() as u64), 1, posts[0].as_ptr() as u64),
-            element_bytes(&desc_bytes(0xd_6000_4100, 0xa, 3, two.as_ptr() as u64), 1, posts[1].as_ptr() as u64),
-            element_bytes(&desc_bytes(0xd_6000_8100, 0xa, 1, three.as_ptr() as u64), 2, posts[2].as_ptr() as u64),
+            element_bytes(
+                &desc_bytes(0xd_6000_0100, 0xa, 2, one.as_ptr() as u64),
+                1,
+                posts[0].as_ptr() as u64,
+            ),
+            element_bytes(
+                &desc_bytes(0xd_6000_4100, 0xa, 3, two.as_ptr() as u64),
+                1,
+                posts[1].as_ptr() as u64,
+            ),
+            element_bytes(
+                &desc_bytes(0xd_6000_8100, 0xa, 1, three.as_ptr() as u64),
+                2,
+                posts[2].as_ptr() as u64,
+            ),
         ];
-        let elements = [descs[0].as_slice(), descs[1].as_slice(), descs[2].as_slice()].concat();
+        let elements = [
+            descs[0].as_slice(),
+            descs[1].as_slice(),
+            descs[2].as_slice(),
+        ]
+        .concat();
         // A slot that held an older answer and is now asked for another
         // kind of information is the builder's again.
         assert!(hold_slot(slot(3)));
         let answered = answer_sizes(std::ptr::null_mut(), 3, elements.as_ptr() as u64);
-        assert_eq!(answered, [(slot(0), 0x2000), (slot(1), 0x3000), (slot(2), 0x1000)]);
+        assert_eq!(
+            answered,
+            [(slot(0), 0x2000), (slot(1), 0x3000), (slot(2), 0x1000)]
+        );
         assert_eq!(*slots, [0x2000, 0x3000, 0x1000, 0xAAAA]);
         // The builder's stores land late: off the answered slots only.
         let title: Vec<u8> = slots.iter().flat_map(|s| s.to_le_bytes()).collect();

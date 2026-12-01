@@ -19,49 +19,49 @@
 mod ahead;
 #[cfg(windows)]
 mod alias_rt;
-#[cfg(windows)]
-mod barstat;
 mod ambient;
 #[cfg(windows)]
-mod mirror;
+mod barstat;
+#[cfg(all(windows, feature = "diagnostics"))]
+mod book;
 #[cfg(all(windows, feature = "diagnostics"))]
 mod capture;
 #[cfg(windows)]
 mod cardmeter;
 #[cfg(windows)]
-pub mod screenshot;
-#[cfg(windows)]
 mod compose;
 pub mod console;
 #[cfg(all(windows, feature = "diagnostics"))]
 mod copystat;
-#[cfg(all(windows, feature = "diagnostics"))]
-mod memprobe;
-#[cfg(all(windows, feature = "diagnostics"))]
-mod faultbook;
 #[cfg(windows)]
 mod cores;
 pub mod descriptor;
 pub mod device;
 #[cfg(windows)]
 mod draw;
-#[cfg(windows)]
-pub mod dxr;
 pub mod dxgi;
 #[cfg(windows)]
+pub mod dxr;
+#[cfg(windows)]
 mod external;
+#[cfg(all(windows, feature = "diagnostics"))]
+mod faultbook;
 pub mod fence;
 pub mod frame;
-#[cfg(all(windows, feature = "diagnostics"))]
-mod book;
 #[cfg(windows)]
 mod gpudetile;
 #[cfg(windows)]
-mod heap_marks;
-#[cfg(windows)]
 pub mod heap_hooks;
 #[cfg(windows)]
+mod heap_marks;
+#[cfg(windows)]
 mod host;
+#[cfg(all(windows, feature = "diagnostics"))]
+mod memprobe;
+#[cfg(windows)]
+mod mirror;
+#[cfg(windows)]
+pub mod screenshot;
 #[cfg(windows)]
 pub use host::{settings_pad_capture, settings_pad_key};
 /// Controller access to the in-process settings menu.
@@ -83,78 +83,84 @@ pub fn settings_pad_mode() -> SettingsPadMode {
 }
 /// The F1 settings menu is shown (`host/menu.rs`): the title gets no keyboard meanwhile
 /// (read by the input module).
-pub static SETTINGS_MENU_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static SETTINGS_MENU_OPEN: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 /// Counts the times F1's KEY BINDINGS wrote the mouse and keyboard bindings file: the input
 /// module reads the file again when it changes.
-pub static MNK_BINDINGS_CHANGED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+pub static MNK_BINDINGS_CHANGED: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(0);
+mod compilemem;
+mod fetchmem;
+#[cfg(windows)]
+mod hlsl;
+mod hot;
 #[cfg(windows)]
 mod indirect;
 #[cfg(windows)]
-mod hlsl;
-mod mesh_rest;
-#[cfg(windows)]
 mod inplace;
-#[cfg(windows)]
-mod port;
-#[cfg(windows)]
-mod port_cbv;
 #[cfg(windows)]
 mod land;
 pub mod list;
+mod memguard;
+#[cfg(windows)]
+mod memory;
+mod mesh_rest;
 pub mod object;
-pub mod pipeline;
+#[cfg(windows)]
+mod pairmiss;
 #[cfg(windows)]
 mod picked;
+pub mod pipeline;
 #[cfg(windows)]
 mod pool;
 #[cfg(all(windows, feature = "diagnostics"))]
 mod popwatch;
 #[cfg(windows)]
-pub mod procmem;
+mod port;
+#[cfg(windows)]
+mod port_cbv;
 #[cfg(windows)]
 mod primitive;
+#[cfg(windows)]
+pub mod procmem;
 pub mod query;
 pub mod queue;
 #[cfg(all(windows, feature = "diagnostics"))]
 pub mod replay;
 #[cfg(windows)]
 mod residency;
-mod fetchmem;
-mod memguard;
-mod compilemem;
 pub mod resource;
-pub mod save_share;
 pub mod root;
 #[cfg(windows)]
 mod safecopy;
 #[cfg(windows)]
-mod sampler;
-#[cfg(windows)]
 mod sampled;
+#[cfg(windows)]
+mod sampler;
+pub mod save_share;
 #[cfg(windows)]
 pub mod shader_cache;
 #[cfg(windows)]
-mod memory;
-#[cfg(windows)]
-mod pairmiss;
-#[cfg(windows)]
 mod shadow;
-#[cfg(windows)]
-mod tiles;
 pub mod signature;
 #[cfg(windows)]
 pub mod start_notice;
 #[cfg(windows)]
 pub mod streamline;
+mod switch;
+#[cfg(windows)]
+mod tiles;
 #[cfg(windows)]
 pub mod upscale_fallback;
-mod switch;
-mod hot;
 // Also in builds with the `ab` feature alone (A/B in a release build).
 #[cfg(all(windows, any(feature = "diagnostics", feature = "ab")))]
 mod ab;
+#[cfg(all(windows, feature = "diagnostics"))]
+mod facewatch;
 #[cfg(windows)]
 mod tdr;
+#[cfg(windows)]
+mod texback;
 #[cfg(windows)]
 mod texture;
 pub mod timeline;
@@ -162,16 +168,12 @@ pub mod timeline;
 pub mod titlewrite;
 #[cfg(windows)]
 mod upload;
-#[cfg(all(windows, feature = "diagnostics"))]
-mod facewatch;
 #[cfg(windows)]
 mod watch;
-#[cfg(windows)]
-mod texback;
 
+pub use host::log_defrag_counters;
 #[cfg(windows)]
 pub use host::on_failure;
-pub use host::log_defrag_counters;
 
 /// Drops spare D3D12 upload scratch buffers to reclaim Windows committed memory.
 /// Returns the bytes freed; call before retrying a failed [`VirtualAlloc(MEM_COMMIT)`].
@@ -241,8 +243,14 @@ pub(crate) fn world_frame(drawn: u64) {
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
     static LAST: AtomicU64 = AtomicU64::new(0);
     let before = LAST.swap(drawn, Relaxed);
-    if WORLD_SINCE.get().is_none() && world_reached(before, drawn) && WORLD_SINCE.set(std::time::Instant::now()).is_ok() {
-        tracing::info!(frames = frames_begun(), "the world: the first frame of 500 draws or more");
+    if WORLD_SINCE.get().is_none()
+        && world_reached(before, drawn)
+        && WORLD_SINCE.set(std::time::Instant::now()).is_ok()
+    {
+        tracing::info!(
+            frames = frames_begun(),
+            "the world: the first frame of 500 draws or more"
+        );
     }
 }
 
@@ -252,17 +260,21 @@ fn world_reached(before: u64, drawn: u64) -> bool {
 }
 
 #[cfg(windows)]
-pub use inplace::{title_memory_freeing, title_memory_section, title_memory_section_gone, title_memory_view};
+pub use inplace::{
+    title_memory_freeing, title_memory_section, title_memory_section_gone, title_memory_view,
+};
 #[cfg(windows)]
 pub use shadow::{
     title_memory_gpu_readonly, title_memory_gpu_writable, title_memory_write_combined,
 };
 #[cfg(windows)]
 pub use watch::{
-    SoftViews, kernel_writing, soft_view_guards, title_memory_allocated, title_memory_freed, title_memory_made_real,
-    title_memory_by_range, title_memory_reading, title_memory_reading_of, title_memory_reading_of_now,
-    title_memory_remapped, title_memory_remapping, title_memory_remapping_of, title_memory_splitting, title_memory_unmapping,
-    title_memory_written, title_placeholder_reserved, use_lazy_views, use_soft_views, writing as kernel_will_write, Remapping,
+    Remapping, SoftViews, kernel_writing, soft_view_guards, title_memory_allocated,
+    title_memory_by_range, title_memory_freed, title_memory_made_real, title_memory_reading,
+    title_memory_reading_of, title_memory_reading_of_now, title_memory_remapped,
+    title_memory_remapping, title_memory_remapping_of, title_memory_splitting,
+    title_memory_unmapping, title_memory_written, title_placeholder_reserved, use_lazy_views,
+    use_soft_views, writing as kernel_will_write,
 };
 
 #[cfg(test)]

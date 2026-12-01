@@ -62,7 +62,9 @@ fn element_attributes(xml: &str, element: &str) -> Vec<(String, String)> {
         let Some(q) = value.chars().next().filter(|c| *c == '"' || *c == '\'') else {
             break;
         };
-        let Some(close) = value[1..].find(q) else { break };
+        let Some(close) = value[1..].find(q) else {
+            break;
+        };
         out.push((name, value[1..1 + close].replace("&amp;", "&")));
         rest = &value[close + 2..];
     }
@@ -142,7 +144,9 @@ fn game_logos(dir: &Path) -> Vec<(u32, PathBuf)> {
             };
             let full = dir.join(rel).canonicalize().ok()?;
             // A link must not lead out of the folder either.
-            root.as_ref().is_some_and(|r| full.starts_with(r)).then_some((size, full))
+            root.as_ref()
+                .is_some_and(|r| full.starts_with(r))
+                .then_some((size, full))
         })
         .collect()
 }
@@ -160,11 +164,14 @@ mod imp {
         IWICBitmapSource, IWICImagingFactory, IWICPalette, WICBitmapDitherTypeNone,
         WICBitmapInterpolationModeFant, WICBitmapPaletteTypeCustom, WICDecodeMetadataCacheOnDemand,
     };
-    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
+    use windows::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
+    };
     use windows::core::{Interface, PCWSTR};
     use windows_sys::Win32::Foundation::{HWND, LPARAM, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::{
-        BI_RGB, BITMAPINFO, CreateBitmap, CreateDIBSection, DIB_RGB_COLORS, DeleteObject, GetDC, ReleaseDC,
+        BI_RGB, BITMAPINFO, CreateBitmap, CreateDIBSection, DIB_RGB_COLORS, DeleteObject, GetDC,
+        ReleaseDC,
     };
     use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
     use windows_sys::Win32::UI::WindowsAndMessaging as wm;
@@ -181,7 +188,9 @@ mod imp {
     /// Where the title's executable sits.
     fn game_dir() -> Option<PathBuf> {
         let base = crate::runtime::main_image()?;
-        crate::runtime::image_path(base)?.parent().map(Path::to_path_buf)
+        crate::runtime::image_path(base)?
+            .parent()
+            .map(Path::to_path_buf)
     }
 
     /// Called for the first top-level window. Returns at once.
@@ -194,11 +203,13 @@ mod imp {
             Some(path) => Some(PathBuf::from(path)),
         };
         let hwnd = hwnd as usize;
-        let spawned = std::thread::Builder::new().name("dekubi-icon".into()).spawn(move || {
-            if let Err(why) = run(hwnd as HWND, source) {
-                tracing::warn!("icon: not set ({why})");
-            }
-        });
+        let spawned = std::thread::Builder::new()
+            .name("dekubi-icon".into())
+            .spawn(move || {
+                if let Err(why) = run(hwnd as HWND, source) {
+                    tracing::warn!("icon: not set ({why})");
+                }
+            });
         if let Err(e) = spawned {
             tracing::warn!("icon: no thread ({e})");
         }
@@ -215,7 +226,11 @@ mod imp {
             )
         };
         let (big_icon, small_icon) = match file {
-            Some(path) if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ico")) => {
+            Some(path)
+                if path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("ico")) =>
+            {
                 (load_ico(&path, big)?, load_ico(&path, small)?)
             }
             Some(path) => {
@@ -257,7 +272,11 @@ mod imp {
                 wm::LR_LOADFROMFILE,
             )
         };
-        if icon.is_null() { Err("the .ico file did not load".into()) } else { Ok(icon as isize) }
+        if icon.is_null() {
+            Err("the .ico file did not load".into())
+        } else {
+            Ok(icon as isize)
+        }
     }
 
     fn png_icon(sources: &[(u32, PathBuf)], size: u32) -> Result<isize, String> {
@@ -275,7 +294,8 @@ mod imp {
         unsafe {
             // Already initialised another way is fine too.
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-            let factory: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+            let factory: IWICImagingFactory =
+                CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
             let decoder = factory.CreateDecoderFromFilename(
                 PCWSTR(wide.as_ptr()),
                 None,
@@ -325,19 +345,36 @@ mod imp {
             info.bmiHeader.biCompression = BI_RGB;
             let dc = GetDC(std::ptr::null_mut());
             let mut bits = std::ptr::null_mut();
-            let colour = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
+            let colour = CreateDIBSection(
+                dc,
+                &info,
+                DIB_RGB_COLORS,
+                &mut bits,
+                std::ptr::null_mut(),
+                0,
+            );
             ReleaseDC(std::ptr::null_mut(), dc);
             if colour.is_null() || bits.is_null() {
                 return Err("no DIB section".into());
             }
             std::ptr::copy_nonoverlapping(bgra.as_ptr(), bits.cast::<u8>(), bgra.len());
             let mask = CreateBitmap(size as i32, size as i32, 1, 1, std::ptr::null());
-            let icon_info = wm::ICONINFO { fIcon: 1, xHotspot: 0, yHotspot: 0, hbmMask: mask, hbmColor: colour };
+            let icon_info = wm::ICONINFO {
+                fIcon: 1,
+                xHotspot: 0,
+                yHotspot: 0,
+                hbmMask: mask,
+                hbmColor: colour,
+            };
             let icon = wm::CreateIconIndirect(&icon_info);
             // The icon holds its own copies.
             DeleteObject(colour);
             DeleteObject(mask);
-            if icon.is_null() { Err("CreateIconIndirect failed".into()) } else { Ok(icon as isize) }
+            if icon.is_null() {
+                Err("CreateIconIndirect failed".into())
+            } else {
+                Ok(icon as isize)
+            }
         }
     }
 }
@@ -357,7 +394,10 @@ mod tests {
     #[test]
     fn reads_shell_visuals_attributes() {
         let a = element_attributes(XML, "ShellVisuals");
-        assert!(a.iter().any(|(k, v)| k == "DefaultDisplayName" && v == "A > B"));
+        assert!(
+            a.iter()
+                .any(|(k, v)| k == "DefaultDisplayName" && v == "A > B")
+        );
         assert_eq!(
             logos_from_manifest(XML),
             vec![

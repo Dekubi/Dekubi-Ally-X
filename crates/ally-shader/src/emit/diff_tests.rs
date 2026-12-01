@@ -974,18 +974,17 @@ fn translated_mesh_shaders_draw_as_pc_ones() {
                 .unwrap_or_else(|e| panic!("{name}: {e}"));
         }
         let (root_t, pso_t) = host.mesh_pipeline(&ms_c, &ps_c).unwrap();
-        let ours = host
-            .draw(
-                &root_t,
-                &pso_t,
-                &draw(
-                    vec![
-                        (0, Root::Constants(user_data(&ms_c, &k))),
-                        (1, Root::Constants(user_data(&ps_c, &k))),
-                    ],
-                    groups,
-                ),
-            );
+        let ours = host.draw(
+            &root_t,
+            &pso_t,
+            &draw(
+                vec![
+                    (0, Root::Constants(user_data(&ms_c, &k))),
+                    (1, Root::Constants(user_data(&ps_c, &k))),
+                ],
+                groups,
+            ),
+        );
         if name.starts_with("terminates") {
             match ours {
                 Ok(_) => eprintln!("{name}: finished"),
@@ -1194,45 +1193,45 @@ fn translated_compute_matches_pc() {
     // read as raw is undefined (NVIDIA counts its size in dwords, WARP in
     // bytes). Ours get a raw view of the same bytes.
     let make_views = |structured: Stride| {
-    let views = [
-        View::Texture(1, 1, &dummy),
-        View::Texture(4, 4, &texels),
-        View::Buffer {
-            data: &typed_data,
-            stride: Stride::Typed,
-        },
-        View::Buffer {
-            data: &structured_data,
-            stride: structured,
-        },
-        View::Buffer {
+        let views = [
+            View::Texture(1, 1, &dummy),
+            View::Texture(4, 4, &texels),
+            View::Buffer {
+                data: &typed_data,
+                stride: Stride::Typed,
+            },
+            View::Buffer {
+                data: &structured_data,
+                stride: structured,
+            },
+            View::Buffer {
+                data: &raw_data,
+                stride: Stride::Raw,
+            },
+            View::RawUav(1024),
+            View::TextureUav(16, 16),
+            View::UintTextureUav(16, 16),
+            View::HalfUav(256),
+        ];
+        let typed_view = |format, bytes| View::Buffer {
             data: &raw_data,
-            stride: Stride::Raw,
-        },
-        View::RawUav(1024),
-        View::TextureUav(16, 16),
-        View::UintTextureUav(16, 16),
-        View::HalfUav(256),
-    ];
-    let typed_view = |format, bytes| View::Buffer {
-        data: &raw_data,
-        stride: Stride::Format(format, bytes),
-    };
-    let views: Vec<View> = views
-        .into_iter()
-        .chain([
-            typed_view(DXGI_FORMAT_R8G8B8A8_UNORM, 4),
-            typed_view(DXGI_FORMAT_R16G16_SNORM, 4),
-            typed_view(DXGI_FORMAT_R8G8B8A8_UINT, 4),
-            typed_view(DXGI_FORMAT_R10G10B10A2_UNORM, 4),
-            typed_view(DXGI_FORMAT_R16G16B16A16_UINT, 8),
-            typed_view(DXGI_FORMAT_R8_UNORM, 1),
-            typed_view(DXGI_FORMAT_R16_FLOAT, 2),
-            typed_view(DXGI_FORMAT_R8G8B8A8_SNORM, 4),
-            View::Cube(4, 1, &cube_texels),
-        ])
-        .collect();
-    views
+            stride: Stride::Format(format, bytes),
+        };
+        let views: Vec<View> = views
+            .into_iter()
+            .chain([
+                typed_view(DXGI_FORMAT_R8G8B8A8_UNORM, 4),
+                typed_view(DXGI_FORMAT_R16G16_SNORM, 4),
+                typed_view(DXGI_FORMAT_R8G8B8A8_UINT, 4),
+                typed_view(DXGI_FORMAT_R10G10B10A2_UNORM, 4),
+                typed_view(DXGI_FORMAT_R16G16B16A16_UINT, 8),
+                typed_view(DXGI_FORMAT_R8_UNORM, 1),
+                typed_view(DXGI_FORMAT_R16_FLOAT, 2),
+                typed_view(DXGI_FORMAT_R8G8B8A8_SNORM, 4),
+                View::Cube(4, 1, &cube_texels),
+            ])
+            .collect();
+        views
     };
     let views = make_views(Stride::Structured(16));
     let our_views = make_views(Stride::Raw);
@@ -1323,8 +1322,7 @@ fn translated_compute_matches_pc() {
             })
             .collect();
         for (n, (slot, srv)) in root_views.into_iter().enumerate() {
-            let data = if srv
-                && (slot == super::SLOT_STRIDES || slot == super::SLOT_TABLE_STRIDES)
+            let data = if srv && (slot == super::SLOT_STRIDES || slot == super::SLOT_TABLE_STRIDES)
             {
                 view_strides.clone()
             } else {
@@ -1356,27 +1354,30 @@ fn translated_compute_matches_pc() {
             .dispatch(
                 &root_p,
                 &pso_p,
-                &dispatch_on(&views, vec![
-                    (0, Root::Constants(k.to_vec())),
-                    (1, table(false, 1)),
-                    (2, table(true, 1)),
-                    (3, table(false, 5)),
-                    (
-                        4,
-                        Root::View {
-                            srv: false,
-                            data: root_cbv.clone(),
-                        },
-                    ),
-                    (
-                        5,
-                        Root::View {
-                            srv: true,
-                            data: root_srv.clone(),
-                        },
-                    ),
-                    (6, table(false, 9)),
-                ]),
+                &dispatch_on(
+                    &views,
+                    vec![
+                        (0, Root::Constants(k.to_vec())),
+                        (1, table(false, 1)),
+                        (2, table(true, 1)),
+                        (3, table(false, 5)),
+                        (
+                            4,
+                            Root::View {
+                                srv: false,
+                                data: root_cbv.clone(),
+                            },
+                        ),
+                        (
+                            5,
+                            Root::View {
+                                srv: true,
+                                data: root_srv.clone(),
+                            },
+                        ),
+                        (6, table(false, 9)),
+                    ],
+                ),
             )
             .unwrap();
         let mismatch = ours

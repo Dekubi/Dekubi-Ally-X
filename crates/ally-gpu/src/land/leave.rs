@@ -14,7 +14,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 fn ranges() -> &'static [(usize, usize)] {
     static RANGES: OnceLock<Vec<(usize, usize)>> = OnceLock::new();
     RANGES.get_or_init(|| {
-        let Some(path) = std::env::var_os("DEKUBI_LAND_LEAVE").filter(|p| !p.is_empty() && p != "0") else {
+        let Some(path) =
+            std::env::var_os("DEKUBI_LAND_LEAVE").filter(|p| !p.is_empty() && p != "0")
+        else {
             return Vec::new();
         };
         let text = match std::fs::read_to_string(&path) {
@@ -79,7 +81,10 @@ pub(super) fn log(frames: f64) {
     if !on() {
         return;
     }
-    let n: Vec<f64> = LEFT.iter().map(|c| c.swap(0, Ordering::Relaxed) as f64 / frames).collect();
+    let n: Vec<f64> = LEFT
+        .iter()
+        .map(|c| c.swap(0, Ordering::Relaxed) as f64 / frames)
+        .collect();
     tracing::info!(
         "pieces left on the card per frame (DEKUBI_LAND_LEAVE): {:.0}, {:.2} MB not fetched or landed",
         n[0],
@@ -91,7 +96,9 @@ pub(super) fn log(frames: f64) {
 mod tests {
     #[test]
     fn a_list_reads_as_the_census_prints_it() {
-        let list = super::parse("# from lr2\n0x97d500000+0x100000 12/12, 0x97d580000+0x100000\nnot a range\n0xaeb000000+0x0\n");
+        let list = super::parse(
+            "# from lr2\n0x97d500000+0x100000 12/12, 0x97d580000+0x100000\nnot a range\n0xaeb000000+0x0\n",
+        );
         assert_eq!(list, vec![(0x97d500000, 0x97d680000)]);
     }
 }

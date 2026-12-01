@@ -79,33 +79,53 @@ struct Rig {
 
 impl Rig {
     fn new(host: &Host) -> windows::core::Result<Rig> {
-        let code = compile(SHADER, windows::core::s!("main"), windows::core::s!("cs_5_1"))?;
-        let small = host.uav_buffer(1 << 16).ok_or_else(windows::core::Error::empty)?;
+        let code = compile(
+            SHADER,
+            windows::core::s!("main"),
+            windows::core::s!("cs_5_1"),
+        )?;
+        let small = host
+            .uav_buffer(1 << 16)
+            .ok_or_else(windows::core::Error::empty)?;
         // SAFETY: plain object creation on the host's device; the shader's
         // bytes hold its root signature.
         unsafe {
             let device = &host.device;
-            let queue: ID3D12CommandQueue = device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC {
-                Type: D3D12_COMMAND_LIST_TYPE_DIRECT,
-                ..Default::default()
-            })?;
-            let allocator: ID3D12CommandAllocator = device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)?;
-            let list: ID3D12GraphicsCommandList = device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, None)?;
+            let queue: ID3D12CommandQueue =
+                device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC {
+                    Type: D3D12_COMMAND_LIST_TYPE_DIRECT,
+                    ..Default::default()
+                })?;
+            let allocator: ID3D12CommandAllocator =
+                device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)?;
+            let list: ID3D12GraphicsCommandList =
+                device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, None)?;
             list.Close()?;
             let root: ID3D12RootSignature = device.CreateRootSignature(0, &code)?;
-            let pipeline: ID3D12PipelineState = device.CreateComputePipelineState(&D3D12_COMPUTE_PIPELINE_STATE_DESC {
-                pRootSignature: std::mem::transmute_copy(&root),
-                CS: D3D12_SHADER_BYTECODE { pShaderBytecode: code.as_ptr().cast(), BytecodeLength: code.len() },
-                ..Default::default()
-            })?;
+            let pipeline: ID3D12PipelineState =
+                device.CreateComputePipelineState(&D3D12_COMPUTE_PIPELINE_STATE_DESC {
+                    pRootSignature: std::mem::transmute_copy(&root),
+                    CS: D3D12_SHADER_BYTECODE {
+                        pShaderBytecode: code.as_ptr().cast(),
+                        BytecodeLength: code.len(),
+                    },
+                    ..Default::default()
+                })?;
             let mut stamps: Option<ID3D12QueryHeap> = None;
             device.CreateQueryHeap(
-                &D3D12_QUERY_HEAP_DESC { Type: D3D12_QUERY_HEAP_TYPE_TIMESTAMP, Count: 2, NodeMask: 0 },
+                &D3D12_QUERY_HEAP_DESC {
+                    Type: D3D12_QUERY_HEAP_TYPE_TIMESTAMP,
+                    Count: 2,
+                    NodeMask: 0,
+                },
                 &mut stamps,
             )?;
             let mut back: Option<ID3D12Resource> = None;
             device.CreateCommittedResource(
-                &D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_READBACK, ..Default::default() },
+                &D3D12_HEAP_PROPERTIES {
+                    Type: D3D12_HEAP_TYPE_READBACK,
+                    ..Default::default()
+                },
                 D3D12_HEAP_FLAG_NONE,
                 &D3D12_RESOURCE_DESC {
                     Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
@@ -113,7 +133,10 @@ impl Rig {
                     Height: 1,
                     DepthOrArraySize: 1,
                     MipLevels: 1,
-                    SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                    SampleDesc: DXGI_SAMPLE_DESC {
+                        Count: 1,
+                        Quality: 0,
+                    },
                     Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
                     ..Default::default()
                 },
@@ -150,7 +173,11 @@ impl Rig {
             let list = &self.list;
             list.SetComputeRootSignature(&self.root);
             list.SetPipelineState(&self.pipeline);
-            let (from, to) = if stores { (&self.small, buffer) } else { (buffer, &self.small) };
+            let (from, to) = if stores {
+                (&self.small, buffer)
+            } else {
+                (buffer, &self.small)
+            };
             list.SetComputeRootShaderResourceView(0, from.GetGPUVirtualAddress());
             list.SetComputeRootUnorderedAccessView(1, to.GetGPUVirtualAddress());
             let constants = [GROUPS * 64, u32::from(stores)];
@@ -160,7 +187,14 @@ impl Rig {
                 list.Dispatch(GROUPS, GROUPS, 1);
             }
             list.EndQuery(&self.stamps, D3D12_QUERY_TYPE_TIMESTAMP, 1);
-            list.ResolveQueryData(&self.stamps, D3D12_QUERY_TYPE_TIMESTAMP, 0, 2, &self.back, 0);
+            list.ResolveQueryData(
+                &self.stamps,
+                D3D12_QUERY_TYPE_TIMESTAMP,
+                0,
+                2,
+                &self.back,
+                0,
+            );
             list.Close()?;
             self.queue.ExecuteCommandLists(&[Some(list.cast()?)]);
             self.sent += 1;
@@ -216,7 +250,11 @@ fn architecture(host: &Host) -> Option<(bool, bool)> {
     // SAFETY: a plain query into a struct of its own size.
     unsafe {
         host.device
-            .CheckFeatureSupport(D3D12_FEATURE_ARCHITECTURE, (&raw mut data).cast(), size_of_val(&data) as u32)
+            .CheckFeatureSupport(
+                D3D12_FEATURE_ARCHITECTURE,
+                (&raw mut data).cast(),
+                size_of_val(&data) as u32,
+            )
             .ok()?;
     }
     Some((data.UMA.as_bool(), data.CacheCoherentUMA.as_bool()))
@@ -274,7 +312,11 @@ fn shader_reads_and_stores_by_where_a_buffer_lies() {
                 (true, false) => "one pool for the CPU and the card, not cache coherent",
                 (true, true) => "one pool for the CPU and the card, cache coherent",
             },
-            if host.mapped_card_memory() { "yes" } else { "no" }
+            if host.mapped_card_memory() {
+                "yes"
+            } else {
+                "no"
+            }
         ),
         None => eprintln!("the host does not say what its memory is"),
     }
@@ -296,7 +338,9 @@ fn shader_reads_and_stores_by_where_a_buffer_lies() {
                 eprintln!("  {name:<44} shaders read {reads:>7.1} GB/s, store {stores:>7.1} GB/s");
                 rates.push((name, reads, stores));
             }
-            (reads, stores) => eprintln!("  {name:<44} failed: {:?} {:?}", reads.err(), stores.err()),
+            (reads, stores) => {
+                eprintln!("  {name:<44} failed: {:?} {:?}", reads.err(), stores.err())
+            }
         }
     };
     // The PC's memory, as a host copy has it; its pages written first, so
@@ -306,7 +350,11 @@ fn shader_reads_and_stores_by_where_a_buffer_lies() {
         buffer
     });
     measure("the PC's memory (a host copy, pool L0)", pc, &mut rig);
-    measure("the card's memory (the card's side of a copy)", host.uav_buffer(SIZE), &mut rig);
+    measure(
+        "the card's memory (the card's side of a copy)",
+        host.uav_buffer(SIZE),
+        &mut rig,
+    );
     let mapped = host.mapped_card_buffer(SIZE, true).map(|(buffer, data)| {
         cpu_side("card memory the CPU maps", data);
         buffer
@@ -319,5 +367,9 @@ fn shader_reads_and_stores_by_where_a_buffer_lies() {
             card.2 / pc.2.max(1e-9)
         );
     }
-    assert_eq!(u64::from(GROUPS) * u64::from(GROUPS) * 64 * EACH, SIZE, "every thread has its 64 bytes");
+    assert_eq!(
+        u64::from(GROUPS) * u64::from(GROUPS) * 64 * EACH,
+        SIZE,
+        "every thread has its 64 bytes"
+    );
 }

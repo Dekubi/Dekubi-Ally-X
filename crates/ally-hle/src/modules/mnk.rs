@@ -222,7 +222,11 @@ fn config() -> Option<Arc<Bindings>> {
 /// after a file that did not read: a typo in `bindings.ini` turned mouse and keyboard off at
 /// the start, and KEY BINDINGS, which writes the line picked over it ("USED AT ONCE"), was
 /// never read again until a restart. A file that no longer reads keeps the last bindings.
-fn refresh<B>(state: &mut (u32, Option<Option<Arc<B>>>), changed: u32, load: impl FnOnce() -> Option<B>) -> Option<Arc<B>> {
+fn refresh<B>(
+    state: &mut (u32, Option<Option<Arc<B>>>),
+    changed: u32,
+    load: impl FnOnce() -> Option<B>,
+) -> Option<Arc<B>> {
     match &state.1 {
         None => *state = (changed, Some(load().map(Arc::new))),
         Some(_) if state.0 != changed => {
@@ -251,7 +255,10 @@ struct Mouse {
 }
 fn mouse() -> std::sync::MutexGuard<'static, Mouse> {
     static STATE: OnceLock<Mutex<Mouse>> = OnceLock::new();
-    STATE.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
+    STATE
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
 }
 
 // Sample cursor displacement on the input polling thread, independently of frame delivery.
@@ -433,15 +440,30 @@ mod tests {
     #[test]
     fn bindings_are_read_again_after_a_write_even_after_a_file_that_did_not_read() {
         let mut state = (0, None);
-        assert!(refresh(&mut state, 0, || parse("RT = LeftClick").ok()).is_none(), "a typo: off");
-        assert!(refresh(&mut state, 0, || -> Option<Bindings> { panic!("read again with no write") }).is_none());
+        assert!(
+            refresh(&mut state, 0, || parse("RT = LeftClick").ok()).is_none(),
+            "a typo: off"
+        );
+        assert!(
+            refresh(&mut state, 0, || -> Option<Bindings> {
+                panic!("read again with no write")
+            })
+            .is_none()
+        );
         // KEY BINDINGS set the line: read again, and in use at once
-        let fixed = refresh(&mut state, 1, || parse("RT = Mouse1").ok()).expect("read again after the write");
+        let fixed = refresh(&mut state, 1, || parse("RT = Mouse1").ok())
+            .expect("read again after the write");
         assert_eq!(fixed.axes[1], [1]);
         // a later write that does not read keeps them
-        let kept = refresh(&mut state, 2, || parse("RT = LeftClick").ok()).expect("the last bindings kept");
+        let kept = refresh(&mut state, 2, || parse("RT = LeftClick").ok())
+            .expect("the last bindings kept");
         assert_eq!(kept.axes[1], [1]);
-        assert!(refresh(&mut state, 2, || -> Option<Bindings> { panic!("read again with no write") }).is_some());
+        assert!(
+            refresh(&mut state, 2, || -> Option<Bindings> {
+                panic!("read again with no write")
+            })
+            .is_some()
+        );
     }
 
     #[test]

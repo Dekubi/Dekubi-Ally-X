@@ -202,7 +202,7 @@ static VTABLE: Methods<17> = with_spare([
     space_info as *const (),       // 0x28
     prompt_for_space as *const (), // 0x30
     prompt_result as *const (),    // 0x38
-    missing::<8> as *const (), // 0x40 XPersistentLocalStorageMountForPackage
+    missing::<8> as *const (),     // 0x40 XPersistentLocalStorageMountForPackage
 ]);
 
 #[cfg(test)]

@@ -29,7 +29,9 @@ impl Lower<'_> {
         }
         let index = self.heap_index(site, first, false)?;
         let (index, bounded) = self.raw_twin(src, index, false, props);
-        let h = self.s.heap_handle_at(self.cur, index, false, true, props, bounded);
+        let h = self
+            .s
+            .heap_handle_at(self.cur, index, false, true, props, bounded);
         self.s.nonuniform_handles -= 1;
         Ok(h)
     }

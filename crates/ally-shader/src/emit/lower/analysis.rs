@@ -3,8 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::{
-    MASK_ELSEWHERE, NEEDS, PAIR_MEETINGS, Why, has_memory_or_export_side_effect,
-    reads_mask_as_data,
+    MASK_ELSEWHERE, NEEDS, PAIR_MEETINGS, Why, has_memory_or_export_side_effect, reads_mask_as_data,
 };
 use crate::gfx10::{Fields, NULL, Operand};
 use crate::ir::{EXEC, Exit, Inst, Program, Reg, Value};
@@ -40,7 +39,9 @@ pub(in crate::emit) fn once_per_thread(st: &Structured) -> Option<Vec<bool>> {
     for (b, e) in st.exits.iter().enumerate() {
         match *e {
             LaneExit::Jump(t) => succ[b].push(t),
-            LaneExit::Branch { taken, not_taken, .. } => {
+            LaneExit::Branch {
+                taken, not_taken, ..
+            } => {
                 succ[b].push(taken);
                 succ[b].push(not_taken);
             }
@@ -62,7 +63,9 @@ pub(in crate::emit) fn once_per_thread(st: &Structured) -> Option<Vec<bool>> {
         }
         seen
     };
-    let ends: Vec<usize> = (0..n).filter(|&b| matches!(st.exits[b], LaneExit::End)).collect();
+    let ends: Vec<usize> = (0..n)
+        .filter(|&b| matches!(st.exits[b], LaneExit::End))
+        .collect();
     Some(
         (0..n)
             .map(|b| {
@@ -114,7 +117,9 @@ fn control_regions(st: &Structured, skip_wide: bool) -> Option<Vec<(usize, Vec<b
     for (b, e) in st.exits.iter().enumerate() {
         match *e {
             LaneExit::Jump(t) => succ[b].push(t),
-            LaneExit::Branch { taken, not_taken, .. } => {
+            LaneExit::Branch {
+                taken, not_taken, ..
+            } => {
                 succ[b].push(taken);
                 succ[b].push(not_taken);
             }
@@ -125,7 +130,17 @@ fn control_regions(st: &Structured, skip_wide: bool) -> Option<Vec<(usize, Vec<b
     // post-dominators (bitsets; a virtual exit after every End)
     let words = n.div_ceil(64);
     let full = vec![u64::MAX; words];
-    let mut pdom: Vec<Vec<u64>> = (0..n).map(|b| if succ[b].is_empty() { let mut v = vec![0; words]; v[b / 64] |= 1 << (b % 64); v } else { full.clone() }).collect();
+    let mut pdom: Vec<Vec<u64>> = (0..n)
+        .map(|b| {
+            if succ[b].is_empty() {
+                let mut v = vec![0; words];
+                v[b / 64] |= 1 << (b % 64);
+                v
+            } else {
+                full.clone()
+            }
+        })
+        .collect();
     let mut changed = true;
     while changed {
         changed = false;
@@ -148,10 +163,16 @@ fn control_regions(st: &Structured, skip_wide: bool) -> Option<Vec<(usize, Vec<b
     }
     let mut regions = Vec::new();
     for (d, e) in st.exits.iter().enumerate() {
-        let LaneExit::Branch { when, .. } = *e else { continue };
+        let LaneExit::Branch { when, .. } = *e else {
+            continue;
+        };
         // (a branch each host wave takes for itself separates the halves of a console wave)
         if st.wide.contains(&d) && !st.host_wide.contains(&d) && skip_wide
-            || st.bools.support(when).iter().all(|a| matches!(a, Atom::Uniform(_)))
+            || st
+                .bools
+                .support(when)
+                .iter()
+                .all(|a| matches!(a, Atom::Uniform(_)))
         {
             continue; // a wave-wide or uniform branch: all lanes go the same way
         }
@@ -177,7 +198,10 @@ fn control_regions(st: &Structured, skip_wide: bool) -> Option<Vec<(usize, Vec<b
 pub(in crate::emit) fn branches_around(st: &Structured, needs: &[usize]) -> Option<Vec<usize>> {
     let mut out = Vec::new();
     for (d, region) in lane_regions(st)? {
-        if needs.iter().any(|&b| region.get(b).copied().unwrap_or(false)) {
+        if needs
+            .iter()
+            .any(|&b| region.get(b).copied().unwrap_or(false))
+        {
             st.wave_any.get(d).copied().flatten()?;
             out.push(d);
         }
@@ -192,7 +216,10 @@ pub(in crate::emit) fn branches_around(st: &Structured, needs: &[usize]) -> Opti
 pub(in crate::emit) fn loop_branches(p: &Program, st: &Structured) -> HashSet<usize> {
     let n = p.blocks.len();
     let mut rpo = vec![usize::MAX; n];
-    for (i, b) in crate::ir::reverse_postorder(&p.blocks).into_iter().enumerate() {
+    for (i, b) in crate::ir::reverse_postorder(&p.blocks)
+        .into_iter()
+        .enumerate()
+    {
         rpo[b] = i;
     }
     let succ = |b: usize| -> Vec<usize> {
@@ -214,13 +241,30 @@ pub(in crate::emit) fn loop_branches(p: &Program, st: &Structured) -> HashSet<us
                     continue;
                 }
                 body[b] = true;
-                stack.extend(p.blocks[b].preds.iter().copied().filter(|&q| rpo[q] != usize::MAX));
+                stack.extend(
+                    p.blocks[b]
+                        .preds
+                        .iter()
+                        .copied()
+                        .filter(|&q| rpo[q] != usize::MAX),
+                );
             }
             for b in (0..n).filter(|&b| body[b]) {
-                let LaneExit::Branch { when, taken, not_taken } = st.exits[b] else { continue };
+                let LaneExit::Branch {
+                    when,
+                    taken,
+                    not_taken,
+                } = st.exits[b]
+                else {
+                    continue;
+                };
                 let leaves = !body[taken] || !body[not_taken] || b == latch;
                 let per_lane = !st.wide.contains(&b)
-                    && !st.bools.support(when).iter().all(|a| matches!(a, Atom::Uniform(_)));
+                    && !st
+                        .bools
+                        .support(when)
+                        .iter()
+                        .all(|a| matches!(a, Atom::Uniform(_)));
                 if leaves && per_lane && st.wave_any.get(b).copied().flatten().is_some() {
                     out.insert(b);
                 }
@@ -233,8 +277,7 @@ pub(in crate::emit) fn loop_branches(p: &Program, st: &Structured) -> HashSet<us
 /// Whether accesses outside a program's own shared memory are done as the console does them
 /// (reads give 0, writes are dropped; `DEKUBI_LDS_BOUNDS=0`: taken as inside, as before).
 pub(super) fn lds_bounds() -> bool {
-    !std::env::var("DEKUBI_LDS_BOUNDS").is_ok_and(|v| v.trim() == "0")
-        && !lds_bounds_exempt()
+    !std::env::var("DEKUBI_LDS_BOUNDS").is_ok_and(|v| v.trim() == "0") && !lds_bounds_exempt()
 }
 
 /// Mesh programs take every LDS dword as inside with `DEKUBI_LDS_MESH_FREE=1`. The console gives
@@ -256,12 +299,30 @@ pub(super) fn lds_mesh_free() -> bool {
 /// without them anywhere, the submitting thread waited 71 ms a frame for the card (median, RTX
 /// 5080; about 1 ms with them) and the frame rate halved.
 const FACE_PROGRAMS: [&str; 25] = [
-    "38a65783327c30b6", "60c4f9d76c3aed89", "3eed5349508763fb", "25c0eac2493ca478",
-    "f8425d3c03df62a0", "44679bc29abcf17a", "d603b4c3b6505026", "3931481a3e2ff49f",
-    "7031554d409c394f", "e72489e94f2e167a", "e52a6557e730c889", "c41ee78453b1eed8",
-    "fcbb2e25040a325b", "24a83bd1f400880f", "6b1ec09dad51d662", "95efe597345a9e17",
-    "e45172602f6280b6", "0709e8356abd9082", "e4576c6eca0f8ce3", "6831220e1ed5878f",
-    "433e7b2c5496ceea", "7de0f9db96ddd295", "3d65925d7cd4a39a", "7ae4af7c4309b836",
+    "38a65783327c30b6",
+    "60c4f9d76c3aed89",
+    "3eed5349508763fb",
+    "25c0eac2493ca478",
+    "f8425d3c03df62a0",
+    "44679bc29abcf17a",
+    "d603b4c3b6505026",
+    "3931481a3e2ff49f",
+    "7031554d409c394f",
+    "e72489e94f2e167a",
+    "e52a6557e730c889",
+    "c41ee78453b1eed8",
+    "fcbb2e25040a325b",
+    "24a83bd1f400880f",
+    "6b1ec09dad51d662",
+    "95efe597345a9e17",
+    "e45172602f6280b6",
+    "0709e8356abd9082",
+    "e4576c6eca0f8ce3",
+    "6831220e1ed5878f",
+    "433e7b2c5496ceea",
+    "7de0f9db96ddd295",
+    "3d65925d7cd4a39a",
+    "7ae4af7c4309b836",
     "e4a7e088c7780ce8",
 ];
 
@@ -300,12 +361,27 @@ pub fn with_program<T>(hash: &str, f: impl FnOnce() -> T) -> T {
 /// in the wave-wide form they wrote garbage colour into every glossy surface (green floors, glitter in
 /// windows, 2026-11-28); left without it, as before that form, reflections are right.
 const WIDE_SKIP_DEFAULT: [&str; 20] = [
-    "068786c4b7e04851", "0ffd3b911e35e7d0", "1069ceb574bc92ca", "34992f2b65a789a5", "3c9d23fa83d63d43",
-    "4031c6c05fa7ec48", "441c0b3940ddfa2d", "6547aeeef562cc81", "7168dd781ca7efb9", "71883e40620a567a",
-    "780546beec578f2c", "81c535cf85fd9fd5", "cdaa46da629ca631",
+    "068786c4b7e04851",
+    "0ffd3b911e35e7d0",
+    "1069ceb574bc92ca",
+    "34992f2b65a789a5",
+    "3c9d23fa83d63d43",
+    "4031c6c05fa7ec48",
+    "441c0b3940ddfa2d",
+    "6547aeeef562cc81",
+    "7168dd781ca7efb9",
+    "71883e40620a567a",
+    "780546beec578f2c",
+    "81c535cf85fd9fd5",
+    "cdaa46da629ca631",
     // The indirect light's screen probes.
-    "0f9382de73901605", "5964b734c70b91eb", "be1e7049f0bd75d0", "c44697c4f620d86e", "ca91c1392fd098a4",
-    "d5f6125b52723fc9", "f76abe011ea678b3",
+    "0f9382de73901605",
+    "5964b734c70b91eb",
+    "be1e7049f0bd75d0",
+    "c44697c4f620d86e",
+    "ca91c1392fd098a4",
+    "d5f6125b52723fc9",
+    "f76abe011ea678b3",
 ];
 
 /// Whether the program being translated ([`with_program`]) is one of
@@ -321,10 +397,11 @@ pub(in crate::emit) fn wide_fallback_skipped() -> bool {
             .filter(|h| !h.is_empty())
             .collect(),
     });
-    !list.is_empty() && PROGRAM.with(|p| {
-        let p = p.borrow();
-        !p.is_empty() && list.iter().any(|h| p.starts_with(h.as_str()))
-    })
+    !list.is_empty()
+        && PROGRAM.with(|p| {
+            let p = p.borrow();
+            !p.is_empty() && list.iter().any(|h| p.starts_with(h.as_str()))
+        })
 }
 
 /// The programs given the LDS last resort (`lds::with_last_resort`) when the analysis refuses
@@ -338,7 +415,12 @@ pub(in crate::emit) fn last_resort_wanted() -> bool {
     // `None`: every refused program.
     static LIST: std::sync::OnceLock<Option<Vec<String>>> = std::sync::OnceLock::new();
     let list = LIST.get_or_init(|| match std::env::var("DEKUBI_LDS_LAST_RESORT") {
-        Err(_) => Some(LAST_RESORT_DEFAULT.iter().map(|h| (*h).to_owned()).collect()),
+        Err(_) => Some(
+            LAST_RESORT_DEFAULT
+                .iter()
+                .map(|h| (*h).to_owned())
+                .collect(),
+        ),
         Ok(v) if v.trim() == "1" => None,
         Ok(v) => Some(
             v.split([',', '+'])
@@ -359,7 +441,6 @@ pub(in crate::emit) fn last_resort_wanted() -> bool {
     }
 }
 
-
 fn lds_bounds_exempt() -> bool {
     static LIST: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     let list = LIST.get_or_init(|| match std::env::var("DEKUBI_LDS_BOUNDS_EXEMPT") {
@@ -373,10 +454,11 @@ fn lds_bounds_exempt() -> bool {
     if list.iter().any(|h| h == "all") {
         return true;
     }
-    !list.is_empty() && PROGRAM.with(|p| {
-        let p = p.borrow();
-        !p.is_empty() && list.iter().any(|h| p.starts_with(h.as_str()))
-    })
+    !list.is_empty()
+        && PROGRAM.with(|p| {
+            let p = p.borrow();
+            !p.is_empty() && list.iter().any(|h| p.starts_with(h.as_str()))
+        })
 }
 
 /// Whether a refusal is of code that needs every lane of the wave where it stands (two host
@@ -422,8 +504,10 @@ pub(super) fn lane_uniform(
     let mut same: HashSet<Value> = HashSet::new();
     let loads = uniform_loads_on();
     let writes = |inst: &Inst| {
-        matches!(inst.fields, Fields::Buffer { .. } | Fields::Image { .. } | Fields::Flat { .. })
-            && (inst.name().contains("store") || inst.name().contains("atomic"))
+        matches!(
+            inst.fields,
+            Fields::Buffer { .. } | Fields::Image { .. } | Fields::Flat { .. }
+        ) && (inst.name().contains("store") || inst.name().contains("atomic"))
     };
     // other waves of the dispatch write too, between the two halves' loads: a load counts only
     // from a table slot no write of the program takes its descriptor from
@@ -436,9 +520,17 @@ pub(super) fn lane_uniform(
         }
     }
     let slot = |inst: &Inst, rsrc: &Operand| {
-        let Operand::Scalar { code, .. } = *rsrc else { return None };
+        let Operand::Scalar { code, .. } = *rsrc else {
+            return None;
+        };
         let &(def, at) = defs.get(&inst.read(Reg::S(code))?)?;
-        let Fields::Smem { base: Operand::Scalar { code: base, .. }, offset, soffset, .. } = def.fields else {
+        let Fields::Smem {
+            base: Operand::Scalar { code: base, .. },
+            offset,
+            soffset,
+            ..
+        } = def.fields
+        else {
             return None;
         };
         if !def.name().starts_with("s_load") && !def.name().starts_with("s_buffer_load") {
@@ -448,11 +540,21 @@ pub(super) fn lane_uniform(
             Operand::Scalar { code, .. } if code != NULL => def.read(Reg::S(code)),
             _ => None,
         };
-        Some((def.read(Reg::S(base)), def.read(Reg::S(base + 1)), offset + at, soffset))
+        Some((
+            def.read(Reg::S(base)),
+            def.read(Reg::S(base + 1)),
+            offset + at,
+            soffset,
+        ))
     };
     let mut slots = Vec::new();
     let mut blind = false;
-    for inst in p.blocks.iter().flat_map(|b| &b.insts).filter(|inst| loads && writes(inst)) {
+    for inst in p
+        .blocks
+        .iter()
+        .flat_map(|b| &b.insts)
+        .filter(|inst| loads && writes(inst))
+    {
         match &inst.fields {
             Fields::Buffer { rsrc, .. } | Fields::Image { rsrc, .. } => match slot(inst, rsrc) {
                 Some(s) => slots.push(s),
@@ -467,7 +569,8 @@ pub(super) fn lane_uniform(
     while loads {
         let mut more = false;
         for &b in &order {
-            let w = p.blocks[b].preds.iter().any(|&q| wrote[q]) || p.blocks[b].insts.iter().any(writes);
+            let w =
+                p.blocks[b].preds.iter().any(|&q| wrote[q]) || p.blocks[b].insts.iter().any(writes);
             if w && !wrote[b] {
                 wrote[b] = true;
                 more = true;
@@ -479,7 +582,10 @@ pub(super) fn lane_uniform(
     }
     for b in order {
         let block = &p.blocks[b];
-        let whole = block.preds.iter().all(|&q| all.get(q).copied().unwrap_or(false));
+        let whole = block
+            .preds
+            .iter()
+            .all(|&q| all.get(q).copied().unwrap_or(false));
         let mut dirty = block.preds.iter().any(|&q| wrote[q]);
         for phi in &block.phis {
             if matches!(phi.reg, Reg::V(_)) && whole && phi.args.iter().all(|a| same.contains(a)) {
@@ -513,7 +619,9 @@ pub(super) fn lane_uniform(
                             let read: Vec<Value> = inst
                                 .reads
                                 .iter()
-                                .filter(|r| matches!(r.0, Reg::V(x) if x >= reg && (whole || x < end)))
+                                .filter(
+                                    |r| matches!(r.0, Reg::V(x) if x >= reg && (whole || x < end)),
+                                )
                                 .map(|r| r.1)
                                 .collect();
                             !read.is_empty() && read.iter().all(|x| same.contains(x))
@@ -521,7 +629,8 @@ pub(super) fn lane_uniform(
                         // a scalar is one value; a lane mask is not, unless a compare of such values made it
                         Operand::Scalar { code, dwords } if code != NULL => {
                             (code..code.saturating_add(dwords)).all(|c| {
-                                inst.read(Reg::S(c)).is_none_or(|x| !is_mask(x) || same.contains(&x))
+                                inst.read(Reg::S(c))
+                                    .is_none_or(|x| !is_mask(x) || same.contains(&x))
                             })
                         }
                         _ => true,
@@ -544,13 +653,22 @@ pub(super) fn lane_uniform(
                 }
                 // the two host waves of a console wave load at different times: the same bytes
                 // only from a slot nothing here writes, before this wave's own writes, not glc
-                Fields::Buffer { addr, rsrc, soffset, offen, idxen, lds: false, tfe: false, cache, .. }
-                    if loads
-                        && !wrote_before
-                        && !cache.glc
-                        && !blind
-                        && name.starts_with("buffer_load")
-                        && slot(inst, rsrc).is_some_and(|s| !slots.contains(&s)) =>
+                Fields::Buffer {
+                    addr,
+                    rsrc,
+                    soffset,
+                    offen,
+                    idxen,
+                    lds: false,
+                    tfe: false,
+                    cache,
+                    ..
+                } if loads
+                    && !wrote_before
+                    && !cache.glc
+                    && !blind
+                    && name.starts_with("buffer_load")
+                    && slot(inst, rsrc).is_some_and(|s| !slots.contains(&s)) =>
                 {
                     let mut ops = vec![*rsrc, *soffset];
                     if *offen || *idxen {
@@ -569,7 +687,8 @@ pub(super) fn lane_uniform(
                         }
                         Operand::Scalar { code, dwords } if code != NULL => {
                             (code..code.saturating_add(dwords)).all(|c| {
-                                inst.read(Reg::S(c)).is_none_or(|x| !is_mask(x) || same.contains(&x))
+                                inst.read(Reg::S(c))
+                                    .is_none_or(|x| !is_mask(x) || same.contains(&x))
                             })
                         }
                         _ => true,
@@ -625,7 +744,10 @@ enum Wave {
 // shortcut: `v_readfirstlane` of a value that differs between lanes is taken as it is (this
 // host wave's first lane), and a guarded write of a plain value over a wave-dependent one is
 // the only mix of old and new lanes that is looked at.
-pub(in crate::emit) fn wave_local(p: &Program, st: &Structured) -> Result<(), (usize, &'static str)> {
+pub(in crate::emit) fn wave_local(
+    p: &Program,
+    st: &Structured,
+) -> Result<(), (usize, &'static str)> {
     use crate::emit::wave::{Op, Shape};
     const FIRST: Why = "a wave's first-lane number used as data";
     const TOTAL: Why = "a count or sum over the wave used as data";
@@ -660,7 +782,10 @@ pub(in crate::emit) fn wave_local(p: &Program, st: &Structured) -> Result<(), (u
     };
     // One instruction outside a section: the kind of what it writes, and whether it is a
     // first lane's reservation.
-    let step = |inst: &Inst, kind: &HashMap<Value, Wave>, firsts: &mut HashSet<Value>| -> Result<(Wave, bool), Why> {
+    let step = |inst: &Inst,
+                kind: &HashMap<Value, Wave>,
+                firsts: &mut HashSet<Value>|
+     -> Result<(Wave, bool), Why> {
         let name = inst.name();
         let val = |op: &Operand| match *op {
             Operand::Vector { reg, .. } => inst.read(Reg::V(reg)),
@@ -676,7 +801,9 @@ pub(in crate::emit) fn wave_local(p: &Program, st: &Structured) -> Result<(), (u
                 }
                 o
             }
-            Fields::Buffer { data, .. } if name.contains("_atomic_") || name.contains("_store_") => {
+            Fields::Buffer { data, .. }
+                if name.contains("_atomic_") || name.contains("_store_") =>
+            {
                 data.iter().copied().collect()
             }
             _ => Vec::new(),
@@ -696,14 +823,20 @@ pub(in crate::emit) fn wave_local(p: &Program, st: &Structured) -> Result<(), (u
                 return Err(why(k));
             }
         }
-        let w = kinds.iter().copied().find(|&k| wild(k)).unwrap_or(Wave::Mixed);
+        let w = kinds
+            .iter()
+            .copied()
+            .find(|&k| wild(k))
+            .unwrap_or(Wave::Mixed);
         let sum = |k: Wave| k == Wave::Total(Op::AddU);
         let is_mask = |o: &Operand| {
             val(o).is_some_and(|v| st.masks.contains_key(&v) || st.highs.contains_key(&v))
         };
         let mut reserved = false;
         let out = match (name, &kinds[..]) {
-            ("s_ff1_i32_b64" | "s_ff1_i32_b32", _) if ops.first().is_some_and(is_mask) => Wave::First,
+            ("s_ff1_i32_b64" | "s_ff1_i32_b32", _) if ops.first().is_some_and(is_mask) => {
+                Wave::First
+            }
             ("s_bcnt1_i32_b64" | "s_bcnt1_i32_b32", _) if ops.first().is_some_and(is_mask) => {
                 Wave::Total(Op::AddU)
             }
@@ -718,7 +851,11 @@ pub(in crate::emit) fn wave_local(p: &Program, st: &Structured) -> Result<(), (u
             // nothing wave-dependent goes in; what derives from a reserved base stays marked
             _ if !kinds.iter().any(|&k| wild(k)) => {
                 let derives = matches!(inst.fields, Fields::Valu(_) | Fields::Sop { .. });
-                if derives && kinds.contains(&Wave::Base) { Wave::Base } else { Wave::Plain }
+                if derives && kinds.contains(&Wave::Base) {
+                    Wave::Base
+                } else {
+                    Wave::Plain
+                }
             }
             ("v_mov_b32" | "s_mov_b32", [k]) => *k,
             ("v_cmp_eq_i32" | "v_cmp_eq_u32" | "v_cmpx_eq_i32" | "v_cmpx_eq_u32", [a, b]) => {
@@ -744,7 +881,9 @@ pub(in crate::emit) fn wave_local(p: &Program, st: &Structured) -> Result<(), (u
             }
             ("v_add_nc_u32" | "s_add_i32", [a, b]) => match (*a, *b) {
                 (Wave::Prefix, Wave::Base) | (Wave::Base, Wave::Prefix) => Wave::Base,
-                (Wave::Prefix, Wave::Plain | Wave::Prefix) | (Wave::Plain, Wave::Prefix) => Wave::Prefix,
+                (Wave::Prefix, Wave::Plain | Wave::Prefix) | (Wave::Plain, Wave::Prefix) => {
+                    Wave::Prefix
+                }
                 (x, y) if sum(x) && sum(y) => x,
                 _ => return Err(why(w)),
             },
@@ -764,7 +903,11 @@ pub(in crate::emit) fn wave_local(p: &Program, st: &Structured) -> Result<(), (u
                 *x
             }
             ("v_lshl_add_u32", [Wave::Prefix, Wave::Plain, c]) if !wild(*c) => {
-                if *c == Wave::Base { Wave::Base } else { Wave::Prefix }
+                if *c == Wave::Base {
+                    Wave::Base
+                } else {
+                    Wave::Prefix
+                }
             }
             // the reservation: the first lane adds its wave's total to a shared counter
             (_, [Wave::Total(op)]) if name.contains("_atomic_") => {
@@ -789,9 +932,14 @@ pub(in crate::emit) fn wave_local(p: &Program, st: &Structured) -> Result<(), (u
         };
         Ok((out, reserved))
     };
-    let sections: Vec<_> = (0..p.blocks.len()).map(|b| crate::emit::wave::sections(p, b)).collect();
+    let sections: Vec<_> = (0..p.blocks.len())
+        .map(|b| crate::emit::wave::sections(p, b))
+        .collect();
     let order = crate::ir::reverse_postorder(&p.blocks);
-    let pass = |kind: &mut HashMap<Value, Wave>, firsts: &mut HashSet<Value>, check: bool| -> Result<(), (usize, Why)> {
+    let pass = |kind: &mut HashMap<Value, Wave>,
+                firsts: &mut HashSet<Value>,
+                check: bool|
+     -> Result<(), (usize, Why)> {
         for &b in &order {
             let block = &p.blocks[b];
             for phi in &block.phis {
@@ -820,14 +968,20 @@ pub(in crate::emit) fn wave_local(p: &Program, st: &Structured) -> Result<(), (u
                             Some(&Shape::Active(op, src, mask, _)) => match of(kind, Some(src)) {
                                 Wave::Plain | Wave::Base => Wave::Total(op),
                                 // the first lane's own sum of a total is that total
-                                Wave::Total(o) if o == op && first_mask(firsts, Some(mask)) => Wave::Total(op),
+                                Wave::Total(o) if o == op && first_mask(firsts, Some(mask)) => {
+                                    Wave::Total(op)
+                                }
                                 _ => Wave::Mixed,
                             },
-                            Some(&Shape::Prefix(Op::AddU, src, mask, _, _)) => match of(kind, Some(src)) {
-                                Wave::Plain | Wave::Base => Wave::Prefix,
-                                Wave::Total(Op::AddU) if first_mask(firsts, Some(mask)) => Wave::Prefix,
-                                _ => Wave::Mixed,
-                            },
+                            Some(&Shape::Prefix(Op::AddU, src, mask, _, _)) => {
+                                match of(kind, Some(src)) {
+                                    Wave::Plain | Wave::Base => Wave::Prefix,
+                                    Wave::Total(Op::AddU) if first_mask(firsts, Some(mask)) => {
+                                        Wave::Prefix
+                                    }
+                                    _ => Wave::Mixed,
+                                }
+                            }
                             Some(_) => Wave::Mixed,
                         };
                         put(kind, w, k);
@@ -843,7 +997,11 @@ pub(in crate::emit) fn wave_local(p: &Program, st: &Structured) -> Result<(), (u
                     Err(why) if check => return Err((inst.machine.offset, why)),
                     Err(_) => (Wave::Mixed, false),
                 };
-                if check && has_memory_or_export_side_effect(inst) && !reserved && first_mask(firsts, inst.read(Reg::S(EXEC))) {
+                if check
+                    && has_memory_or_export_side_effect(inst)
+                    && !reserved
+                    && first_mask(firsts, inst.read(Reg::S(EXEC)))
+                {
                     return Err((inst.machine.offset, EFFECT));
                 }
                 let guarded = st.guards[b][i].is_some();
@@ -851,7 +1009,11 @@ pub(in crate::emit) fn wave_local(p: &Program, st: &Structured) -> Result<(), (u
                     let mut kw = match r {
                         // "some lane is counted" keeps the count's kind; any other SCC is one bit of data
                         Reg::Scc if !name.starts_with("s_bcnt1") => {
-                            if wild(k) { Wave::Mixed } else { Wave::Plain }
+                            if wild(k) {
+                                Wave::Mixed
+                            } else {
+                                Wave::Plain
+                            }
                         }
                         _ => k,
                     };
@@ -859,7 +1021,10 @@ pub(in crate::emit) fn wave_local(p: &Program, st: &Structured) -> Result<(), (u
                     if guarded
                         && matches!(r, Reg::V(_))
                         && kw == Wave::Plain
-                        && matches!(of(kind, inst.read(r)), Wave::First | Wave::Total(_) | Wave::Prefix)
+                        && matches!(
+                            of(kind, inst.read(r)),
+                            Wave::First | Wave::Total(_) | Wave::Prefix
+                        )
                     {
                         kw = Wave::Mixed;
                     }
@@ -905,7 +1070,11 @@ pub(in crate::emit) fn wave_local(p: &Program, st: &Structured) -> Result<(), (u
 /// a wait for the group with a shared-memory fence; the fence alone with
 /// `DEKUBI_GROUP_SYNC=0` ([`crate::emit::group_sync`]).
 pub(super) fn meeting_mode() -> u32 {
-    if crate::emit::group_sync() == 0 { 8 } else { 1 | 8 }
+    if crate::emit::group_sync() == 0 {
+        8
+    } else {
+        1 | 8
+    }
 }
 
 /// LDS accesses of a console wave run as two host waves, where some sit in blocks that only
@@ -969,7 +1138,11 @@ pub(in crate::emit) fn lds_order(p: &crate::ir::Program, st: &Structured) -> Lds
     // pieces: per block, the barriers' places; piece k of block b lies after its k-th barrier
     let mut first = vec![0usize; n + 1];
     for b in 0..n {
-        let barriers = p.blocks[b].insts.iter().filter(|i| i.name() == "s_barrier").count();
+        let barriers = p.blocks[b]
+            .insts
+            .iter()
+            .filter(|i| i.name() == "s_barrier")
+            .count();
         first[b + 1] = first[b] + barriers + 1;
     }
     let pieces = first[n];
@@ -983,7 +1156,10 @@ pub(in crate::emit) fn lds_order(p: &crate::ir::Program, st: &Structured) -> Lds
                 k += 1;
                 continue;
             }
-            if !matches!(inst.fields, Fields::Ds { gds: false, .. }) || name.starts_with("ds_swizzle") || name.contains("permute") {
+            if !matches!(inst.fields, Fields::Ds { gds: false, .. })
+                || name.starts_with("ds_swizzle")
+                || name.contains("permute")
+            {
                 continue;
             }
             let kind = if name.starts_with("ds_read") {
@@ -998,7 +1174,9 @@ pub(in crate::emit) fn lds_order(p: &crate::ir::Program, st: &Structured) -> Lds
         let last = first[b + 1] - 1;
         let to: Vec<usize> = match st.exits[b] {
             LaneExit::Jump(t) => vec![t],
-            LaneExit::Branch { taken, not_taken, .. } => vec![taken, not_taken],
+            LaneExit::Branch {
+                taken, not_taken, ..
+            } => vec![taken, not_taken],
             LaneExit::End => Vec::new(),
             // (anywhere: every access stays ordered)
             LaneExit::Indirect => return LdsOrder::default(),
@@ -1036,7 +1214,12 @@ pub(in crate::emit) fn lds_order(p: &crate::ir::Program, st: &Structured) -> Lds
         let writes = near.iter().any(|a| a.2 == Kind::Write);
         let atomics = near.iter().any(|a| a.2 == Kind::Atomic);
         // (on a cycle, and nothing but atomics in it and in what leads to it)
-        if fwd[k] && (0..pieces).filter(|&x| x == k || bwd[x]).flat_map(|x| accesses[x].iter()).all(|a| a.2 == Kind::Atomic) {
+        if fwd[k]
+            && (0..pieces)
+                .filter(|&x| x == k || bwd[x])
+                .flat_map(|x| accesses[x].iter())
+                .all(|a| a.2 == Kind::Atomic)
+        {
             out.looped.extend(accesses[k].iter().map(|a| (a.0, a.1)));
         }
         for &(b, i, kind) in &accesses[k] {
@@ -1124,7 +1307,10 @@ pub(super) fn log_wave64_why(
     lds_refusal: Option<crate::emit::lds::Refusal>,
 ) {
     let why = wave64_why_reasons(p, st, group, has_lds, indirect_exit, lds_refusal);
-    eprintln!("WAVE64-WHY group={group} lds={has_lds} [{}]", why.join(", "));
+    eprintln!(
+        "WAVE64-WHY group={group} lds={has_lds} [{}]",
+        why.join(", ")
+    );
 }
 
 /// Masks held as numbers or constant lane sets in guards or lane branches: the lane tests its
@@ -1134,7 +1320,14 @@ pub(super) fn lane_constant_masks(st: &Structured) -> bool {
         LaneExit::Branch { when, .. } => Some(when),
         _ => None,
     });
-    let mut work: Vec<Bool> = st.guards.iter().flatten().flatten().copied().chain(whens).collect();
+    let mut work: Vec<Bool> = st
+        .guards
+        .iter()
+        .flatten()
+        .flatten()
+        .copied()
+        .chain(whens)
+        .collect();
     // Through lane-mask joins too: an edge that brings a number or a constant lane set needs
     // the lane's own bit of it.
     // shortcut: masks only selects read (`v_cndmask_b32`, carries in) are not followed; such

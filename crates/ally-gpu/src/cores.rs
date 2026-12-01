@@ -6,26 +6,49 @@
 /// The system's processor sets of group 0: each one's id, its efficiency
 /// class (higher is faster), its logical processor and its physical core index.
 fn cpu_sets() -> Vec<(u32, u8, u8, u8)> {
-    use windows_sys::Win32::System::SystemInformation::{GetSystemCpuSetInformation, SYSTEM_CPU_SET_INFORMATION};
+    use windows_sys::Win32::System::SystemInformation::{
+        GetSystemCpuSetInformation, SYSTEM_CPU_SET_INFORMATION,
+    };
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
     let mut bytes = 0u32;
     // SAFETY: a size query, then the call into a buffer of that size.
-    unsafe { GetSystemCpuSetInformation(std::ptr::null_mut(), 0, &mut bytes, GetCurrentProcess(), 0) };
+    unsafe {
+        GetSystemCpuSetInformation(std::ptr::null_mut(), 0, &mut bytes, GetCurrentProcess(), 0)
+    };
     let mut buffer = vec![0u64; (bytes as usize).div_ceil(8).max(1)];
     // SAFETY: as above; the buffer holds `bytes` bytes, aligned for the records.
-    let ok = unsafe { GetSystemCpuSetInformation(buffer.as_mut_ptr().cast(), bytes, &mut bytes, GetCurrentProcess(), 0) };
+    let ok = unsafe {
+        GetSystemCpuSetInformation(
+            buffer.as_mut_ptr().cast(),
+            bytes,
+            &mut bytes,
+            GetCurrentProcess(),
+            0,
+        )
+    };
     let mut sets = Vec::new();
     let mut at = 0usize;
     while ok != 0 && at + size_of::<SYSTEM_CPU_SET_INFORMATION>() <= bytes as usize {
         // SAFETY: a record inside the buffer; each says its own size.
-        let info = unsafe { &*(buffer.as_ptr().cast::<u8>().add(at).cast::<SYSTEM_CPU_SET_INFORMATION>()) };
+        let info = unsafe {
+            &*(buffer
+                .as_ptr()
+                .cast::<u8>()
+                .add(at)
+                .cast::<SYSTEM_CPU_SET_INFORMATION>())
+        };
         if info.Size == 0 {
             break;
         }
         // SAFETY: the record's type is CpuSet (the only one there is).
         let set = unsafe { &info.Anonymous.CpuSet };
         if set.Group == 0 {
-            sets.push((set.Id, set.EfficiencyClass, set.LogicalProcessorIndex, set.CoreIndex));
+            sets.push((
+                set.Id,
+                set.EfficiencyClass,
+                set.LogicalProcessorIndex,
+                set.CoreIndex,
+            ));
         }
         at += info.Size as usize;
     }
@@ -36,7 +59,11 @@ fn cpu_sets() -> Vec<(u32, u8, u8, u8)> {
 fn fast_of(sets: &[(u32, u8)]) -> Vec<u32> {
     let best = sets.iter().map(|c| c.1).max().unwrap_or(0);
     let fast: Vec<u32> = sets.iter().filter(|c| c.1 == best).map(|c| c.0).collect();
-    if fast.len() == sets.len() { Vec::new() } else { fast }
+    if fast.len() == sets.len() {
+        Vec::new()
+    } else {
+        fast
+    }
 }
 
 /// The sets of the fastest class from logical processor `from` on, if there
@@ -44,21 +71,27 @@ fn fast_of(sets: &[(u32, u8)]) -> Vec<u32> {
 fn fast_from(sets: &[(u32, u8, u8, u8)], from: u8) -> Vec<u32> {
     let classes: Vec<(u32, u8)> = sets.iter().map(|c| (c.0, c.1)).collect();
     let fast = fast_of(&classes);
-    sets.iter().filter(|c| c.2 >= from && fast.contains(&c.0)).map(|c| c.0).collect()
+    sets.iter()
+        .filter(|c| c.2 >= from && fast.contains(&c.0))
+        .map(|c| c.0)
+        .collect()
 }
 
 /// Group 0's last-level caches: the logical processors under each (a mask)
 /// and its bytes.
 fn last_level_caches() -> Vec<(usize, u32)> {
     use windows_sys::Win32::System::SystemInformation::{
-        CACHE_RELATIONSHIP, GetLogicalProcessorInformationEx, RelationCache, SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX,
+        CACHE_RELATIONSHIP, GetLogicalProcessorInformationEx, RelationCache,
+        SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX,
     };
     let mut bytes = 0u32;
     // SAFETY: a size query, then the call into a buffer of that size.
     unsafe { GetLogicalProcessorInformationEx(RelationCache, std::ptr::null_mut(), &mut bytes) };
     let mut buffer = vec![0u64; (bytes as usize).div_ceil(8).max(1)];
     // SAFETY: as above; the buffer holds `bytes` bytes, aligned for the records.
-    let ok = unsafe { GetLogicalProcessorInformationEx(RelationCache, buffer.as_mut_ptr().cast(), &mut bytes) };
+    let ok = unsafe {
+        GetLogicalProcessorInformationEx(RelationCache, buffer.as_mut_ptr().cast(), &mut bytes)
+    };
     let (start, bytes) = (buffer.as_ptr().cast::<u8>(), bytes as usize);
     // A record is shorter than its type (a union of the kinds): its fields are read one by one.
     let body = std::mem::offset_of!(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX, Anonymous);
@@ -66,14 +99,22 @@ fn last_level_caches() -> Vec<(usize, u32)> {
     let mut at = 0usize;
     while ok != 0 && at + body <= bytes {
         // SAFETY: a record's relationship and size, inside the buffer.
-        let (relationship, size) = unsafe { (start.add(at).cast::<i32>().read_unaligned(), start.add(at + 4).cast::<u32>().read_unaligned() as usize) };
+        let (relationship, size) = unsafe {
+            (
+                start.add(at).cast::<i32>().read_unaligned(),
+                start.add(at + 4).cast::<u32>().read_unaligned() as usize,
+            )
+        };
         if size == 0 || at + size > bytes {
             break;
         }
         if relationship == RelationCache && size >= body + size_of::<CACHE_RELATIONSHIP>() {
             // SAFETY: a cache's record, whole inside the buffer; its first mask.
             let (cache, mask) = unsafe {
-                let cache = start.add(at + body).cast::<CACHE_RELATIONSHIP>().read_unaligned();
+                let cache = start
+                    .add(at + body)
+                    .cast::<CACHE_RELATIONSHIP>()
+                    .read_unaligned();
                 (cache, cache.Anonymous.GroupMask)
             };
             if mask.Group == 0 {
@@ -83,16 +124,31 @@ fn last_level_caches() -> Vec<(usize, u32)> {
         at += size;
     }
     let last = caches.iter().map(|c| c.0).max().unwrap_or(0);
-    caches.into_iter().filter(|c| c.0 == last).map(|c| (c.1, c.2)).collect()
+    caches
+        .into_iter()
+        .filter(|c| c.0 == last)
+        .map(|c| (c.1, c.2))
+        .collect()
 }
 
 /// The sets (id, logical processor) under the largest last-level cache, if
 /// others have a smaller one: the half with 3D V-Cache of a processor that has it on one only.
 fn big_cache_of(sets: &[(u32, u8)], caches: &[(usize, u32)]) -> Vec<u32> {
     let most = caches.iter().map(|c| c.1).max().unwrap_or(0);
-    let under = caches.iter().filter(|c| c.1 == most).fold(0usize, |all, c| all | c.0);
-    let big: Vec<u32> = sets.iter().filter(|s| u32::from(s.1) < usize::BITS && under >> s.1 & 1 != 0).map(|s| s.0).collect();
-    if big.len() == sets.len() { Vec::new() } else { big }
+    let under = caches
+        .iter()
+        .filter(|c| c.1 == most)
+        .fold(0usize, |all, c| all | c.0);
+    let big: Vec<u32> = sets
+        .iter()
+        .filter(|s| u32::from(s.1) < usize::BITS && under >> s.1 & 1 != 0)
+        .map(|s| s.0)
+        .collect();
+    if big.len() == sets.len() {
+        Vec::new()
+    } else {
+        big
+    }
 }
 
 /// The ids of `sets` (id, class, logical processor, core index) under the largest of `caches` (mask, bytes) and the others,
@@ -104,7 +160,11 @@ fn split(sets: &[(u32, u8, u8, u8)], caches: &[(usize, u32)]) -> Option<(Vec<u32
     }
     let places: Vec<(u32, u8)> = sets.iter().map(|s| (s.0, s.2)).collect();
     let big = big_cache_of(&places, caches);
-    let rest: Vec<u32> = places.iter().map(|p| p.0).filter(|id| !big.contains(id)).collect();
+    let rest: Vec<u32> = places
+        .iter()
+        .map(|p| p.0)
+        .filter(|id| !big.contains(id))
+        .collect();
     (big.len() >= 16 && big.len() >= rest.len()).then_some((big, rest))
 }
 
@@ -120,10 +180,16 @@ enum SubmitCore {
 
 fn submit_core_mode() -> SubmitCore {
     static MODE: std::sync::OnceLock<SubmitCore> = std::sync::OnceLock::new();
-    *MODE.get_or_init(|| match std::env::var("DEKUBI_SUBMIT_CORE").ok().as_deref().map(str::trim) {
-        Some("0") => SubmitCore::Off,
-        Some("ccd1") | Some("other") => SubmitCore::OtherCore,
-        _ => SubmitCore::VcacheCore,
+    *MODE.get_or_init(|| {
+        match std::env::var("DEKUBI_SUBMIT_CORE")
+            .ok()
+            .as_deref()
+            .map(str::trim)
+        {
+            Some("0") => SubmitCore::Off,
+            Some("ccd1") | Some("other") => SubmitCore::OtherCore,
+            _ => SubmitCore::VcacheCore,
+        }
     })
 }
 
@@ -142,7 +208,9 @@ fn carve_core(sets: &[(u32, u8, u8, u8)], group: &[u32]) -> Option<(u32, Vec<u32
 /// This PC's [`split`].
 fn halves() -> Option<&'static (Vec<u32>, Vec<u32>)> {
     static HALVES: std::sync::OnceLock<Option<(Vec<u32>, Vec<u32>)>> = std::sync::OnceLock::new();
-    HALVES.get_or_init(|| split(&cpu_sets(), &last_level_caches())).as_ref()
+    HALVES
+        .get_or_init(|| split(&cpu_sets(), &last_level_caches()))
+        .as_ref()
 }
 
 /// Whether [`place_process`] put the process on one half.
@@ -163,7 +231,9 @@ static PROCESS_SETS: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
 /// boat 39.3 / 39.0. The boat gains about 9 %, the rest loses more: the title's threads, which
 /// stream and animate in cutscenes, are short of processors on one half.
 pub(crate) fn place_process() {
-    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessAffinityMask, SetProcessDefaultCpuSets};
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentProcess, GetProcessAffinityMask, SetProcessDefaultCpuSets,
+    };
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         let Some((big, rest)) = halves() else {
@@ -235,8 +305,12 @@ pub(crate) fn place_process() {
 /// without (one run each, inside the run-to-run noise of about 1.5 fps), 20.2-20.5 with it and
 /// `DEKUBI_WAIT_SPIN=500`; not shown to help yet.
 fn carve_submit_core_alone() {
-    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessAffinityMask, SetProcessDefaultCpuSets};
-    if submit_core_mode() == SubmitCore::Off || std::env::var_os("DEKUBI_SUBMIT_CORE_ALONE").is_none_or(|v| v != "1") {
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentProcess, GetProcessAffinityMask, SetProcessDefaultCpuSets,
+    };
+    if submit_core_mode() == SubmitCore::Off
+        || std::env::var_os("DEKUBI_SUBMIT_CORE_ALONE").is_none_or(|v| v != "1")
+    {
         return;
     }
     let sets = cpu_sets();
@@ -249,28 +323,43 @@ fn carve_submit_core_alone() {
     cores.sort_unstable();
     cores.dedup();
     if cores.len() < 6 || sets.len() < cores.len() * 2 {
-        tracing::info!(cores = cores.len(), logical = sets.len(), "no core kept for the submitting thread: fewer than six cores, or no SMT");
+        tracing::info!(
+            cores = cores.len(),
+            logical = sets.len(),
+            "no core kept for the submitting thread: fewer than six cores, or no SMT"
+        );
         return;
     }
     let core = *cores.last().expect("six cores or more");
-    let Some(&(id, ..)) = sets.iter().filter(|s| s.3 == core).min_by_key(|s| s.2) else { return };
+    let Some(&(id, ..)) = sets.iter().filter(|s| s.3 == core).min_by_key(|s| s.2) else {
+        return;
+    };
     let others: Vec<u32> = sets.iter().filter(|s| s.3 != core).map(|s| s.0).collect();
     let every = sets.iter().fold(0usize, |m, s| m | 1 << s.2);
     let (mut ours, mut all) = (0usize, 0usize);
     // SAFETY: this process's own masks.
-    if unsafe { GetProcessAffinityMask(GetCurrentProcess(), &mut ours, &mut all) } != 0 && ours & every != every {
+    if unsafe { GetProcessAffinityMask(GetCurrentProcess(), &mut ours, &mut all) } != 0
+        && ours & every != every
+    {
         tracing::warn!(mask = %format!("{ours:#x}"), "the process was started with an affinity mask: no core kept for the submitting thread");
         return;
     }
     // SAFETY: our own process and a list of the system's own set ids.
-    if unsafe { SetProcessDefaultCpuSets(GetCurrentProcess(), others.as_ptr(), others.len() as u32) } == 0 {
+    if unsafe {
+        SetProcessDefaultCpuSets(GetCurrentProcess(), others.as_ptr(), others.len() as u32)
+    } == 0
+    {
         tracing::warn!(error = %std::io::Error::last_os_error(), "no core kept for the submitting thread: the process's sets were refused");
         return;
     }
     let _ = PROCESS_SETS.set(others);
     SUBMIT_SET.store(id, std::sync::atomic::Ordering::Release);
     SUBMIT_ALONE.store(true, std::sync::atomic::Ordering::Release);
-    tracing::info!(core, set = id, "a physical core kept for the submitting thread alone, every other thread off it (DEKUBI_SUBMIT_CORE_ALONE=1)");
+    tracing::info!(
+        core,
+        set = id,
+        "a physical core kept for the submitting thread alone, every other thread off it (DEKUBI_SUBMIT_CORE_ALONE=1)"
+    );
 }
 
 /// Whether [`carve_submit_core_alone`] kept a core for the submitting thread.
@@ -284,8 +373,8 @@ fn keep_runtime_compiles_off_the_frames_cores() {
         CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
     };
     use windows_sys::Win32::System::Threading::{
-        GetCurrentProcessId, GetThreadDescription, OpenThread, SetThreadSelectedCpuSets, THREAD_QUERY_LIMITED_INFORMATION,
-        THREAD_SET_LIMITED_INFORMATION,
+        GetCurrentProcessId, GetThreadDescription, OpenThread, SetThreadSelectedCpuSets,
+        THREAD_QUERY_LIMITED_INFORMATION, THREAD_SET_LIMITED_INFORMATION,
     };
     static MOVED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let Some((_, rest)) = placed() else { return };
@@ -297,11 +386,18 @@ fn keep_runtime_compiles_off_the_frames_cores() {
         if snapshot == INVALID_HANDLE_VALUE {
             return;
         }
-        let mut entry = THREADENTRY32 { dwSize: size_of::<THREADENTRY32>() as u32, ..Default::default() };
+        let mut entry = THREADENTRY32 {
+            dwSize: size_of::<THREADENTRY32>() as u32,
+            ..Default::default()
+        };
         let mut more = Thread32First(snapshot, &mut entry) != 0;
         while more {
             let thread = if entry.th32OwnerProcessID == own {
-                OpenThread(THREAD_QUERY_LIMITED_INFORMATION | THREAD_SET_LIMITED_INFORMATION, 0, entry.th32ThreadID)
+                OpenThread(
+                    THREAD_QUERY_LIMITED_INFORMATION | THREAD_SET_LIMITED_INFORMATION,
+                    0,
+                    entry.th32ThreadID,
+                )
             } else {
                 std::ptr::null_mut()
             };
@@ -312,7 +408,9 @@ fn keep_runtime_compiles_off_the_frames_cores() {
                     let text = String::from_utf16_lossy(std::slice::from_raw_parts(name, len));
                     LocalFree(name.cast());
                     if text.starts_with("D3D") && text.to_lowercase().contains("background") {
-                        moved += usize::from(SetThreadSelectedCpuSets(thread, rest.as_ptr(), rest.len() as u32) != 0);
+                        moved += usize::from(
+                            SetThreadSelectedCpuSets(thread, rest.as_ptr(), rest.len() as u32) != 0,
+                        );
                     }
                 }
                 CloseHandle(thread);
@@ -322,7 +420,10 @@ fn keep_runtime_compiles_off_the_frames_cores() {
         CloseHandle(snapshot);
     }
     if moved > MOVED.swap(moved, std::sync::atomic::Ordering::Relaxed) {
-        tracing::info!(threads = moved, "the runtime's background compiles run on the half the frames' are not on");
+        tracing::info!(
+            threads = moved,
+            "the runtime's background compiles run on the half the frames' are not on"
+        );
     }
 }
 
@@ -337,7 +438,9 @@ pub(crate) fn keep_off_the_frames_cores(what: &str) {
     use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadSelectedCpuSets};
     let Some((_, rest)) = placed() else { return };
     // SAFETY: our own thread and a list of the system's own set ids.
-    if unsafe { SetThreadSelectedCpuSets(GetCurrentThread(), rest.as_ptr(), rest.len() as u32) } == 0 {
+    if unsafe { SetThreadSelectedCpuSets(GetCurrentThread(), rest.as_ptr(), rest.len() as u32) }
+        == 0
+    {
         tracing::warn!(what, error = %std::io::Error::last_os_error(), "the thread could not be kept off the frames' cores");
     }
 }
@@ -370,7 +473,11 @@ pub(crate) fn hold_on_fast_cores(hold: bool) {
         if let Some((_, rest)) = placed() {
             fast.retain(|id| rest.contains(id));
         }
-        tracing::info!(fast = fast.len(), from, "long pipelines are kept on the fast cores");
+        tracing::info!(
+            fast = fast.len(),
+            from,
+            "long pipelines are kept on the fast cores"
+        );
         fast
     });
     if fast.is_empty() {
@@ -392,7 +499,10 @@ pub(crate) fn hold_on_fast_cores(hold: bool) {
 /// The logical processors [`keep_off_the_frames_cores`] puts a thread on: the other half where
 /// the process was placed, else all of them.
 pub(crate) fn off_the_frames_cores() -> usize {
-    placed().map_or_else(|| std::thread::available_parallelism().map_or(4, |n| n.get()), |h| h.1.len())
+    placed().map_or_else(
+        || std::thread::available_parallelism().map_or(4, |n| n.get()),
+        |h| h.1.len(),
+    )
 }
 
 /// `DEKUBI_FAST_CORES`: 0: no thread asks; 1: the threads a frame waits for
@@ -402,7 +512,12 @@ pub(crate) fn off_the_frames_cores() -> usize {
 /// slow ones stood idle.
 fn stage() -> u32 {
     static STAGE: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-    *STAGE.get_or_init(|| std::env::var("DEKUBI_FAST_CORES").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(2))
+    *STAGE.get_or_init(|| {
+        std::env::var("DEKUBI_FAST_CORES")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(2)
+    })
 }
 
 /// Places the single submitting thread (`victory-submit`): on a dual-CCD V-Cache processor
@@ -411,14 +526,19 @@ fn stage() -> u32 {
 /// `DEKUBI_SUBMIT_PRIORITY` overrides it).
 pub(crate) fn keep_submit_core(what: &str) {
     use windows_sys::Win32::System::Threading::{
-        GetCurrentThread, SetThreadPriority, SetThreadSelectedCpuSets, THREAD_PRIORITY_ABOVE_NORMAL,
-        THREAD_PRIORITY_HIGHEST,
+        GetCurrentThread, SetThreadPriority, SetThreadSelectedCpuSets,
+        THREAD_PRIORITY_ABOVE_NORMAL, THREAD_PRIORITY_HIGHEST,
     };
     keep_on_fast_cores(what);
-    let prio = match std::env::var("DEKUBI_SUBMIT_PRIORITY").ok().and_then(|v| v.trim().parse::<i32>().ok()) {
+    let prio = match std::env::var("DEKUBI_SUBMIT_PRIORITY")
+        .ok()
+        .and_then(|v| v.trim().parse::<i32>().ok())
+    {
         Some(p) => p.clamp(-2, 2),
         None => {
-            if PLACED.load(std::sync::atomic::Ordering::Acquire) || SUBMIT_ALONE.load(std::sync::atomic::Ordering::Acquire) {
+            if PLACED.load(std::sync::atomic::Ordering::Acquire)
+                || SUBMIT_ALONE.load(std::sync::atomic::Ordering::Acquire)
+            {
                 THREAD_PRIORITY_HIGHEST
             } else {
                 THREAD_PRIORITY_ABOVE_NORMAL
@@ -432,7 +552,12 @@ pub(crate) fn keep_submit_core(what: &str) {
         let ids = [id];
         // SAFETY: our own thread and a valid system CPU set id.
         if unsafe { SetThreadSelectedCpuSets(GetCurrentThread(), ids.as_ptr(), 1) } != 0 {
-            tracing::info!(what, set = id, priority = prio, "submitting thread placed on dedicated core (DEKUBI_SUBMIT_CORE)");
+            tracing::info!(
+                what,
+                set = id,
+                priority = prio,
+                "submitting thread placed on dedicated core (DEKUBI_SUBMIT_CORE)"
+            );
         } else {
             tracing::warn!(what, error = %std::io::Error::last_os_error(), "could not pin submitting thread to dedicated core");
         }
@@ -461,7 +586,11 @@ pub(crate) fn keep_many_on_fast_cores(what: &str) {
 
 /// `DEKUBI_LIST_PRIORITY` (`-2..=2`) if set; else `BELOW_NORMAL` when placed
 /// on one V-Cache CCD, or `helper_prio` (`DEKUBI_HELPER_PRIORITY`) otherwise.
-fn list_priority_for(is_placed: bool, override_val: Option<&str>, helper_prio: Option<i32>) -> Option<i32> {
+fn list_priority_for(
+    is_placed: bool,
+    override_val: Option<&str>,
+    helper_prio: Option<i32>,
+) -> Option<i32> {
     if let Some(p) = override_val.and_then(|v| v.trim().parse::<i32>().ok()) {
         return Some(p.clamp(-2, 2));
     }
@@ -482,7 +611,12 @@ pub(crate) fn keep_list_worker(what: &str) {
     if let Some(priority) = list_priority_for(placed_now, env.as_deref(), helper_priority()) {
         // SAFETY: this thread's own priority.
         let set = unsafe { SetThreadPriority(GetCurrentThread(), priority) } != 0;
-        tracing::debug!(what, priority, set, "list translator priority (DEKUBI_LIST_PRIORITY)");
+        tracing::debug!(
+            what,
+            priority,
+            set,
+            "list translator priority (DEKUBI_LIST_PRIORITY)"
+        );
     }
 }
 
@@ -494,7 +628,10 @@ pub(crate) fn keep_list_worker(what: &str) {
 fn helper_priority() -> Option<i32> {
     static PRIORITY: std::sync::OnceLock<Option<i32>> = std::sync::OnceLock::new();
     *PRIORITY.get_or_init(|| {
-        std::env::var("DEKUBI_HELPER_PRIORITY").ok().and_then(|v| v.trim().parse::<i32>().ok()).map(|p| p.clamp(-2, 2))
+        std::env::var("DEKUBI_HELPER_PRIORITY")
+            .ok()
+            .and_then(|v| v.trim().parse::<i32>().ok())
+            .map(|p| p.clamp(-2, 2))
     })
 }
 
@@ -503,7 +640,12 @@ fn ask(what: &str, from: u32) {
     if let Some(priority) = helper_priority() {
         // SAFETY: this thread's own priority.
         let set = unsafe { SetThreadPriority(GetCurrentThread(), priority) } != 0;
-        tracing::debug!(what, priority, set, "the thread's priority (DEKUBI_HELPER_PRIORITY)");
+        tracing::debug!(
+            what,
+            priority,
+            set,
+            "the thread's priority (DEKUBI_HELPER_PRIORITY)"
+        );
     }
     select_fast_cores(what, from);
 }
@@ -524,11 +666,17 @@ fn select_fast_cores(what: &str, from: u32) {
         return;
     }
     // SAFETY: our own thread and a list of the system's own set ids.
-    let ok = unsafe { SetThreadSelectedCpuSets(GetCurrentThread(), fast.as_ptr(), fast.len() as u32) };
+    let ok =
+        unsafe { SetThreadSelectedCpuSets(GetCurrentThread(), fast.as_ptr(), fast.len() as u32) };
     if ok == 0 {
         tracing::warn!(what, error = %std::io::Error::last_os_error(), "the thread could not be kept on the fast cores");
     } else {
-        tracing::info!(what, fast = fast.len(), of, "the thread is kept on the fast cores (DEKUBI_FAST_CORES=0: not)");
+        tracing::info!(
+            what,
+            fast = fast.len(),
+            of,
+            "the thread is kept on the fast cores (DEKUBI_FAST_CORES=0: not)"
+        );
     }
 }
 
@@ -567,13 +715,18 @@ impl Priority {
 
     pub(crate) fn keep(&mut self) {
         use windows_sys::Win32::System::Threading::{
-            GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL, THREAD_PRIORITY_NORMAL,
+            GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL,
+            THREAD_PRIORITY_NORMAL,
         };
         let on = helpers_raised();
         if self.applied == Some(on) {
             return;
         }
-        let priority = if on { THREAD_PRIORITY_ABOVE_NORMAL } else { THREAD_PRIORITY_NORMAL };
+        let priority = if on {
+            THREAD_PRIORITY_ABOVE_NORMAL
+        } else {
+            THREAD_PRIORITY_NORMAL
+        };
         // SAFETY: our own thread.
         unsafe { SetThreadPriority(GetCurrentThread(), priority) };
         self.applied = Some(on);
@@ -593,7 +746,8 @@ pub(crate) mod log {
     const WHAT: [&str; 2] = ["copies", "heap pass"];
     const CPUS: usize = 64;
 
-    static ON: LazyLock<bool> = LazyLock::new(|| std::env::var_os("DEKUBI_CPU_LOG").is_some_and(|v| v == "1"));
+    static ON: LazyLock<bool> =
+        LazyLock::new(|| std::env::var_os("DEKUBI_CPU_LOG").is_some_and(|v| v == "1"));
 
     struct Thread {
         name: String,
@@ -620,10 +774,14 @@ pub(crate) mod log {
         }
         static WATCHER: std::sync::Once = std::sync::Once::new();
         WATCHER.call_once(|| {
-            std::thread::Builder::new().name("dekubi-cpu-log".into()).spawn(watch).ok();
+            std::thread::Builder::new()
+                .name("dekubi-cpu-log".into())
+                .spawn(watch)
+                .ok();
         });
         // SAFETY: no arguments; the calling thread's processor number.
-        let cpu = unsafe { windows_sys::Win32::System::Threading::GetCurrentProcessorNumber() } as usize;
+        let cpu =
+            unsafe { windows_sys::Win32::System::Threading::GetCurrentProcessorNumber() } as usize;
         THIS.with(|t| t.micros[what][cpu.min(CPUS - 1)].fetch_add(us, Ordering::Relaxed));
     }
 
@@ -638,7 +796,10 @@ pub(crate) mod log {
                 let (mut all, mut on_fast) = (0u64, 0u64);
                 let mut by = std::collections::BTreeMap::<&str, ([u64; CPUS], usize)>::new();
                 for t in &threads {
-                    let taken: Vec<u64> = t.micros[what].iter().map(|m| m.swap(0, Ordering::Relaxed)).collect();
+                    let taken: Vec<u64> = t.micros[what]
+                        .iter()
+                        .map(|m| m.swap(0, Ordering::Relaxed))
+                        .collect();
                     if taken.iter().all(|&us| us == 0) {
                         continue;
                     }
@@ -664,7 +825,11 @@ pub(crate) mod log {
                             .filter(|&(_, &us)| us >= 100)
                             .map(|(cpu, &us)| format!("{cpu}:{:.1}", us as f64 / 1e3))
                             .collect();
-                        format!("{name} x{n} {:.1} ms [{}]", cpus.iter().sum::<u64>() as f64 / 1e3, at.join(" "))
+                        format!(
+                            "{name} x{n} {:.1} ms [{}]",
+                            cpus.iter().sum::<u64>() as f64 / 1e3,
+                            at.join(" ")
+                        )
                     })
                     .collect();
                 tracing::info!(
@@ -687,11 +852,19 @@ mod tests {
         assert_eq!(fast_of(&[(256, 1), (257, 1), (258, 0)]), [256, 257]);
         assert!(fast_of(&[(256, 0), (257, 0)]).is_empty());
         assert!(fast_of(&[]).is_empty());
-        assert_eq!(fast_from(&[(256, 1, 0, 0), (257, 1, 4, 2), (258, 0, 16, 8)], 4), [257]);
-        assert_eq!(fast_from(&[(256, 1, 0, 0), (257, 1, 4, 2), (258, 0, 16, 8)], 0), [256, 257]);
+        assert_eq!(
+            fast_from(&[(256, 1, 0, 0), (257, 1, 4, 2), (258, 0, 16, 8)], 4),
+            [257]
+        );
+        assert_eq!(
+            fast_from(&[(256, 1, 0, 0), (257, 1, 4, 2), (258, 0, 16, 8)], 0),
+            [256, 257]
+        );
         assert!(fast_from(&[(256, 0, 0, 0), (257, 0, 4, 2)], 0).is_empty());
         assert!(!cpu_sets().is_empty());
-        std::thread::spawn(|| keep_on_fast_cores("test")).join().unwrap();
+        std::thread::spawn(|| keep_on_fast_cores("test"))
+            .join()
+            .unwrap();
         std::thread::spawn(|| {
             hold_on_fast_cores(true);
             hold_on_fast_cores(false);
@@ -703,16 +876,26 @@ mod tests {
     #[test]
     fn the_cores_under_the_larger_cache_are_told_apart() {
         let sets = [(256, 0), (257, 1), (258, 2), (259, 3)];
-        assert_eq!(big_cache_of(&sets, &[(0b0011, 96 << 20), (0b1100, 32 << 20)]), [256, 257]);
+        assert_eq!(
+            big_cache_of(&sets, &[(0b0011, 96 << 20), (0b1100, 32 << 20)]),
+            [256, 257]
+        );
         assert!(big_cache_of(&sets[..2], &[(0b01, 32 << 20), (0b10, 32 << 20)]).is_empty());
         assert!(big_cache_of(&sets[..2], &[(0b11, 96 << 20)]).is_empty());
         assert!(big_cache_of(&sets, &[]).is_empty());
         assert!(big_cache_of(&[], &[(0b11, 96 << 20)]).is_empty());
         // 16 of 32 like logical processors under the larger cache: two halves; 12 of 24, or 8 of 32: none.
-        let like = |n: u8| (0..n).map(|i| (256 + u32::from(i), 0u8, i, i / 2)).collect::<Vec<_>>();
+        let like = |n: u8| {
+            (0..n)
+                .map(|i| (256 + u32::from(i), 0u8, i, i / 2))
+                .collect::<Vec<_>>()
+        };
         let low = |n: u8| (1usize << n) - 1;
         let two = |big: u8, all: u8| [(low(big), 96 << 20), (low(all) & !low(big), 32 << 20)];
-        assert_eq!(split(&like(32), &two(16, 32)).map(|h| (h.0.len(), h.1.len())), Some((16, 16)));
+        assert_eq!(
+            split(&like(32), &two(16, 32)).map(|h| (h.0.len(), h.1.len())),
+            Some((16, 16))
+        );
         assert_eq!(split(&like(24), &two(12, 24)), None);
         assert_eq!(split(&like(32), &two(8, 32)), None);
         assert_eq!(split(&like(32), &[(low(32), 32 << 20)]), None);
@@ -728,8 +911,15 @@ mod tests {
         // This PC's own, whatever it has: the part found is some of its sets, not all.
         let sets: Vec<(u32, u8)> = cpu_sets().iter().map(|s| (s.0, s.2)).collect();
         let big = big_cache_of(&sets, &last_level_caches());
-        assert!(big.len() < sets.len().max(1) && big.iter().all(|id| sets.iter().any(|s| s.0 == *id)));
-        println!("{} logical processors, {} under the larger cache, halves: {}", sets.len(), big.len(), halves().is_some());
+        assert!(
+            big.len() < sets.len().max(1) && big.iter().all(|id| sets.iter().any(|s| s.0 == *id))
+        );
+        println!(
+            "{} logical processors, {} under the larger cache, halves: {}",
+            sets.len(),
+            big.len(),
+            halves().is_some()
+        );
     }
 
     /// With `DEKUBI_TEST_PLACE=1`, for the cost tests after it in one process (`--include-ignored
@@ -744,9 +934,24 @@ mod tests {
         place_process();
         let (mut ids, mut count) = ([0u32; 256], 0u32);
         // SAFETY: a query into a buffer of that many ids.
-        assert!(unsafe { GetProcessDefaultCpuSets(GetCurrentProcess(), ids.as_mut_ptr(), ids.len() as u32, &mut count) } != 0);
-        assert_eq!(ids[..count as usize], *PROCESS_SETS.get().map_or(&[][..], Vec::as_slice));
-        println!("placed on {count} of {} logical processors", cpu_sets().len());
+        assert!(
+            unsafe {
+                GetProcessDefaultCpuSets(
+                    GetCurrentProcess(),
+                    ids.as_mut_ptr(),
+                    ids.len() as u32,
+                    &mut count,
+                )
+            } != 0
+        );
+        assert_eq!(
+            ids[..count as usize],
+            *PROCESS_SETS.get().map_or(&[][..], Vec::as_slice)
+        );
+        println!(
+            "placed on {count} of {} logical processors",
+            cpu_sets().len()
+        );
     }
 
     #[test]
@@ -757,12 +962,21 @@ mod tests {
         assert_eq!(list_priority_for(false, None, Some(1)), Some(1));
         assert_eq!(list_priority_for(false, Some("-1"), Some(1)), Some(-1));
         // When placed on one V-Cache CCD, drop below normal unless explicitly overridden.
-        assert_eq!(list_priority_for(true, None, Some(1)), Some(THREAD_PRIORITY_BELOW_NORMAL));
-        assert_eq!(list_priority_for(true, None, None), Some(THREAD_PRIORITY_BELOW_NORMAL));
+        assert_eq!(
+            list_priority_for(true, None, Some(1)),
+            Some(THREAD_PRIORITY_BELOW_NORMAL)
+        );
+        assert_eq!(
+            list_priority_for(true, None, None),
+            Some(THREAD_PRIORITY_BELOW_NORMAL)
+        );
         assert_eq!(list_priority_for(true, Some("0"), Some(1)), Some(0));
         assert_eq!(list_priority_for(true, Some("9"), Some(1)), Some(2));
         assert_eq!(list_priority_for(true, Some("-9"), Some(1)), Some(-2));
-        assert_eq!(list_priority_for(true, Some("bad"), Some(1)), Some(THREAD_PRIORITY_BELOW_NORMAL));
+        assert_eq!(
+            list_priority_for(true, Some("bad"), Some(1)),
+            Some(THREAD_PRIORITY_BELOW_NORMAL)
+        );
     }
 
     /// Stand-ins for the title's threads beside the cost tests after this one: `DEKUBI_TEST_LOAD=<n>` (none
@@ -777,12 +991,19 @@ mod tests {
         static PASSES: AtomicU64 = AtomicU64::new(0);
         fn pass(words: &mut [u64], sum: &mut u64) {
             for word in words {
-                *word = word.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(*sum);
+                *word = word
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(*sum);
                 *sum ^= *word >> 7;
             }
             std::hint::black_box(*sum);
         }
-        let Some(threads) = std::env::var("DEKUBI_TEST_LOAD").ok().and_then(|v| v.trim().parse::<usize>().ok()) else { return };
+        let Some(threads) = std::env::var("DEKUBI_TEST_LOAD")
+            .ok()
+            .and_then(|v| v.trim().parse::<usize>().ok())
+        else {
+            return;
+        };
         for t in 0..threads {
             std::thread::spawn(move || {
                 let (mut words, mut sum) = (vec![t as u64; 4 << 17], 0u64);
@@ -790,7 +1011,10 @@ mod tests {
                     pass(&mut words, &mut sum);
                     PASSES.fetch_add(1, Ordering::Relaxed);
                     // SAFETY: a plain query.
-                    RAN_ON.fetch_or(1 << unsafe { GetCurrentProcessorNumber() }, Ordering::Relaxed);
+                    RAN_ON.fetch_or(
+                        1 << unsafe { GetCurrentProcessorNumber() },
+                        Ordering::Relaxed,
+                    );
                 }
             });
         }
@@ -804,6 +1028,8 @@ mod tests {
         }
         let one = began.elapsed().as_secs_f64() * 1e3;
         let on = RAN_ON.load(Ordering::Relaxed);
-        println!("{threads} busy threads, on logical processors {on:#x}: {rate:.0} passes a second; one more thread: 256 passes in {one:.1} ms");
+        println!(
+            "{threads} busy threads, on logical processors {on:#x}: {rate:.0} passes a second; one more thread: 256 passes in {one:.1} ms"
+        );
     }
 }

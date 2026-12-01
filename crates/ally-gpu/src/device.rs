@@ -191,7 +191,10 @@ pub extern "system" fn create_with_level(
     out: *mut This,
 ) -> HRESULT {
     if minimum > HIGHEST_FEATURE_LEVEL {
-        tracing::warn!(minimum = format_args!("{minimum:#x}"), "device asked for a feature level above ours");
+        tracing::warn!(
+            minimum = format_args!("{minimum:#x}"),
+            "device asked for a feature level above ours"
+        );
         return UNSUPPORTED;
     }
     let version = CHECKED_VERSION;
@@ -396,7 +399,8 @@ extern "system" fn check_feature_support(
 fn more_features(feature: u32, data: *mut c_void, size: u32) -> HRESULT {
     let words = |n: usize| -> Option<&mut [u32]> {
         // SAFETY: the title's `size` bytes at `data`, checked to be `n` words.
-        (!data.is_null() && size as usize == n * 4).then(|| unsafe { std::slice::from_raw_parts_mut(data.cast::<u32>(), n) })
+        (!data.is_null() && size as usize == n * 4)
+            .then(|| unsafe { std::slice::from_raw_parts_mut(data.cast::<u32>(), n) })
     };
     let answer = |n: usize, f: &dyn Fn(&mut [u32]) -> HRESULT| match words(n) {
         Some(w) => f(w),
@@ -741,11 +745,21 @@ pub(crate) extern "system" fn unknown_pipeline<const SLOT: usize>(
     #[cfg(not(windows))]
     let read = |_: u64, _: u64| None::<Vec<u8>>;
     let words: Vec<u64> = read(desc as u64, 128)
-        .map(|b| b.as_chunks::<8>().0.iter().map(|c| u64::from_le_bytes(*c)).collect())
+        .map(|b| {
+            b.as_chunks::<8>()
+                .0
+                .iter()
+                .map(|c| u64::from_le_bytes(*c))
+                .collect()
+        })
         .unwrap_or_default();
     let pairs = if SLOT == 0x218 { 4 } else { 6 };
     let parts: Vec<Option<Vec<u8>>> = (0..pairs)
-        .map(|i| words.get(1 + 2 * i..3 + 2 * i).and_then(|w| read(w[0], w[1])))
+        .map(|i| {
+            words
+                .get(1 + 2 * i..3 + 2 * i)
+                .and_then(|w| read(w[0], w[1]))
+        })
         .collect();
     let part = |i: usize| parts.get(i).and_then(|p| p.as_deref());
     let built = (SLOT == 0x218).then(|| match (part(0), part(2), part(3)) {
@@ -764,23 +778,34 @@ pub(crate) extern "system" fn unknown_pipeline<const SLOT: usize>(
         let metadata: Vec<String> = (3..pairs)
             .step_by(2)
             .map(|i| {
-                part(i).map_or("not readable".to_owned(), |m| {
-                    match ally_shader::loose_metadata(m) {
+                part(i).map_or(
+                    "not readable".to_owned(),
+                    |m| match ally_shader::loose_metadata(m) {
                         Ok(m) => format!(
                             "v{} code dwords {:#x}, {} root parameters, {} resources",
-                            m.version, m.code_dwords, m.layout.len(), m.used.len()
+                            m.version,
+                            m.code_dwords,
+                            m.layout.len(),
+                            m.used.len()
                         ),
                         Err(e) => e.to_string(),
-                    }
-                })
+                    },
+                )
             })
             .collect();
         let stages = deserialize_parts(desc, if compute { 1 } else { 7 });
         tracing::warn!(
-            method = if compute { "DeserializeComputePipelineStateX" } else { "DeserializeGraphicsPipelineStateX" },
+            method = if compute {
+                "DeserializeComputePipelineStateX"
+            } else {
+                "DeserializeGraphicsPipelineStateX"
+            },
             calls,
             description = format_args!("{words:x?}"),
-            parts = format_args!("{:?}", parts.iter().map(|p| hex(p.as_deref())).collect::<Vec<_>>()),
+            parts = format_args!(
+                "{:?}",
+                parts.iter().map(|p| hex(p.as_deref())).collect::<Vec<_>>()
+            ),
             metadata = format_args!("{metadata:?}"),
             program = format_args!("{:?}", built.as_ref().map(|b| b.as_ref().map(Vec::len))),
             stages = format_args!("{stages}"),
@@ -875,8 +900,20 @@ fn deserialize_parts(desc: *const u8, stages: usize) -> String {
             let mut bytes = vec![0u8; len];
             (at != 0 && crate::host::read_into(at as *const u8, &mut bytes)).then_some(bytes)
         };
-        let u64s = |b: &[u8]| -> Vec<u64> { b.as_chunks::<8>().0.iter().map(|c| u64::from_le_bytes(*c)).collect() };
-        let u32s = |b: &[u8]| -> Vec<u32> { b.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect() };
+        let u64s = |b: &[u8]| -> Vec<u64> {
+            b.as_chunks::<8>()
+                .0
+                .iter()
+                .map(|c| u64::from_le_bytes(*c))
+                .collect()
+        };
+        let u32s = |b: &[u8]| -> Vec<u32> {
+            b.as_chunks::<4>()
+                .0
+                .iter()
+                .map(|c| u32::from_le_bytes(*c))
+                .collect()
+        };
         // Root signature, packet (pointer, size), metadata (pointer, size),
         // then four words a stage.
         let words = 5 + 4 * stages;
@@ -887,12 +924,24 @@ fn deserialize_parts(desc: *const u8, stages: usize) -> String {
             let head = read(at as usize, (size as usize).min(32)).map(|b| u32s(&b));
             format!("{name} {size} B {head:x?}")
         };
-        let mut out = vec![format!("root signature {:#x}", fields[0]), part("packet", fields[1], fields[2]), part("metadata", fields[3], fields[4])];
-        let names: &[&str] = if stages == 1 { &["CS"] } else { &["PS", "VS", "GS", "ES", "HS", "LS", "FS"] };
+        let mut out = vec![
+            format!("root signature {:#x}", fields[0]),
+            part("packet", fields[1], fields[2]),
+            part("metadata", fields[3], fields[4]),
+        ];
+        let names: &[&str] = if stages == 1 {
+            &["CS"]
+        } else {
+            &["PS", "VS", "GS", "ES", "HS", "LS", "FS"]
+        };
         for (i, name) in names.iter().enumerate() {
             let s = &fields[5 + 4 * i..9 + 4 * i];
             if s[0] != 0 || s[1] != 0 {
-                out.push(format!("{name}: {}, {}", part("code", s[0], s[1]), part("metadata", s[2], s[3])));
+                out.push(format!(
+                    "{name}: {}, {}",
+                    part("code", s[0], s[1]),
+                    part("metadata", s[2], s[3])
+                ));
             }
         }
         out.join("; ")
@@ -1127,10 +1176,16 @@ mod tests {
     #[test]
     fn creation_by_feature_level() {
         let mut device = std::ptr::null();
-        assert_eq!(create_with_level(std::ptr::null(), 0xc000, &IID, &mut device), S_OK);
+        assert_eq!(
+            create_with_level(std::ptr::null(), 0xc000, &IID, &mut device),
+            S_OK
+        );
         assert_eq!(device, super::device());
         let mut none = std::ptr::null();
-        assert_eq!(create_with_level(std::ptr::null(), 0xc300, &IID, &mut none), UNSUPPORTED);
+        assert_eq!(
+            create_with_level(std::ptr::null(), 0xc300, &IID, &mut none),
+            UNSUPPORTED
+        );
         assert!(none.is_null());
     }
 
@@ -1218,13 +1273,29 @@ mod tests {
             0,
         ];
         let parts = deserialize_parts(words.as_ptr().cast(), 1);
-        assert!(parts.starts_with("root signature 0x1234; packet 8 B Some([11, 22]); metadata 4 B Some([403])"), "{parts}");
+        assert!(
+            parts.starts_with(
+                "root signature 0x1234; packet 8 B Some([11, 22]); metadata 4 B Some([403])"
+            ),
+            "{parts}"
+        );
         assert!(parts.contains("CS: code 12 B"), "{parts}");
         let mut out: This = 1usize as This;
         let deserialize = unknown_pipeline::<0x218>;
-        assert_eq!(deserialize(std::ptr::null(), words.as_ptr().cast(), std::ptr::null(), &mut out), E_NOTIMPL);
+        assert_eq!(
+            deserialize(
+                std::ptr::null(),
+                words.as_ptr().cast(),
+                std::ptr::null(),
+                &mut out
+            ),
+            E_NOTIMPL
+        );
         assert!(out.is_null());
-        assert_eq!(deserialize_parts(std::ptr::null(), 7), "(the description is not readable)");
+        assert_eq!(
+            deserialize_parts(std::ptr::null(), 7),
+            "(the description is not readable)"
+        );
     }
 
     /// A dumped description keeps every part whole, once.
@@ -1270,7 +1341,12 @@ mod tests {
         let device = device();
         let check = slot::<Check>(device, 0x68);
         let ask = |feature: u32, mut words: Vec<u32>| {
-            let hr = check(device, feature, words.as_mut_ptr().cast(), (words.len() * 4) as u32);
+            let hr = check(
+                device,
+                feature,
+                words.as_mut_ptr().cast(),
+                (words.len() * 4) as u32,
+            );
             (hr, words)
         };
         // Shader model and root signature: the highest asked, capped.

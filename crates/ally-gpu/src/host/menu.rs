@@ -106,7 +106,13 @@ const IMPORT_NAME: usize = 56;
 fn shown_name(name: &str) -> String {
     name.chars()
         .map(|c| c.to_ascii_uppercase())
-        .map(|c| if c.is_ascii() && glyph(c as u8) != glyph(b'#') { c } else { '-' })
+        .map(|c| {
+            if c.is_ascii() && glyph(c as u8) != glyph(b'#') {
+                c
+            } else {
+                '-'
+            }
+        })
         .take(IMPORT_NAME)
         .collect()
 }
@@ -151,7 +157,12 @@ const S_RES: &str = "DEKUBI_MENU_S_RES";
 /// a division by zero in the title, 2026-11-28), so with DLSS off the scene stays at 720.
 /// No 1080 and no DLAA: with its scene at 1920x1080 the Series S title stops during the boot
 /// screens (`streamline::Mode::on_console`, #707, #710).
-const S_MODES: [(&str, &str); 4] = [("720", "quality"), ("626", "balanced"), ("540", "performance"), ("360", "ultraperformance")];
+const S_MODES: [(&str, &str); 4] = [
+    ("720", "quality"),
+    ("626", "balanced"),
+    ("540", "performance"),
+    ("360", "ultraperformance"),
+];
 const ABOUT_S_RES: [&str; 3] = [
     "THE SIZE THE GAME RENDERS AT. THE PICTURE IS 1920X1080.",
     "OTHER THAN 720 NEEDS DLSS: 720 QUALITY, 626 BALANCED, 540",
@@ -176,7 +187,11 @@ struct Item {
 impl Item {
     /// Its values: [`ADAPTER`]'s are the PC's cards, found at the first look.
     fn values(&self) -> &'static [(&'static str, &'static str)] {
-        if self.var == ADAPTER { adapters() } else { self.values }
+        if self.var == ADAPTER {
+            adapters()
+        } else {
+            self.values
+        }
     }
 }
 
@@ -187,28 +202,51 @@ const ADAPTER: &str = "DEKUBI_ADAPTER";
 /// AUTO, then each card of the PC's with 2 GB of its own memory or more (no virtual displays,
 /// no integrated GPUs), by its full name.
 fn adapters() -> &'static [(&'static str, &'static str)] {
-    static ALL: std::sync::OnceLock<&'static [(&'static str, &'static str)]> = std::sync::OnceLock::new();
+    static ALL: std::sync::OnceLock<&'static [(&'static str, &'static str)]> =
+        std::sync::OnceLock::new();
     ALL.get_or_init(|| {
         let mut all: Vec<(&'static str, &'static str)> = vec![("", "AUTO")];
         #[cfg(windows)]
         // SAFETY: a factory of our own, adapters only described.
         unsafe {
-            use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIFactory1};
+            use windows::Win32::Graphics::Dxgi::{
+                CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIFactory1,
+            };
             if let Ok(factory) = CreateDXGIFactory1::<IDXGIFactory1>() {
                 for i in 0.. {
-                    let Ok(adapter) = factory.EnumAdapters1(i) else { break };
-                    let Ok(desc) = adapter.GetDesc1() else { continue };
-                    if desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 || (desc.DedicatedVideoMemory as u64) < (2 << 30) {
+                    let Ok(adapter) = factory.EnumAdapters1(i) else {
+                        break;
+                    };
+                    let Ok(desc) = adapter.GetDesc1() else {
+                        continue;
+                    };
+                    if desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0
+                        || (desc.DedicatedVideoMemory as u64) < (2 << 30)
+                    {
                         continue;
                     }
-                    let len = desc.Description.iter().position(|&c| c == 0).unwrap_or(desc.Description.len());
-                    let name = String::from_utf16_lossy(&desc.Description[..len]).trim().to_owned();
+                    let len = desc
+                        .Description
+                        .iter()
+                        .position(|&c| c == 0)
+                        .unwrap_or(desc.Description.len());
+                    let name = String::from_utf16_lossy(&desc.Description[..len])
+                        .trim()
+                        .to_owned();
                     if all.iter().any(|(v, _)| *v == name) {
                         continue;
                     }
                     let gb = (desc.DedicatedVideoMemory as u64 + (512 << 20)) >> 30;
-                    let shown = format!("{} {gb} GB", name.trim_start_matches("NVIDIA ").trim_start_matches("GeForce ").to_ascii_uppercase());
-                    all.push((Box::leak(name.into_boxed_str()), Box::leak(shown.into_boxed_str())));
+                    let shown = format!(
+                        "{} {gb} GB",
+                        name.trim_start_matches("NVIDIA ")
+                            .trim_start_matches("GeForce ")
+                            .to_ascii_uppercase()
+                    );
+                    all.push((
+                        Box::leak(name.into_boxed_str()),
+                        Box::leak(shown.into_boxed_str()),
+                    ));
                 }
             }
         }
@@ -600,10 +638,16 @@ fn get(var: &str) -> String {
 /// however the game was started (a script, another launcher), the one `victory play` reads at
 /// every start, `dekubi-settings.txt` in `DEKUBI_HOME` or `%LOCALAPPDATA%\victory`.
 fn settings_file() -> Option<std::path::PathBuf> {
-    let set = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(std::path::PathBuf::from);
+    let set = |name: &str| {
+        std::env::var_os(name)
+            .filter(|v| !v.is_empty())
+            .map(std::path::PathBuf::from)
+    };
     set("DEKUBI_MENU_FILE")
         .or_else(|| set("DEKUBI_HOME").map(|home| home.join("dekubi-settings.txt")))
-        .or_else(|| set("LOCALAPPDATA").map(|base| base.join("victory").join("dekubi-settings.txt")))
+        .or_else(|| {
+            set("LOCALAPPDATA").map(|base| base.join("victory").join("dekubi-settings.txt"))
+        })
 }
 
 /// The first start of a new Dekubi X.exe: the seconds it plays before it starts
@@ -630,7 +674,11 @@ fn mark_written(mark: &std::path::Path) -> bool {
     if let Some(dir) = mark.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    std::fs::write(mark, "this Dekubi X.exe was warmed up (its first start, then a restart)\r\n").is_ok()
+    std::fs::write(
+        mark,
+        "this Dekubi X.exe was warmed up (its first start, then a restart)\r\n",
+    )
+    .is_ok()
 }
 
 /// The start's notice lines for the warm-up start ([`warmup_seconds`]).
@@ -652,7 +700,9 @@ pub(crate) fn warmup_notice(seconds: u64) -> Vec<String> {
 fn new_console(command_line: &str, cwd: Option<&std::ffi::OsStr>) -> std::io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::Threading::{CREATE_NEW_CONSOLE, CreateProcessW, PROCESS_INFORMATION, STARTUPINFOW};
+    use windows_sys::Win32::System::Threading::{
+        CREATE_NEW_CONSOLE, CreateProcessW, PROCESS_INFORMATION, STARTUPINFOW,
+    };
     let mut line: Vec<u16> = command_line.encode_utf16().chain(Some(0)).collect();
     let cwd = cwd.map(|p| p.encode_wide().chain(Some(0)).collect::<Vec<_>>());
     // SAFETY: plain structs, zero is their empty value.
@@ -794,28 +844,38 @@ fn focused() -> bool {
 fn watch_keys() {
     static WATCH: std::sync::Once = std::sync::Once::new();
     WATCH.call_once(|| {
-        let _ = std::thread::Builder::new().name("settings menu keys".into()).spawn(|| {
-            const WATCHED: [u16; 7] = [VK_F1, VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN, VK_ESCAPE];
-            let mut was = [false; WATCHED.len()];
-            loop {
-                std::thread::sleep(Duration::from_millis(10));
-                let ours = focused();
-                for (i, &vk) in WATCHED.iter().enumerate() {
-                    // SAFETY: a plain query.
-                    let down = ours && unsafe { GetAsyncKeyState(i32::from(vk)) } < 0;
-                    if down && !was[i] {
-                        MENU_KEYS.lock().unwrap_or_else(|e| e.into_inner()).push(MenuKey::Keyboard(vk));
+        let _ = std::thread::Builder::new()
+            .name("settings menu keys".into())
+            .spawn(|| {
+                const WATCHED: [u16; 7] = [
+                    VK_F1, VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN, VK_ESCAPE,
+                ];
+                let mut was = [false; WATCHED.len()];
+                loop {
+                    std::thread::sleep(Duration::from_millis(10));
+                    let ours = focused();
+                    for (i, &vk) in WATCHED.iter().enumerate() {
+                        // SAFETY: a plain query.
+                        let down = ours && unsafe { GetAsyncKeyState(i32::from(vk)) } < 0;
+                        if down && !was[i] {
+                            MENU_KEYS
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .push(MenuKey::Keyboard(vk));
+                        }
+                        was[i] = down;
                     }
-                    was[i] = down;
                 }
-            }
-        });
+            });
     });
 }
 
 /// The box's size in pixels.
 const fn size(scale: u32) -> (u32, u32) {
-    ((COLUMNS * CELL.0 + 2 * RIM) * scale, (LINES * CELL.1 + 2 * RIM) * scale)
+    (
+        (COLUMNS * CELL.0 + 2 * RIM) * scale,
+        (LINES * CELL.1 + 2 * RIM) * scale,
+    )
 }
 
 fn lit(lines: &[String], x: u32, y: u32) -> bool {
@@ -825,11 +885,18 @@ fn lit(lines: &[String], x: u32, y: u32) -> bool {
     if x % CELL.0 >= GLYPH.0 || y % CELL.1 >= GLYPH.1 || x / CELL.0 >= COLUMNS {
         return false;
     }
-    let Some(&c) = lines.get((y / CELL.1) as usize).and_then(|l| l.as_bytes().get((x / CELL.0) as usize)) else {
+    let Some(&c) = lines
+        .get((y / CELL.1) as usize)
+        .and_then(|l| l.as_bytes().get((x / CELL.0) as usize))
+    else {
         return false;
     };
     // Only the leading `>` is a selection marker. The value brackets keep their normal glyphs.
-    let bitmap = if x < CELL.0 && c == b'>' { SELECTION_MARKER } else { glyph(c.to_ascii_uppercase()) };
+    let bitmap = if x < CELL.0 && c == b'>' {
+        SELECTION_MARKER
+    } else {
+        glyph(c.to_ascii_uppercase())
+    };
     (bitmap[(y % CELL.1) as usize] >> (GLYPH.0 - 1 - x % CELL.0)) & 1 != 0
 }
 
@@ -874,15 +941,23 @@ impl Buffers {
         let (width, height) = size(scale);
         let pitch = (width * colours(format)?[0].len() as u32).next_multiple_of(256);
         let bytes = u64::from(pitch) * u64::from(height);
-        let uploads = (0..UPLOADS).map(|_| host.upload_buffer(bytes)).collect::<Option<Vec<_>>>()?;
-        let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
+        let uploads = (0..UPLOADS)
+            .map(|_| host.upload_buffer(bytes))
+            .collect::<Option<Vec<_>>>()?;
+        let heap = D3D12_HEAP_PROPERTIES {
+            Type: D3D12_HEAP_TYPE_DEFAULT,
+            ..Default::default()
+        };
         let desc = D3D12_RESOURCE_DESC {
             Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
             Width: bytes,
             Height: 1,
             DepthOrArraySize: 1,
             MipLevels: 1,
-            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            SampleDesc: DXGI_SAMPLE_DESC {
+                Count: 1,
+                Quality: 0,
+            },
             Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
             ..Default::default()
         };
@@ -890,18 +965,42 @@ impl Buffers {
         // SAFETY: plain creation of a buffer.
         unsafe {
             host.device
-                .CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COMMON, None, &mut card)
+                .CreateCommittedResource(
+                    &heap,
+                    D3D12_HEAP_FLAG_NONE,
+                    &desc,
+                    D3D12_RESOURCE_STATE_COMMON,
+                    None,
+                    &mut card,
+                )
                 .ok()?;
         }
-        Some(Buffers { format, scale, pitch, uploads, card: card?, turn: 0, fresh: false, used: false })
+        Some(Buffers {
+            format,
+            scale,
+            pitch,
+            uploads,
+            card: card?,
+            turn: 0,
+            fresh: false,
+            used: false,
+        })
     }
 
     fn write(&mut self, lines: &[String]) {
-        let Some(colours) = colours(self.format) else { return };
+        let Some(colours) = colours(self.format) else {
+            return;
+        };
         let picture = painted(lines, self.scale, colours, self.pitch as usize);
         self.turn = (self.turn + 1) % UPLOADS;
         // SAFETY: a mapped upload buffer of the picture's size, which the card read frames ago.
-        unsafe { std::ptr::copy_nonoverlapping(picture.as_ptr(), self.uploads[self.turn].1, picture.len()) };
+        unsafe {
+            std::ptr::copy_nonoverlapping(
+                picture.as_ptr(),
+                self.uploads[self.turn].1,
+                picture.len(),
+            )
+        };
         self.fresh = true;
     }
 }
@@ -948,7 +1047,20 @@ impl Menu {
                 }
             })
             .collect();
-        Menu { started: values.clone(), values, at: 0, note: String::new(), changed: true, painted: None, buffers: None, failed: false, imports: Vec::new(), import_at: 0, picking: false, binds: None }
+        Menu {
+            started: values.clone(),
+            values,
+            at: 0,
+            note: String::new(),
+            changed: true,
+            painted: None,
+            buffers: None,
+            failed: false,
+            imports: Vec::new(),
+            import_at: 0,
+            picking: false,
+            binds: None,
+        }
     }
 
     fn open() -> bool {
@@ -957,18 +1069,29 @@ impl Menu {
 
     /// The value of the setting `var` as the menu holds it now.
     fn value(&self, var: &str) -> &str {
-        ITEMS.iter().position(|i| i.var == var).map_or("", |i| self.values[i].as_str())
+        ITEMS
+            .iter()
+            .position(|i| i.var == var)
+            .map_or("", |i| self.values[i].as_str())
     }
 
     /// Row `row` is left out: the picture row of the console not picked.
     fn hidden(&self, row: usize) -> bool {
         let series_s = self.value(CONSOLE) == "series-s";
-        ITEMS.get(row).is_some_and(|i| if series_s { i.var == X_RES } else { i.var == S_RES })
+        ITEMS.get(row).is_some_and(|i| {
+            if series_s {
+                i.var == X_RES
+            } else {
+                i.var == S_RES
+            }
+        })
     }
 
     /// The rows shown, settings then actions.
     fn rows(&self) -> Vec<usize> {
-        (0..ITEMS.len() + ACTIONS.len()).filter(|r| !self.hidden(*r)).collect()
+        (0..ITEMS.len() + ACTIONS.len())
+            .filter(|r| !self.hidden(*r))
+            .collect()
     }
 
     /// The row shown `step` (+1 / -1) from the one picked, round the ends.
@@ -977,7 +1100,11 @@ impl Menu {
         let n = rows.len() as isize;
         match rows.iter().position(|r| *r == self.at) {
             Some(p) => rows[(p as isize + step).rem_euclid(n) as usize],
-            None => rows.iter().copied().find(|r| *r > self.at).unwrap_or(rows[0]),
+            None => rows
+                .iter()
+                .copied()
+                .find(|r| *r > self.at)
+                .unwrap_or(rows[0]),
         }
     }
 
@@ -998,9 +1125,17 @@ impl Menu {
         let first = at.saturating_sub(ROWS / 2).min(total.saturating_sub(ROWS));
         let pad_help = "D-PAD/ARROWS PICK OR CHANGE   A/CROSS OR ENTER SELECTS";
         let (title, help) = match crate::settings_pad_mode() {
-            crate::SettingsPadMode::StickShortcut => ("SETTINGS       F1/ESC OR L3+R3 OR B/CIRCLE CLOSES", pad_help),
-            crate::SettingsPadMode::MenuOnly => ("SETTINGS       F1/ESC OR B/CIRCLE CLOSES", pad_help),
-            crate::SettingsPadMode::Off => ("SETTINGS                       F1 OR ESC CLOSES", "UP/DOWN PICK  LEFT/RIGHT CHANGE  ENTER DOES IT"),
+            crate::SettingsPadMode::StickShortcut => (
+                "SETTINGS       F1/ESC OR L3+R3 OR B/CIRCLE CLOSES",
+                pad_help,
+            ),
+            crate::SettingsPadMode::MenuOnly => {
+                ("SETTINGS       F1/ESC OR B/CIRCLE CLOSES", pad_help)
+            }
+            crate::SettingsPadMode::Off => (
+                "SETTINGS                       F1 OR ESC CLOSES",
+                "UP/DOWN PICK  LEFT/RIGHT CHANGE  ENTER DOES IT",
+            ),
         };
         let mut out = vec![title.to_owned(), help.to_owned(), String::new()];
         for &row in &rows[first..(first + ROWS).min(total)] {
@@ -1008,7 +1143,13 @@ impl Menu {
             let line = if let Some(item) = ITEMS.get(row) {
                 let value = &self.values[row];
                 let shown = shown_value(item, value);
-                let mark = if *value != self.started[row] { if live(item) { " *LIVE" } else { " *" } } else if live(item) { " LIVE" } else { "" };
+                let mark = if *value != self.started[row] {
+                    if live(item) { " *LIVE" } else { " *" }
+                } else if live(item) {
+                    " LIVE"
+                } else {
+                    ""
+                };
                 format!("{cursor} {:<27} < {shown} >{mark}", item.label)
             } else {
                 format!("{cursor} {}", ACTIONS[row - ITEMS.len()])
@@ -1033,14 +1174,19 @@ impl Menu {
             ABOUT_S_RES
         } else if ITEMS.get(self.at).is_some_and(|i| i.var == FORCE_MFG) {
             ABOUT_FORCE_MFG
-        } else if ITEMS.get(self.at).is_some_and(|i| i.var == "DEKUBI_SHADOW_LIFT") {
+        } else if ITEMS
+            .get(self.at)
+            .is_some_and(|i| i.var == "DEKUBI_SHADOW_LIFT")
+        {
             ABOUT_SHADOW_LIFT
         } else if ITEMS.get(self.at).is_some_and(|i| i.var == DLSS)
             && !matches!(self.values[self.at].as_str(), "" | "off")
             && !streamline_configured
         {
             ABOUT_NO_DLSS
-        } else if ITEMS.get(self.at).is_some_and(|i| i.var == FRAMEGEN && !live(i))
+        } else if ITEMS
+            .get(self.at)
+            .is_some_and(|i| i.var == FRAMEGEN && !live(i))
             && !matches!(self.values[self.at].as_str(), "" | "0")
         {
             ABOUT_FRAMEGEN_RESTART
@@ -1058,7 +1204,11 @@ impl Menu {
             ITEMS.get(self.at).map_or([""; 3], |i| about_item(i.var))
         };
         out.extend(about.iter().map(|l| (*l).to_owned()));
-        out.push(if self.note.is_empty() { "* = CHANGED: APPLIES AT THE NEXT START UNLESS LIVE".to_owned() } else { self.note.clone() });
+        out.push(if self.note.is_empty() {
+            "* = CHANGED: APPLIES AT THE NEXT START UNLESS LIVE".to_owned()
+        } else {
+            self.note.clone()
+        });
         out.push(REPO.to_owned());
         out
     }
@@ -1067,13 +1217,18 @@ impl Menu {
     fn bind_lines(&self, b: &binds::Binds) -> Vec<String> {
         let mut out = vec![BINDS_TITLE.to_owned(), BINDS_HELP.to_owned(), String::new()];
         let total = binds::ROWS.len() + 1;
-        let first = b.at.saturating_sub(ROWS / 2).min(total.saturating_sub(ROWS));
+        let first =
+            b.at.saturating_sub(ROWS / 2)
+                .min(total.saturating_sub(ROWS));
         for row in first..(first + ROWS).min(total) {
             let cursor = if row == b.at { '>' } else { ' ' };
             let line = match binds::ROWS.get(row) {
                 Some((name, label)) => {
                     let value = b.value(name);
-                    format!("{cursor} {label:<27} {}", if value.is_empty() { "NONE" } else { &value })
+                    format!(
+                        "{cursor} {label:<27} {}",
+                        if value.is_empty() { "NONE" } else { &value }
+                    )
                 }
                 None => format!("{cursor} {BINDS_BACK}"),
             };
@@ -1084,7 +1239,11 @@ impl Menu {
         }
         out.push(String::new());
         out.extend(ABOUT_BINDS.iter().map(|l| (*l).to_owned()));
-        out.push(if self.note.is_empty() { "* = CHANGED: APPLIES AT THE NEXT START UNLESS LIVE".to_owned() } else { self.note.clone() });
+        out.push(if self.note.is_empty() {
+            "* = CHANGED: APPLIES AT THE NEXT START UNLESS LIVE".to_owned()
+        } else {
+            self.note.clone()
+        });
         out.push(REPO.to_owned());
         out
     }
@@ -1095,7 +1254,11 @@ impl Menu {
         let Some(vk) = b.heard() else { return };
         let (name, label) = binds::ROWS[b.at];
         let key = binds::name(vk);
-        self.note = if b.set(name, &key) { format!("{label}: {}", key.to_ascii_uppercase()) } else { "COULD NOT SAVE BINDINGS.INI".to_owned() };
+        self.note = if b.set(name, &key) {
+            format!("{label}: {}", key.to_ascii_uppercase())
+        } else {
+            "COULD NOT SAVE BINDINGS.INI".to_owned()
+        };
         self.note = self.note.chars().take(COLUMNS as usize).collect();
         self.changed = true;
     }
@@ -1103,7 +1266,10 @@ impl Menu {
     /// The list IMPORT SAVE opens, in the box's lines.
     fn pick_lines(&self) -> Vec<String> {
         let (title, help) = if crate::settings_pad_mode() != crate::SettingsPadMode::Off {
-            ("IMPORT SAVE                 ESC OR B/CIRCLE GOES BACK", "UP/DOWN PICK   ENTER OR A/CROSS TWICE TO IMPORT")
+            (
+                "IMPORT SAVE                 ESC OR B/CIRCLE GOES BACK",
+                "UP/DOWN PICK   ENTER OR A/CROSS TWICE TO IMPORT",
+            )
         } else {
             (PICK_TITLE, PICK_HELP)
         };
@@ -1113,18 +1279,33 @@ impl Menu {
         }
         let rows = ROWS - (out.len() - 3);
         let total = self.imports.len() + 1;
-        let first = self.import_at.saturating_sub(rows / 2).min(total.saturating_sub(rows));
+        let first = self
+            .import_at
+            .saturating_sub(rows / 2)
+            .min(total.saturating_sub(rows));
         for row in first..(first + rows).min(total) {
             let cursor = if row == self.import_at { '>' } else { ' ' };
-            let name = self.imports.get(row).map_or_else(|| PICK_BACK.to_owned(), |n| shown_name(n));
-            out.push(format!("{cursor} {name}").chars().take(COLUMNS as usize).collect());
+            let name = self
+                .imports
+                .get(row)
+                .map_or_else(|| PICK_BACK.to_owned(), |n| shown_name(n));
+            out.push(
+                format!("{cursor} {name}")
+                    .chars()
+                    .take(COLUMNS as usize)
+                    .collect(),
+            );
         }
         while out.len() < 3 + ROWS {
             out.push(String::new());
         }
         out.push(String::new());
         out.extend(ABOUT_PICK.iter().map(|l| (*l).to_owned()));
-        out.push(if self.note.is_empty() { format!("{} IN SAVES", self.imports.len()) } else { self.note.clone() });
+        out.push(if self.note.is_empty() {
+            format!("{} IN SAVES", self.imports.len())
+        } else {
+            self.note.clone()
+        });
         out.push(REPO.to_owned());
         out
     }
@@ -1134,9 +1315,16 @@ impl Menu {
         let item = &ITEMS[i];
         let n = item.values().len() as isize;
         let now = index_of(item, &self.values[i]).map_or(-1, |x| x as isize);
-        let mut next = if now < 0 { if step > 0 { 0 } else { n - 1 } } else { (now + step).rem_euclid(n) };
+        let mut next = if now < 0 {
+            if step > 0 { 0 } else { n - 1 }
+        } else {
+            (now + step).rem_euclid(n)
+        };
         // No DLAA on Series S (`S_MODES`): the DLSS line goes past it.
-        if item.var == DLSS && item.values()[next as usize].0 == "dlaa" && self.value(CONSOLE) == "series-s" {
+        if item.var == DLSS
+            && item.values()[next as usize].0 == "dlaa"
+            && self.value(CONSOLE) == "series-s"
+        {
             next = (next + step.signum()).rem_euclid(n);
         }
         self.values[i] = item.values()[next as usize].0.to_owned();
@@ -1153,7 +1341,10 @@ impl Menu {
     /// On Series S the scene's size and DLSS's mode are one choice: a change of either
     /// (`changed`) sets the other. DLSS off is the game's 720, and 720 picked leaves it off.
     fn match_series_s(&mut self, changed: &str) {
-        let (Some(dlss), Some(res)) = (ITEMS.iter().position(|i| i.var == DLSS), ITEMS.iter().position(|i| i.var == S_RES)) else {
+        let (Some(dlss), Some(res)) = (
+            ITEMS.iter().position(|i| i.var == DLSS),
+            ITEMS.iter().position(|i| i.var == S_RES),
+        ) else {
             return;
         };
         if self.value(CONSOLE) != "series-s" {
@@ -1167,7 +1358,10 @@ impl Menu {
         }
         let off = matches!(self.values[dlss].as_str(), "" | "off");
         if changed == DLSS {
-            let size = S_MODES.iter().find(|(_, m)| *m == self.values[dlss]).map_or("720", |(s, _)| *s);
+            let size = S_MODES
+                .iter()
+                .find(|(_, m)| *m == self.values[dlss])
+                .map_or("720", |(s, _)| *s);
             size.clone_into(&mut self.values[res]);
         } else if changed == S_RES
             && !(off && self.values[res] == "720")
@@ -1195,7 +1389,9 @@ impl Menu {
             "DEKUBI_MENU_FRAMEGEN" => crate::streamline::set_framegen(value.parse().unwrap_or(0)),
             "DEKUBI_FPS_LINE" => fps_line_on().store(value != "0", Ordering::Relaxed),
             "DEKUBI_PANEL" => super::panel::shown().store(value == "1", Ordering::Relaxed),
-            "DEKUBI_ADVISOR" => super::panel::advisor_shown().store(value == "1", Ordering::Relaxed),
+            "DEKUBI_ADVISOR" => {
+                super::panel::advisor_shown().store(value == "1", Ordering::Relaxed)
+            }
             _ => {}
         }
     }
@@ -1212,7 +1408,10 @@ impl Menu {
         let mut kept: Vec<(String, String)> = std::fs::read_to_string(&path)
             .unwrap_or_default()
             .lines()
-            .filter_map(|l| l.split_once('=').map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned())))
+            .filter_map(|l| {
+                l.split_once('=')
+                    .map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned()))
+            })
             .filter(|(k, _)| k.starts_with("DEKUBI_"))
             .collect();
         for (i, item) in ITEMS.iter().enumerate() {
@@ -1222,7 +1421,9 @@ impl Menu {
             kept.retain(|(k, _)| k != item.var);
             kept.push((item.var.to_owned(), self.values[i].clone()));
         }
-        let mut text = String::from("# Saved by the F1 menu; applied over the play settings at every start (an empty value: unset).\r\n");
+        let mut text = String::from(
+            "# Saved by the F1 menu; applied over the play settings at every start (an empty value: unset).\r\n",
+        );
         for (k, v) in &kept {
             text.push_str(&format!("{k}={v}\r\n"));
         }
@@ -1292,7 +1493,9 @@ impl Menu {
                 // Streamline loaded did not come back (a windowless leftover process).
                 // SAFETY: this process, with nothing of its own left to save.
                 unsafe {
-                    use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+                    use windows_sys::Win32::System::Threading::{
+                        GetCurrentProcess, TerminateProcess,
+                    };
                     TerminateProcess(GetCurrentProcess(), 0);
                 }
                 std::process::exit(0);
@@ -1315,7 +1518,9 @@ impl Menu {
         static BEGAN: OnceLock<std::time::Instant> = OnceLock::new();
         static DONE: AtomicBool = AtomicBool::new(false);
         static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let Some(seconds) = warmup_seconds() else { return };
+        let Some(seconds) = warmup_seconds() else {
+            return;
+        };
         if DONE.load(Ordering::Relaxed) {
             return;
         }
@@ -1345,13 +1550,18 @@ impl Menu {
     /// Reads which saves `Saves` holds, keeping the one picked if it is still there.
     fn read_imports(&mut self) {
         let picked = self.imports.get(self.import_at).cloned();
-        self.imports = crate::save_share::share().map(|s| crate::save_share::exports(&s)).unwrap_or_default();
-        self.import_at = picked.and_then(|p| self.imports.iter().position(|n| *n == p)).unwrap_or(0);
+        self.imports = crate::save_share::share()
+            .map(|s| crate::save_share::exports(&s))
+            .unwrap_or_default();
+        self.import_at = picked
+            .and_then(|p| self.imports.iter().position(|n| *n == p))
+            .unwrap_or(0);
     }
 
     /// Writes the game's save into a new zip in `Saves`.
     fn export_save(&mut self) {
-        let (Some(data), Some(share)) = (crate::save_share::data(), crate::save_share::share()) else {
+        let (Some(data), Some(share)) = (crate::save_share::data(), crate::save_share::share())
+        else {
             self.note = "SAVE FOLDERS NOT KNOWN IN THIS START".to_owned();
             return;
         };
@@ -1376,7 +1586,8 @@ impl Menu {
 
     /// Stages the save picked to be put in place at the next start, and starts the game again.
     fn import_save(&mut self) {
-        let (Some(data), Some(share)) = (crate::save_share::data(), crate::save_share::share()) else {
+        let (Some(data), Some(share)) = (crate::save_share::data(), crate::save_share::share())
+        else {
             self.note = "SAVE FOLDERS NOT KNOWN IN THIS START".to_owned();
             return;
         };
@@ -1394,7 +1605,10 @@ impl Menu {
             .to_owned();
             return;
         }
-        tracing::info!(name, "settings menu: save import staged; put in place at the next start");
+        tracing::info!(
+            name,
+            "settings menu: save import staged; put in place at the next start"
+        );
         // At once, before an autosave of this run (the staged save replaces the live one at
         // the start, so the import itself is safe either way). Back here only if it failed.
         self.note.clear();
@@ -1426,22 +1640,35 @@ impl Menu {
         self.warmup();
         let (pressed, generation) = {
             let mut keys = MENU_KEYS.lock().unwrap_or_else(|e| e.into_inner());
-            (std::mem::take(&mut *keys), PAD_GENERATION.load(Ordering::Relaxed))
+            (
+                std::mem::take(&mut *keys),
+                PAD_GENERATION.load(Ordering::Relaxed),
+            )
         };
         if pressed.is_empty() {
             self.hear_binding();
             return;
         }
-        let toggles = pressed.iter().filter(|key| matches!(key, MenuKey::Pad(VK_F1))).count();
+        let toggles = pressed
+            .iter()
+            .filter(|key| matches!(key, MenuKey::Pad(VK_F1)))
+            .count();
         for event in pressed {
             let vk = match event {
                 MenuKey::Keyboard(vk) => vk,
-                MenuKey::Pad(vk) if focused() && generation == PAD_GENERATION.load(Ordering::Acquire) => vk,
+                MenuKey::Pad(vk)
+                    if focused() && generation == PAD_GENERATION.load(Ordering::Acquire) =>
+                {
+                    vk
+                }
                 MenuKey::Pad(_) => continue,
             };
             let open = Self::open();
             // Esc in the key bindings: a wait for a key ends, else back to the settings.
-            if open && vk == VK_ESCAPE && let Some(b) = self.binds.as_mut() {
+            if open
+                && vk == VK_ESCAPE
+                && let Some(b) = self.binds.as_mut()
+            {
                 if b.waiting.take().is_none() {
                     self.binds = None;
                 }
@@ -1463,7 +1690,10 @@ impl Menu {
                 self.binds = None;
                 if !open {
                     self.read_imports();
-                    if let Some(i) = ITEMS.iter().position(|item| item.var == "DEKUBI_VEHICLE_AUTO_CENTER") {
+                    if let Some(i) = ITEMS
+                        .iter()
+                        .position(|item| item.var == "DEKUBI_VEHICLE_AUTO_CENTER")
+                    {
                         self.values[i] = if get(ITEMS[i].var) == "1" { "1" } else { "" }.to_owned();
                     }
                 }
@@ -1475,7 +1705,8 @@ impl Menu {
             }
             // Only an Enter right after the first one starts a preload, a clearing or an import
             // (any other key clears the note, so the line picked is the one the note is about).
-            let confirmed = [CONFIRM_PRELOAD, CONFIRM_CLEAR, CONFIRM_IMPORT].contains(&self.note.as_str());
+            let confirmed =
+                [CONFIRM_PRELOAD, CONFIRM_CLEAR, CONFIRM_IMPORT].contains(&self.note.as_str());
             if confirmed {
                 self.note.clear();
             }
@@ -1494,7 +1725,9 @@ impl Menu {
             }
             if let Some(b) = self.binds.as_mut() {
                 let n = binds::ROWS.len() + 1;
-                let sensitivity = binds::ROWS.get(b.at).is_some_and(|(name, _)| *name == binds::SENSITIVITY);
+                let sensitivity = binds::ROWS
+                    .get(b.at)
+                    .is_some_and(|(name, _)| *name == binds::SENSITIVITY);
                 if b.waiting.is_none() {
                     match vk {
                         VK_UP => b.at = (b.at + n - 1) % n,
@@ -1509,7 +1742,10 @@ impl Menu {
                         VK_RETURN if !sensitivity => {
                             let label = binds::ROWS[b.at].1;
                             b.listen();
-                            self.note = format!("PRESS A KEY OR MOUSE BUTTON: {label}").chars().take(COLUMNS as usize).collect();
+                            self.note = format!("PRESS A KEY OR MOUSE BUTTON: {label}")
+                                .chars()
+                                .take(COLUMNS as usize)
+                                .collect();
                         }
                         _ => {}
                     }
@@ -1522,13 +1758,15 @@ impl Menu {
                 VK_DOWN => self.at = self.step(1),
                 VK_LEFT if self.at < ITEMS.len() => self.change_and_save(self.at, -1),
                 VK_RIGHT if self.at < ITEMS.len() => self.change_and_save(self.at, 1),
-                VK_RETURN if ITEMS.get(self.at).is_some_and(|i| i.var == BINDS) => match binds::Binds::open() {
-                    Some(b) => {
-                        self.binds = Some(b);
-                        self.note.clear();
+                VK_RETURN if ITEMS.get(self.at).is_some_and(|i| i.var == BINDS) => {
+                    match binds::Binds::open() {
+                        Some(b) => {
+                            self.binds = Some(b);
+                            self.note.clear();
+                        }
+                        None => BINDS_OFF.clone_into(&mut self.note),
                     }
-                    None => BINDS_OFF.clone_into(&mut self.note),
-                },
+                }
                 VK_RETURN if self.at < ITEMS.len() => self.change_and_save(self.at, 1),
                 VK_RETURN => match self.at - ITEMS.len() {
                     SAVE_RESTART => {
@@ -1546,7 +1784,9 @@ impl Menu {
                             // SAFETY: this process, with nothing of its own left to save.
                             #[cfg(windows)]
                             unsafe {
-                                use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+                                use windows_sys::Win32::System::Threading::{
+                                    GetCurrentProcess, TerminateProcess,
+                                };
                                 TerminateProcess(GetCurrentProcess(), 0);
                             }
                             std::process::exit(0);
@@ -1584,7 +1824,14 @@ impl Menu {
     }
 
     /// Records the copy of the box onto `back` (in the copy-destination state).
-    pub(super) fn draw(&mut self, host: &Host, list: &HostList, back: &ID3D12Resource, (width, height): (u32, u32), format: DXGI_FORMAT) {
+    pub(super) fn draw(
+        &mut self,
+        host: &Host,
+        list: &HostList,
+        back: &ID3D12Resource,
+        (width, height): (u32, u32),
+        format: DXGI_FORMAT,
+    ) {
         if self.failed {
             return;
         }
@@ -1598,7 +1845,11 @@ impl Menu {
         #[cfg(feature = "diagnostics")]
         let _ours = crate::replay::record::unrecorded();
         let scale = (height / 540).max(1);
-        if self.buffers.as_ref().is_none_or(|b| (b.format, b.scale) != (format, scale)) {
+        if self
+            .buffers
+            .as_ref()
+            .is_none_or(|b| (b.format, b.scale) != (format, scale))
+        {
             std::mem::forget(self.buffers.take());
             self.buffers = Buffers::new(host, format, scale);
             self.failed = self.buffers.is_none();
@@ -1608,28 +1859,58 @@ impl Menu {
             self.painted = line.clone();
             self.changed = true;
         }
-        let lines = if self.changed { Some(line.as_ref().map_or_else(|| self.lines(), |l| vec![l.clone()])) } else { None };
-        let Some(buffers) = &mut self.buffers else { return };
+        let lines = if self.changed {
+            Some(
+                line.as_ref()
+                    .map_or_else(|| self.lines(), |l| vec![l.clone()]),
+            )
+        } else {
+            None
+        };
+        let Some(buffers) = &mut self.buffers else {
+            return;
+        };
         if let Some(lines) = lines {
             self.changed = false;
             buffers.write(&lines);
         }
         // The whole box in the middle, or of it the first line's part in the corner.
         let (w, h) = match &line {
-            Some(l) => ((l.len() as u32 * CELL.0 + 2 * RIM) * scale, (CELL.1 + 2 * RIM) * scale),
+            Some(l) => (
+                (l.len() as u32 * CELL.0 + 2 * RIM) * scale,
+                (CELL.1 + 2 * RIM) * scale,
+            ),
             None => size(scale),
         };
         let (w, h) = (w.min(width), h.min(height));
-        let (x, y) = if line.is_some() { (0, 0) } else { ((width - w) / 2, (height - h) / 2) };
+        let (x, y) = if line.is_some() {
+            (0, 0)
+        } else {
+            ((width - w) / 2, (height - h) / 2)
+        };
         let list = &list.list;
         // SAFETY: an open list and live resources; the box lies within both.
         unsafe {
             if std::mem::take(&mut buffers.fresh) {
                 if std::mem::replace(&mut buffers.used, true) {
-                    crate::barstat::rb(list, &[transition(&buffers.card, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COPY_DEST)]);
+                    crate::barstat::rb(
+                        list,
+                        &[transition(
+                            &buffers.card,
+                            D3D12_RESOURCE_STATE_COPY_SOURCE,
+                            D3D12_RESOURCE_STATE_COPY_DEST,
+                        )],
+                    );
                 }
                 list.CopyResource(&buffers.card, &buffers.uploads[buffers.turn].0);
-                crate::barstat::rb(list, &[transition(&buffers.card, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
+                crate::barstat::rb(
+                    list,
+                    &[transition(
+                        &buffers.card,
+                        D3D12_RESOURCE_STATE_COPY_DEST,
+                        D3D12_RESOURCE_STATE_COPY_SOURCE,
+                    )],
+                );
             }
             let from = D3D12_TEXTURE_COPY_LOCATION {
                 pResource: std::mem::transmute_copy(&buffers.card),
@@ -1637,16 +1918,31 @@ impl Menu {
                 Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
                     PlacedFootprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
                         Offset: 0,
-                        Footprint: D3D12_SUBRESOURCE_FOOTPRINT { Format: format, Width: size(scale).0, Height: size(scale).1, Depth: 1, RowPitch: buffers.pitch },
+                        Footprint: D3D12_SUBRESOURCE_FOOTPRINT {
+                            Format: format,
+                            Width: size(scale).0,
+                            Height: size(scale).1,
+                            Depth: 1,
+                            RowPitch: buffers.pitch,
+                        },
                     },
                 },
             };
             let to = D3D12_TEXTURE_COPY_LOCATION {
                 pResource: std::mem::transmute_copy(back),
                 Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 },
+                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
+                    SubresourceIndex: 0,
+                },
             };
-            let part = D3D12_BOX { left: 0, top: 0, front: 0, right: w, bottom: h, back: 1 };
+            let part = D3D12_BOX {
+                left: 0,
+                top: 0,
+                front: 0,
+                right: w,
+                bottom: h,
+                back: 1,
+            };
             list.CopyTextureRegion(&to, x, y, 0, &from, Some(&part));
         }
     }
@@ -1698,17 +1994,31 @@ mod binds {
         pub(super) fn open() -> Option<Binds> {
             let file = PathBuf::from(std::env::var_os("DEKUBI_MNK_BINDINGS")?);
             let text = std::fs::read_to_string(&file).ok()?;
-            Some(Binds { file, text, at: 0, waiting: None })
+            Some(Binds {
+                file,
+                text,
+                at: 0,
+                waiting: None,
+            })
         }
 
         #[cfg(test)]
         pub(super) fn of(text: &str) -> Binds {
-            Binds { file: PathBuf::new(), text: text.to_owned(), at: 0, waiting: None }
+            Binds {
+                file: PathBuf::new(),
+                text: text.to_owned(),
+                at: 0,
+                waiting: None,
+            }
         }
 
         /// What the file sets `name` to, upper case ("" if nothing).
         pub(super) fn value(&self, name: &str) -> String {
-            self.text.lines().find_map(|l| setting(l, name)).map(|v| v.trim().to_ascii_uppercase()).unwrap_or_default()
+            self.text
+                .lines()
+                .find_map(|l| setting(l, name))
+                .map(|v| v.trim().to_ascii_uppercase())
+                .unwrap_or_default()
         }
 
         /// `name` set to `value` (its first line replaced, others of it dropped), written.
@@ -1723,7 +2033,12 @@ mod binds {
 
         /// The sensitivity a step up or down (0.015 each), written; the new value.
         pub(super) fn sensitivity(&mut self, step: isize) -> Option<String> {
-            let now = self.value(SENSITIVITY).parse::<f32>().ok().filter(|v| v.is_finite() && *v > 0.0).unwrap_or(0.135);
+            let now = self
+                .value(SENSITIVITY)
+                .parse::<f32>()
+                .ok()
+                .filter(|v| v.is_finite() && *v > 0.0)
+                .unwrap_or(0.135);
             let next = format!("{:.3}", (now + 0.015 * step as f32).clamp(0.015, 1.5));
             self.set(SENSITIVITY, &next).then_some(next)
         }
@@ -1736,7 +2051,9 @@ mod binds {
         pub(super) fn heard(&mut self) -> Option<u8> {
             let was = self.waiting.as_mut()?;
             let now = held();
-            let key = (1..255).find(|&vk| now[vk] && !was[vk] && !matches!(vk, 0x1B | 0x70)).map(|vk| vk as u8);
+            let key = (1..255)
+                .find(|&vk| now[vk] && !was[vk] && !matches!(vk, 0x1B | 0x70))
+                .map(|vk| vk as u8);
             *was = now;
             if key.is_some() {
                 self.waiting = None;
@@ -1819,20 +2136,34 @@ mod tests {
     #[test]
     fn every_line_says_what_it_does() {
         use super::{
-            ABOUT_CLOSE, ABOUT_RESET, ABOUT_SAVE_NEXT, ABOUT_SAVE_RESTART, COLUMNS, ITEMS, about_item, glyph,
+            ABOUT_CLOSE, ABOUT_RESET, ABOUT_SAVE_NEXT, ABOUT_SAVE_RESTART, COLUMNS, ITEMS,
+            about_item, glyph,
         };
         let fits = |line: &str| {
             assert!(line.chars().count() <= COLUMNS as usize, "too long: {line}");
             for c in line.chars() {
-                assert!(c == ' ' || (c.is_ascii() && glyph(c as u8) != glyph(b'#')), "{c:?} in {line}");
+                assert!(
+                    c == ' ' || (c.is_ascii() && glyph(c as u8) != glyph(b'#')),
+                    "{c:?} in {line}"
+                );
             }
         };
         for item in ITEMS {
             let about = about_item(item.var);
-            assert!(!about[0].is_empty(), "{} ({}) says nothing", item.label, item.var);
+            assert!(
+                !about[0].is_empty(),
+                "{} ({}) says nothing",
+                item.label,
+                item.var
+            );
             about.iter().for_each(|l| fits(l));
         }
-        for about in [ABOUT_SAVE_RESTART, ABOUT_SAVE_NEXT, ABOUT_RESET, ABOUT_CLOSE] {
+        for about in [
+            ABOUT_SAVE_RESTART,
+            ABOUT_SAVE_NEXT,
+            ABOUT_RESET,
+            ABOUT_CLOSE,
+        ] {
             about.iter().for_each(|l| fits(l));
         }
     }
@@ -1853,7 +2184,11 @@ mod tests {
                 }
             }
         }
-        let _restore = Restore(["DEKUBI_MENU_FILE", "DEKUBI_SHADOW_LIFT"].map(|key| (key, std::env::var_os(key))).into());
+        let _restore = Restore(
+            ["DEKUBI_MENU_FILE", "DEKUBI_SHADOW_LIFT"]
+                .map(|key| (key, std::env::var_os(key)))
+                .into(),
+        );
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("dekubi-settings.txt");
         // SAFETY: the focused test runs serially; Windows serializes environment access.
@@ -1861,9 +2196,25 @@ mod tests {
             std::env::set_var("DEKUBI_MENU_FILE", &file);
             std::env::remove_var("DEKUBI_SHADOW_LIFT");
         }
-        let row = ITEMS.iter().position(|i| i.var == "DEKUBI_SHADOW_LIFT").unwrap();
+        let row = ITEMS
+            .iter()
+            .position(|i| i.var == "DEKUBI_SHADOW_LIFT")
+            .unwrap();
         let values: Vec<String> = ITEMS.iter().map(|i| get(i.var)).collect();
-        let mut menu = Menu { started: values.clone(), values, at: row, note: String::new(), changed: true, painted: None, buffers: None, failed: false, imports: Vec::new(), import_at: 0, picking: false, binds: None };
+        let mut menu = Menu {
+            started: values.clone(),
+            values,
+            at: row,
+            note: String::new(),
+            changed: true,
+            painted: None,
+            buffers: None,
+            failed: false,
+            imports: Vec::new(),
+            import_at: 0,
+            picking: false,
+            binds: None,
+        };
         assert_eq!(shown_value(&ITEMS[row], ""), "0% (OFF)");
         assert!(live(&ITEMS[row]));
         for percent in 1..=10 {
@@ -1872,12 +2223,24 @@ mod tests {
             assert!((crate::compose::shadow_lift() - percent as f32 * 0.03).abs() < 0.000001);
             assert_eq!(menu.note, "SAVED. ON NOW");
             let saved = std::fs::read_to_string(&file).unwrap();
-            assert!(saved.lines().any(|line| line == format!("DEKUBI_SHADOW_LIFT={}", menu.values[row])));
+            assert!(
+                saved
+                    .lines()
+                    .any(|line| line == format!("DEKUBI_SHADOW_LIFT={}", menu.values[row]))
+            );
         }
-        assert!(menu.lines().iter().any(|line| line.contains("100% (MAX)") && line.contains("LIVE")));
+        assert!(
+            menu.lines()
+                .iter()
+                .any(|line| line.contains("100% (MAX)") && line.contains("LIVE"))
+        );
         menu.change_and_save(row, 1);
         assert_eq!(crate::compose::shadow_lift(), 0.0);
-        assert!(std::fs::read_to_string(&file).unwrap().contains("DEKUBI_SHADOW_LIFT=0\r\n"));
+        assert!(
+            std::fs::read_to_string(&file)
+                .unwrap()
+                .contains("DEKUBI_SHADOW_LIFT=0\r\n")
+        );
         menu.change_and_save(row, -1);
         assert_eq!(crate::compose::shadow_lift(), 0.3);
     }
@@ -1961,7 +2324,10 @@ mod tests {
         let center_y = RIM + GLYPH.1 / 2;
         for x in 0..GLYPH.0 {
             assert!(lit(&lines, RIM + x, center_y));
-            assert_eq!(lit(&lines, RIM + 2 * CELL.0 + x, center_y), x == GLYPH.0 - 1);
+            assert_eq!(
+                lit(&lines, RIM + 2 * CELL.0 + x, center_y),
+                x == GLYPH.0 - 1
+            );
             assert!(!lit(&lines, RIM + x, center_y + CELL.1));
         }
     }
@@ -1975,17 +2341,40 @@ mod tests {
             std::env::remove_var("DEKUBI_MENU_FILE");
             std::env::set_var("DEKUBI_HOME", &home);
         }
-        let mut menu = Menu { values: ITEMS.iter().map(|_| String::new()).collect(), started: Vec::new(), at: 0, note: String::new(), changed: false, painted: None, buffers: None, failed: false, imports: Vec::new(), import_at: 0, picking: false, binds: None };
+        let mut menu = Menu {
+            values: ITEMS.iter().map(|_| String::new()).collect(),
+            started: Vec::new(),
+            at: 0,
+            note: String::new(),
+            changed: false,
+            painted: None,
+            buffers: None,
+            failed: false,
+            imports: Vec::new(),
+            import_at: 0,
+            picking: false,
+            binds: None,
+        };
         menu.started = menu.values.clone();
-        let dlss = ITEMS.iter().position(|i| i.var == "DEKUBI_MENU_DLSS").expect("in the menu");
+        let dlss = ITEMS
+            .iter()
+            .position(|i| i.var == "DEKUBI_MENU_DLSS")
+            .expect("in the menu");
         menu.change_and_save(dlss, 1);
-        let text = std::fs::read_to_string(home.join("dekubi-settings.txt")).expect("saved without a save line");
+        let text = std::fs::read_to_string(home.join("dekubi-settings.txt"))
+            .expect("saved without a save line");
         assert!(text.contains("DEKUBI_MENU_DLSS=quality"), "{text}");
-        assert_eq!(menu.note, "SAVED. APPLIES WHEN DEKUBI X.EXE STARTS THE GAME");
+        assert_eq!(
+            menu.note,
+            "SAVED. APPLIES WHEN DEKUBI X.EXE STARTS THE GAME"
+        );
         // A later start may have no NVIDIA files. An unrelated F1 edit must merge with
         // the settings on disk, even if that launcher showed DLSS as off.
         menu.values[dlss] = "off".to_owned();
-        let fps = ITEMS.iter().position(|i| i.var == "DEKUBI_MENU_FPS").expect("in the menu");
+        let fps = ITEMS
+            .iter()
+            .position(|i| i.var == "DEKUBI_MENU_FPS")
+            .expect("in the menu");
         menu.values[fps] = "120".to_owned();
         menu.started = menu.values.clone();
         menu.change_and_save(fps, 1);
@@ -1994,7 +2383,12 @@ mod tests {
         assert!(text.lines().any(|line| line == "DEKUBI_MENU_FPS=60"));
 
         // Every note fits the box and has its letters.
-        for note in [menu.note.as_str(), "SAVED. ON NOW", "SAVED. APPLIES AT THE NEXT START", "NO FOLDER FOR THE SETTINGS FILE"] {
+        for note in [
+            menu.note.as_str(),
+            "SAVED. ON NOW",
+            "SAVED. APPLIES AT THE NEXT START",
+            "NO FOLDER FOR THE SETTINGS FILE",
+        ] {
             assert!(note.len() <= COLUMNS as usize, "{note}");
             assert!(note.bytes().all(|c| glyph(c) != glyph(b'#')), "{note}");
         }
@@ -2003,14 +2397,32 @@ mod tests {
 
     #[test]
     fn every_line_fits_and_every_character_has_a_picture() {
-        let mut menu = Menu { values: ITEMS.iter().map(|_| String::new()).collect(), started: Vec::new(), at: 0, note: String::new(), changed: false, painted: None, buffers: None, failed: false, imports: Vec::new(), import_at: 0, picking: false, binds: None };
+        let mut menu = Menu {
+            values: ITEMS.iter().map(|_| String::new()).collect(),
+            started: Vec::new(),
+            at: 0,
+            note: String::new(),
+            changed: false,
+            painted: None,
+            buffers: None,
+            failed: false,
+            imports: Vec::new(),
+            import_at: 0,
+            picking: false,
+            binds: None,
+        };
         menu.started = menu.values.clone();
         for at in 0..ITEMS.len() + ACTIONS.len() {
             menu.at = at;
             for line in menu.lines() {
                 assert!(line.len() <= COLUMNS as usize, "{line}");
                 for c in line.bytes() {
-                    assert_ne!(glyph(c.to_ascii_uppercase()), glyph(b'#'), "{line}: {}", c as char);
+                    assert_ne!(
+                        glyph(c.to_ascii_uppercase()),
+                        glyph(b'#'),
+                        "{line}: {}",
+                        c as char
+                    );
                 }
             }
         }
@@ -2018,7 +2430,20 @@ mod tests {
 
     #[test]
     fn the_link_is_always_right_under_the_note() {
-        let mut menu = Menu { values: ITEMS.iter().map(|_| String::new()).collect(), started: Vec::new(), at: 0, note: String::new(), changed: false, painted: None, buffers: None, failed: false, imports: Vec::new(), import_at: 0, picking: false, binds: None };
+        let mut menu = Menu {
+            values: ITEMS.iter().map(|_| String::new()).collect(),
+            started: Vec::new(),
+            at: 0,
+            note: String::new(),
+            changed: false,
+            painted: None,
+            buffers: None,
+            failed: false,
+            imports: Vec::new(),
+            import_at: 0,
+            picking: false,
+            binds: None,
+        };
         menu.started = menu.values.clone();
         for note in ["", "SAVED"] {
             menu.note = note.to_owned();
@@ -2027,7 +2452,11 @@ mod tests {
                 let lines = menu.lines();
                 assert_eq!(lines.len(), LINES as usize);
                 let n = lines.len();
-                assert!(lines[n - 2].starts_with("* = CHANGED") || lines[n - 2] == note, "{}", lines[n - 2]);
+                assert!(
+                    lines[n - 2].starts_with("* = CHANGED") || lines[n - 2] == note,
+                    "{}",
+                    lines[n - 2]
+                );
                 assert_eq!(lines[n - 1], REPO);
                 // What a preload costs, and what MFG Unlocker is, is said while it is picked, and only then.
                 let about = &lines[n - 5..n - 2];
@@ -2071,18 +2500,42 @@ mod tests {
         assert_eq!(ACTIONS[RESET], "RESET ALL TO PLAY DEFAULTS");
         assert_eq!(ACTIONS[EXPORT], "EXPORT SAVE (TO SAVES IN THE GAME FOLDER)");
         assert_eq!(ACTIONS[IMPORT], "IMPORT SAVE (PICK FROM SAVES)");
-        let pick = [PICK_TITLE, PICK_HELP, PICK_NONE, PICK_BACK, CONFIRM_IMPORT, "IMPORT FAILED: THAT ZIP IS DAMAGED OR NOT A SAVE"];
-        for line in ABOUT_EXPORT.iter().chain(&ABOUT_IMPORT).chain(&ABOUT_PICK).chain(&ABOUT_CLEAR).chain(&pick).chain(&[CONFIRM_CLEAR]) {
+        let pick = [
+            PICK_TITLE,
+            PICK_HELP,
+            PICK_NONE,
+            PICK_BACK,
+            CONFIRM_IMPORT,
+            "IMPORT FAILED: THAT ZIP IS DAMAGED OR NOT A SAVE",
+        ];
+        for line in ABOUT_EXPORT
+            .iter()
+            .chain(&ABOUT_IMPORT)
+            .chain(&ABOUT_PICK)
+            .chain(&ABOUT_CLEAR)
+            .chain(&pick)
+            .chain(&[CONFIRM_CLEAR])
+        {
             assert!(line.len() <= COLUMNS as usize, "{line}");
             assert!(line.bytes().all(|c| glyph(c) != glyph(b'#')), "{line}");
         }
         assert!(ABOUT_MFG.iter().all(|l| l.len() <= COLUMNS as usize));
-        assert!(ABOUT_FORCE_MFG.iter().all(|l| l.len() <= COLUMNS as usize && l.bytes().all(|c| glyph(c) != glyph(b'#'))));
+        assert!(
+            ABOUT_FORCE_MFG
+                .iter()
+                .all(|l| l.len() <= COLUMNS as usize && l.bytes().all(|c| glyph(c) != glyph(b'#')))
+        );
         for line in ABOUT_NO_DLSS {
-            assert!(line.len() <= COLUMNS as usize && line.bytes().all(|c| glyph(c) != glyph(b'#')), "{line}");
+            assert!(
+                line.len() <= COLUMNS as usize && line.bytes().all(|c| glyph(c) != glyph(b'#')),
+                "{line}"
+            );
         }
         // DLSS download instructions must not depend on the test process environment.
-        let dlss = ITEMS.iter().position(|i| i.var == DLSS).expect("in the menu");
+        let dlss = ITEMS
+            .iter()
+            .position(|i| i.var == DLSS)
+            .expect("in the menu");
         menu.at = dlss;
         menu.values[dlss] = "quality".to_owned();
 
@@ -2102,27 +2555,57 @@ mod tests {
         // Frame generation turned on in a run started without it (no Streamline in tests): a
         // restart is required, and the menu says so; OFF needs no word.
         for line in ABOUT_FRAMEGEN_RESTART {
-            assert!(line.len() <= COLUMNS as usize && line.bytes().all(|c| glyph(c) != glyph(b'#')), "{line}");
+            assert!(
+                line.len() <= COLUMNS as usize && line.bytes().all(|c| glyph(c) != glyph(b'#')),
+                "{line}"
+            );
         }
-        let fg = ITEMS.iter().position(|i| i.var == FRAMEGEN).expect("in the menu");
+        let fg = ITEMS
+            .iter()
+            .position(|i| i.var == FRAMEGEN)
+            .expect("in the menu");
         menu.at = fg;
         menu.values[fg] = "0".to_owned();
         menu.change(fg, 1);
         assert_eq!(menu.values[fg], "2");
         assert_eq!(menu.note, "RESTART REQUIRED TO ENABLE FRAME GENERATION");
         let lines = menu.lines();
-        assert_eq!(&lines[lines.len() - 5..lines.len() - 2], ABOUT_FRAMEGEN_RESTART);
+        assert_eq!(
+            &lines[lines.len() - 5..lines.len() - 2],
+            ABOUT_FRAMEGEN_RESTART
+        );
         menu.change(fg, -1);
         assert!(menu.note.is_empty());
         let lines = menu.lines();
-        assert_eq!(&lines[lines.len() - 5..lines.len() - 2], about_item(FRAMEGEN));
+        assert_eq!(
+            &lines[lines.len() - 5..lines.len() - 2],
+            about_item(FRAMEGEN)
+        );
     }
 
     #[test]
     fn the_picture_line_is_the_consoles() {
-        let mut menu = Menu { values: ITEMS.iter().map(|_| String::new()).collect(), started: Vec::new(), at: 0, note: String::new(), changed: false, painted: None, buffers: None, failed: false, imports: Vec::new(), import_at: 0, picking: false, binds: None };
+        let mut menu = Menu {
+            values: ITEMS.iter().map(|_| String::new()).collect(),
+            started: Vec::new(),
+            at: 0,
+            note: String::new(),
+            changed: false,
+            painted: None,
+            buffers: None,
+            failed: false,
+            imports: Vec::new(),
+            import_at: 0,
+            picking: false,
+            binds: None,
+        };
         menu.started = menu.values.clone();
-        let at = |var: &str| ITEMS.iter().position(|i| i.var == var).expect("in the menu");
+        let at = |var: &str| {
+            ITEMS
+                .iter()
+                .position(|i| i.var == var)
+                .expect("in the menu")
+        };
         let (console, x, s, dlss) = (at(CONSOLE), at(X_RES), at(S_RES), at(DLSS));
         let shown = |menu: &Menu, label: &str| menu.lines().iter().any(|l| l.contains(label));
         "series-x".clone_into(&mut menu.values[console]);
@@ -2139,39 +2622,76 @@ mod tests {
         "quality".clone_into(&mut menu.values[dlss]);
         "720".clone_into(&mut menu.values[s]);
         menu.change(s, 1);
-        assert_eq!((menu.values[s].as_str(), menu.values[dlss].as_str()), ("626", "balanced"));
+        assert_eq!(
+            (menu.values[s].as_str(), menu.values[dlss].as_str()),
+            ("626", "balanced")
+        );
         menu.change(s, 1);
-        assert_eq!((menu.values[s].as_str(), menu.values[dlss].as_str()), ("540", "performance"));
+        assert_eq!(
+            (menu.values[s].as_str(), menu.values[dlss].as_str()),
+            ("540", "performance")
+        );
         menu.change(dlss, -2);
-        assert_eq!((menu.values[s].as_str(), menu.values[dlss].as_str()), ("720", "quality"));
+        assert_eq!(
+            (menu.values[s].as_str(), menu.values[dlss].as_str()),
+            ("720", "quality")
+        );
         // DLSS off is 720, and 720 leaves it off; another size turns DLSS on at its mode
         menu.change(dlss, -1);
-        assert_eq!((menu.values[s].as_str(), menu.values[dlss].as_str()), ("720", "off"));
+        assert_eq!(
+            (menu.values[s].as_str(), menu.values[dlss].as_str()),
+            ("720", "off")
+        );
         menu.change(s, -1);
-        assert_eq!((menu.values[s].as_str(), menu.values[dlss].as_str()), ("360", "ultraperformance"));
+        assert_eq!(
+            (menu.values[s].as_str(), menu.values[dlss].as_str()),
+            ("360", "ultraperformance")
+        );
         // no DLAA on Series S: no 1080, and the DLSS line goes past DLAA both ways
         assert!(ITEMS[s].values.iter().all(|(v, _)| *v != "1080"));
         menu.change(dlss, 1);
-        assert_eq!((menu.values[s].as_str(), menu.values[dlss].as_str()), ("720", "off"));
+        assert_eq!(
+            (menu.values[s].as_str(), menu.values[dlss].as_str()),
+            ("720", "off")
+        );
         menu.change(dlss, -1);
-        assert_eq!((menu.values[s].as_str(), menu.values[dlss].as_str()), ("360", "ultraperformance"));
+        assert_eq!(
+            (menu.values[s].as_str(), menu.values[dlss].as_str()),
+            ("360", "ultraperformance")
+        );
         // Series X keeps DLAA; picked there, it is 720 at quality once the console is Series S
         "series-x".clone_into(&mut menu.values[console]);
         menu.change(dlss, 1);
         assert_eq!(menu.values[dlss], "dlaa");
         menu.change(console, 1);
         assert_eq!(menu.values[console], "series-s");
-        assert_eq!((menu.values[s].as_str(), menu.values[dlss].as_str()), ("720", "quality"));
+        assert_eq!(
+            (menu.values[s].as_str(), menu.values[dlss].as_str()),
+            ("720", "quality")
+        );
         "off".clone_into(&mut menu.values[dlss]);
         "626".clone_into(&mut menu.values[s]);
         menu.change(s, -1);
-        assert_eq!((menu.values[s].as_str(), menu.values[dlss].as_str()), ("720", "off"));
+        assert_eq!(
+            (menu.values[s].as_str(), menu.values[dlss].as_str()),
+            ("720", "off")
+        );
         menu.change(s, 2);
-        assert_eq!((menu.values[s].as_str(), menu.values[dlss].as_str()), ("540", "performance"));
+        assert_eq!(
+            (menu.values[s].as_str(), menu.values[dlss].as_str()),
+            ("540", "performance")
+        );
         menu.at = s;
-        assert_eq!(&menu.lines()[menu.lines().len() - 5..menu.lines().len() - 2], ABOUT_S_RES);
+        assert_eq!(
+            &menu.lines()[menu.lines().len() - 5..menu.lines().len() - 2],
+            ABOUT_S_RES
+        );
         for line in ABOUT_S_RES {
-            assert!(line.len() <= COLUMNS as usize && line.bytes().all(|b| glyph(b) != glyph(b'#') || b == b'#'), "{line}");
+            assert!(
+                line.len() <= COLUMNS as usize
+                    && line.bytes().all(|b| glyph(b) != glyph(b'#') || b == b'#'),
+                "{line}"
+            );
         }
     }
 
@@ -2179,15 +2699,54 @@ mod tests {
     fn key_bindings_are_shown_and_written() {
         let text = "# keys\r\nSensitivity = 0.135\r\nRT = Mouse1\r\nY = F # car\r\nY = G\r\n";
         let edited = binds::edited(text, "Y", "E");
-        assert_eq!(edited, "# keys\r\nSensitivity = 0.135\r\nRT = Mouse1\r\nY = E\r\n");
+        assert_eq!(
+            edited,
+            "# keys\r\nSensitivity = 0.135\r\nRT = Mouse1\r\nY = E\r\n"
+        );
         assert!(binds::edited("A = Shift\n", "LB", "Tab").ends_with("LB = Tab\n"));
         let b = binds::Binds::of(&edited);
-        assert_eq!((b.value("rt").as_str(), b.value("Y").as_str(), b.value("LB").as_str()), ("MOUSE1", "E", ""));
-        assert_eq!((binds::name(b'W'), binds::name(1), binds::name(0xA2)), ("W".to_owned(), "Mouse1".to_owned(), "0xA2".to_owned()));
-        let mut menu = Menu { values: ITEMS.iter().map(|_| String::new()).collect(), started: Vec::new(), at: 0, note: String::new(), changed: false, painted: None, buffers: None, failed: false, imports: Vec::new(), import_at: 0, picking: false, binds: Some(b) };
+        assert_eq!(
+            (
+                b.value("rt").as_str(),
+                b.value("Y").as_str(),
+                b.value("LB").as_str()
+            ),
+            ("MOUSE1", "E", "")
+        );
+        assert_eq!(
+            (binds::name(b'W'), binds::name(1), binds::name(0xA2)),
+            ("W".to_owned(), "Mouse1".to_owned(), "0xA2".to_owned())
+        );
+        let mut menu = Menu {
+            values: ITEMS.iter().map(|_| String::new()).collect(),
+            started: Vec::new(),
+            at: 0,
+            note: String::new(),
+            changed: false,
+            painted: None,
+            buffers: None,
+            failed: false,
+            imports: Vec::new(),
+            import_at: 0,
+            picking: false,
+            binds: Some(b),
+        };
         menu.started = menu.values.clone();
-        let mut fixed = [BINDS_TITLE, BINDS_HELP, BINDS_BACK, BINDS_OFF, "COULD NOT SAVE BINDINGS.INI", "MOUSE SENSITIVITY: 0.150"].map(str::to_owned).to_vec();
-        fixed.extend(binds::ROWS.iter().map(|(_, l)| format!("PRESS A KEY OR MOUSE BUTTON: {l}")));
+        let mut fixed = [
+            BINDS_TITLE,
+            BINDS_HELP,
+            BINDS_BACK,
+            BINDS_OFF,
+            "COULD NOT SAVE BINDINGS.INI",
+            "MOUSE SENSITIVITY: 0.150",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        fixed.extend(
+            binds::ROWS
+                .iter()
+                .map(|(_, l)| format!("PRESS A KEY OR MOUSE BUTTON: {l}")),
+        );
         for at in 0..=binds::ROWS.len() {
             menu.binds.as_mut().expect("shown").at = at;
             let lines = menu.lines();
@@ -2199,14 +2758,32 @@ mod tests {
         for line in fixed.iter().map(String::as_str).chain(ABOUT_BINDS) {
             assert!(line.len() <= COLUMNS as usize, "{line}");
             for c in line.bytes() {
-                assert_ne!(glyph(c.to_ascii_uppercase()), glyph(b'#'), "{line}: {}", c as char);
+                assert_ne!(
+                    glyph(c.to_ascii_uppercase()),
+                    glyph(b'#'),
+                    "{line}: {}",
+                    c as char
+                );
             }
         }
     }
 
     #[test]
     fn values_cycle_both_ways() {
-        let mut menu = Menu { values: ITEMS.iter().map(|i| i.values[0].0.to_owned()).collect(), started: Vec::new(), at: 0, note: String::new(), changed: false, painted: None, buffers: None, failed: false, imports: Vec::new(), import_at: 0, picking: false, binds: None };
+        let mut menu = Menu {
+            values: ITEMS.iter().map(|i| i.values[0].0.to_owned()).collect(),
+            started: Vec::new(),
+            at: 0,
+            note: String::new(),
+            changed: false,
+            painted: None,
+            buffers: None,
+            failed: false,
+            imports: Vec::new(),
+            import_at: 0,
+            picking: false,
+            binds: None,
+        };
         menu.started = menu.values.clone();
         let n = ITEMS[0].values.len();
         for _ in 0..n {
@@ -2219,14 +2796,20 @@ mod tests {
 
     #[test]
     fn vehicle_auto_center_zero_is_normalized_to_off() {
-        let item = ITEMS.iter().find(|i| i.var == "DEKUBI_VEHICLE_AUTO_CENTER").expect("in the menu");
+        let item = ITEMS
+            .iter()
+            .find(|i| i.var == "DEKUBI_VEHICLE_AUTO_CENTER")
+            .expect("in the menu");
         assert_eq!(shown_value(item, ""), "OFF");
         assert_eq!(shown_value(item, "1"), "ON");
         // SAFETY: isolated env var check inside menu unit tests.
         let prev = std::env::var_os("DEKUBI_VEHICLE_AUTO_CENTER");
         unsafe { std::env::set_var("DEKUBI_VEHICLE_AUTO_CENTER", "0") };
         let menu = Menu::new();
-        let idx = ITEMS.iter().position(|i| i.var == "DEKUBI_VEHICLE_AUTO_CENTER").unwrap();
+        let idx = ITEMS
+            .iter()
+            .position(|i| i.var == "DEKUBI_VEHICLE_AUTO_CENTER")
+            .unwrap();
         assert_eq!(menu.values[idx], "");
         assert_eq!(menu.started[idx], "");
         assert_eq!(shown_value(item, &menu.values[idx]), "OFF");
@@ -2240,8 +2823,24 @@ mod tests {
 
     #[test]
     fn a_shared_save_name_is_shown_in_letters_the_menu_has() {
-        let names = vec!["save 2026-11-27 23-45-10.zip".to_owned(), "Jason's boat ~ 100% [\u{e9}] and a very long name that goes on and on.zip".to_owned()];
-        let mut menu = Menu { values: ITEMS.iter().map(|_| String::new()).collect(), started: Vec::new(), at: ITEMS.len() + IMPORT, note: String::new(), changed: false, painted: None, buffers: None, failed: false, imports: names, import_at: 0, picking: true, binds: None };
+        let names = vec![
+            "save 2026-11-27 23-45-10.zip".to_owned(),
+            "Jason's boat ~ 100% [\u{e9}] and a very long name that goes on and on.zip".to_owned(),
+        ];
+        let mut menu = Menu {
+            values: ITEMS.iter().map(|_| String::new()).collect(),
+            started: Vec::new(),
+            at: ITEMS.len() + IMPORT,
+            note: String::new(),
+            changed: false,
+            painted: None,
+            buffers: None,
+            failed: false,
+            imports: names,
+            import_at: 0,
+            picking: true,
+            binds: None,
+        };
         menu.started = menu.values.clone();
         let check = |menu: &Menu| {
             let lines = menu.lines();
@@ -2250,13 +2849,23 @@ mod tests {
             assert_eq!(&lines[lines.len() - 5..lines.len() - 2], ABOUT_PICK);
             for line in &lines {
                 assert!(line.len() <= COLUMNS as usize, "{line}");
-                assert!(line.bytes().all(|c| glyph(c.to_ascii_uppercase()) != glyph(b'#')), "{line}");
+                assert!(
+                    line.bytes()
+                        .all(|c| glyph(c.to_ascii_uppercase()) != glyph(b'#')),
+                    "{line}"
+                );
             }
             lines
         };
         let lines = check(&menu);
-        assert!(lines.iter().any(|l| l == "> SAVE 2026-11-27 23-45-10.ZIP"), "{lines:?}");
-        assert!(lines.iter().any(|l| l == &format!("  {PICK_BACK}")), "{lines:?}");
+        assert!(
+            lines.iter().any(|l| l == "> SAVE 2026-11-27 23-45-10.ZIP"),
+            "{lines:?}"
+        );
+        assert!(
+            lines.iter().any(|l| l == &format!("  {PICK_BACK}")),
+            "{lines:?}"
+        );
         menu.import_at = 1;
         check(&menu);
         menu.import_at = 2;
@@ -2266,7 +2875,11 @@ mod tests {
         for at in [0, 25, 49, 50] {
             menu.import_at = at;
             let lines = check(&menu);
-            let picked = if at == 50 { format!("> {PICK_BACK}") } else { format!("> SAVE {at}.ZIP") };
+            let picked = if at == 50 {
+                format!("> {PICK_BACK}")
+            } else {
+                format!("> SAVE {at}.ZIP")
+            };
             assert!(lines.contains(&picked), "{at}: {lines:?}");
         }
         menu.imports.clear();
@@ -2280,6 +2893,9 @@ mod tests {
     fn a_restart_asks_its_start_for_what_it_was_picked_for() {
         assert_eq!(Then::Play.switch(), "");
         assert_eq!(Then::Preload.switch(), "$env:DEKUBI_PRELOAD='1'; ");
-        assert_eq!(Then::ClearShaders.switch(), "$env:DEKUBI_CLEAR_SHADERS='1'; ");
+        assert_eq!(
+            Then::ClearShaders.switch(),
+            "$env:DEKUBI_CLEAR_SHADERS='1'; "
+        );
     }
 }

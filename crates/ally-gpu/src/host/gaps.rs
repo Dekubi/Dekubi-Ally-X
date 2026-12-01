@@ -95,9 +95,13 @@ pub(crate) fn change(change: Change) {
     if enabled() {
         let mut clock = CLOCK.lock().unwrap_or_else(|e| e.into_inner());
         match change {
-            Change::Work(on) if on != clock.working => crate::timeline::point("submit work", u64::from(on)),
+            Change::Work(on) if on != clock.working => {
+                crate::timeline::point("submit work", u64::from(on))
+            }
             Change::Park(reason) => crate::timeline::point("lane parked", reason as u64),
-            Change::Notify if clock.parked && clock.lane != Lane::Notified => crate::timeline::point("parked lane notified", 0),
+            Change::Notify if clock.parked && clock.lane != Lane::Notified => {
+                crate::timeline::point("parked lane notified", 0)
+            }
             Change::Resume if clock.parked => crate::timeline::point("lane resumed", 0),
             _ => (),
         }

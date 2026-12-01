@@ -90,7 +90,11 @@ impl Estimator {
     pub(crate) fn record(&mut self, bytes: u64) {
         let b = bytes as f64;
         self.samples += 1;
-        self.mean = if self.samples == 1 { b } else { self.mean * 0.8 + b * 0.2 };
+        self.mean = if self.samples == 1 {
+            b
+        } else {
+            self.mean * 0.8 + b * 0.2
+        };
         self.peak = (self.peak * 0.95).max(b);
     }
 
@@ -110,9 +114,20 @@ impl Estimator {
 /// running only the floors are asked, so a compile always goes ahead where
 /// the PC itself has room. `just_failed`: an allocation failed a moment ago
 /// (`residency::upload_refused`): while others run, wait.
-pub(crate) fn admit(figures: Option<Figures>, floors: Floors, running: usize, expected: u64, just_failed: bool) -> Verdict {
-    let verdict = crate::memguard::decide((running as u64).saturating_mul(expected), figures, floors);
-    if verdict == Verdict::Allow && just_failed && running > 0 { Verdict::Throttle } else { verdict }
+pub(crate) fn admit(
+    figures: Option<Figures>,
+    floors: Floors,
+    running: usize,
+    expected: u64,
+    just_failed: bool,
+) -> Verdict {
+    let verdict =
+        crate::memguard::decide((running as u64).saturating_mul(expected), figures, floors);
+    if verdict == Verdict::Allow && just_failed && running > 0 {
+        Verdict::Throttle
+    } else {
+        verdict
+    }
 }
 
 /// One compile in progress.
@@ -156,7 +171,13 @@ impl State {
         just_failed: bool,
     ) -> (Verdict, u64) {
         let mut verdict = if gated {
-            admit(figures, floors, self.running.len(), self.estimator.expected(), just_failed)
+            admit(
+                figures,
+                floors,
+                self.running.len(),
+                self.estimator.expected(),
+                just_failed,
+            )
         } else {
             Verdict::Allow
         };
@@ -170,7 +191,13 @@ impl State {
             self.next_id += 1;
             self.started += 1;
             self.started_since_line += 1;
-            self.running.push(Running { id, name: name.to_owned(), private_at_start: private, peak_private: private, overlap: 1 });
+            self.running.push(Running {
+                id,
+                name: name.to_owned(),
+                private_at_start: private,
+                peak_private: private,
+                overlap: 1,
+            });
             let n = self.running.len() as u64;
             self.most_at_once = self.most_at_once.max(n);
             for r in &mut self.running {
@@ -209,9 +236,15 @@ struct Gate {
 fn gate() -> &'static Gate {
     static GATE: OnceLock<Gate> = OnceLock::new();
     static SAMPLER: Once = Once::new();
-    let g = GATE.get_or_init(|| Gate { state: Mutex::new(State::default()), changed: Condvar::new() });
+    let g = GATE.get_or_init(|| Gate {
+        state: Mutex::new(State::default()),
+        changed: Condvar::new(),
+    });
     SAMPLER.call_once(|| {
-        if let Err(e) = std::thread::Builder::new().name("dekubi-compile-memory".into()).spawn(sampler) {
+        if let Err(e) = std::thread::Builder::new()
+            .name("dekubi-compile-memory".into())
+            .spawn(sampler)
+        {
             tracing::warn!(error = %e, "no compile memory sampler");
         }
     });
@@ -228,7 +261,10 @@ impl Drop for Permit {
     fn drop(&mut self) {
         let g = gate();
         let private = process_memory().private;
-        g.state.lock().unwrap_or_else(|e| e.into_inner()).finish(self.id, private);
+        g.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .finish(self.id, private);
         g.changed.notify_all();
     }
 }
@@ -241,7 +277,9 @@ pub(crate) fn begin(name: &str) -> Option<Permit> {
     let g = gate();
     let floors = crate::memguard::floors();
     let gated = on();
-    let worker = std::thread::current().name().is_some_and(|n| n.starts_with("ally-pipelines-"));
+    let worker = std::thread::current()
+        .name()
+        .is_some_and(|n| n.starts_with("ally-pipelines-"));
     let patience = if worker { WAIT_WORKER } else { WAIT_OTHER };
     let began = Instant::now();
     let mut waited = false;
@@ -249,7 +287,14 @@ pub(crate) fn begin(name: &str) -> Option<Permit> {
     loop {
         let figures = crate::memguard::figures_now();
         let private = process_memory().private;
-        let (verdict, id) = state.try_start(name, figures, floors, private, gated, crate::residency::upload_refused());
+        let (verdict, id) = state.try_start(
+            name,
+            figures,
+            floors,
+            private,
+            gated,
+            crate::residency::upload_refused(),
+        );
         if verdict == Verdict::Allow {
             if waited {
                 state.waited += 1;
@@ -267,7 +312,9 @@ pub(crate) fn begin(name: &str) -> Option<Permit> {
         // either: its compile is put off and made again later instead of
         // holding that thread.
         let impatient = !worker && began.elapsed() >= patience;
-        if (verdict.refuses() && (state.running.is_empty() || began.elapsed() >= patience)) || impatient {
+        if (verdict.refuses() && (state.running.is_empty() || began.elapsed() >= patience))
+            || impatient
+        {
             if waited {
                 state.waited += 1;
                 state.waited_ms += began.elapsed().as_millis() as u64;
@@ -280,7 +327,11 @@ pub(crate) fn begin(name: &str) -> Option<Permit> {
         waited = true;
         // Woken when a compile ends; looked at again after a short while in
         // any case (other programs on the PC come and go).
-        state = g.changed.wait_timeout(state, Duration::from_millis(200)).unwrap_or_else(|e| e.into_inner()).0;
+        state = g
+            .changed
+            .wait_timeout(state, Duration::from_millis(200))
+            .unwrap_or_else(|e| e.into_inner())
+            .0;
     }
 }
 
@@ -293,13 +344,26 @@ pub(crate) struct Process {
 }
 
 pub(crate) fn process_memory() -> Process {
-    use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
+    use windows_sys::Win32::System::ProcessStatus::{
+        K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX,
+    };
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
-    let mut c = PROCESS_MEMORY_COUNTERS_EX { cb: size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32, ..Default::default() };
+    let mut c = PROCESS_MEMORY_COUNTERS_EX {
+        cb: size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32,
+        ..Default::default()
+    };
     // SAFETY: our own process and a sized structure (the extended one starts
     // with the plain one, which the call takes by pointer and size).
-    let ok = unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), (&raw mut c).cast(), c.cb) } != 0;
-    if ok { Process { private: c.PrivateUsage as u64, working: c.WorkingSetSize as u64 } } else { Process::default() }
+    let ok =
+        unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), (&raw mut c).cast(), c.cb) } != 0;
+    if ok {
+        Process {
+            private: c.PrivateUsage as u64,
+            working: c.WorkingSetSize as u64,
+        }
+    } else {
+        Process::default()
+    }
 }
 
 /// Looks at the process's memory while compiles run, and says in the log what
@@ -310,7 +374,10 @@ fn sampler() {
         std::thread::sleep(Duration::from_millis(SAMPLE_MS));
         let g = gate();
         let private = process_memory().private;
-        g.state.lock().unwrap_or_else(|e| e.into_inner()).sample(private);
+        g.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .sample(private);
         if last_line.elapsed() >= Duration::from_millis(LINE_MS) {
             last_line = Instant::now();
             line(g);
@@ -329,7 +396,11 @@ fn line(g: &Gate) {
             return;
         }
         s.started_since_line = 0;
-        let biggest: Vec<String> = s.biggest.iter().map(|(b, n)| format!("{n} {} MB", b >> 20)).collect();
+        let biggest: Vec<String> = s
+            .biggest
+            .iter()
+            .map(|(b, n)| format!("{n} {} MB", b >> 20))
+            .collect();
         format!(
             "{} running (most at once {}), {} started, {} finished, {} waited to start ({} ms in all), {} put off after waiting; \
              one is expected to take {} MB (first guess {} MB; learned from {}: the mean {} MB, the biggest lately {} MB); \
@@ -346,7 +417,11 @@ fn line(g: &Gate) {
             s.estimator.samples,
             (s.estimator.mean as u64) >> 20,
             (s.estimator.peak as u64) >> 20,
-            if biggest.is_empty() { "none yet".to_owned() } else { biggest.join(", ") },
+            if biggest.is_empty() {
+                "none yet".to_owned()
+            } else {
+                biggest.join(", ")
+            },
         )
     };
     let mb = |b: u64| b >> 20;
@@ -371,7 +446,11 @@ mod tests {
     const GB: u64 = 1 << 30;
 
     fn figures(free_physical: u64, free_commit: u64) -> Option<Figures> {
-        Some(Figures { physical: 31 * GB, free_physical, free_commit })
+        Some(Figures {
+            physical: 31 * GB,
+            free_physical,
+            free_commit,
+        })
     }
 
     fn floors() -> Floors {
@@ -408,7 +487,10 @@ mod tests {
             e.record(200 * MB);
         }
         let after = e.expected();
-        assert!((256 * MB..3 * GB).contains(&after), "it falls as small ones are measured: {after}");
+        assert!(
+            (256 * MB..3 * GB).contains(&after),
+            "it falls as small ones are measured: {after}"
+        );
         let mut huge = Estimator::default();
         huge.record(100 * GB);
         assert_eq!(huge.expected(), 6 * GB, "and has a ceiling");
@@ -416,24 +498,51 @@ mod tests {
 
     #[test]
     fn none_running_asks_only_the_floors() {
-        assert_eq!(admit(figures(GB, 40 * GB), floors(), 0, GB, false), Verdict::Allow);
-        assert_eq!(admit(figures(GB - 1, 40 * GB), floors(), 0, GB, false), Verdict::Throttle);
+        assert_eq!(
+            admit(figures(GB, 40 * GB), floors(), 0, GB, false),
+            Verdict::Allow
+        );
+        assert_eq!(
+            admit(figures(GB - 1, 40 * GB), floors(), 0, GB, false),
+            Verdict::Throttle
+        );
         // Commit is the hard limit.
-        assert_eq!(admit(figures(40 * GB, 4 * GB - 1), floors(), 0, GB, false), Verdict::Commit);
+        assert_eq!(
+            admit(figures(40 * GB, 4 * GB - 1), floors(), 0, GB, false),
+            Verdict::Commit
+        );
     }
 
     #[test]
     fn the_cost_of_the_running_ones_is_taken_off_the_free_memory() {
         // 8 GB free, floor 1: seven compiles of 1 GB may be running, not eight.
-        assert_eq!(admit(figures(8 * GB, 40 * GB), floors(), 7, GB, false), Verdict::Allow);
-        assert_eq!(admit(figures(8 * GB, 40 * GB), floors(), 8, GB, false), Verdict::Throttle);
+        assert_eq!(
+            admit(figures(8 * GB, 40 * GB), floors(), 7, GB, false),
+            Verdict::Allow
+        );
+        assert_eq!(
+            admit(figures(8 * GB, 40 * GB), floors(), 8, GB, false),
+            Verdict::Throttle
+        );
         // Dearer compiles, fewer at once.
-        assert_eq!(admit(figures(8 * GB, 40 * GB), floors(), 3, 3 * GB, false), Verdict::Throttle);
-        assert_eq!(admit(figures(8 * GB, 40 * GB), floors(), 2, 3 * GB, false), Verdict::Allow);
+        assert_eq!(
+            admit(figures(8 * GB, 40 * GB), floors(), 3, 3 * GB, false),
+            Verdict::Throttle
+        );
+        assert_eq!(
+            admit(figures(8 * GB, 40 * GB), floors(), 2, 3 * GB, false),
+            Verdict::Allow
+        );
         // Commit is held to its floor the same way: 7 GB over a 4 GB floor
         // leaves room for three of 1 GB, not four.
-        assert_eq!(admit(figures(30 * GB, 7 * GB), floors(), 3, GB, false), Verdict::Allow);
-        assert_eq!(admit(figures(30 * GB, 7 * GB), floors(), 4, GB, false), Verdict::Commit);
+        assert_eq!(
+            admit(figures(30 * GB, 7 * GB), floors(), 3, GB, false),
+            Verdict::Allow
+        );
+        assert_eq!(
+            admit(figures(30 * GB, 7 * GB), floors(), 4, GB, false),
+            Verdict::Commit
+        );
     }
 
     #[test]
@@ -448,17 +557,30 @@ mod tests {
         // Plenty of room, but the system just said out of memory: one goes on
         // alone, the next waits for it (a wait, not a refusal).
         let f = figures(20 * GB, 40 * GB);
-        assert_eq!(admit(f, floors(), 0, GB, true), Verdict::Allow, "one always runs");
+        assert_eq!(
+            admit(f, floors(), 0, GB, true),
+            Verdict::Allow,
+            "one always runs"
+        );
         let second = admit(f, floors(), 1, GB, true);
         assert_eq!(second, Verdict::Throttle);
         assert!(!second.refuses());
         assert_eq!(admit(f, floors(), 1, GB, false), Verdict::Allow);
         // The state does the same: the first starts, the second is not let.
         let mut s = State::default();
-        assert_eq!(s.try_start("a", f, floors(), 0, true, true).0, Verdict::Allow);
-        assert_eq!(s.try_start("b", f, floors(), 0, true, true).0, Verdict::Throttle);
+        assert_eq!(
+            s.try_start("a", f, floors(), 0, true, true).0,
+            Verdict::Allow
+        );
+        assert_eq!(
+            s.try_start("b", f, floors(), 0, true, true).0,
+            Verdict::Throttle
+        );
         // Off: it makes no difference.
-        assert_eq!(s.try_start("c", f, floors(), 0, false, true).0, Verdict::Allow);
+        assert_eq!(
+            s.try_start("c", f, floors(), 0, false, true).0,
+            Verdict::Allow
+        );
     }
 
     #[test]
@@ -470,7 +592,10 @@ mod tests {
             started += 1;
             assert!(started < 100);
         }
-        assert_eq!(started, 8, "the eighth sees seven running, 7 GB over the floor");
+        assert_eq!(
+            started, 8,
+            "the eighth sees seven running, 7 GB over the floor"
+        );
         assert_eq!(s.running.len(), 8);
         // Short of free memory (half a GB, under the soft floor): one runs,
         // and the next waits (Throttle), none is refused.
@@ -486,11 +611,18 @@ mod tests {
         // however dear the compiles are expected to be.
         let mut dear = State::default();
         dear.estimator.record(6 * GB);
-        assert_eq!(start(&mut dear, "q", figures(3 * GB, 40 * GB), 0), Verdict::Allow);
+        assert_eq!(
+            start(&mut dear, "q", figures(3 * GB, 40 * GB), 0),
+            Verdict::Allow
+        );
         // Off: everything goes ahead.
         let mut off = State::default();
         for _ in 0..20 {
-            assert_eq!(off.try_start("p", figures(GB, GB), floors(), 0, false, false).0, Verdict::Allow);
+            assert_eq!(
+                off.try_start("p", figures(GB, GB), floors(), 0, false, false)
+                    .0,
+                Verdict::Allow
+            );
         }
     }
 

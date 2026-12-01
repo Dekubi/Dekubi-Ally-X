@@ -385,7 +385,8 @@ pub(super) fn analyze(
             let safe = disjoint_ok || region_lane_private(&region_accesses[r], cs.threads);
             if !safe {
                 if !has_plain_read[r]
-                    && (write_only_ok || known_retry && !has_provable_shared_waw(&region_accesses[r]))
+                    && (write_only_ok
+                        || known_retry && !has_provable_shared_waw(&region_accesses[r]))
                 {
                     continue;
                 }
@@ -472,7 +473,10 @@ fn classify_ds(inst: &Inst) -> DsClass {
     }
     if *gds
         || addr.is_none()
-        || matches!(name, "ds_nop" | "ds_append" | "ds_consume" | "ds_ordered_count")
+        || matches!(
+            name,
+            "ds_nop" | "ds_append" | "ds_consume" | "ds_ordered_count"
+        )
         || name.starts_with("ds_gws")
         || name.contains("addtid")
         || name.contains("src2")
@@ -506,11 +510,7 @@ fn classify_ds(inst: &Inst) -> DsClass {
 
     let off = u64::from(*offset0) | (u64::from(*offset1) << 8);
     if let Some(width) = match name {
-        "ds_read_i8"
-        | "ds_read_u8"
-        | "ds_read_u8_d16"
-        | "ds_read_u8_d16_hi"
-        | "ds_read_i8_d16"
+        "ds_read_i8" | "ds_read_u8" | "ds_read_u8_d16" | "ds_read_u8_d16_hi" | "ds_read_i8_d16"
         | "ds_read_i8_d16_hi" => Some(1),
         "ds_read_i16" | "ds_read_u16" | "ds_read_u16_d16" | "ds_read_u16_d16_hi" => Some(2),
         "ds_read_b32" => Some(4),
@@ -545,14 +545,14 @@ fn classify_ds(inst: &Inst) -> DsClass {
     if let Some(rest) = name.strip_prefix("ds_") {
         let stem = rest.replace("_rtn", "");
         let width = match stem.as_str() {
-            "add_u32" | "sub_u32" | "rsub_u32" | "inc_u32" | "dec_u32" | "min_i32"
-            | "max_i32" | "min_u32" | "max_u32" | "and_b32" | "or_b32" | "xor_b32"
-            | "mskor_b32" | "wrxchg_b32" | "cmpst_b32" | "cmpst_f32" | "cmpswap_b32"
-            | "cmpswap_f32" | "min_f32" | "max_f32" | "add_f32" | "wrap_b32" => Some(4),
-            "add_u64" | "sub_u64" | "rsub_u64" | "inc_u64" | "dec_u64" | "min_i64"
-            | "max_i64" | "min_u64" | "max_u64" | "and_b64" | "or_b64" | "xor_b64"
-            | "mskor_b64" | "wrxchg_b64" | "cmpst_b64" | "cmpst_f64" | "cmpswap_b64"
-            | "cmpswap_f64" | "min_f64" | "max_f64" | "condxchg32_b64" => Some(8),
+            "add_u32" | "sub_u32" | "rsub_u32" | "inc_u32" | "dec_u32" | "min_i32" | "max_i32"
+            | "min_u32" | "max_u32" | "and_b32" | "or_b32" | "xor_b32" | "mskor_b32"
+            | "wrxchg_b32" | "cmpst_b32" | "cmpst_f32" | "cmpswap_b32" | "cmpswap_f32"
+            | "min_f32" | "max_f32" | "add_f32" | "wrap_b32" => Some(4),
+            "add_u64" | "sub_u64" | "rsub_u64" | "inc_u64" | "dec_u64" | "min_i64" | "max_i64"
+            | "min_u64" | "max_u64" | "and_b64" | "or_b64" | "xor_b64" | "mskor_b64"
+            | "wrxchg_b64" | "cmpst_b64" | "cmpst_f64" | "cmpswap_b64" | "cmpswap_f64"
+            | "min_f64" | "max_f64" | "condxchg32_b64" => Some(8),
             _ => None,
         };
         if let Some(width) = width {
@@ -877,7 +877,8 @@ fn injective_lane_disp(
     };
 
     if console_lane != 0 {
-        if group > 64 || tid != [0, 0, 0] || !check_align(console_lane) || slot_span > console_lane {
+        if group > 64 || tid != [0, 0, 0] || !check_align(console_lane) || slot_span > console_lane
+        {
             return None;
         }
         return (group - 1).checked_mul(console_lane);
@@ -983,7 +984,8 @@ impl<'a> AddrCtx<'a> {
             reg_inputs.insert(val, kind);
         }
 
-        let waterfall_loads: HashSet<(usize, usize)> = res.waterfall.loads.iter().copied().collect();
+        let waterfall_loads: HashSet<(usize, usize)> =
+            res.waterfall.loads.iter().copied().collect();
         let scalar: HashMap<(usize, usize), Address> = res.scalar.iter().copied().collect();
         let uniform_cfg = compute_uniform_cfg(
             p,
@@ -1184,7 +1186,11 @@ impl<'a> AddrCtx<'a> {
                 return cached;
             }
             let phi = &self.p.blocks[def_b].phis[pi];
-            if !self.p.blocks[def_b].preds.iter().all(|&q| self.uniform_block(q)) {
+            if !self.p.blocks[def_b]
+                .preds
+                .iter()
+                .all(|&q| self.uniform_block(q))
+            {
                 self.eval_memo.borrow_mut().insert(v, None);
                 return None;
             }
@@ -1320,13 +1326,15 @@ impl<'a> AddrCtx<'a> {
                     "s_movk_i32" => Some(SymVal::Const(i32::from(imm.unwrap_or(0) as i16) as u32)),
                     "s_add_u32" | "s_add_i32" => sym_add(sop(0)?, sop(1)?),
                     "s_addk_i32" => {
-                        let a = self.eval_operand(inst, dst.as_ref()?, def_b, visiting, hit_cycle)?;
+                        let a =
+                            self.eval_operand(inst, dst.as_ref()?, def_b, visiting, hit_cycle)?;
                         let b = SymVal::Const(i32::from(imm.unwrap_or(0) as i16) as u32);
                         sym_add(a, b)
                     }
                     "s_mul_i32" => sym_mul(sop(0)?, sop(1)?),
                     "s_mulk_i32" => {
-                        let a = self.eval_operand(inst, dst.as_ref()?, def_b, visiting, hit_cycle)?;
+                        let a =
+                            self.eval_operand(inst, dst.as_ref()?, def_b, visiting, hit_cycle)?;
                         let b = SymVal::Const(i32::from(imm.unwrap_or(0) as i16) as u32);
                         sym_mul(a, b)
                     }
@@ -1540,7 +1548,10 @@ fn sym_add(a: SymVal, b: SymVal) -> Option<SymVal> {
             if console_lane >= MAX_OFFSET {
                 return None;
             }
-            let tz = ea.known_zero.trailing_ones().min(eb.known_zero.trailing_ones());
+            let tz = ea
+                .known_zero
+                .trailing_ones()
+                .min(eb.known_zero.trailing_ones());
             let max_val = match (ea.max_val, eb.max_val) {
                 (Some(ma), Some(mb)) => ma.checked_add(mb).filter(|&m| m <= u64::from(u32::MAX)),
                 _ => None,
@@ -1762,7 +1773,10 @@ fn compute_uniform_cfg(
             }
         }
     }
-    all.iter().enumerate().map(|(b, &a)| a && !non_uniform[b]).collect()
+    all.iter()
+        .enumerate()
+        .map(|(b, &a)| a && !non_uniform[b])
+        .collect()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1855,7 +1869,8 @@ fn is_group_uniform_val(
     let Some(&(b, i)) = def_inst.get(&v) else {
         return false;
     };
-    if !all[b] || !uniform_cfg[b] || st.guards[b][i].is_some() || waterfall_loads.contains(&(b, i)) {
+    if !all[b] || !uniform_cfg[b] || st.guards[b][i].is_some() || waterfall_loads.contains(&(b, i))
+    {
         return false;
     }
     let inst = &p.blocks[b].insts[i];
@@ -2101,9 +2116,14 @@ mod tests {
 
     const S_ENDPGM: u32 = 0xBF81_0000;
 
-    fn make_cs(body: &[u32], threads: [u32; 3], lds_blocks: u32, extra_vgprs: u16) -> NativeProgram {
+    fn make_cs(
+        body: &[u32],
+        threads: [u32; 3],
+        lds_blocks: u32,
+        extra_vgprs: u16,
+    ) -> NativeProgram {
         let mut words = vec![
-            0xBE85_0380,                         // s_mov_b32 s5, 0
+            0xBE85_0380,                          // s_mov_b32 s5, 0
             0x3D << 26 | 0x02 << 18 | 8 << 6 | 2, // s_load_dwordx4 s[8:11], s[4:5], 0
             125 << 25,
         ];
@@ -2240,10 +2260,7 @@ mod tests {
 
     // DS instruction encoders (GFX10 64-bit VDS encoding: top 6 bits = 0x36).
     fn ds_enc(op: u8, off0: u8, off1: u8, addr: u8, data0: u8, data1: u8, vdst: u8) -> [u32; 2] {
-        let w0 = (0x36u32 << 26)
-            | (u32::from(op) << 18)
-            | (u32::from(off1) << 8)
-            | u32::from(off0);
+        let w0 = (0x36u32 << 26) | (u32::from(op) << 18) | (u32::from(off1) << 8) | u32::from(off0);
         let w1 = (u32::from(vdst) << 24)
             | (u32::from(data1) << 16)
             | (u32::from(data0) << 8)
@@ -2360,7 +2377,10 @@ mod tests {
         ]
     }
     fn store_uav(vdata: u8) -> [u32; 2] {
-        [0x38u32 << 26 | 0x1Cu32 << 18, 0x80u32 << 24 | 2u32 << 16 | (u32::from(vdata) << 8)]
+        [
+            0x38u32 << 26 | 0x1Cu32 << 18,
+            0x80u32 << 24 | 2u32 << 16 | (u32::from(vdata) << 8),
+        ]
     }
 
     #[test]
@@ -2526,10 +2546,18 @@ mod tests {
         narrow_stride.extend(ds_write_b64(2, 4, 0));
         narrow_stride.extend(ds_read_b64(6, 2, 0));
         narrow_stride.extend(store_uav(6));
-        assert_eq!(lowered_wave(&if_v0_lt_s0(&narrow_stride), [64, 1, 1], 2), 64);
+        assert_eq!(
+            lowered_wave(&if_v0_lt_s0(&narrow_stride), [64, 1, 1], 2),
+            64
+        );
 
         // Cross-lane XOR mask (tid ^ 1) * 4 paired with tid * 4 -> MUST refuse.
-        let mut xor_lane = vec![v_lshlrev_k(2, 2, 0), v_xor_kv(3, 1, 0), v_lshlrev_k(3, 2, 3), v_mov_k(4, 9)];
+        let mut xor_lane = vec![
+            v_lshlrev_k(2, 2, 0),
+            v_xor_kv(3, 1, 0),
+            v_lshlrev_k(3, 2, 3),
+            v_mov_k(4, 9),
+        ];
         xor_lane.extend(ds_write_b32(2, 4, 0));
         xor_lane.extend(ds_read_b32(5, 3, 0));
         xor_lane.extend(store_uav(5));
@@ -2650,7 +2678,10 @@ mod tests {
         disjoint_clusters.extend(ds_write_b32(4, 5, 0));
         disjoint_clusters.extend(ds_read_b32(6, 4, 0));
         disjoint_clusters.extend(store_uav(6));
-        assert_eq!(lowered_wave(&if_v0_lt_s0(&disjoint_clusters), [64, 1, 1], 2), 32);
+        assert_eq!(
+            lowered_wave(&if_v0_lt_s0(&disjoint_clusters), [64, 1, 1], 2),
+            32
+        );
 
         // Overlapping clusters (0 + tid*4 = [0..256) and 128 + tid*4 = [128..384)) -> REFUSED (64).
         let mut overlap_clusters = vec![v_lshlrev_k(2, 2, 0), v_mov_k(3, 5)];
@@ -2658,7 +2689,10 @@ mod tests {
         overlap_clusters.extend(ds_write_b32(2, 3, 0));
         overlap_clusters.extend(ds_read_b32(5, 4, 0));
         overlap_clusters.extend(store_uav(5));
-        assert_eq!(lowered_wave(&if_v0_lt_s0(&overlap_clusters), [64, 1, 1], 1), 64);
+        assert_eq!(
+            lowered_wave(&if_v0_lt_s0(&overlap_clusters), [64, 1, 1], 1),
+            64
+        );
 
         // Mixed b32 + b8 in stride-8 private slot (tid*8+0 and tid*8+4) -> ACCEPTED (32);
         // same in stride-6 unaligned slot -> REFUSED (64).
@@ -2815,9 +2849,9 @@ mod tests {
         let mut loop_ref_b = vec![
             v_lshlrev_k(2, 2, 0),
             v_mov_k(3, 7),
-            0x7D88_0000, // v_cmp_gt_u32 vcc, s0, v0
-            0xBE8C_246A, // s_and_saveexec_b64 s[12:13], vcc
-            0xBF88_0007, // s_cbranch_execz -> restore
+            0x7D88_0000,            // v_cmp_gt_u32 vcc, s0, v0
+            0xBE8C_246A,            // s_and_saveexec_b64 s[12:13], vcc
+            0xBF88_0007,            // s_cbranch_execz -> restore
             v_add_nc_sv(3, 129, 3), // v3 += 1
             ds_write_b32(2, 3, 0)[0],
             ds_write_b32(2, 3, 0)[1],
@@ -2868,7 +2902,10 @@ mod tests {
         shl_wrap_coeff.extend(ds_read_b32(4, 2, 0));
         shl_wrap_coeff.extend(store_uav(4));
         assert!(run_meetings(&if_v0_lt_s0(&shl_wrap_coeff), [64, 1, 1], 1).is_none());
-        assert_eq!(lowered_wave(&if_v0_lt_s0(&shl_wrap_coeff), [64, 1, 1], 1), 64);
+        assert_eq!(
+            lowered_wave(&if_v0_lt_s0(&shl_wrap_coeff), [64, 1, 1], 1),
+            64
+        );
     }
 
     #[test]
@@ -2927,8 +2964,12 @@ mod tests {
             cs.rsrc2 |= (1 << 7) | 1; // TGID_X in s5, scratch_wave_offset in s6
         }
         {
-            let p = ir::build(&scratch_native.code, scratch_native.wave64, scratch_native.vgprs)
-                .expect("ir::build");
+            let p = ir::build(
+                &scratch_native.code,
+                scratch_native.wave64,
+                scratch_native.vgprs,
+            )
+            .expect("ir::build");
             let st = structure::structure(&p).expect("structure");
             let res = resource::track(&p, &scratch_native.layout, scratch_native.stage, Some(&st))
                 .expect("track");
@@ -3175,7 +3216,9 @@ mod tests {
         shared_atomic.extend(ds_add_u32(2, 3, 0));
         shared_atomic.extend(store_uav(3));
         let atomic_why = wave_why_reasons(&if_v0_lt_s0(&shared_atomic), [64, 1, 1], 1);
-        assert!(atomic_why.contains(&"an LDS atomic with no plain LDS read in one lane-branch region"));
+        assert!(
+            atomic_why.contains(&"an LDS atomic with no plain LDS read in one lane-branch region")
+        );
         assert!(!atomic_why.contains(&"an LDS read and write in one lane-branch region"));
 
         // (c) Mixed region with explicit plain ds_read* + atomic/write -> read and write.

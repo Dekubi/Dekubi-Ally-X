@@ -110,9 +110,13 @@ impl Config {
         let data_dir = env_path("DEKUBI_DATA_DIR")
             .or(file.data_dir)
             .map_or_else(|| default_dir("data"), Ok)?;
-        let directory = file.physical_pages_dir.filter(|p| !p.as_os_str().is_empty());
+        let directory = file
+            .physical_pages_dir
+            .filter(|p| !p.as_os_str().is_empty());
         let physical_pages_dir = match env("DEKUBI_FILE_BACKED_PAGES").filter(|v| !v.is_empty()) {
-            Some(v) if v == "1" => Some(directory.unwrap_or_else(|| cache_dir.join("physical-pages"))),
+            Some(v) if v == "1" => {
+                Some(directory.unwrap_or_else(|| cache_dir.join("physical-pages")))
+            }
             Some(_) => None,
             None => directory,
         };
@@ -185,7 +189,9 @@ fn checked_dir(dir: PathBuf) -> Result<PathBuf> {
 /// downloads) when `DEKUBI_HOME` names one: for a full C: drive, e.g.
 /// `setx DEKUBI_HOME D:\victory`. Else `%LOCALAPPDATA%\victory`.
 pub fn home_override() -> Option<PathBuf> {
-    std::env::var_os("DEKUBI_HOME").filter(|v| !v.is_empty()).map(PathBuf::from)
+    std::env::var_os("DEKUBI_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
 }
 
 /// `%LOCALAPPDATA%/victory/<name>` (elsewhere the XDG or home cache), or

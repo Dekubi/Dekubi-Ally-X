@@ -81,9 +81,13 @@ impl DynamicSlots {
 
     /// The pre-#704 release: flags cleared, the freed count given back.
     fn plain_release(&mut self, at: u32, n: u32) -> u32 {
-        let Some(taken) = self.plain.as_mut() else { return 0 };
+        let Some(taken) = self.plain.as_mut() else {
+            return 0;
+        };
         let end = (at as usize).saturating_add(n as usize).min(taken.len());
-        let Some(slots) = taken.get_mut(at as usize..end) else { return 0 };
+        let Some(slots) = taken.get_mut(at as usize..end) else {
+            return 0;
+        };
         let given = slots.iter().filter(|t| **t).count() as u32;
         slots.fill(false);
         self.free += given;
@@ -214,7 +218,10 @@ impl DynamicSlots {
     /// range in order. Returns total slots freed.
     pub(crate) fn release_batch(&mut self, ranges: impl IntoIterator<Item = (u32, u32)>) -> u32 {
         if self.plain.is_some() {
-            return ranges.into_iter().map(|(at, n)| self.plain_release(at, n)).sum();
+            return ranges
+                .into_iter()
+                .map(|(at, n)| self.plain_release(at, n))
+                .sum();
         }
         let mut total_given = 0u32;
         for (at, n) in ranges {

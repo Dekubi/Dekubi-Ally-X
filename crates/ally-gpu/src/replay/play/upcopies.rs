@@ -27,7 +27,8 @@ impl Up {
             src,
             src_at,
             len,
-        } = c else {
+        } = c
+        else {
             return None;
         };
         Some(Self {

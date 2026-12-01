@@ -255,7 +255,12 @@ extern "system" fn product_for_package_async(
     offline(block, "product for a package")
 }
 /// Store ids and packages alike: whether a licence could be acquired.
-extern "system" fn can_acquire_async(_: This, _: Handle, _id: *const c_char, block: *mut AsyncBlock) -> HRESULT {
+extern "system" fn can_acquire_async(
+    _: This,
+    _: Handle,
+    _id: *const c_char,
+    block: *mut AsyncBlock,
+) -> HRESULT {
     offline(block, "licence acquisition check")
 }
 extern "system" fn struct_status(_: This, block: *mut AsyncBlock, _out: *mut c_void) -> HRESULT {
@@ -272,7 +277,12 @@ extern "system" fn addon_license_count(_: This, block: *mut AsyncBlock, out: *mu
         hr => hr,
     }
 }
-extern "system" fn addon_licenses(_: This, block: *mut AsyncBlock, count: u32, _out: *mut c_void) -> HRESULT {
+extern "system" fn addon_licenses(
+    _: This,
+    block: *mut AsyncBlock,
+    count: u32,
+    _out: *mut c_void,
+) -> HRESULT {
     match xasync::XAsyncGetStatus(block, false) {
         S_OK if count == 0 => S_OK,
         S_OK => E_INVALIDARG,
@@ -479,87 +489,87 @@ static VTABLE: Methods<92> = with_spare([
     missing::<0> as *const (),
     add_ref as *const (),
     add_ref as *const (),
-    create_context as *const (),             // 0x18
-    close as *const (),                      // 0x20
-    associated_products_async as *const (),  // 0x28
-    query_result as *const (),               // 0x30
-    products_async as *const (),             // 0x38 products by id
-    query_result as *const (),               // 0x40
-    entitled_products_async as *const (),    // 0x48
-    query_result as *const (),               // 0x50
-    product_for_game_async as *const (),     // 0x58 product for the game
-    query_result as *const (),               // 0x60
-    product_for_package_async as *const (),  // 0x68 product for a package
-    query_result as *const (),               // 0x70
-    enumerate_products as *const (),         // 0x78
-    has_more_pages as *const (),             // 0x80
-    next_page_async as *const (),            // 0x88
-    query_result as *const (),               // 0x90
-    close as *const (),                      // 0x98 a product query
-    license_for_package_async as *const (),  // 0xa0
-    license_result as *const (),             // 0xa8
-    is_license_valid as *const (),           // 0xb0
-    close as *const (),                      // 0xb8 a licence
-    can_acquire_async as *const (),          // 0xc0 can acquire for store id
-    struct_status as *const (),              // 0xc8
-    can_acquire_async as *const (),          // 0xd0 can acquire for package
-    struct_status as *const (),              // 0xd8
-    game_license_async as *const (),         // 0xe0
-    game_license_result as *const (),        // 0xe8
-    addon_licenses_async as *const (),       // 0xf0 add-on licences
-    addon_license_count as *const (),        // 0xf8
-    addon_licenses as *const (),             // 0x100
-    consumable_balance_async as *const (),   // 0x108
-    count_status as *const (),               // 0x110
-    report_fulfillment_async as *const (),   // 0x118
-    count_status as *const (),               // 0x120
-    user_id_async as *const (),              // 0x128 collections id
-    size_status as *const (),                // 0x130
-    string_status as *const (),              // 0x138
-    user_id_async as *const (),              // 0x140 purchase id
-    size_status as *const (),                // 0x148
-    string_status as *const (),              // 0x150
-    license_token_async as *const (),        // 0x158 licence token
-    size_status as *const (),                // 0x160
-    string_status as *const (),              // 0x168
-    missing::<46> as *const (),              // 0x170
-    missing::<47> as *const (),              // 0x178
-    missing::<48> as *const (),              // 0x180
-    purchase_ui_async as *const (),          // 0x188
-    status as *const (),                     // 0x190
-    rate_and_review_ui_async as *const (),   // 0x198 rate and review
-    out_status as *const (),                 // 0x1a0
-    redeem_ui_async as *const (),            // 0x1a8
-    status as *const (),                     // 0x1b0
-    updates_async as *const (),              // 0x1b8
-    count_status as *const (),               // 0x1c0
-    array_status as *const (),               // 0x1c8
-    install_async as *const (),              // 0x1d0 download updates
-    status as *const (),                     // 0x1d8
-    install_async as *const (),              // 0x1e0 updates
-    status as *const (),                     // 0x1e8
-    install_async as *const (),              // 0x1f0 packages by store id
-    count_status as *const (),               // 0x1f8
-    array_status as *const (),               // 0x200
-    package_identifier as *const (),         // 0x208
-    register as *const (),                   // 0x210 game licence changed
-    unregister as *const (),                 // 0x218
-    register as *const (),                   // 0x220 package licence lost
-    unregister as *const (),                 // 0x228
-    is_purchasable as *const (),             // 0x230 XStoreIsAvailabilityPurchasable
-    license_for_durables_async as *const (), // 0x238
-    license_result as *const (),             // 0x240
-    associated_products_ui_async as *const (), // 0x248 associated products page
-    status as *const (),                     // 0x250
-    product_page_ui_async as *const (),      // 0x258
-    status as *const (),                     // 0x260
+    create_context as *const (),                // 0x18
+    close as *const (),                         // 0x20
+    associated_products_async as *const (),     // 0x28
+    query_result as *const (),                  // 0x30
+    products_async as *const (),                // 0x38 products by id
+    query_result as *const (),                  // 0x40
+    entitled_products_async as *const (),       // 0x48
+    query_result as *const (),                  // 0x50
+    product_for_game_async as *const (),        // 0x58 product for the game
+    query_result as *const (),                  // 0x60
+    product_for_package_async as *const (),     // 0x68 product for a package
+    query_result as *const (),                  // 0x70
+    enumerate_products as *const (),            // 0x78
+    has_more_pages as *const (),                // 0x80
+    next_page_async as *const (),               // 0x88
+    query_result as *const (),                  // 0x90
+    close as *const (),                         // 0x98 a product query
+    license_for_package_async as *const (),     // 0xa0
+    license_result as *const (),                // 0xa8
+    is_license_valid as *const (),              // 0xb0
+    close as *const (),                         // 0xb8 a licence
+    can_acquire_async as *const (),             // 0xc0 can acquire for store id
+    struct_status as *const (),                 // 0xc8
+    can_acquire_async as *const (),             // 0xd0 can acquire for package
+    struct_status as *const (),                 // 0xd8
+    game_license_async as *const (),            // 0xe0
+    game_license_result as *const (),           // 0xe8
+    addon_licenses_async as *const (),          // 0xf0 add-on licences
+    addon_license_count as *const (),           // 0xf8
+    addon_licenses as *const (),                // 0x100
+    consumable_balance_async as *const (),      // 0x108
+    count_status as *const (),                  // 0x110
+    report_fulfillment_async as *const (),      // 0x118
+    count_status as *const (),                  // 0x120
+    user_id_async as *const (),                 // 0x128 collections id
+    size_status as *const (),                   // 0x130
+    string_status as *const (),                 // 0x138
+    user_id_async as *const (),                 // 0x140 purchase id
+    size_status as *const (),                   // 0x148
+    string_status as *const (),                 // 0x150
+    license_token_async as *const (),           // 0x158 licence token
+    size_status as *const (),                   // 0x160
+    string_status as *const (),                 // 0x168
+    missing::<46> as *const (),                 // 0x170
+    missing::<47> as *const (),                 // 0x178
+    missing::<48> as *const (),                 // 0x180
+    purchase_ui_async as *const (),             // 0x188
+    status as *const (),                        // 0x190
+    rate_and_review_ui_async as *const (),      // 0x198 rate and review
+    out_status as *const (),                    // 0x1a0
+    redeem_ui_async as *const (),               // 0x1a8
+    status as *const (),                        // 0x1b0
+    updates_async as *const (),                 // 0x1b8
+    count_status as *const (),                  // 0x1c0
+    array_status as *const (),                  // 0x1c8
+    install_async as *const (),                 // 0x1d0 download updates
+    status as *const (),                        // 0x1d8
+    install_async as *const (),                 // 0x1e0 updates
+    status as *const (),                        // 0x1e8
+    install_async as *const (),                 // 0x1f0 packages by store id
+    count_status as *const (),                  // 0x1f8
+    array_status as *const (),                  // 0x200
+    package_identifier as *const (),            // 0x208
+    register as *const (),                      // 0x210 game licence changed
+    unregister as *const (),                    // 0x218
+    register as *const (),                      // 0x220 package licence lost
+    unregister as *const (),                    // 0x228
+    is_purchasable as *const (),                // 0x230 XStoreIsAvailabilityPurchasable
+    license_for_durables_async as *const (),    // 0x238
+    license_result as *const (),                // 0x240
+    associated_products_ui_async as *const (),  // 0x248 associated products page
+    status as *const (),                        // 0x250
+    product_page_ui_async as *const (),         // 0x258
+    status as *const (),                        // 0x260
     associated_for_store_id_async as *const (), // 0x268
-    out_status as *const (),                 // 0x270
-    package_updates_async as *const (),      // 0x278
-    count_status as *const (),               // 0x280
-    array_status as *const (),               // 0x288
-    gifting_ui_async as *const (),           // 0x290 gifting page
-    status as *const (),                     // 0x298
+    out_status as *const (),                    // 0x270
+    package_updates_async as *const (),         // 0x278
+    count_status as *const (),                  // 0x280
+    array_status as *const (),                  // 0x288
+    gifting_ui_async as *const (),              // 0x290 gifting page
+    status as *const (),                        // 0x298
 ]);
 
 #[cfg(test)]
@@ -590,45 +600,94 @@ mod tests {
         let context = handle(&CONTEXT);
         let mut blocks: Vec<AsyncBlock> = (0..6).map(|_| block()).collect();
         type Products = extern "system" fn(
-            This, Handle, u32, *const *const c_char, usize, *const *const c_char, usize, *mut AsyncBlock,
+            This,
+            Handle,
+            u32,
+            *const *const c_char,
+            usize,
+            *const *const c_char,
+            usize,
+            *mut AsyncBlock,
         ) -> HRESULT;
         type ForGame = extern "system" fn(This, Handle, *mut AsyncBlock) -> HRESULT;
-        type ForPackage = extern "system" fn(This, Handle, u32, *const c_char, *mut AsyncBlock) -> HRESULT;
+        type ForPackage =
+            extern "system" fn(This, Handle, u32, *const c_char, *mut AsyncBlock) -> HRESULT;
         type ById = extern "system" fn(This, Handle, *const c_char, *mut AsyncBlock) -> HRESULT;
-        type Download = extern "system" fn(This, Handle, *const *const c_char, usize, *mut AsyncBlock) -> HRESULT;
+        type Download = extern "system" fn(
+            This,
+            Handle,
+            *const *const c_char,
+            usize,
+            *mut AsyncBlock,
+        ) -> HRESULT;
         let ids = [c"9DUMMY".as_ptr()];
-        let [a, b, c, d, e, f] = &mut blocks[..] else { unreachable!() };
+        let [a, b, c, d, e, f] = &mut blocks[..] else {
+            unreachable!()
+        };
         let none = std::ptr::null();
-        assert_eq!(method::<Products>(&OBJECT, 0x38)(this, context, 0x10, ids.as_ptr(), 1, none, 0, a), S_OK);
+        assert_eq!(
+            method::<Products>(&OBJECT, 0x38)(this, context, 0x10, ids.as_ptr(), 1, none, 0, a),
+            S_OK
+        );
         assert_eq!(method::<ForGame>(&OBJECT, 0x58)(this, context, b), S_OK);
-        assert_eq!(method::<ForPackage>(&OBJECT, 0x68)(this, context, 0x10, c"pkg".as_ptr(), c), S_OK);
-        assert_eq!(method::<ById>(&OBJECT, 0xc0)(this, context, c"9DUMMY".as_ptr(), d), S_OK);
-        assert_eq!(method::<ById>(&OBJECT, 0xd0)(this, context, c"pkg".as_ptr(), e), S_OK);
-        assert_eq!(method::<Download>(&OBJECT, 0x1d0)(this, context, ids.as_ptr(), 1, f), S_OK);
+        assert_eq!(
+            method::<ForPackage>(&OBJECT, 0x68)(this, context, 0x10, c"pkg".as_ptr(), c),
+            S_OK
+        );
+        assert_eq!(
+            method::<ById>(&OBJECT, 0xc0)(this, context, c"9DUMMY".as_ptr(), d),
+            S_OK
+        );
+        assert_eq!(
+            method::<ById>(&OBJECT, 0xd0)(this, context, c"pkg".as_ptr(), e),
+            S_OK
+        );
+        assert_eq!(
+            method::<Download>(&OBJECT, 0x1d0)(this, context, ids.as_ptr(), 1, f),
+            S_OK
+        );
         type QueryResult = extern "system" fn(This, *mut AsyncBlock, *mut Handle) -> HRESULT;
         type StructResult = extern "system" fn(This, *mut AsyncBlock, *mut [u8; 16]) -> HRESULT;
         type StatusResult = extern "system" fn(This, *mut AsyncBlock) -> HRESULT;
         for (b, slot) in [(&mut *a, 0x40), (&mut *b, 0x60), (&mut *c, 0x70)] {
             assert_eq!(xasync::XAsyncGetStatus(b, true), NETWORK_ERROR);
             let mut query = std::ptr::null();
-            assert_eq!(method::<QueryResult>(&OBJECT, slot)(this, b, &mut query), NETWORK_ERROR);
+            assert_eq!(
+                method::<QueryResult>(&OBJECT, slot)(this, b, &mut query),
+                NETWORK_ERROR
+            );
         }
         for (b, slot) in [(&mut *d, 0xc8), (&mut *e, 0xd8)] {
             assert_eq!(xasync::XAsyncGetStatus(b, true), NETWORK_ERROR);
-            assert_eq!(method::<StructResult>(&OBJECT, slot)(this, b, &mut [0; 16]), NETWORK_ERROR);
+            assert_eq!(
+                method::<StructResult>(&OBJECT, slot)(this, b, &mut [0; 16]),
+                NETWORK_ERROR
+            );
         }
         assert_eq!(xasync::XAsyncGetStatus(f, true), NETWORK_ERROR);
-        assert_eq!(method::<StatusResult>(&OBJECT, 0x1d8)(this, f), NETWORK_ERROR);
+        assert_eq!(
+            method::<StatusResult>(&OBJECT, 0x1d8)(this, f),
+            NETWORK_ERROR
+        );
 
         type Count = extern "system" fn(This, *mut AsyncBlock, *mut u32) -> HRESULT;
         type Licenses = extern "system" fn(This, *mut AsyncBlock, u32, *mut c_void) -> HRESULT;
         let mut b = block();
-        assert_eq!(method::<ForGame>(&OBJECT, 0xf0)(this, context, &mut b), S_OK);
+        assert_eq!(
+            method::<ForGame>(&OBJECT, 0xf0)(this, context, &mut b),
+            S_OK
+        );
         assert_eq!(xasync::XAsyncGetStatus(&mut b, true), S_OK);
         let mut count = 7;
-        assert_eq!(method::<Count>(&OBJECT, 0xf8)(this, &mut b, &mut count), S_OK);
+        assert_eq!(
+            method::<Count>(&OBJECT, 0xf8)(this, &mut b, &mut count),
+            S_OK
+        );
         assert_eq!(count, 0);
-        assert_eq!(method::<Licenses>(&OBJECT, 0x100)(this, &mut b, 0, std::ptr::null_mut()), S_OK);
+        assert_eq!(
+            method::<Licenses>(&OBJECT, 0x100)(this, &mut b, 0, std::ptr::null_mut()),
+            S_OK
+        );
     }
 
     #[test]
@@ -845,16 +904,32 @@ mod tests {
             assert_eq!(begin(&mut b), S_OK);
             assert_eq!(xasync::XAsyncGetStatus(&mut b, true), NETWORK_ERROR);
             let mut out = handle(&CONTEXT);
-            assert_eq!(method::<Out>(&OBJECT, result)(this, &mut b, &mut out), NETWORK_ERROR);
+            assert_eq!(
+                method::<Out>(&OBJECT, result)(this, &mut b, &mut out),
+                NETWORK_ERROR
+            );
             assert_eq!(out, handle(&CONTEXT), "left alone");
         };
-        offline(&|b| method::<Begin>(&OBJECT, 0x58)(this, handle(&CONTEXT), b), 0x60);
-        offline(&|b| method::<Begin>(&OBJECT, 0x198)(this, handle(&CONTEXT), b), 0x1a0);
+        offline(
+            &|b| method::<Begin>(&OBJECT, 0x58)(this, handle(&CONTEXT), b),
+            0x60,
+        );
+        offline(
+            &|b| method::<Begin>(&OBJECT, 0x198)(this, handle(&CONTEXT), b),
+            0x1a0,
+        );
         for (begin, result) in [(0xc0, 0xc8), (0xd0, 0xd8)] {
-            offline(&|b| method::<Id>(&OBJECT, begin)(this, handle(&CONTEXT), c"9X".as_ptr(), b), result);
+            offline(
+                &|b| method::<Id>(&OBJECT, begin)(this, handle(&CONTEXT), c"9X".as_ptr(), b),
+                result,
+            );
         }
-        type ForPackage = extern "system" fn(This, Handle, u32, *const c_char, *mut AsyncBlock) -> HRESULT;
-        offline(&|b| method::<ForPackage>(&OBJECT, 0x68)(this, handle(&CONTEXT), 0, c"p".as_ptr(), b), 0x70);
+        type ForPackage =
+            extern "system" fn(This, Handle, u32, *const c_char, *mut AsyncBlock) -> HRESULT;
+        offline(
+            &|b| method::<ForPackage>(&OBJECT, 0x68)(this, handle(&CONTEXT), 0, c"p".as_ptr(), b),
+            0x70,
+        );
         type Products = extern "system" fn(
             This,
             Handle,
@@ -867,20 +942,43 @@ mod tests {
         ) -> HRESULT;
         let ids = [c"9X".as_ptr()];
         offline(
-            &|b| method::<Products>(&OBJECT, 0x38)(this, handle(&CONTEXT), 0, ids.as_ptr(), 1, std::ptr::null(), 0, b),
+            &|b| {
+                method::<Products>(&OBJECT, 0x38)(
+                    this,
+                    handle(&CONTEXT),
+                    0,
+                    ids.as_ptr(),
+                    1,
+                    std::ptr::null(),
+                    0,
+                    b,
+                )
+            },
             0x40,
         );
 
         let mut b = block();
-        assert_eq!(method::<Begin>(&OBJECT, 0xf0)(this, handle(&CONTEXT), &mut b), S_OK);
+        assert_eq!(
+            method::<Begin>(&OBJECT, 0xf0)(this, handle(&CONTEXT), &mut b),
+            S_OK
+        );
         assert_eq!(xasync::XAsyncGetStatus(&mut b, true), S_OK);
         let mut count = 9u32;
         type Count = extern "system" fn(This, *mut AsyncBlock, *mut u32) -> HRESULT;
-        assert_eq!(method::<Count>(&OBJECT, 0xf8)(this, &mut b, &mut count), S_OK);
+        assert_eq!(
+            method::<Count>(&OBJECT, 0xf8)(this, &mut b, &mut count),
+            S_OK
+        );
         assert_eq!(count, 0);
         type Licenses = extern "system" fn(This, *mut AsyncBlock, u32, *mut c_void) -> HRESULT;
-        assert_eq!(method::<Licenses>(&OBJECT, 0x100)(this, &mut b, 0, std::ptr::null_mut()), S_OK);
-        assert_eq!(method::<Licenses>(&OBJECT, 0x100)(this, &mut b, 1, std::ptr::null_mut()), E_INVALIDARG);
+        assert_eq!(
+            method::<Licenses>(&OBJECT, 0x100)(this, &mut b, 0, std::ptr::null_mut()),
+            S_OK
+        );
+        assert_eq!(
+            method::<Licenses>(&OBJECT, 0x100)(this, &mut b, 1, std::ptr::null_mut()),
+            E_INVALIDARG
+        );
     }
 
     /// The 2610 library's two newer interfaces reach the store, offline.
@@ -894,20 +992,42 @@ mod tests {
         }
         let this: This = &OBJECT;
         let availability = [0u8; 0x30];
-        assert!(!method::<extern "system" fn(This, *const c_void) -> bool>(&OBJECT, 0x230)(
-            this,
-            availability.as_ptr().cast()
-        ));
-        type Updates = extern "system" fn(This, Handle, *const *const c_char, usize, *mut AsyncBlock) -> HRESULT;
+        assert!(!method::<extern "system" fn(This, *const c_void) -> bool>(
+            &OBJECT, 0x230
+        )(this, availability.as_ptr().cast()));
+        type Updates = extern "system" fn(
+            This,
+            Handle,
+            *const *const c_char,
+            usize,
+            *mut AsyncBlock,
+        ) -> HRESULT;
         type Count = extern "system" fn(This, *mut AsyncBlock, *mut u32) -> HRESULT;
         let ids = [c"9X".as_ptr()];
         let mut b = block();
-        assert_eq!(method::<Updates>(&OBJECT, 0x278)(this, handle(&CONTEXT), ids.as_ptr(), 1, &mut b), S_OK);
+        assert_eq!(
+            method::<Updates>(&OBJECT, 0x278)(this, handle(&CONTEXT), ids.as_ptr(), 1, &mut b),
+            S_OK
+        );
         assert_eq!(xasync::XAsyncGetStatus(&mut b, true), NETWORK_ERROR);
-        assert_eq!(method::<Count>(&OBJECT, 0x280)(this, &mut b, &mut 0), NETWORK_ERROR);
-        type ForStoreId = extern "system" fn(This, Handle, *const c_char, u32, u32, *mut AsyncBlock) -> HRESULT;
+        assert_eq!(
+            method::<Count>(&OBJECT, 0x280)(this, &mut b, &mut 0),
+            NETWORK_ERROR
+        );
+        type ForStoreId =
+            extern "system" fn(This, Handle, *const c_char, u32, u32, *mut AsyncBlock) -> HRESULT;
         let mut b = block();
-        assert_eq!(method::<ForStoreId>(&OBJECT, 0x268)(this, handle(&CONTEXT), c"9X".as_ptr(), 0, 25, &mut b), S_OK);
+        assert_eq!(
+            method::<ForStoreId>(&OBJECT, 0x268)(
+                this,
+                handle(&CONTEXT),
+                c"9X".as_ptr(),
+                0,
+                25,
+                &mut b
+            ),
+            S_OK
+        );
         assert_eq!(xasync::XAsyncGetStatus(&mut b, true), NETWORK_ERROR);
     }
 

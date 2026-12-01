@@ -79,7 +79,11 @@ pub(crate) fn keep_out(container: &[u8]) {
 /// names `container` by its hash as the layer's log gives it. Pure, for
 /// testing.
 pub(crate) fn listed(list: &str, container: &[u8]) -> bool {
-    let mut names = list.split([',', ' ', ';']).map(str::trim).filter(|h| !h.is_empty()).peekable();
+    let mut names = list
+        .split([',', ' ', ';'])
+        .map(str::trim)
+        .filter(|h| !h.is_empty())
+        .peekable();
     if names.peek().is_none() {
         return false;
     }
@@ -128,7 +132,14 @@ impl Lower<'_> {
     pub(super) fn pair_zero(&mut self, e: usize) {
         let Some(first) = self.pairs else { return };
         let i32t = self.s.t.i32;
-        let flat = self.s.op(e, "flattenedThreadIdInGroup.i32", Attr::ReadNone, i32t, 96, &[]);
+        let flat = self.s.op(
+            e,
+            "flattenedThreadIdInGroup.i32",
+            Attr::ReadNone,
+            i32t,
+            96,
+            &[],
+        );
         let dwords = AREA_DWORDS * self.pair_waves;
         let last = self.s.m.i32(dwords - 1);
         let past = self.s.m.cmp(e, pred::IUGT, flat, last);
@@ -161,7 +172,9 @@ impl Lower<'_> {
         let left = self.area_ptr(other);
         let i32t = self.s.t.i32;
         let n = self.s.m.load(at, left);
-        let n = self.s.op(at, "waveReadLaneFirst.i32", Attr::NoUnwind, i32t, 118, &[n]);
+        let n = self
+            .s
+            .op(at, "waveReadLaneFirst.i32", Attr::NoUnwind, i32t, 118, &[n]);
         let all = self.s.m.i32(32);
         self.s.m.cmp(at, pred::IUGE, n, all)
     }
@@ -196,7 +209,8 @@ impl Lower<'_> {
         let (i1t, i32t, void) = (self.s.t.i1, self.s.t.i32, self.s.t.void);
         let fence = self.s.m.i32(8);
         let head = self.cur;
-        self.s.op(head, "barrier", Attr::NoDuplicate, void, 80, &[fence]);
+        self.s
+            .op(head, "barrier", Attr::NoDuplicate, void, 80, &[fence]);
         if crate::emit::group_sync() == 0 {
             return None;
         }
@@ -206,16 +220,29 @@ impl Lower<'_> {
         let ptr = self.s.m.element(head, lds, index);
         let (zero, one) = (self.s.m.i32(0), self.s.m.i32(1));
         // (one lane of the host wave counts it in; every lane learns what it found)
-        let first = self.s.op(head, "waveIsFirstLane", Attr::NoUnwind, i1t, 110, &[]);
+        let first = self
+            .s
+            .op(head, "waveIsFirstLane", Attr::NoUnwind, i1t, 110, &[]);
         self.s.flags |= flags::WAVE_OPS;
         // (a half that had left before this meeting is not met by it)
-        let gone_before = if safe { Some(self.other_gone(head)) } else { None };
+        let gone_before = if safe {
+            Some(self.other_gone(head))
+        } else {
+            None
+        };
         let at = self.begin_guarded(Some(first));
         let old = self.s.m.atomic(self.cur, Rmw::Add, ptr, one);
         let none = self.s.m.undef(i32t);
         let old = self.end_guarded(at, &[(old, none)])[0];
         let c = self.cur;
-        let old = self.s.op(c, "waveReadLaneFirst.i32", Attr::NoUnwind, i32t, 118, &[old]);
+        let old = self.s.op(
+            c,
+            "waveReadLaneFirst.i32",
+            Attr::NoUnwind,
+            i32t,
+            118,
+            &[old],
+        );
         let (even, two) = (self.s.m.i32(!1u32), self.s.m.i32(2));
         let base = self.s.m.bin(c, Bin::And, old, even);
         let target = self.s.m.bin(c, Bin::Add, base, two);
@@ -229,9 +256,17 @@ impl Lower<'_> {
         let (wait, done) = (self.s.m.new_block(), self.s.m.new_block());
         self.s.m.terminate(c, Term::Br(wait));
         let n = self.s.m.phi(wait, i32t);
-        self.s.op(wait, "barrier", Attr::NoDuplicate, void, 80, &[fence]);
+        self.s
+            .op(wait, "barrier", Attr::NoDuplicate, void, 80, &[fence]);
         let now = self.s.m.load(wait, ptr);
-        let now = self.s.op(wait, "waveReadLaneFirst.i32", Attr::NoUnwind, i32t, 118, &[now]);
+        let now = self.s.op(
+            wait,
+            "waveReadLaneFirst.i32",
+            Attr::NoUnwind,
+            i32t,
+            118,
+            &[now],
+        );
         let short = self.s.m.bin(wait, Bin::Sub, now, target);
         let early = self.s.m.cmp(wait, pred::SLT, short, zero);
         let n1 = self.s.m.bin(wait, Bin::Add, n, one);
@@ -242,10 +277,20 @@ impl Lower<'_> {
             Some(mark) => {
                 let gone = self.other_gone(wait);
                 let m = self.s.m.load(wait, mark);
-                let m = self.s.op(wait, "waveReadLaneFirst.i32", Attr::NoUnwind, i32t, 118, &[m]);
+                let m = self.s.op(
+                    wait,
+                    "waveReadLaneFirst.i32",
+                    Attr::NoUnwind,
+                    i32t,
+                    118,
+                    &[m],
+                );
                 let quit = self.s.m.cmp(wait, pred::NE, m, zero);
                 let t = self.s.m.bool(true);
-                let (not_gone, not_quit) = (self.s.m.bin(wait, Bin::Xor, gone, t), self.s.m.bin(wait, Bin::Xor, quit, t));
+                let (not_gone, not_quit) = (
+                    self.s.m.bin(wait, Bin::Xor, gone, t),
+                    self.s.m.bin(wait, Bin::Xor, quit, t),
+                );
                 let waiting = self.s.m.bin(wait, Bin::And, early, not_gone);
                 let waiting = self.s.m.bin(wait, Bin::And, waiting, not_quit);
                 (waiting, Some(gone), Some(quit))
@@ -259,12 +304,16 @@ impl Lower<'_> {
         let (Some(my_left), Some(mark), Some(gone), Some(quit), Some(gone_before)) =
             (my_left, mark, gone, quit, gone_before)
         else {
-            self.s.op(done, "barrier", Attr::NoDuplicate, void, 80, &[fence]);
+            self.s
+                .op(done, "barrier", Attr::NoDuplicate, void, 80, &[fence]);
             return None;
         };
         // not met: the other half left without coming (it had left before this meeting, or
         // while this half waited)
-        let (t, never) = (self.s.m.bool(true), self.s.m.bin(done, Bin::And, early, gone));
+        let (t, never) = (
+            self.s.m.bool(true),
+            self.s.m.bin(done, Bin::And, early, gone),
+        );
         let absent = self.s.m.bin(done, Bin::Or, gone_before, never);
         // a half whose polls ran out: its first lane notes the program in `SLOT_PAIR_MISSES`
         // (the only global write, and only then)
@@ -278,11 +327,24 @@ impl Lower<'_> {
         let slot = self.s.m.i32(key % PAIR_MISS_ENTRIES * 8);
         let key = self.s.m.i32(key);
         let (iu, mask, align) = (self.s.m.undef(i32t), self.s.m.i8(1), self.s.m.i32(4));
-        self.s
-            .op(write, "rawBufferStore.i32", Attr::NoUnwind, void, 140, &[h, slot, iu, key, iu, iu, iu, mask, align]);
+        self.s.op(
+            write,
+            "rawBufferStore.i32",
+            Attr::NoUnwind,
+            void,
+            140,
+            &[h, slot, iu, key, iu, iu, iu, mask, align],
+        );
         let four = self.s.m.i32(4);
         let count = self.s.m.bin(write, Bin::Add, slot, four);
-        self.s.op(write, "atomicBinOp.i32", Attr::NoUnwind, i32t, 78, &[h, zero, count, iu, iu, one]);
+        self.s.op(
+            write,
+            "atomicBinOp.i32",
+            Attr::NoUnwind,
+            i32t,
+            78,
+            &[h, zero, count, iu, iu, one],
+        );
         self.s.m.terminate(write, Term::Br(after));
         // a pair one of whose halves ran out stores nothing more: this half marks the wave if
         // it ran out, counts all its lanes as gone, and leaves (the whole host wave at once: the
@@ -294,10 +356,12 @@ impl Lower<'_> {
         self.s.m.atomic(away, Rmw::Or, mark, marks);
         let all = self.s.m.i32(32);
         self.s.m.store(away, my_left, all);
-        self.s.op(away, "barrier", Attr::NoDuplicate, void, 80, &[fence]);
+        self.s
+            .op(away, "barrier", Attr::NoDuplicate, void, 80, &[fence]);
         self.s.m.terminate(away, Term::Ret);
         self.cur = cont;
-        self.s.op(cont, "barrier", Attr::NoDuplicate, void, 80, &[fence]);
+        self.s
+            .op(cont, "barrier", Attr::NoDuplicate, void, 80, &[fence]);
         Some(absent)
     }
 }
@@ -308,7 +372,10 @@ mod tests {
     fn a_program_is_kept_out_of_the_pair_form_by_the_hash_the_log_names_it_by() {
         let container = b"not a container, but bytes to hash";
         let hash = blake3::hash(container).to_hex()[..16].to_uppercase();
-        assert!(super::listed(&format!("0123456789abcdef, {hash}"), container));
+        assert!(super::listed(
+            &format!("0123456789abcdef, {hash}"),
+            container
+        ));
         assert!(super::listed(&hash[..6], container));
         assert!(!super::listed("0123456789abcdef", container));
         assert!(!super::listed(" , ", container));

@@ -1,5 +1,5 @@
-use super::{Duration, Instant, MenuPad, SettingsPadMode};
 use super::super::{A, B, DOWN, LEFT, LEFT_STICK, PadState, RIGHT, RIGHT_STICK, UP, X};
+use super::{Duration, Instant, MenuPad, SettingsPadMode};
 
 const BOTH: u32 = LEFT_STICK | RIGHT_STICK;
 const F1: u16 = 0x70;
@@ -27,13 +27,24 @@ struct Probe {
 
 impl Probe {
     fn new(mode: SettingsPadMode) -> Self {
-        Self { mode, pad: MenuPad::default(), origin: Instant::now(), actions: Vec::new() }
+        Self {
+            mode,
+            pad: MenuPad::default(),
+            origin: Instant::now(),
+            actions: Vec::new(),
+        }
     }
 
     // The full guest reading (including every analog field) is compared on each poll.
     fn sample(&mut self, ms: u64, raw: u32, context: (bool, bool, bool), expected: u32) {
         let mut pad = Some(reading(raw));
-        self.pad.filter(&mut pad, self.mode, || context, || self.origin + Duration::from_millis(ms), |key| self.actions.push(key));
+        self.pad.filter(
+            &mut pad,
+            self.mode,
+            || context,
+            || self.origin + Duration::from_millis(ms),
+            |key| self.actions.push(key),
+        );
         assert_eq!(pad, Some(reading(expected)), "t={ms}ms raw={raw:#x}");
     }
 }
@@ -43,7 +54,13 @@ fn disabled_does_not_query_focus_time_or_send_events() {
     let mut filter = MenuPad::default();
     for original in [None, Some(reading(BOTH | UP | A | X))] {
         let mut pad = original;
-        filter.filter(&mut pad, SettingsPadMode::Off, || panic!("focus"), || panic!("clock"), |_| panic!("event"));
+        filter.filter(
+            &mut pad,
+            SettingsPadMode::Off,
+            || panic!("focus"),
+            || panic!("clock"),
+            |_| panic!("event"),
+        );
         assert_eq!(pad, original);
     }
 }
@@ -52,7 +69,14 @@ fn disabled_does_not_query_focus_time_or_send_events() {
 fn single_clicks_in_both_orders_reach_the_guest_on_the_same_poll() {
     for first in [LEFT_STICK, RIGHT_STICK] {
         let mut p = Probe::new(SettingsPadMode::StickShortcut);
-        for (ms, raw) in [(0, 0), (1, first), (2, 0), (3, BOTH ^ first), (500, BOTH ^ first), (501, 0)] {
+        for (ms, raw) in [
+            (0, 0),
+            (1, first),
+            (2, 0),
+            (3, BOTH ^ first),
+            (500, BOTH ^ first),
+            (501, 0),
+        ] {
             p.sample(ms, raw | X, FOCUSED, raw | X);
         }
         assert!(p.actions.is_empty());
@@ -64,7 +88,14 @@ fn overlapping_clicks_pass_through_and_only_the_shortcut_has_a_deadline() {
     for first in [LEFT_STICK, RIGHT_STICK] {
         for delta in [0, 1, 249, 250, 251, 5_000] {
             let mut p = Probe::new(SettingsPadMode::StickShortcut);
-            for (ms, raw) in [(0, 0), (10, first), (10 + delta, BOTH), (20 + delta, BOTH), (30 + delta, first), (40 + delta, BOTH)] {
+            for (ms, raw) in [
+                (0, 0),
+                (10, first),
+                (10 + delta, BOTH),
+                (20 + delta, BOTH),
+                (30 + delta, first),
+                (40 + delta, BOTH),
+            ] {
                 p.sample(ms, raw | A, FOCUSED, raw | A);
             }
             let expected: Vec<_> = (delta <= 250).then_some(Some(F1)).into_iter().collect();
@@ -76,7 +107,16 @@ fn overlapping_clicks_pass_through_and_only_the_shortcut_has_a_deadline() {
 #[test]
 fn same_poll_chord_rearms_only_after_both_sticks_are_up() {
     let mut p = Probe::new(SettingsPadMode::StickShortcut);
-    for (ms, raw) in [(0, 0), (2, BOTH), (3, LEFT_STICK), (4, BOTH), (5, RIGHT_STICK), (6, BOTH), (7, 0), (8, BOTH)] {
+    for (ms, raw) in [
+        (0, 0),
+        (2, BOTH),
+        (3, LEFT_STICK),
+        (4, BOTH),
+        (5, RIGHT_STICK),
+        (6, BOTH),
+        (7, 0),
+        (8, BOTH),
+    ] {
         p.sample(ms, raw, FOCUSED, raw);
     }
     assert_eq!(p.actions, [Some(F1), Some(F1)]);
@@ -86,7 +126,16 @@ fn same_poll_chord_rearms_only_after_both_sticks_are_up() {
 fn swapping_single_sticks_starts_a_new_observation_window() {
     for first in [LEFT_STICK, RIGHT_STICK] {
         let mut p = Probe::new(SettingsPadMode::StickShortcut);
-        for (ms, raw) in [(0, 0), (2, first), (500, BOTH ^ first), (550, BOTH), (551, first), (552, BOTH), (553, 0), (555, BOTH)] {
+        for (ms, raw) in [
+            (0, 0),
+            (2, first),
+            (500, BOTH ^ first),
+            (550, BOTH),
+            (551, first),
+            (552, BOTH),
+            (553, 0),
+            (555, BOTH),
+        ] {
             p.sample(ms, raw, FOCUSED, raw);
         }
         assert_eq!(p.actions, [Some(F1), Some(F1)]);
@@ -99,7 +148,13 @@ fn menu_only_does_not_use_the_chord_or_clock() {
     for open in [false, true] {
         for raw in [0, LEFT_STICK, BOTH, RIGHT_STICK, 0, BOTH, 0] {
             let mut pad = Some(reading(raw | X));
-            state.filter(&mut pad, SettingsPadMode::MenuOnly, || (true, open, false), || panic!("clock"), |_| panic!("shortcut"));
+            state.filter(
+                &mut pad,
+                SettingsPadMode::MenuOnly,
+                || (true, open, false),
+                || panic!("clock"),
+                |_| panic!("shortcut"),
+            );
             assert_eq!(pad, Some(reading(raw | X)));
         }
     }
@@ -108,7 +163,14 @@ fn menu_only_does_not_use_the_chord_or_clock() {
 #[test]
 fn only_fresh_open_menu_navigation_is_captured_and_held_closing_press_is_not_replayed() {
     for mode in [SettingsPadMode::StickShortcut, SettingsPadMode::MenuOnly] {
-        for (button, key) in [(UP, 0x26), (DOWN, 0x28), (LEFT, 0x25), (RIGHT, 0x27), (A, 0x0d), (B, 0x1b)] {
+        for (button, key) in [
+            (UP, 0x26),
+            (DOWN, 0x28),
+            (LEFT, 0x25),
+            (RIGHT, 0x27),
+            (A, 0x0d),
+            (B, 0x1b),
+        ] {
             let mut p = Probe::new(mode);
             p.sample(0, 0, FOCUSED, 0);
             p.sample(1, button | X, (true, false, true), button | X);
@@ -173,7 +235,13 @@ fn losing_focus_or_replacing_the_pad_between_stick_clicks_abandons_the_chord() {
         p.sample(0, 0, FOCUSED, 0);
         p.sample(1, LEFT_STICK, FOCUSED, LEFT_STICK);
         if disconnect {
-            p.pad.filter(&mut None, p.mode, || panic!("focus"), || panic!("clock"), |key| p.actions.push(key));
+            p.pad.filter(
+                &mut None,
+                p.mode,
+                || panic!("focus"),
+                || panic!("clock"),
+                |key| p.actions.push(key),
+            );
         } else {
             p.sample(2, LEFT_STICK, (false, false, false), LEFT_STICK);
         }

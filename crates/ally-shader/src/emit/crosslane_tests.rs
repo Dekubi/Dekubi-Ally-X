@@ -1112,7 +1112,8 @@ fn build_wave64_halves_cs(op_words: &[u32]) -> HostShader {
     if let Ok(mut v) = validator::Validator::load(validator::Validator::default_path().as_deref()) {
         let mut copy = shader.dxil.clone();
         let ours = copy[4..20].to_vec();
-        v.validate(&mut copy).expect("wave64 halves DXIL validation failed");
+        v.validate(&mut copy)
+            .expect("wave64 halves DXIL validation failed");
         assert_eq!(copy[4..20], ours[..], "container hash mismatch");
     }
     shader
@@ -1248,12 +1249,24 @@ fn wave64_halves_dpp_and_swizzle_match_rdna2_on_gpu() {
         (
             "wave64 halves dpp8 (0xE9, fi:0) mov",
             v_mov_b32_dpp8(2, 1, sel, false).to_vec(),
-            Ok((Dpp::Lanes { sel: sel_bits, fi: false }, false)),
+            Ok((
+                Dpp::Lanes {
+                    sel: sel_bits,
+                    fi: false,
+                },
+                false,
+            )),
         ),
         (
             "wave64 halves dpp8fi (0xEA, fi:1) mov",
             v_mov_b32_dpp8(2, 1, sel, true).to_vec(),
-            Ok((Dpp::Lanes { sel: sel_bits, fi: true }, false)),
+            Ok((
+                Dpp::Lanes {
+                    sel: sel_bits,
+                    fi: true,
+                },
+                false,
+            )),
         ),
         (
             "wave64 halves ds_swizzle_b32 SWAP(1)",
@@ -1427,7 +1440,9 @@ fn run_pixel_quad_edge(divergent_op: Option<[u32; 2]>) {
         // Translated where it stands (DEKUBI_QUAD_DIVERGENT); the host's quad reads from
         // lanes off the branch are not the console's, so only the translation is checked.
         let ps = emitted.expect("a quad read inside divergent control flow translates");
-        if let Ok(mut v) = validator::Validator::load(validator::Validator::default_path().as_deref()) {
+        if let Ok(mut v) =
+            validator::Validator::load(validator::Validator::default_path().as_deref())
+        {
             v.validate(&mut ps.dxil.clone())
                 .expect("divergent quad read DXIL validation failed");
         }
@@ -1475,7 +1490,14 @@ fn run_pixel_quad_edge(divergent_op: Option<[u32; 2]>) {
         let args = [s.m.i32(0), s.m.i32(0), s.m.i8(col), s.m.undef(s.t.i32)];
         let v = s.op(s.entry, "loadInput.f32", Attr::ReadNone, s.t.f32, 4, &args);
         let args = [s.m.i32(0), s.m.i32(0), s.m.i8(col), v];
-        s.op(s.entry, "storeOutput.f32", Attr::NoUnwind, s.t.void, 5, &args);
+        s.op(
+            s.entry,
+            "storeOutput.f32",
+            Attr::NoUnwind,
+            s.t.void,
+            5,
+            &args,
+        );
     }
     s.m.terminate(s.entry, Term::Ret);
     let vs = HostShader {
@@ -1491,9 +1513,7 @@ fn run_pixel_quad_edge(divergent_op: Option<[u32; 2]>) {
     };
     // Diagonal triangle partially covering a 16x16 target so edge quads contain helper lanes.
     let vertices: [f32; 12] = [
-        -1.0, 1.0, 0.5, 1.0,
-        -1.0, -1.0, 0.5, 1.0,
-         0.5, 1.0, 0.5, 1.0,
+        -1.0, 1.0, 0.5, 1.0, -1.0, -1.0, 0.5, 1.0, 0.5, 1.0, 0.5, 1.0,
     ];
 
     let _one = super::valu_tests::ONE_AT_A_TIME
@@ -1522,7 +1542,11 @@ fn run_pixel_quad_edge(divergent_op: Option<[u32; 2]>) {
                 },
             )
             .unwrap_or_else(|e| panic!("{label}: pixel edge draw failed: {e}"));
-        let lit: Vec<(usize, &[f32; 4])> = texels.iter().enumerate().filter(|t| t.1[2] != 0.0).collect();
+        let lit: Vec<(usize, &[f32; 4])> = texels
+            .iter()
+            .enumerate()
+            .filter(|t| t.1[2] != 0.0)
+            .collect();
         assert!(
             (40..200).contains(&lit.len()),
             "{label}: expected partial diagonal coverage, got {} lit texels",

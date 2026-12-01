@@ -1,6 +1,6 @@
 //! Observe the focused slot-zero pad for F1 and route button edges to its open menu.
-use std::time::{Duration, Instant};
 use ally_gpu::SettingsPadMode;
+use std::time::{Duration, Instant};
 
 use super::{A, B, DOWN, LEFT, LEFT_STICK, PadState, RIGHT, RIGHT_STICK, UP};
 
@@ -36,9 +36,9 @@ impl MenuPad {
                 self.first_click = Some(clock());
             } else {
                 self.chord_armed = false;
-                return self.first_click.is_none_or(|first| {
-                    clock().saturating_duration_since(first) <= CHORD_WINDOW
-                });
+                return self
+                    .first_click
+                    .is_none_or(|first| clock().saturating_duration_since(first) <= CHORD_WINDOW);
             }
         }
         false
@@ -73,7 +73,8 @@ impl MenuPad {
         };
         let pressed = buttons & !previous & NAVIGATION;
         self.captured &= buttons;
-        if mode == SettingsPadMode::StickShortcut && self.shortcut(sticks, previous & STICKS, clock) {
+        if mode == SettingsPadMode::StickShortcut && self.shortcut(sticks, previous & STICKS, clock)
+        {
             notify(Some(TOGGLE));
         } else if open && !pending && pressed != 0 {
             self.captured |= pressed;

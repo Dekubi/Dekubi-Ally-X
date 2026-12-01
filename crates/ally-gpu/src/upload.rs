@@ -79,7 +79,8 @@ const MEM_TOP_DOWN: u32 = 0x10_0000;
 fn allocate_in_window(len: usize, kind: u32) -> Result<usize, u32> {
     use windows_sys::Win32::Foundation::GetLastError;
     use windows_sys::Win32::System::Memory::{
-        MEM_ADDRESS_REQUIREMENTS, MEM_EXTENDED_PARAMETER, MemExtendedParameterAddressRequirements, PAGE_READWRITE, VirtualAlloc2,
+        MEM_ADDRESS_REQUIREMENTS, MEM_EXTENDED_PARAMETER, MemExtendedParameterAddressRequirements,
+        PAGE_READWRITE, VirtualAlloc2,
     };
     // The directory of memory by address (`MEMORY_PAGES`, 64 KiB a page below
     // 2^37) never fills its last entry: addresses past it read that one, so
@@ -102,8 +103,17 @@ fn allocate_in_window(len: usize, kind: u32) -> Result<usize, u32> {
     parameter.Anonymous2.Pointer = (&raw mut requirements).cast();
     // SAFETY: a fresh allocation; the parameter points at `requirements`,
     // which outlives the call.
-    let at = unsafe { VirtualAlloc2(std::ptr::null_mut(), std::ptr::null(), len, kind, PAGE_READWRITE, &mut parameter, 1) }
-        as usize;
+    let at = unsafe {
+        VirtualAlloc2(
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            len,
+            kind,
+            PAGE_READWRITE,
+            &mut parameter,
+            1,
+        )
+    } as usize;
     if at == 0 {
         // SAFETY: plain call.
         Err(unsafe { GetLastError() })
@@ -148,7 +158,11 @@ pub(crate) fn reserve_early() {
         // The lowest first.
         early.sort_unstable_by(|a, b| b.cmp(a));
         if mb > 0 {
-            tracing::info!(mb, pieces = early.len(), "low memory reserved early (DEKUBI_LOW_EARLY_MB)");
+            tracing::info!(
+                mb,
+                pieces = early.len(),
+                "low memory reserved early (DEKUBI_LOW_EARLY_MB)"
+            );
         }
     });
 }
@@ -165,7 +179,10 @@ fn from_early(len: usize) -> Option<usize> {
     })
 }
 
-fn commit_early_piece(pieces: &Mutex<Vec<usize>>, commit: impl FnOnce(usize) -> bool) -> Option<usize> {
+fn commit_early_piece(
+    pieces: &Mutex<Vec<usize>>,
+    commit: impl FnOnce(usize) -> bool,
+) -> Option<usize> {
     let mut pieces = pieces.lock().unwrap_or_else(|e| e.into_inner());
     let &at = pieces.last()?;
     if commit(at) {
@@ -200,7 +217,9 @@ pub fn reserve_space() {
         }
         let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
         for _ in 0..POOL_PIECES {
-            let Ok(at) = allocate_in_window(EARLY_PIECE, MEM_RESERVE | MEM_WRITE_WATCH | MEM_TOP_DOWN) else {
+            let Ok(at) =
+                allocate_in_window(EARLY_PIECE, MEM_RESERVE | MEM_WRITE_WATCH | MEM_TOP_DOWN)
+            else {
                 break;
             };
             pool.push((at, 0));
@@ -222,7 +241,9 @@ fn from_pool(len: usize) -> Option<usize> {
             "address space for memory shaders read by address, reserved at the start"
         );
     });
-    let (start, used) = pool.iter_mut().find(|(_, used)| EARLY_PIECE - *used >= len)?;
+    let (start, used) = pool
+        .iter_mut()
+        .find(|(_, used)| EARLY_PIECE - *used >= len)?;
     let want = *start + *used;
     // SAFETY: committing pages of our own reservation, none handed out before.
     let at = unsafe { VirtualAlloc(want as *const _, len, MEM_COMMIT, PAGE_READWRITE) } as usize;
@@ -249,7 +270,11 @@ pub(crate) fn reserve(len: usize) -> Option<usize> {
     if let Some(at) = from_early(len).or_else(|| from_pool(len)) {
         return Some(at);
     }
-    let now = START.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64 + 1;
+    let now = START
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_millis() as u64
+        + 1;
     let failed = FAILED_AT_MS.load(Relaxed);
     if failed != 0 && now < failed + 1000 {
         return None;
@@ -286,7 +311,10 @@ impl Upload {
         }
         let n = len.max(1).div_ceil(BLOCK);
         let mut arenas = ARENAS.lock().unwrap_or_else(|e| e.into_inner());
-        let found = arenas.iter().enumerate().find_map(|(a, arena)| Some((a, gap(&arena.ends, n)?)));
+        let found = arenas
+            .iter()
+            .enumerate()
+            .find_map(|(a, arena)| Some((a, gap(&arena.ends, n)?)));
         let (a, first) = match found {
             Some(place) => place,
             None => {
@@ -300,8 +328,15 @@ impl Upload {
                     return Self::from_heap(len);
                 };
                 crate::shadow::register(at, at as u64, bytes as u64);
-                tracing::info!(at = format_args!("{at:#x}"), bytes, "memory for lists' uploads, where shaders reach it by address");
-                arenas.push(Arena { at, ends: vec![0; blocks] });
+                tracing::info!(
+                    at = format_args!("{at:#x}"),
+                    bytes,
+                    "memory for lists' uploads, where shaders reach it by address"
+                );
+                arenas.push(Arena {
+                    at,
+                    ends: vec![0; blocks],
+                });
                 (arenas.len() - 1, 0)
             }
         };
@@ -325,7 +360,10 @@ impl Drop for Upload {
     fn drop(&mut self) {
         let Kind::Low(at, len) = self.0 else { return };
         let mut arenas = ARENAS.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(arena) = arenas.iter_mut().find(|a| (a.at..a.at + a.ends.len() * BLOCK).contains(&at)) {
+        if let Some(arena) = arenas
+            .iter_mut()
+            .find(|a| (a.at..a.at + a.ends.len() * BLOCK).contains(&at))
+        {
             let first = (at - arena.at) / BLOCK;
             arena.ends[first..first + len.max(1).div_ceil(BLOCK)].fill(0);
         }
@@ -353,7 +391,10 @@ mod tests {
             }),
             None,
         );
-        assert_eq!(commit_early_piece(&pieces, |at| at == 0x20000), Some(0x20000));
+        assert_eq!(
+            commit_early_piece(&pieces, |at| at == 0x20000),
+            Some(0x20000)
+        );
         assert_eq!(commit_early_piece(&pieces, |_| true), Some(0x10000));
     }
 
@@ -380,7 +421,10 @@ mod tests {
     #[test]
     fn an_upload_scan_stops_before_the_next_allocation() {
         let at = 1 << 32;
-        let mut arena = Arena { at, ends: vec![0; 4] };
+        let mut arena = Arena {
+            at,
+            ends: vec![0; 4],
+        };
         arena.take(0, 2, 2 * BLOCK);
         arena.take(2, 1, BLOCK);
 
@@ -390,7 +434,10 @@ mod tests {
     #[test]
     fn an_upload_scan_excludes_uninitialized_block_padding() {
         let at = 1 << 32;
-        let mut arena = Arena { at, ends: vec![0; 2] };
+        let mut arena = Arena {
+            at,
+            ends: vec![0; 2],
+        };
         arena.take(0, 1, 24);
 
         assert_eq!(arena.block_at(at + 8), Some((at, 24)));
@@ -411,7 +458,11 @@ mod tests {
         // zeroed either way).
         let mut c = Upload::new(100).unwrap();
         // SAFETY: as above.
-        assert!(unsafe { std::slice::from_raw_parts(c.start(), 100) }.iter().all(|&x| x == 0));
+        assert!(
+            unsafe { std::slice::from_raw_parts(c.start(), 100) }
+                .iter()
+                .all(|&x| x == 0)
+        );
         // More than an arena.
         let mut d = Upload::new(ARENA + 1).unwrap();
         // SAFETY: the bytes were handed out.

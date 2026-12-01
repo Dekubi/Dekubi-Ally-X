@@ -28,8 +28,16 @@ fn words(text: &str) -> Vec<Word> {
             let (name, rest) = part.trim().split_once('=')?;
             let (offset, bytes) = rest.split_once(':').unwrap_or((rest, "8"));
             let offset = usize::from_str_radix(offset.trim().trim_start_matches("0x"), 16).ok()?;
-            let bytes = bytes.trim().parse().ok().filter(|n| matches!(n, 1 | 2 | 4 | 8))?;
-            Some(Word { name: name.trim().to_owned(), offset, bytes })
+            let bytes = bytes
+                .trim()
+                .parse()
+                .ok()
+                .filter(|n| matches!(n, 1 | 2 | 4 | 8))?;
+            Some(Word {
+                name: name.trim().to_owned(),
+                offset,
+                bytes,
+            })
         })
         .collect()
 }
@@ -57,7 +65,13 @@ fn write(base: usize, word: &Word, value: u64) -> bool {
     // SAFETY: the kernel copies at most eight bytes from `bytes`, and fails
     // where nothing is writable; the title reads the word as before.
     let ok = unsafe {
-        WriteProcessMemory(GetCurrentProcess(), (base + word.offset) as *mut _, bytes.as_ptr().cast(), word.bytes, std::ptr::null_mut())
+        WriteProcessMemory(
+            GetCurrentProcess(),
+            (base + word.offset) as *mut _,
+            bytes.as_ptr().cast(),
+            word.bytes,
+            std::ptr::null_mut(),
+        )
     };
     ok != 0
 }
@@ -72,8 +86,14 @@ fn hold(base: usize) {
     if base == 0 || held.is_empty() {
         return;
     }
-    let names: Vec<String> = held.iter().map(|(word, value)| format!("{}={value}", word.name)).collect();
-    tracing::info!("the title's image: holding {} (DEKUBI_IMAGE_HOLD)", names.join(" "));
+    let names: Vec<String> = held
+        .iter()
+        .map(|(word, value)| format!("{}={value}", word.name))
+        .collect();
+    tracing::info!(
+        "the title's image: holding {} (DEKUBI_IMAGE_HOLD)",
+        names.join(" ")
+    );
     let _ = std::thread::Builder::new().name("dekubi-image-hold".into()).spawn(move || {
         let mut failed = false;
         loop {
@@ -120,26 +140,28 @@ pub(crate) fn start(base: usize) {
     }
     static STARTED: std::sync::Once = std::sync::Once::new();
     STARTED.call_once(|| {
-        let _ = std::thread::Builder::new().name("dekubi-image-watch".into()).spawn(move || {
-            let mut last = Vec::new();
-            loop {
-                std::thread::sleep(Duration::from_secs(1));
-                let now: Vec<Option<u64>> = words.iter().map(|word| read(base, word)).collect();
-                if now == last {
-                    continue;
+        let _ = std::thread::Builder::new()
+            .name("dekubi-image-watch".into())
+            .spawn(move || {
+                let mut last = Vec::new();
+                loop {
+                    std::thread::sleep(Duration::from_secs(1));
+                    let now: Vec<Option<u64>> = words.iter().map(|word| read(base, word)).collect();
+                    if now == last {
+                        continue;
+                    }
+                    let values: Vec<String> = words
+                        .iter()
+                        .zip(&now)
+                        .map(|(word, value)| match value {
+                            Some(value) => format!("{}={value:#x}", word.name),
+                            None => format!("{}=?", word.name),
+                        })
+                        .collect();
+                    tracing::info!("the title's image: {}", values.join(" "));
+                    last = now;
                 }
-                let values: Vec<String> = words
-                    .iter()
-                    .zip(&now)
-                    .map(|(word, value)| match value {
-                        Some(value) => format!("{}={value:#x}", word.name),
-                        None => format!("{}=?", word.name),
-                    })
-                    .collect();
-                tracing::info!("the title's image: {}", values.join(" "));
-                last = now;
-            }
-        });
+            });
     });
 }
 
@@ -151,10 +173,20 @@ mod tests {
     fn words_are_read_where_they_are_named() {
         let all = words("used=98d26d8:8, failed = 0x10:1,odd=3:3,none");
         assert_eq!(all.len(), 2);
-        assert_eq!((all[0].name.as_str(), all[0].offset, all[0].bytes), ("used", 0x98d_26d8, 8));
-        assert_eq!((all[1].name.as_str(), all[1].offset, all[1].bytes), ("failed", 0x10, 1));
+        assert_eq!(
+            (all[0].name.as_str(), all[0].offset, all[0].bytes),
+            ("used", 0x98d_26d8, 8)
+        );
+        assert_eq!(
+            (all[1].name.as_str(), all[1].offset, all[1].bytes),
+            ("failed", 0x10, 1)
+        );
         let memory = [0x11u8, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88];
-        let word = |offset, bytes| Word { name: String::new(), offset, bytes };
+        let word = |offset, bytes| Word {
+            name: String::new(),
+            offset,
+            bytes,
+        };
         let base = memory.as_ptr() as usize;
         assert_eq!(read(base, &word(0, 4)), Some(0x4433_2211));
         assert_eq!(read(base, &word(2, 1)), Some(0x33));
@@ -165,11 +197,35 @@ mod tests {
     fn held_words_are_written() {
         let all = held("hour=10:4=12, minute = 14:1=0x2a,bad=1:4,odd=3:3=1");
         assert_eq!(all.len(), 2);
-        assert_eq!((all[0].0.name.as_str(), all[0].0.offset, all[0].0.bytes, all[0].1), ("hour", 0x10, 4, 12));
-        assert_eq!((all[1].0.name.as_str(), all[1].0.offset, all[1].0.bytes, all[1].1), ("minute", 0x14, 1, 42));
+        assert_eq!(
+            (
+                all[0].0.name.as_str(),
+                all[0].0.offset,
+                all[0].0.bytes,
+                all[0].1
+            ),
+            ("hour", 0x10, 4, 12)
+        );
+        assert_eq!(
+            (
+                all[1].0.name.as_str(),
+                all[1].0.offset,
+                all[1].0.bytes,
+                all[1].1
+            ),
+            ("minute", 0x14, 1, 42)
+        );
         let mut memory = [0u8; 8];
         let base = memory.as_mut_ptr() as usize;
-        assert!(write(base, &Word { name: String::new(), offset: 2, bytes: 2 }, 0xbeef));
+        assert!(write(
+            base,
+            &Word {
+                name: String::new(),
+                offset: 2,
+                bytes: 2
+            },
+            0xbeef
+        ));
         assert_eq!(memory, [0, 0, 0xef, 0xbe, 0, 0, 0, 0]);
     }
 }

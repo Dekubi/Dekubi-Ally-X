@@ -88,7 +88,10 @@ pub(crate) struct Census {
 
 /// Sorts committed `regions` by owner; `in_title` says whether an address
 /// is the title's (a console address).
-pub(crate) fn tally(regions: impl IntoIterator<Item = Region>, in_title: impl Fn(usize) -> bool) -> Census {
+pub(crate) fn tally(
+    regions: impl IntoIterator<Item = Region>,
+    in_title: impl Fn(usize) -> bool,
+) -> Census {
     let mut c = Census::default();
     for r in regions {
         c.regions += 1;
@@ -122,7 +125,13 @@ fn committed_regions() -> Vec<Region> {
         // SAFETY: plain data the call fills in; it reads the address space's
         // bookkeeping, not the memory at `at`.
         let mut info: MEMORY_BASIC_INFORMATION = unsafe { std::mem::zeroed() };
-        let read = unsafe { VirtualQuery(at as *const _, &mut info, size_of::<MEMORY_BASIC_INFORMATION>()) };
+        let read = unsafe {
+            VirtualQuery(
+                at as *const _,
+                &mut info,
+                size_of::<MEMORY_BASIC_INFORMATION>(),
+            )
+        };
         if read == 0 || info.RegionSize == 0 {
             break;
         }
@@ -134,7 +143,11 @@ fn committed_regions() -> Vec<Region> {
                 _ => None,
             };
             if let Some(kind) = kind {
-                out.push(Region { base: info.BaseAddress as usize, size: info.RegionSize as u64, kind });
+                out.push(Region {
+                    base: info.BaseAddress as usize,
+                    size: info.RegionSize as u64,
+                    kind,
+                });
             }
         }
         match (info.BaseAddress as usize).checked_add(info.RegionSize) {
@@ -148,9 +161,14 @@ fn committed_regions() -> Vec<Region> {
 /// The process's memory in bytes: in physical memory, and committed
 /// (private bytes).
 pub(crate) fn process_memory() -> (u64, u64) {
-    use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    use windows_sys::Win32::System::ProcessStatus::{
+        K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+    };
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
-    let mut c = PROCESS_MEMORY_COUNTERS { cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32, ..Default::default() };
+    let mut c = PROCESS_MEMORY_COUNTERS {
+        cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
+        ..Default::default()
+    };
     // SAFETY: our own process and a sized structure.
     unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb) };
     (c.WorkingSetSize as u64, c.PagefileUsage as u64)
@@ -177,7 +195,8 @@ fn heaps() -> (u64, u64, usize) {
     unsafe {
         let n = GetProcessHeaps(0, std::ptr::null_mut()) as usize;
         let mut handles = vec![std::ptr::null_mut(); n + 8];
-        let n = (GetProcessHeaps(handles.len() as u32, handles.as_mut_ptr()) as usize).min(handles.len());
+        let n = (GetProcessHeaps(handles.len() as u32, handles.as_mut_ptr()) as usize)
+            .min(handles.len());
         let (mut allocated, mut committed) = (0u64, 0u64);
         for &h in &handles[..n] {
             let mut s: HEAP_SUMMARY = std::mem::zeroed();
@@ -205,10 +224,12 @@ pub(crate) fn line() {
     if !on() || WALKING.swap(true, Relaxed) {
         return;
     }
-    let started = std::thread::Builder::new().name("dekubi-process-memory".into()).spawn(|| {
-        log();
-        WALKING.store(false, Relaxed);
-    });
+    let started = std::thread::Builder::new()
+        .name("dekubi-process-memory".into())
+        .spawn(|| {
+            log();
+            WALKING.store(false, Relaxed);
+        });
     if started.is_err() {
         WALKING.store(false, Relaxed);
     }
@@ -222,10 +243,21 @@ fn log() {
     let walked = started.elapsed();
     let mb = |b: u64| b >> 20;
     let (free, _) = system_memory();
-    let [shaders, shader_bytes, translated, translated_bytes, library, saved, trimmed] = crate::pipeline::kept();
+    let [
+        shaders,
+        shader_bytes,
+        translated,
+        translated_bytes,
+        library,
+        saved,
+        trimmed,
+    ] = crate::pipeline::kept();
     let copies = crate::shadow::live_copies();
     let staging = crate::texture::live_staging_bytes();
-    let [lists_held, lists_held_bytes] = [crate::host::ALIVE[6].load(Relaxed), crate::host::ALIVE[7].load(Relaxed)];
+    let [lists_held, lists_held_bytes] = [
+        crate::host::ALIVE[6].load(Relaxed),
+        crate::host::ALIVE[7].load(Relaxed),
+    ];
     let heap = [HEAP_BLOCKS[0].load(Relaxed), HEAP_BLOCKS[1].load(Relaxed)];
     let sections = [SECTIONS[0].load(Relaxed), SECTIONS[1].load(Relaxed)];
     // The pipeline library's file is mapped: file pages, not commit.
@@ -249,7 +281,17 @@ fn log() {
     let biggest: Vec<String> = census
         .biggest
         .iter()
-        .map(|&(at, b, k)| format!("{at:#x} {} MB {}", mb(b), if k == Kind::Private { "private" } else { "mapped" }))
+        .map(|&(at, b, k)| {
+            format!(
+                "{at:#x} {} MB {}",
+                mb(b),
+                if k == Kind::Private {
+                    "private"
+                } else {
+                    "mapped"
+                }
+            )
+        })
         .collect();
     tracing::info!(
         n = N.fetch_add(1, Relaxed) + 1,
@@ -291,7 +333,11 @@ fn log() {
         mb(lists_held_bytes),
         mb(found),
         mb(private.saturating_sub(found)),
-        if biggest.is_empty() { "none".to_owned() } else { biggest.join(", ") },
+        if biggest.is_empty() {
+            "none".to_owned()
+        } else {
+            biggest.join(", ")
+        },
     );
 }
 
@@ -325,20 +371,36 @@ mod tests {
 
     #[test]
     fn the_largest_regions_at_host_addresses_are_named_in_order() {
-        let c = tally((0..10).map(|i| region(0x10_0000 + i * 0x1000, (i as u64 % 5) * 7 + 1, Kind::Private)), |_| false);
+        let c = tally(
+            (0..10).map(|i| {
+                region(
+                    0x10_0000 + i * 0x1000,
+                    (i as u64 % 5) * 7 + 1,
+                    Kind::Private,
+                )
+            }),
+            |_| false,
+        );
         let sizes: Vec<u64> = c.biggest.iter().map(|b| b.1).collect();
         assert_eq!(sizes.len(), BIGGEST);
         assert!(sizes.windows(2).all(|w| w[0] >= w[1]), "{sizes:?}");
         assert_eq!(sizes[0], 29);
         let inside = tally([region(0x10, 1 << 30, Kind::Private)], |_| true);
-        assert!(inside.biggest.is_empty(), "the title's own are not asked about");
+        assert!(
+            inside.biggest.is_empty(),
+            "the title's own are not asked about"
+        );
     }
 
     #[test]
     fn a_walk_of_this_process_finds_what_it_holds() {
         let big = vec![1u8; 64 << 20];
         let c = tally(committed_regions(), |_| false);
-        assert!(c.private[1] >= 64 << 20, "{} MB private", c.private[1] >> 20);
+        assert!(
+            c.private[1] >= 64 << 20,
+            "{} MB private",
+            c.private[1] >> 20
+        );
         assert!(c.image > 0);
         assert!(c.regions > 10);
         drop(big);

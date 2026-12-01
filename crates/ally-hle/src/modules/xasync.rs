@@ -697,7 +697,10 @@ pub fn XTaskQueueTerminate(
     let own = RUNNING.with_borrow(|r| r.iter().filter(|&&q| q == me).count());
     let mut running = lock(&queue.running);
     if wait {
-        running = queue.idle.wait_while(running, |r| r.0 > own).unwrap_or_else(|e| e.into_inner());
+        running = queue
+            .idle
+            .wait_while(running, |r| r.0 > own)
+            .unwrap_or_else(|e| e.into_inner());
         drop(running);
         if let Some(callback) = callback {
             callback(context);
@@ -1325,7 +1328,10 @@ pub fn pending_with(
     identity: *const c_void,
     work: impl FnOnce() -> Result<Vec<u8>, HRESULT> + Send + 'static,
 ) -> HRESULT {
-    type Data = Mutex<(Option<Box<dyn FnOnce() -> Result<Vec<u8>, HRESULT> + Send>>, Vec<u8>)>;
+    type Data = Mutex<(
+        Option<Box<dyn FnOnce() -> Result<Vec<u8>, HRESULT> + Send>>,
+        Vec<u8>,
+    )>;
     extern "system" fn provider(op: u32, data: *const ProviderData) -> HRESULT {
         // SAFETY: the runtime passes valid provider data; the context is the
         // shared state until cleanup releases it.
@@ -1567,7 +1573,10 @@ mod log {
             );
         } else {
             watched.remove(&id);
-            tracing::info!("async {id} completes {:#010x} after {ms} ms, no routine", result as u32);
+            tracing::info!(
+                "async {id} completes {:#010x} after {ms} ms, no routine",
+                result as u32
+            );
         }
     }
 
@@ -1605,7 +1614,11 @@ mod log {
                     continue;
                 }
                 w.late = true;
-                let state = if w.completed.is_some() { "routine not run" } else { "still pending" };
+                let state = if w.completed.is_some() {
+                    "routine not run"
+                } else {
+                    "still pending"
+                };
                 tracing::warn!(
                     "async {id} {state} after {} ms: {} on {} ({pending} pending, {waiting} routines waiting)",
                     since.as_millis(),
@@ -1834,7 +1847,10 @@ mod tests {
         assert!(!is(&OBJECT), "off until set");
         assert_eq!(set(&OBJECT, true), S_OK);
         assert!(is(&OBJECT));
-        assert!(!std::thread::spawn(move || is(&OBJECT)).join().unwrap(), "another thread");
+        assert!(
+            !std::thread::spawn(move || is(&OBJECT)).join().unwrap(),
+            "another thread"
+        );
         set(&OBJECT, false);
         assert!(!is(&OBJECT));
     }
@@ -2204,7 +2220,13 @@ mod tests {
         };
         let identity = 0x77 as *const c_void;
         assert_eq!(
-            XAsyncBegin(&mut block, std::ptr::null_mut(), identity, std::ptr::null(), Some(provider)),
+            XAsyncBegin(
+                &mut block,
+                std::ptr::null_mut(),
+                identity,
+                std::ptr::null(),
+                Some(provider)
+            ),
             S_OK
         );
         assert!(XTaskQueueDispatch(q, WORK, 0));
@@ -2215,11 +2237,20 @@ mod tests {
         let mut value = 0u64;
         let mut used = 0;
         assert_eq!(
-            XAsyncGetResult(&mut block, identity, 8, (&mut value as *mut u64).cast(), &mut used),
+            XAsyncGetResult(
+                &mut block,
+                identity,
+                8,
+                (&mut value as *mut u64).cast(),
+                &mut used
+            ),
             S_OK
         );
         assert_eq!((value, used), (0x1234, 8));
-        assert!(call(&raw mut block).is_none(), "the call ends with its result");
+        assert!(
+            call(&raw mut block).is_none(),
+            "the call ends with its result"
+        );
         XTaskQueueCloseHandle(q);
     }
 
@@ -2722,7 +2753,10 @@ mod tests {
                     let _ = lock(&gate.go).recv();
                     gate.worked.store(true, Ordering::SeqCst);
                 }
-                OP_CLEANUP => gate.cleaned.send(gate.worked.load(Ordering::SeqCst)).unwrap(),
+                OP_CLEANUP => gate
+                    .cleaned
+                    .send(gate.worked.load(Ordering::SeqCst))
+                    .unwrap(),
                 _ => {}
             }
             S_OK
@@ -2751,7 +2785,10 @@ mod tests {
         assert_eq!(XAsyncGetStatus(&mut block, false), E_ABORT);
         assert!(cleaned_rx.try_recv().is_err(), "cleaned up under DoWork");
         go.send(()).unwrap();
-        assert!(cleaned_rx.recv_timeout(LONG).unwrap(), "cleaned up before DoWork returned");
+        assert!(
+            cleaned_rx.recv_timeout(LONG).unwrap(),
+            "cleaned up before DoWork returned"
+        );
         XTaskQueueCloseHandle(q);
     }
 
@@ -2812,11 +2849,18 @@ mod tests {
             assert_eq!(submit(WORK, holds), S_OK);
             entered_rx.recv_timeout(LONG).unwrap();
             assert_eq!(submit(COMPLETION, releases), S_OK);
-            assert_eq!(XTaskQueueTerminate(q, wait, context, Some(terminated)), S_OK);
+            assert_eq!(
+                XTaskQueueTerminate(q, wait, context, Some(terminated)),
+                S_OK
+            );
             if !wait {
                 done_rx.recv_timeout(LONG).unwrap();
             }
-            assert_eq!(*lock(&hold.events), ["canceled", "ran", "terminated"], "wait: {wait}");
+            assert_eq!(
+                *lock(&hold.events),
+                ["canceled", "ran", "terminated"],
+                "wait: {wait}"
+            );
             XTaskQueueCloseHandle(q);
         }
     }
@@ -2837,9 +2881,18 @@ mod tests {
         assert_eq!(XTaskQueueCreateComposite(work, completion, &mut b), S_OK);
         let (mut of_a, mut of_b) = (0u32, 0u32);
         let (to_a, to_b) = ((&raw mut of_a).cast(), (&raw mut of_b).cast());
-        assert_eq!(XTaskQueueSubmitDelayedCallback(a, WORK, 0, to_a, Some(note)), S_OK);
-        assert_eq!(XTaskQueueSubmitDelayedCallback(b, WORK, 0, to_b, Some(note)), S_OK);
-        assert_eq!(XTaskQueueTerminate(b, false, std::ptr::null_mut(), None), S_OK);
+        assert_eq!(
+            XTaskQueueSubmitDelayedCallback(a, WORK, 0, to_a, Some(note)),
+            S_OK
+        );
+        assert_eq!(
+            XTaskQueueSubmitDelayedCallback(b, WORK, 0, to_b, Some(note)),
+            S_OK
+        );
+        assert_eq!(
+            XTaskQueueTerminate(b, false, std::ptr::null_mut(), None),
+            S_OK
+        );
         assert_eq!((of_a, of_b), (0, 2));
         assert!(XTaskQueueDispatch(a, WORK, 0));
         assert_eq!(of_a, 1);
@@ -2865,7 +2918,10 @@ mod tests {
         extern "system" fn terminates(context: *mut c_void, _: bool) {
             let own = own(context);
             let queue = own.queue as *const Queue;
-            assert_eq!(XTaskQueueTerminate(queue, true, context, Some(terminated)), S_OK);
+            assert_eq!(
+                XTaskQueueTerminate(queue, true, context, Some(terminated)),
+                S_OK
+            );
             lock(&own.events).push("returned");
         }
         extern "system" fn terminated(context: *mut c_void) {
@@ -2882,8 +2938,13 @@ mod tests {
             done,
         }));
         let context = std::ptr::from_ref(own).cast_mut().cast();
-        assert_eq!(XTaskQueueSubmitDelayedCallback(q, WORK, 0, context, Some(terminates)), S_OK);
-        done_rx.recv_timeout(LONG).expect("the termination never completed");
+        assert_eq!(
+            XTaskQueueSubmitDelayedCallback(q, WORK, 0, context, Some(terminates)),
+            S_OK
+        );
+        done_rx
+            .recv_timeout(LONG)
+            .expect("the termination never completed");
         assert_eq!(*lock(&own.events), ["terminated", "returned"]);
         XTaskQueueCloseHandle(q);
     }

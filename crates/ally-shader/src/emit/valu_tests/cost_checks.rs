@@ -178,7 +178,10 @@ fn a_maximum_with_a_constant_that_is_not_zero_leaves_out_the_test_for_two_zeros(
         agree(what, &body, 1, NONZERO);
     }
     // a denormal or a NaN constant is no zero to the test, which is on the bits
-    for (what, bits) in [("a denormal constant", 0x0000_0001u32), ("a NaN constant", 0x7FC0_0000)] {
+    for (what, bits) in [
+        ("a denormal constant", 0x0000_0001u32),
+        ("a NaN constant", 0x7FC0_0000),
+    ] {
         let mut body = Vec::new();
         body.extend(vop3(V_MAX_F32, 0, v(1), LITERAL, 0));
         body.push(bits);
@@ -226,7 +229,10 @@ fn the_median_of_a_value_and_two_constants_is_a_clamp() {
     body.extend(vop3(V_MED3_F32, 0, v(1), LITERAL, ONE));
     body.push(0x8000_0000);
     agree("med3(x, -0, 1)", &body, 1, 0);
-    for (what, bound) in [("a denormal", 0x0000_0001u32), ("a negative denormal", 0x8000_0001)] {
+    for (what, bound) in [
+        ("a denormal", 0x0000_0001u32),
+        ("a negative denormal", 0x8000_0001),
+    ] {
         let mut body = Vec::new();
         body.extend(vop3(V_MED3_F32, 0, v(1), LITERAL, ONE));
         body.push(bound);
@@ -264,12 +270,7 @@ fn a_run_of_float_math_stores_the_same_bits_with_every_rewrite() {
     body.extend(vop3(V_MED3_F32, 7, v(6), ZERO, ONE)); // v7 = clamp(v6, 0, 1)
     body.extend(vop3(V_FMA_F32, 5, v(7), v(5), v(2))); // v5 = v7 * v5 + y
     body.extend(vop3(V_MAX3_F32, 0, v(7), v(5), ONE)); // v0 = max3(v7, v5, 1)
-    agree(
-        "a run of float math",
-        &body,
-        3,
-        NONZERO | CLAMP,
-    );
+    agree("a run of float math", &body, 3, NONZERO | CLAMP);
 }
 
 /// What the rewrites are worth on single instructions and short runs, in

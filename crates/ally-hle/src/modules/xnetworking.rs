@@ -160,7 +160,8 @@ extern "system" fn unregister(_: This, _token: u64, _wait: bool) -> bool {
 /// `XNetworkingConfigurationSetting`: the largest TCP receive queues of
 /// the title, the system and the tools. What the title sets is kept and
 /// read back; 0 until it sets one (the console's defaults are not known).
-static SETTINGS: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
+static SETTINGS: [std::sync::atomic::AtomicU64; 3] =
+    [const { std::sync::atomic::AtomicU64::new(0) }; 3];
 
 extern "system" fn query_setting(_: This, setting: u32, out: *mut u64) -> HRESULT {
     match SETTINGS.get(setting as usize) {
@@ -256,10 +257,16 @@ mod tests {
         assert_eq!(value, 1 << 20);
         assert_eq!(query(this, 3, &mut value), xasync::E_INVALIDARG);
         assert_eq!(set(this, 3, 1), xasync::E_INVALIDARG);
-        let mut stats = TcpQueueStatistics { queued: 9, ..Default::default() };
+        let mut stats = TcpQueueStatistics {
+            queued: 9,
+            ..Default::default()
+        };
         assert_eq!(method::<Stats>(&OBJECT, 0xa0)(this, 0, &mut stats), S_OK);
         assert_eq!(stats, TcpQueueStatistics::default());
-        assert_eq!(method::<Stats>(&OBJECT, 0xa0)(this, 3, &mut stats), xasync::E_INVALIDARG);
+        assert_eq!(
+            method::<Stats>(&OBJECT, 0xa0)(this, 3, &mut stats),
+            xasync::E_INVALIDARG
+        );
         assert_eq!(size_of::<TcpQueueStatistics>(), 40);
     }
 

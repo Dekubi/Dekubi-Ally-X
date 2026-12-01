@@ -18,17 +18,26 @@ impl FileViews {
             .expect("DEKUBI_TEST_PAGE_DIR must name a disk-backed test directory");
         let file = tempfile::NamedTempFile::new_in(dir).expect("backing file");
         file.as_file().set_len(BYTES as u64).unwrap();
-        let mut owned = Self { _file: file, section: std::ptr::null_mut(), views: [0; 2] };
+        let mut owned = Self {
+            _file: file,
+            section: std::ptr::null_mut(),
+            views: [0; 2],
+        };
         // SAFETY: the file and both mappings remain owned until Drop.
         unsafe {
             owned.section = mem::CreateFileMappingW(
-                owned._file.as_file().as_raw_handle(), std::ptr::null(),
-                mem::PAGE_READWRITE, 0, BYTES as u32, std::ptr::null(),
+                owned._file.as_file().as_raw_handle(),
+                std::ptr::null(),
+                mem::PAGE_READWRITE,
+                0,
+                BYTES as u32,
+                std::ptr::null(),
             );
             assert!(!owned.section.is_null(), "file section");
             crate::title_memory_section(owned.section as usize, BYTES as u64, false);
             for view in &mut owned.views {
-                *view = mem::MapViewOfFile(owned.section, mem::FILE_MAP_WRITE, 0, 0, BYTES).Value as usize;
+                *view = mem::MapViewOfFile(owned.section, mem::FILE_MAP_WRITE, 0, 0, BYTES).Value
+                    as usize;
                 assert_ne!(*view, 0, "file view");
                 crate::title_memory_remapped(*view, BYTES);
                 crate::title_memory_view(*view, BYTES, owned.section as usize, 0);
@@ -45,7 +54,9 @@ impl Drop for FileViews {
         unsafe {
             for at in self.views.into_iter().filter(|&at| at != 0) {
                 crate::title_memory_remapped(at, BYTES);
-                mem::UnmapViewOfFile(mem::MEMORY_MAPPED_VIEW_ADDRESS { Value: at as *mut _ });
+                mem::UnmapViewOfFile(mem::MEMORY_MAPPED_VIEW_ADDRESS {
+                    Value: at as *mut _,
+                });
             }
             if !self.section.is_null() {
                 crate::title_memory_section_gone(self.section as usize);
@@ -63,8 +74,13 @@ fn file_backed_aliases_preserve_gpu_copies_and_later_cpu_writes() {
     let host = crate::host::host().expect("D3D12 host required");
     let memory = FileViews::new();
     let [base, alias] = memory.views;
-    assert!(crate::inplace::native_stretch(base, BYTES).is_none(), "file import is excluded");
-    let (buffer, data) = host.shared_buffer(BYTES as u64).expect("copy-only host buffer");
+    assert!(
+        crate::inplace::native_stretch(base, BYTES).is_none(),
+        "file import is excluded"
+    );
+    let (buffer, data) = host
+        .shared_buffer(BYTES as u64)
+        .expect("copy-only host buffer");
     // SAFETY: a live owned resource.
     let gpu = unsafe { buffer.GetGPUVirtualAddress() };
     let shadow = Arc::new(Shadow::new(buffer, data, gpu, base as u64, BYTES as u64));
@@ -75,13 +91,17 @@ fn file_backed_aliases_preserve_gpu_copies_and_later_cpu_writes() {
         let initial: Vec<u32> = (0..BYTES / 4)
             .map(|i| (i as u32).wrapping_mul(1664525) ^ round.wrapping_mul(0x9e3779b9))
             .collect();
-        let written: Vec<u32> = initial.iter().enumerate()
+        let written: Vec<u32> = initial
+            .iter()
+            .enumerate()
             .map(|(i, &word)| if i % 7 == 0 { word ^ 0xa5a5_5a5a } else { word })
             .collect();
         // SAFETY: owned mappings, no GPU work in flight between rounds.
         unsafe {
             (alias as *mut u32).copy_from_nonoverlapping(initial.as_ptr(), initial.len());
-            upload_data.cast::<u32>().copy_from_nonoverlapping(written.as_ptr(), written.len());
+            upload_data
+                .cast::<u32>()
+                .copy_from_nonoverlapping(written.as_ptr(), written.len());
         }
         let commands = host.new_list().expect("command list");
         shadow.refresh(&commands, base as u64, BYTES as u64);
@@ -89,28 +109,52 @@ fn file_backed_aliases_preserve_gpu_copies_and_later_cpu_writes() {
         // SAFETY: resource states restored and all resources held to completion.
         unsafe {
             commands.list.ResourceBarrier(&[crate::host::transition(
-                &shadow.buffer, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_SOURCE,
+                &shadow.buffer,
+                D3D12_RESOURCE_STATE_COMMON,
+                D3D12_RESOURCE_STATE_COPY_SOURCE,
             )]);
-            commands.list.CopyBufferRegion(&readback, 0, &shadow.buffer, 0, BYTES as u64);
+            commands
+                .list
+                .CopyBufferRegion(&readback, 0, &shadow.buffer, 0, BYTES as u64);
             commands.list.ResourceBarrier(&[crate::host::transition(
-                &shadow.buffer, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COPY_DEST,
+                &shadow.buffer,
+                D3D12_RESOURCE_STATE_COPY_SOURCE,
+                D3D12_RESOURCE_STATE_COPY_DEST,
             )]);
-            commands.list.CopyBufferRegion(&shadow.buffer, 0, &upload, 0, BYTES as u64);
+            commands
+                .list
+                .CopyBufferRegion(&shadow.buffer, 0, &upload, 0, BYTES as u64);
             commands.list.ResourceBarrier(&[crate::host::transition(
-                &shadow.buffer, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON,
+                &shadow.buffer,
+                D3D12_RESOURCE_STATE_COPY_DEST,
+                D3D12_RESOURCE_STATE_COMMON,
             )]);
             commands.list.Close().unwrap();
             host.execute_sync_internal(&commands);
             let mut mapped = std::ptr::null_mut();
-            readback.Map(0, Some(&D3D12_RANGE { Begin: 0, End: BYTES }), Some(&mut mapped)).unwrap();
+            readback
+                .Map(
+                    0,
+                    Some(&D3D12_RANGE {
+                        Begin: 0,
+                        End: BYTES,
+                    }),
+                    Some(&mut mapped),
+                )
+                .unwrap();
             let actual = std::slice::from_raw_parts(mapped.cast::<u32>(), BYTES / 4).to_vec();
             readback.Unmap(0, Some(&D3D12_RANGE { Begin: 0, End: 0 }));
             assert_eq!(actual, initial, "CPU alias to GPU, round {round}");
             for at in memory.views {
-                assert_eq!(std::slice::from_raw_parts(at as *const u32, BYTES / 4), written,
-                    "GPU writeback to alias {at:#x}, round {round}");
+                assert_eq!(
+                    std::slice::from_raw_parts(at as *const u32, BYTES / 4),
+                    written,
+                    "GPU writeback to alias {at:#x}, round {round}"
+                );
             }
-            host.device.GetDeviceRemovedReason().expect("healthy device");
+            host.device
+                .GetDeviceRemovedReason()
+                .expect("healthy device");
         }
     }
 }

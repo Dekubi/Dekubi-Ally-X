@@ -10,8 +10,8 @@
 //! are ignored anyway).
 
 use std::path::PathBuf;
-use std::sync::{Condvar, Mutex, OnceLock};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Condvar, Mutex, OnceLock};
 
 use ally_pipeline::{Cache, CacheKey, Converter};
 use ally_shader::emit::{HostShader, StaticSampler, UserData};
@@ -225,7 +225,11 @@ struct Turn<'a>(&'a Turns);
 
 impl Turns {
     fn new(limit: usize) -> Self {
-        Self { limit: limit.max(1), busy: Mutex::new(0), free: Condvar::new() }
+        Self {
+            limit: limit.max(1),
+            busy: Mutex::new(0),
+            free: Condvar::new(),
+        }
     }
 
     fn take(&self) -> Turn<'_> {
@@ -249,7 +253,10 @@ impl Drop for Turn<'_> {
 /// and `DEKUBI_TRANSLATE_JOBS` asks for a limit.
 fn worker_turn() -> Option<Turn<'static>> {
     static TURNS: OnceLock<Option<Turns>> = OnceLock::new();
-    if !std::thread::current().name().is_some_and(|n| n.starts_with("ally-pipelines-")) {
+    if !std::thread::current()
+        .name()
+        .is_some_and(|n| n.starts_with("ally-pipelines-"))
+    {
         return None;
     }
     let turns = TURNS.get_or_init(|| {
@@ -259,7 +266,10 @@ fn worker_turn() -> Option<Turn<'static>> {
             "auto" => processors.saturating_sub(TITLE_THREADS),
             n => n.parse().ok()?,
         };
-        tracing::info!(limit = limit.max(1), "translations at once on the pipeline workers");
+        tracing::info!(
+            limit = limit.max(1),
+            "translations at once on the pipeline workers"
+        );
         Some(Turns::new(limit))
     });
     turns.as_ref().map(Turns::take)
@@ -296,11 +306,7 @@ fn variant_masked(link: Option<&MeshLink<'_>>, masked: bool) -> bool {
     masked || matches!(link, Some(MeshLink::Pixel { masked: true }))
 }
 
-fn variant_key(
-    base: [u8; 32],
-    link: Option<&MeshLink<'_>>,
-    masked: bool,
-) -> [u8; 32] {
+fn variant_key(base: [u8; 32], link: Option<&MeshLink<'_>>, masked: bool) -> [u8; 32] {
     let masked = variant_masked(link, masked);
     let mut key = base;
     if let Some(link) = link {
@@ -328,7 +334,11 @@ fn variant_key(
     key
 }
 
-fn shader_variant_as(container: &[u8], link: Option<MeshLink<'_>>, masked: bool) -> Result<HostShader, String> {
+fn shader_variant_as(
+    container: &[u8],
+    link: Option<MeshLink<'_>>,
+    masked: bool,
+) -> Result<HostShader, String> {
     let masked = variant_masked(link.as_ref(), masked);
     use ally_shader::emit;
     // (The container's name as run logs give it, for the settings that name programs.)
@@ -341,7 +351,11 @@ fn shader_variant_as(container: &[u8], link: Option<MeshLink<'_>>, masked: bool)
             Some(MeshLink::Mesh(pixel)) => emit::link_mesh(c, *pixel),
         };
         emit::with_program(&hash[..16], || {
-            let out = if masked { emit::with_pixel_mask(run) } else { run() };
+            let out = if masked {
+                emit::with_pixel_mask(run)
+            } else {
+                run()
+            };
             // (The programs still held to their header's LDS size, to find the face ones
             // missing from the exempt list.)
             #[cfg(feature = "diagnostics")]
@@ -405,7 +419,9 @@ fn cached(
     let key = CacheKey::new(&converter, &input);
     let path = cache.path_for(&key);
     if let Some(shader) = std::fs::read(&path).ok().and_then(|bytes| decode(&bytes)) {
-        if !ally_shader::emit::sampled_marks_on() && shader.root_uavs.contains(&ally_shader::emit::SLOT_SAMPLED) {
+        if !ally_shader::emit::sampled_marks_on()
+            && shader.root_uavs.contains(&ally_shader::emit::SLOT_SAMPLED)
+        {
             tracing::debug!(
                 path = %path.display(),
                 "shader cache entry carries SLOT_SAMPLED while DEKUBI_SAMPLED_MARKS=0; translating again"
@@ -419,15 +435,25 @@ fn cached(
     }
 
     let published = cache.convert_and_store(&key, &converter, &input);
-    if let Some(shader) = converter.produced.get_mut().unwrap_or_else(|e| e.into_inner()).take() {
+    if let Some(shader) = converter
+        .produced
+        .get_mut()
+        .unwrap_or_else(|e| e.into_inner())
+        .take()
+    {
         MISSES.fetch_add(1, Ordering::Relaxed);
         match published {
             Ok(()) => tracing::debug!(path = %path.display(), "shader translated and cached"),
-            Err(error) => tracing::debug!(path = %path.display(), %error, "shader translated, cache write failed"),
+            Err(error) => {
+                tracing::debug!(path = %path.display(), %error, "shader translated, cache write failed")
+            }
         }
         return Ok(shader);
     }
-    Err(format!("{:#}", published.expect_err("successful conversion retains its shader")))
+    Err(format!(
+        "{:#}",
+        published.expect_err("successful conversion retains its shader")
+    ))
 }
 
 const MAGIC: &[u8; 4] = b"VSH1";
@@ -670,9 +696,14 @@ mod tests {
             let result = cached(&cache, build.as_bytes(), b"synthetic", |_| {
                 runs.fetch_add(1, Ordering::Relaxed);
                 let mut value = shader();
-                value.dxil.push(match setting { None => 0, Some("") => 1, _ => 2 });
+                value.dxil.push(match setting {
+                    None => 0,
+                    Some("") => 1,
+                    _ => 2,
+                });
                 Ok(value)
-            }).unwrap();
+            })
+            .unwrap();
             outputs.push(*result.dxil.last().unwrap());
         }
         assert_eq!(outputs, [1, 0, 2, 0, 1]);
@@ -705,8 +736,7 @@ mod tests {
             variant_key(base, Some(&paired_b), false),
         ];
 
-        let distinct: std::collections::HashSet<_> =
-            keys.iter().collect();
+        let distinct: std::collections::HashSet<_> = keys.iter().collect();
 
         assert_eq!(distinct.len(), keys.len());
         assert_eq!(keys[0], base);
@@ -723,10 +753,7 @@ mod tests {
         hash.update(b"pixel-mask");
         assert_eq!(keys[3], *hash.finalize().as_bytes());
 
-        assert_eq!(
-            keys[3],
-            variant_key(base, Some(&linked_masked), true)
-        );
+        assert_eq!(keys[3], variant_key(base, Some(&linked_masked), true));
     }
 
     #[test]
@@ -791,15 +818,21 @@ mod tests {
         let cache = Cache::open(dir.path()).unwrap();
         let build = [7; 32];
         let container = b"synthetic shader";
-        assert_eq!(cached(&cache, &build, container, |_| Ok(shader())), Ok(shader()));
+        assert_eq!(
+            cached(&cache, &build, container, |_| Ok(shader())),
+            Ok(shader())
+        );
         let path = walk(dir.path()).pop().expect("published cache entry");
         std::fs::remove_file(&path).unwrap();
         std::fs::create_dir(&path).unwrap();
         let runs = AtomicU64::new(0);
-        assert_eq!(cached(&cache, &build, container, |_| {
-            runs.fetch_add(1, Ordering::Relaxed);
+        assert_eq!(
+            cached(&cache, &build, container, |_| {
+                runs.fetch_add(1, Ordering::Relaxed);
+                Ok(shader())
+            }),
             Ok(shader())
-        }), Ok(shader()));
+        );
         assert_eq!(runs.load(Ordering::Relaxed), 1);
         assert!(path.is_dir());
         assert!(walk(dir.path()).is_empty());
@@ -823,7 +856,9 @@ mod tests {
         large.dxil = vec![0x5a; 1 << 20];
         large.user_data = (0..513).map(|_| shader().user_data.remove(0)).collect();
         large.samplers = vec![[1, 2, 3, 4]; 257];
-        large.root_indexed_views = (0..513).map(|_| shader().root_indexed_views.remove(0)).collect();
+        large.root_indexed_views = (0..513)
+            .map(|_| shader().root_indexed_views.remove(0))
+            .collect();
         let encoded = encode(&large);
         assert_eq!(encoded.len(), encoded_len(&large));
         assert_eq!(decode(&encoded), Some(large));
@@ -848,8 +883,13 @@ mod tests {
         let user = 12 + s.dxil.len();
         let samplers = user + 4 + 16 * s.user_data.len();
         let static_samplers = samplers + 4 + 16 * s.samplers.len();
-        let indexed = static_samplers + 4 + 40 * s.static_samplers.len()
-            + 12 + s.root_cbvs.len() + s.root_srvs.len() + s.root_uavs.len();
+        let indexed = static_samplers
+            + 4
+            + 40 * s.static_samplers.len()
+            + 12
+            + s.root_cbvs.len()
+            + s.root_srvs.len()
+            + s.root_uavs.len();
         for offset in [user, samplers, static_samplers, indexed] {
             let mut corrupt = bytes.clone();
             corrupt[offset..offset + 4].copy_from_slice(&u32::MAX.to_le_bytes());
@@ -910,14 +950,26 @@ mod tests {
         let builder_overrides_no_hit = key(Some("1"), Some("1"));
         let opt_in_on = key(Some("1"), None);
         let opt_in_builder_off = key(Some("1"), Some("0"));
-        assert_eq!(default_key, disabled, "default is off and matches DEKUBI_BVH_NO_HIT=0");
-        assert_eq!(default_key, builder_on, "default shares key with DEKUBI_BVH_BUILDER=1");
+        assert_eq!(
+            default_key, disabled,
+            "default is off and matches DEKUBI_BVH_NO_HIT=0"
+        );
+        assert_eq!(
+            default_key, builder_on,
+            "default shares key with DEKUBI_BVH_BUILDER=1"
+        );
         assert_eq!(
             default_key, builder_overrides_no_hit,
             "DEKUBI_BVH_BUILDER=1 disables DEKUBI_BVH_NO_HIT=1"
         );
-        assert_eq!(opt_in_on, opt_in_builder_off, "opt-in no-hit shares one key");
-        assert_ne!(default_key, opt_in_on, "DEKUBI_BVH_NO_HIT=1 must use a distinct key");
+        assert_eq!(
+            opt_in_on, opt_in_builder_off,
+            "opt-in no-hit shares one key"
+        );
+        assert_ne!(
+            default_key, opt_in_on,
+            "DEKUBI_BVH_NO_HIT=1 must use a distinct key"
+        );
     }
 
     /// Every switch the translator reads (`ally_shader::emit::SWITCHES`,
@@ -969,17 +1021,31 @@ mod tests {
             "DEKUBI_ORACLE_AVOID",
             "DEKUBI_ORACLE_OUT",
         ];
-        let read: Vec<&str> = ally_shader::emit::SWITCHES.split(',').filter(|s| !s.is_empty()).collect();
-        assert!(read.contains(&"DEKUBI_WAVE_WIDE"), "the translator's switches are listed: {read:?}");
+        let read: Vec<&str> = ally_shader::emit::SWITCHES
+            .split(',')
+            .filter(|s| !s.is_empty())
+            .collect();
+        assert!(
+            read.contains(&"DEKUBI_WAVE_WIDE"),
+            "the translator's switches are listed: {read:?}"
+        );
         let unkeyed: Vec<&str> = read
             .iter()
             .copied()
-            .filter(|s| !KEYED.contains(s) && !ELSEWHERE.contains(s) && !NOT_TRANSLATION.contains(s))
+            .filter(|s| {
+                !KEYED.contains(s) && !ELSEWHERE.contains(s) && !NOT_TRANSLATION.contains(s)
+            })
             .collect();
-        assert!(unkeyed.is_empty(), "switches the translator reads that the shader cache's key leaves out: {unkeyed:?}");
+        assert!(
+            unkeyed.is_empty(),
+            "switches the translator reads that the shader cache's key leaves out: {unkeyed:?}"
+        );
         // And no name above is one the translator no longer reads.
         for name in KEYED.iter().chain(ELSEWHERE).chain(NOT_TRANSLATION) {
-            assert!(read.contains(name), "{name} is not read by the translator any more");
+            assert!(
+                read.contains(name),
+                "{name} is not read by the translator any more"
+            );
         }
     }
 
@@ -987,7 +1053,8 @@ mod tests {
     /// unset), from a process of its own: the key is made once a process.
     fn key_with(test: &str, clear: &[&str], vars: &[(&str, &str)]) -> String {
         let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
-        cmd.args([test, "--nocapture", "--test-threads=1"]).env(KEY_CHILD, "1");
+        cmd.args([test, "--nocapture", "--test-threads=1"])
+            .env(KEY_CHILD, "1");
         for name in clear {
             cmd.env_remove(name);
         }
@@ -999,7 +1066,10 @@ mod tests {
         String::from_utf8(output.stdout)
             .unwrap()
             .lines()
-            .find_map(|line| line.split_once("cache-key-of-child=").map(|(_, k)| k.to_owned()))
+            .find_map(|line| {
+                line.split_once("cache-key-of-child=")
+                    .map(|(_, k)| k.to_owned())
+            })
             .expect("child printed its cache key")
     }
 
@@ -1018,13 +1088,30 @@ mod tests {
         }
         let clear = ["DEKUBI_BVH_MISS", "DEKUBI_BVH_BUILDER", "DEKUBI_BVH_NO_HIT"];
         let miss = key_with(ME, &clear, &[("DEKUBI_BVH_MISS", "1")]);
-        let miss_and_builder = key_with(ME, &clear, &[("DEKUBI_BVH_MISS", "1"), ("DEKUBI_BVH_BUILDER", "1")]);
-        let miss_builder_off = key_with(ME, &clear, &[("DEKUBI_BVH_MISS", "1"), ("DEKUBI_BVH_BUILDER", "0")]);
+        let miss_and_builder = key_with(
+            ME,
+            &clear,
+            &[("DEKUBI_BVH_MISS", "1"), ("DEKUBI_BVH_BUILDER", "1")],
+        );
+        let miss_builder_off = key_with(
+            ME,
+            &clear,
+            &[("DEKUBI_BVH_MISS", "1"), ("DEKUBI_BVH_BUILDER", "0")],
+        );
         let neither = key_with(ME, &clear, &[]);
         let builder_alone = key_with(ME, &clear, &[("DEKUBI_BVH_BUILDER", "1")]);
-        assert_ne!(miss, miss_and_builder, "rays that miss every node and rays that walk are two translations");
-        assert_eq!(miss, miss_builder_off, "a builder that is off changes nothing");
+        assert_ne!(
+            miss, miss_and_builder,
+            "rays that miss every node and rays that walk are two translations"
+        );
+        assert_eq!(
+            miss, miss_builder_off,
+            "a builder that is off changes nothing"
+        );
         assert_ne!(miss, neither);
-        assert_eq!(neither, builder_alone, "without the switch the builder changes no translation");
+        assert_eq!(
+            neither, builder_alone,
+            "without the switch the builder changes no translation"
+        );
     }
 }

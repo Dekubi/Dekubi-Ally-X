@@ -78,48 +78,89 @@ pub(crate) fn read_caps(device: &ID3D12Device) {
         return;
     }
     let mut caps = Caps::default();
-    for asked in [D3D_SHADER_MODEL_6_8, D3D_SHADER_MODEL_6_7, D3D_SHADER_MODEL_6_6, D3D_SHADER_MODEL_6_5] {
-        let mut model = D3D12_FEATURE_DATA_SHADER_MODEL { HighestShaderModel: asked };
+    for asked in [
+        D3D_SHADER_MODEL_6_8,
+        D3D_SHADER_MODEL_6_7,
+        D3D_SHADER_MODEL_6_6,
+        D3D_SHADER_MODEL_6_5,
+    ] {
+        let mut model = D3D12_FEATURE_DATA_SHADER_MODEL {
+            HighestShaderModel: asked,
+        };
         // SAFETY: as in `feature`; asked from the newest down, as an older
         // runtime refuses a model it does not know.
-        if unsafe { device.CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, (&raw mut model).cast(), size_of_val(&model) as u32) }.is_ok() {
+        if unsafe {
+            device.CheckFeatureSupport(
+                D3D12_FEATURE_SHADER_MODEL,
+                (&raw mut model).cast(),
+                size_of_val(&model) as u32,
+            )
+        }
+        .is_ok()
+        {
             caps.model = model.HighestShaderModel.0 as u32;
             break;
         }
     }
-    if let Some(o) = feature::<D3D12_FEATURE_DATA_D3D12_OPTIONS>(device, D3D12_FEATURE_D3D12_OPTIONS) {
+    if let Some(o) =
+        feature::<D3D12_FEATURE_DATA_D3D12_OPTIONS>(device, D3D12_FEATURE_D3D12_OPTIONS)
+    {
         caps.doubles = o.DoublePrecisionFloatShaderOps.as_bool();
         caps.rovs = o.ROVsSupported.as_bool();
         caps.typed_loads = o.TypedUAVLoadAdditionalFormats.as_bool();
         caps.binding_tier = o.ResourceBindingTier.0;
     }
-    if let Some(o) = feature::<D3D12_FEATURE_DATA_D3D12_OPTIONS1>(device, D3D12_FEATURE_D3D12_OPTIONS1) {
+    if let Some(o) =
+        feature::<D3D12_FEATURE_DATA_D3D12_OPTIONS1>(device, D3D12_FEATURE_D3D12_OPTIONS1)
+    {
         caps.wave_min = o.WaveLaneCountMin;
         caps.wave_max = o.WaveLaneCountMax;
         caps.wave_ops = o.WaveOps.as_bool();
         caps.int64 = o.Int64ShaderOps.as_bool();
     }
-    if let Some(o) = feature::<D3D12_FEATURE_DATA_D3D12_OPTIONS3>(device, D3D12_FEATURE_D3D12_OPTIONS3) {
+    if let Some(o) =
+        feature::<D3D12_FEATURE_DATA_D3D12_OPTIONS3>(device, D3D12_FEATURE_D3D12_OPTIONS3)
+    {
         caps.barycentrics = o.BarycentricsSupported.as_bool();
     }
-    if let Some(o) = feature::<D3D12_FEATURE_DATA_D3D12_OPTIONS4>(device, D3D12_FEATURE_D3D12_OPTIONS4) {
+    if let Some(o) =
+        feature::<D3D12_FEATURE_DATA_D3D12_OPTIONS4>(device, D3D12_FEATURE_D3D12_OPTIONS4)
+    {
         caps.native16 = o.Native16BitShaderOpsSupported.as_bool();
     }
-    if let Some(o) = feature::<D3D12_FEATURE_DATA_D3D12_OPTIONS7>(device, D3D12_FEATURE_D3D12_OPTIONS7) {
+    if let Some(o) =
+        feature::<D3D12_FEATURE_DATA_D3D12_OPTIONS7>(device, D3D12_FEATURE_D3D12_OPTIONS7)
+    {
         caps.mesh_tier = o.MeshShaderTier.0;
     }
-    if let Some(o) = feature::<D3D12_FEATURE_DATA_D3D12_OPTIONS9>(device, D3D12_FEATURE_D3D12_OPTIONS9) {
+    if let Some(o) =
+        feature::<D3D12_FEATURE_DATA_D3D12_OPTIONS9>(device, D3D12_FEATURE_D3D12_OPTIONS9)
+    {
         caps.atomic64_typed = o.AtomicInt64OnTypedResourceSupported.as_bool();
-        caps.mesh_derivatives = o.DerivativesInMeshAndAmplificationShadersSupported.as_bool();
+        caps.mesh_derivatives = o
+            .DerivativesInMeshAndAmplificationShadersSupported
+            .as_bool();
     }
-    if let Some(o) = feature::<D3D12_FEATURE_DATA_D3D12_OPTIONS11>(device, D3D12_FEATURE_D3D12_OPTIONS11) {
+    if let Some(o) =
+        feature::<D3D12_FEATURE_DATA_D3D12_OPTIONS11>(device, D3D12_FEATURE_D3D12_OPTIONS11)
+    {
         caps.atomic64_heap = o.AtomicInt64OnDescriptorHeapResourceSupported.as_bool();
     }
     let mut no_typed_load = Vec::new();
     for &(format, name) in TYPED_LOADS {
-        let mut f = D3D12_FEATURE_DATA_FORMAT_SUPPORT { Format: format, ..Default::default() };
+        let mut f = D3D12_FEATURE_DATA_FORMAT_SUPPORT {
+            Format: format,
+            ..Default::default()
+        };
         // SAFETY: as in `feature`.
-        let ok = unsafe { device.CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT, (&raw mut f).cast(), size_of_val(&f) as u32) }.is_ok();
+        let ok = unsafe {
+            device.CheckFeatureSupport(
+                D3D12_FEATURE_FORMAT_SUPPORT,
+                (&raw mut f).cast(),
+                size_of_val(&f) as u32,
+            )
+        }
+        .is_ok();
         if !ok || f.Support2.0 & D3D12_FORMAT_SUPPORT2_UAV_TYPED_LOAD.0 == 0 {
             no_typed_load.push(name);
         }
@@ -147,14 +188,19 @@ pub(crate) fn read_caps(device: &ID3D12Device) {
 
 /// The feature flags of a DXIL container (its `SFI0` part).
 fn flags(dxil: &[u8]) -> u64 {
-    let u32_at = |at: usize| dxil.get(at..at + 4).map_or(0, |b| u32::from_le_bytes(b.try_into().unwrap()));
+    let u32_at = |at: usize| {
+        dxil.get(at..at + 4)
+            .map_or(0, |b| u32::from_le_bytes(b.try_into().unwrap()))
+    };
     if dxil.get(..4) != Some(b"DXBC") {
         return 0;
     }
     for i in 0..u32_at(28) as usize {
         let part = u32_at(32 + 4 * i) as usize;
         if dxil.get(part..part + 4) == Some(b"SFI0") {
-            return dxil.get(part + 8..part + 16).map_or(0, |b| u64::from_le_bytes(b.try_into().unwrap()));
+            return dxil
+                .get(part + 8..part + 16)
+                .map_or(0, |b| u64::from_le_bytes(b.try_into().unwrap()));
         }
     }
     0
@@ -175,11 +221,23 @@ fn lacks(code: &[&[u8]]) -> Vec<&'static str> {
         (0x2_0000, "barycentrics", caps.barycentrics),
         (0x4_0000, "native 16-bit", caps.native16),
         (0x40_0000, "64-bit typed atomics", caps.atomic64_typed),
-        (0x200_0000, "heap indexing", caps.model >= 0x66 && caps.binding_tier >= 3),
+        (
+            0x200_0000,
+            "heap indexing",
+            caps.model >= 0x66 && caps.binding_tier >= 3,
+        ),
         (0x1000_0000, "64-bit heap atomics", caps.atomic64_heap),
-        (0x100_0000, "derivatives in mesh shaders", caps.mesh_derivatives),
+        (
+            0x100_0000,
+            "derivatives in mesh shaders",
+            caps.mesh_derivatives,
+        ),
     ];
-    wants.iter().filter(|&&(bit, _, has)| asked & bit != 0 && !has).map(|&(_, name, _)| name).collect()
+    wants
+        .iter()
+        .filter(|&&(bit, _, has)| asked & bit != 0 && !has)
+        .map(|&(_, name, _)| name)
+        .collect()
 }
 
 /// Refused pipelines by key, and the count by reason.
@@ -213,7 +271,11 @@ fn retry_on() -> bool {
 }
 
 fn key(shaders: &[std::sync::Arc<Shader>]) -> String {
-    shaders.iter().map(|s| s.hash.as_str()).collect::<Vec<_>>().join("+")
+    shaders
+        .iter()
+        .map(|s| s.hash.as_str())
+        .collect::<Vec<_>>()
+        .join("+")
 }
 
 /// Logs a pipeline the host refused, once per key, and counts it by reason.
@@ -272,8 +334,13 @@ fn retried(shaders: &[std::sync::Arc<Shader>], made: &windows::core::Result<ID3D
         s.changed = true;
     });
     match made {
-        Ok(_) => tracing::warn!(key = key(shaders), "host pipeline made on the retry without the pipeline library"),
-        Err(e) => tracing::warn!(key = key(shaders), error = %e, "host pipeline refused on the retry too"),
+        Ok(_) => tracing::warn!(
+            key = key(shaders),
+            "host pipeline made on the retry without the pipeline library"
+        ),
+        Err(e) => {
+            tracing::warn!(key = key(shaders), error = %e, "host pipeline refused on the retry too")
+        }
     }
 }
 
@@ -311,7 +378,13 @@ pub(crate) fn summary(always: bool) {
         }
         s.changed = false;
         let reasons: Vec<String> = s.reasons.iter().map(|(r, n)| format!("{n} {r}")).collect();
-        Some((s.keys.len(), reasons.join("; "), s.untranslated.len(), s.retried, s.retry_made))
+        Some((
+            s.keys.len(),
+            reasons.join("; "),
+            s.untranslated.len(),
+            s.retried,
+            s.retry_made,
+        ))
     });
     if let Some((failed, reasons, untranslated, retried, retry_made)) = line {
         tracing::warn!(

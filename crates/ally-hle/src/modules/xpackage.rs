@@ -71,9 +71,11 @@ fn package_bytes() -> u64 {
         let folder = runtime::main_image()
             .and_then(runtime::image_path)
             .and_then(|exe| exe.parent().map(Path::to_path_buf));
-        let counted = std::thread::Builder::new().name("package size".into()).spawn(move || {
-            let _ = BYTES.set(folder.as_deref().map_or(0, size));
-        });
+        let counted = std::thread::Builder::new()
+            .name("package size".into())
+            .spawn(move || {
+                let _ = BYTES.set(folder.as_deref().map_or(0, size));
+            });
         if counted.is_err() {
             let _ = BYTES.set(0);
         }
@@ -341,8 +343,12 @@ extern "system" fn enumerate(
     }
     let title = runtime::title();
     let text = |s: String| std::ffi::CString::new(s).unwrap_or_default();
-    let (identifier, store_id, title_id, empty) =
-        (text(identifier()), text(title.store_id.clone()), text(format!("{:08X}", title.id)), text(String::new()));
+    let (identifier, store_id, title_id, empty) = (
+        text(identifier()),
+        text(title.store_id.clone()),
+        text(format!("{:08X}", title.id)),
+        text(String::new()),
+    );
     let details = Details {
         identifier: identifier.as_ptr(),
         version: [0; 4],
@@ -435,12 +441,23 @@ pub struct WriteStats {
 /// Writes are not metered here: nothing written, a budget nothing reaches,
 /// over an interval that is not zero (titles divide by it).
 extern "system" fn write_stats(_: This, out: *mut WriteStats) -> HRESULT {
-    put(out, WriteStats { interval: 300, budget: 1 << 40, elapsed: 0, bytes_written: 0 })
+    put(
+        out,
+        WriteStats {
+            interval: 300,
+            budget: 1 << 40,
+            elapsed: 0,
+            bytes_written: 0,
+        },
+    )
 }
 
 /// No UWP app is installed beside the game.
 extern "system" fn uninstall_uwp_instance(_: This, name: *const c_char) -> HRESULT {
-    tracing::info!(name = text(name).unwrap_or_default(), "UWP instance uninstall: none installed");
+    tracing::info!(
+        name = text(name).unwrap_or_default(),
+        "UWP instance uninstall: none installed"
+    );
     NO_PACKAGE
 }
 
@@ -466,45 +483,45 @@ static VTABLE: Methods<50> = with_spare([
     missing::<0> as *const (),
     add_ref as *const (),
     add_ref as *const (),
-    current_identifier as *const (),    // 0x18
-    is_packaged as *const (),           // 0x20
-    create_monitor as *const (),        // 0x28
-    close_monitor as *const (),         // 0x30
-    progress as *const (),              // 0x38
-    update_monitor as *const (),        // 0x40 XPackageUpdateInstallationMonitor
-    register_progress as *const (),     // 0x48
-    unregister_progress as *const (),   // 0x50
-    get_user_locale as *const (),        // 0x58 user locale
-    find_availability as *const (),     // 0x60
+    current_identifier as *const (),           // 0x18
+    is_packaged as *const (),                  // 0x20
+    create_monitor as *const (),               // 0x28
+    close_monitor as *const (),                // 0x30
+    progress as *const (),                     // 0x38
+    update_monitor as *const (),               // 0x40 XPackageUpdateInstallationMonitor
+    register_progress as *const (),            // 0x48
+    unregister_progress as *const (),          // 0x50
+    get_user_locale as *const (),              // 0x58 user locale
+    find_availability as *const (),            // 0x60
     enumerate_chunk_availability as *const (), // 0x68
-    change_order as *const (),          // 0x70
-    install_chunks as *const (),         // 0x78
-    install_chunks_async as *const (),  // 0x80
-    install_chunks_result as *const (), // 0x88
-    estimate_download as *const (),     // 0x90
-    uninstall_chunks as *const (),      // 0x98
-    missing::<20> as *const (),         // 0xa0
-    missing::<21> as *const (),         // 0xa8
-    unregister_installed as *const (),  // 0xb0 XPackageUnregisterPackageInstalled
-    missing::<23> as *const (),         // 0xb8 mount (deprecated)
-    mount_path_size as *const (),        // 0xc0
-    mount_path as *const (),            // 0xc8
-    close_mount as *const (),           // 0xd0
-    missing::<27> as *const (),         // 0xd8
-    missing::<28> as *const (),         // 0xe0 enumerate packages (older)
-    missing::<29> as *const (),         // 0xe8
-    write_stats as *const (),            // 0xf0 XPackageGetWriteStats
-    missing::<31> as *const (),         // 0xf8
-    uninstall_uwp_instance as *const (), // 0x100 XPackageUninstallUWPInstance
-    enumerate_features as *const (),     // 0x108 XPackageEnumerateFeatures
-    uninstall_package as *const (),     // 0x110
-    missing::<35> as *const (),         // 0x118
-    missing::<36> as *const (),         // 0x120
-    mount_async as *const (),           // 0x128
-    mount_result as *const (),          // 0x130
-    enumerate as *const (),             // 0x138
-    register_installed as *const (), // 0x140 XPackageRegisterPackageInstalled (never)
-    package_kind as *const (),           // 0x148 XPackageGetPackageKind
+    change_order as *const (),                 // 0x70
+    install_chunks as *const (),               // 0x78
+    install_chunks_async as *const (),         // 0x80
+    install_chunks_result as *const (),        // 0x88
+    estimate_download as *const (),            // 0x90
+    uninstall_chunks as *const (),             // 0x98
+    missing::<20> as *const (),                // 0xa0
+    missing::<21> as *const (),                // 0xa8
+    unregister_installed as *const (),         // 0xb0 XPackageUnregisterPackageInstalled
+    missing::<23> as *const (),                // 0xb8 mount (deprecated)
+    mount_path_size as *const (),              // 0xc0
+    mount_path as *const (),                   // 0xc8
+    close_mount as *const (),                  // 0xd0
+    missing::<27> as *const (),                // 0xd8
+    missing::<28> as *const (),                // 0xe0 enumerate packages (older)
+    missing::<29> as *const (),                // 0xe8
+    write_stats as *const (),                  // 0xf0 XPackageGetWriteStats
+    missing::<31> as *const (),                // 0xf8
+    uninstall_uwp_instance as *const (),       // 0x100 XPackageUninstallUWPInstance
+    enumerate_features as *const (),           // 0x108 XPackageEnumerateFeatures
+    uninstall_package as *const (),            // 0x110
+    missing::<35> as *const (),                // 0x118
+    missing::<36> as *const (),                // 0x120
+    mount_async as *const (),                  // 0x128
+    mount_result as *const (),                 // 0x130
+    enumerate as *const (),                    // 0x138
+    register_installed as *const (),           // 0x140 XPackageRegisterPackageInstalled (never)
+    package_kind as *const (),                 // 0x148 XPackageGetPackageKind
 ]);
 
 #[cfg(test)]
@@ -526,7 +543,10 @@ mod tests {
             assert_eq!(context as usize, 0x77);
             // SAFETY: what the enumeration passes.
             let d = unsafe { &*details };
-            let id = unsafe { std::ffi::CStr::from_ptr(d.identifier) }.to_str().unwrap().to_owned();
+            let id = unsafe { std::ffi::CStr::from_ptr(d.identifier) }
+                .to_str()
+                .unwrap()
+                .to_owned();
             assert_eq!(id, identifier());
             KIND.store(d.kind, Ordering::Relaxed);
             CALLS.fetch_add(1, Ordering::Relaxed);
@@ -535,9 +555,18 @@ mod tests {
         type Enumerate = extern "system" fn(This, u32, u32, *mut c_void, *const c_void) -> HRESULT;
         let enumerate = method::<Enumerate>(&OBJECT, 0x138);
         let this: This = &OBJECT;
-        assert_eq!(enumerate(this, 0, 0, 0x77 as *mut c_void, seen as *const c_void), S_OK);
-        assert_eq!((CALLS.load(Ordering::Relaxed), KIND.load(Ordering::Relaxed)), (1, 0));
-        assert_eq!(enumerate(this, 1, 1, 0x77 as *mut c_void, seen as *const c_void), S_OK);
+        assert_eq!(
+            enumerate(this, 0, 0, 0x77 as *mut c_void, seen as *const c_void),
+            S_OK
+        );
+        assert_eq!(
+            (CALLS.load(Ordering::Relaxed), KIND.load(Ordering::Relaxed)),
+            (1, 0)
+        );
+        assert_eq!(
+            enumerate(this, 1, 1, 0x77 as *mut c_void, seen as *const c_void),
+            S_OK
+        );
         assert_eq!(CALLS.load(Ordering::Relaxed), 1, "no content is installed");
     }
 
@@ -553,14 +582,23 @@ mod tests {
         assert!(!name.is_empty() && name.is_ascii(), "{name:?}");
         assert_eq!(name, user_locale());
         let mut small = [0u8; 1];
-        assert_eq!(locale(this, 1, small.as_mut_ptr()), xasync::E_NOT_SUFFICIENT_BUFFER);
+        assert_eq!(
+            locale(this, 1, small.as_mut_ptr()),
+            xasync::E_NOT_SUFFICIENT_BUFFER
+        );
 
         let ours = format!("{}\0", identifier());
         type Kind = extern "system" fn(This, *const c_char, *mut u32) -> HRESULT;
         let mut kind = 7;
-        assert_eq!(method::<Kind>(&OBJECT, 0x148)(this, ours.as_ptr().cast(), &mut kind), S_OK);
+        assert_eq!(
+            method::<Kind>(&OBJECT, 0x148)(this, ours.as_ptr().cast(), &mut kind),
+            S_OK
+        );
         assert_eq!(kind, 0, "Game");
-        assert_eq!(method::<Kind>(&OBJECT, 0x148)(this, c"dlc".as_ptr(), &mut kind), NO_PACKAGE);
+        assert_eq!(
+            method::<Kind>(&OBJECT, 0x148)(this, c"dlc".as_ptr(), &mut kind),
+            NO_PACKAGE
+        );
 
         type Install = extern "system" fn(
             This,
@@ -575,24 +613,61 @@ mod tests {
         let mut handle = std::ptr::null();
         let none = std::ptr::null();
         let install = method::<Install>(&OBJECT, 0x78);
-        assert_eq!(install(this, ours.as_ptr().cast(), 0, none, 0, false, none, &mut handle), S_OK);
+        assert_eq!(
+            install(
+                this,
+                ours.as_ptr().cast(),
+                0,
+                none,
+                0,
+                false,
+                none,
+                &mut handle
+            ),
+            S_OK
+        );
         assert_eq!(handle, monitor());
-        assert_eq!(install(this, c"dlc".as_ptr(), 0, none, 0, false, none, &mut handle), NO_PACKAGE);
+        assert_eq!(
+            install(this, c"dlc".as_ptr(), 0, none, 0, false, none, &mut handle),
+            NO_PACKAGE
+        );
 
-        type Enumerate = extern "system" fn(This, *const c_char, u32, *mut c_void, *const c_void) -> HRESULT;
+        type Enumerate =
+            extern "system" fn(This, *const c_char, u32, *mut c_void, *const c_void) -> HRESULT;
         let enumerate = method::<Enumerate>(&OBJECT, 0x68);
-        assert_eq!(enumerate(this, ours.as_ptr().cast(), 0, std::ptr::null_mut(), none), S_OK);
-        assert_eq!(enumerate(this, c"dlc".as_ptr(), 0, std::ptr::null_mut(), none), NO_PACKAGE);
+        assert_eq!(
+            enumerate(this, ours.as_ptr().cast(), 0, std::ptr::null_mut(), none),
+            S_OK
+        );
+        assert_eq!(
+            enumerate(this, c"dlc".as_ptr(), 0, std::ptr::null_mut(), none),
+            NO_PACKAGE
+        );
 
-        let mut stats = WriteStats { interval: 0, budget: 0, elapsed: 9, bytes_written: 9 };
-        assert_eq!(method::<extern "system" fn(This, *mut WriteStats) -> HRESULT>(&OBJECT, 0xf0)(this, &mut stats), S_OK);
+        let mut stats = WriteStats {
+            interval: 0,
+            budget: 0,
+            elapsed: 9,
+            bytes_written: 9,
+        };
+        assert_eq!(
+            method::<extern "system" fn(This, *mut WriteStats) -> HRESULT>(&OBJECT, 0xf0)(
+                this, &mut stats
+            ),
+            S_OK
+        );
         assert!(stats.interval > 0 && stats.budget > 0 && stats.bytes_written == 0);
     }
 
     #[test]
     fn completed_installation_unregisters_progress_immediately() {
-        type Register =
-            extern "system" fn(This, *const c_void, *mut c_void, *const c_void, *mut u64) -> HRESULT;
+        type Register = extern "system" fn(
+            This,
+            *const c_void,
+            *mut c_void,
+            *const c_void,
+            *mut u64,
+        ) -> HRESULT;
         type Unregister = extern "system" fn(This, *const c_void, u64, bool) -> bool;
         extern "system" fn callback(_: *mut c_void, _: *const c_void) {}
 

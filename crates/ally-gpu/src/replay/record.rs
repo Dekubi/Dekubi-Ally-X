@@ -1076,8 +1076,14 @@ fn list_table(t: &mut [usize; hook::SLOTS]) {
         ID3D12GraphicsCommandList_Vtbl.SetPipelineState = set_pipeline
     );
     set!(t, ID3D12GraphicsCommandList_Vtbl.ResourceBarrier = barrier);
-    set!(t, ID3D12GraphicsCommandList7_Vtbl.Barrier = enhanced_barrier);
-    set!(t, ID3D12GraphicsCommandList_Vtbl.ClearUnorderedAccessViewFloat = clear_uav_float);
+    set!(
+        t,
+        ID3D12GraphicsCommandList7_Vtbl.Barrier = enhanced_barrier
+    );
+    set!(
+        t,
+        ID3D12GraphicsCommandList_Vtbl.ClearUnorderedAccessViewFloat = clear_uav_float
+    );
     set!(
         t,
         ID3D12GraphicsCommandList_Vtbl.SetDescriptorHeaps = set_heaps
@@ -2649,9 +2655,10 @@ unsafe extern "system" fn clear_uav_float(
 ) {
     // SAFETY: the original call's pointers live through this hook.
     unsafe {
-        own!(this, ID3D12GraphicsCommandList_Vtbl.ClearUnorderedAccessViewFloat)(
-            this, gpu, cpu, res, color, n, all,
-        );
+        own!(
+            this,
+            ID3D12GraphicsCommandList_Vtbl.ClearUnorderedAccessViewFloat
+        )(this, gpu, cpu, res, color, n, all);
         if let Some((r, state)) = of(this)
             && r.armed.load(Ordering::Relaxed)
         {

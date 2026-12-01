@@ -206,7 +206,9 @@ fn texture(desc: &ResourceDesc) -> Option<Texture> {
     // Offsets are from the texture's start, which the title places on a
     // block boundary.
     for plane in &mut texture.planes {
-        plane.layout.configure_xor(crate::console::current().pipes());
+        plane
+            .layout
+            .configure_xor(crate::console::current().pipes());
     }
     // The layout struct has room for 15 mips.
     (texture.planes[0].layout.mips.len() <= MIPS).then_some(texture)
@@ -359,8 +361,8 @@ extern "system" fn layout(this: This, out: *mut LayoutOut) -> HRESULT {
     out.dimension = c.desc.dimension;
     // The library calls a depth plane "depth" only beside stencil or
     // without mips.
-    let depth =
-        c.desc.flags & texture::ALLOW_DEPTH_STENCIL != 0 && (c.texture.planes.len() > 1 || c.mips == 1);
+    let depth = c.desc.flags & texture::ALLOW_DEPTH_STENCIL != 0
+        && (c.texture.planes.len() > 1 || c.mips == 1);
     for (plane, p) in out.plane.iter_mut().zip(&c.texture.planes) {
         let l = &p.layout;
         plane.usage = match (p.stencil, depth) {
@@ -655,7 +657,13 @@ extern "system" fn texel_coordinate(
     };
     // SAFETY: each is the title's out parameter or null.
     unsafe {
-        for (out, value) in [(plane, index as u32), (mip, m), (y, ey), (z, ez), (sample, 0)] {
+        for (out, value) in [
+            (plane, index as u32),
+            (mip, m),
+            (y, ey),
+            (z, ez),
+            (sample, 0),
+        ] {
             if !out.is_null() {
                 out.write(value);
             }
@@ -702,7 +710,11 @@ pub struct SwizzlePatternInfo {
 
 /// `GetSwizzlePatternInfo(plane, info out)`: the plane's block in
 /// elements (linear: its pitch alignment, 1, 1; thin layouts one slice).
-extern "system" fn swizzle_pattern(this: This, plane: u32, out: *mut SwizzlePatternInfo) -> HRESULT {
+extern "system" fn swizzle_pattern(
+    this: This,
+    plane: u32,
+    out: *mut SwizzlePatternInfo,
+) -> HRESULT {
     const NO_EQUATION: u32 = u32::MAX;
     let Some(p) = computer(this).texture.planes.get(plane as usize) else {
         return E_INVALIDARG;
@@ -713,7 +725,11 @@ extern "system" fn swizzle_pattern(this: This, plane: u32, out: *mut SwizzlePatt
     let l = &p.layout;
     let swizzle = l.desc.swizzle;
     let info = SwizzlePatternInfo {
-        equation: if swizzle == Swizzle::LINEAR { NO_EQUATION } else { swizzle.0 },
+        equation: if swizzle == Swizzle::LINEAR {
+            NO_EQUATION
+        } else {
+            swizzle.0
+        },
         block: [l.block[0], l.block[1], if l.thick { l.block[2] } else { 1 }],
     };
     // SAFETY: checked non-null; the title's out parameter.
@@ -773,7 +789,11 @@ pub extern "system" fn XGInitializeLibrary() -> HRESULT {
 /// `XGTerminateLibrary()`: S_OK if initialized, S_FALSE if not; creation
 /// functions initialize it again.
 pub extern "system" fn XGTerminateLibrary() -> HRESULT {
-    if INITIALIZED.swap(false, Ordering::AcqRel) { S_OK } else { S_FALSE }
+    if INITIALIZED.swap(false, Ordering::AcqRel) {
+        S_OK
+    } else {
+        S_FALSE
+    }
 }
 
 /// `XG_HARDWARE_VERSION_XBOX_SCARLETT_LOCKHART`, the first of the Series
@@ -788,7 +808,10 @@ pub extern "system" fn XGSetHardwareVersion(version: u32) {
     initialize();
     HARDWARE_VERSION.store(version, Ordering::Relaxed);
     if version < SCARLETT {
-        tracing::error!(version, "XG: Xbox One layouts are not modelled; Series layouts are computed");
+        tracing::error!(
+            version,
+            "XG: Xbox One layouts are not modelled; Series layouts are computed"
+        );
     }
 }
 
@@ -1059,7 +1082,10 @@ fn create_classic(desc: Option<Classic>, out: *mut This) -> HRESULT {
         return E_INVALIDARG;
     };
     let Some((resource, tiled)) = desc.resource() else {
-        tracing::warn!(swizzle = desc.swizzle, "XG description without a usable swizzle mode");
+        tracing::warn!(
+            swizzle = desc.swizzle,
+            "XG description without a usable swizzle mode"
+        );
         return E_INVALIDARG;
     };
     let hr = create(resource, tiled, out);
@@ -1071,7 +1097,11 @@ fn create_classic(desc: Option<Classic>, out: *mut This) -> HRESULT {
     let l = &computer(made).texture.planes[0].layout;
     let own = l.mips[0].pitch * l.desc.block;
     if desc.pitch != own {
-        tracing::warn!(asked = desc.pitch, own, "XG: a row pitch of the caller's is not laid out here");
+        tracing::warn!(
+            asked = desc.pitch,
+            own,
+            "XG: a row pitch of the caller's is not laid out here"
+        );
         release(made);
         // SAFETY: the caller's out pointer.
         unsafe { out.write(std::ptr::null_mut()) };
@@ -1080,17 +1110,26 @@ fn create_classic(desc: Option<Classic>, out: *mut This) -> HRESULT {
     S_OK
 }
 
-pub extern "system" fn XGCreateTexture1DComputer(desc: *const Texture1dDesc, out: *mut This) -> HRESULT {
+pub extern "system" fn XGCreateTexture1DComputer(
+    desc: *const Texture1dDesc,
+    out: *mut This,
+) -> HRESULT {
     // SAFETY: the title passes a description (null tolerated).
     create_classic(unsafe { desc.as_ref() }.map(Classic::from), out)
 }
 
-pub extern "system" fn XGCreateTexture2DComputer(desc: *const Texture2dDesc, out: *mut This) -> HRESULT {
+pub extern "system" fn XGCreateTexture2DComputer(
+    desc: *const Texture2dDesc,
+    out: *mut This,
+) -> HRESULT {
     // SAFETY: as above.
     create_classic(unsafe { desc.as_ref() }.map(Classic::from), out)
 }
 
-pub extern "system" fn XGCreateTexture3DComputer(desc: *const Texture3dDesc, out: *mut This) -> HRESULT {
+pub extern "system" fn XGCreateTexture3DComputer(
+    desc: *const Texture3dDesc,
+    out: *mut This,
+) -> HRESULT {
     // SAFETY: as above.
     create_classic(unsafe { desc.as_ref() }.map(Classic::from), out)
 }
@@ -1110,17 +1149,26 @@ fn compute_layout(desc: Option<Classic>, out: *mut LayoutOut) -> HRESULT {
     hr
 }
 
-pub extern "system" fn XGComputeTexture1DLayout(desc: *const Texture1dDesc, out: *mut LayoutOut) -> HRESULT {
+pub extern "system" fn XGComputeTexture1DLayout(
+    desc: *const Texture1dDesc,
+    out: *mut LayoutOut,
+) -> HRESULT {
     // SAFETY: the title passes a description (null tolerated).
     compute_layout(unsafe { desc.as_ref() }.map(Classic::from), out)
 }
 
-pub extern "system" fn XGComputeTexture2DLayout(desc: *const Texture2dDesc, out: *mut LayoutOut) -> HRESULT {
+pub extern "system" fn XGComputeTexture2DLayout(
+    desc: *const Texture2dDesc,
+    out: *mut LayoutOut,
+) -> HRESULT {
     // SAFETY: as above.
     compute_layout(unsafe { desc.as_ref() }.map(Classic::from), out)
 }
 
-pub extern "system" fn XGComputeTexture3DLayout(desc: *const Texture3dDesc, out: *mut LayoutOut) -> HRESULT {
+pub extern "system" fn XGComputeTexture3DLayout(
+    desc: *const Texture3dDesc,
+    out: *mut LayoutOut,
+) -> HRESULT {
     // SAFETY: as above.
     compute_layout(unsafe { desc.as_ref() }.map(Classic::from), out)
 }
@@ -1151,7 +1199,11 @@ pub extern "system" fn XGComputeOptimalSwizzleMode(
     if bind & BIND_DEPTH_STENCIL != 0 {
         flags |= texture::ALLOW_DEPTH_STENCIL;
     }
-    let layout = if misc & MISC_TILED != 0 { texture::LAYOUT_64KB_UNDEFINED } else { 0 };
+    let layout = if misc & MISC_TILED != 0 {
+        texture::LAYOUT_64KB_UNDEFINED
+    } else {
+        0
+    };
     layout_swizzle(dim, layout, flags).map_or(NO_MODE, |s| s.0)
 }
 
@@ -1170,7 +1222,10 @@ pub struct BufferDesc {
 /// `XGComputeBufferLayout(description, layout out)`: one plane of one
 /// mip, sized and aligned as the device places a buffer (64 KiB; see
 /// `ally_gpu::resource::footprint`), so the two agree.
-pub extern "system" fn XGComputeBufferLayout(desc: *const BufferDesc, out: *mut LayoutOut) -> HRESULT {
+pub extern "system" fn XGComputeBufferLayout(
+    desc: *const BufferDesc,
+    out: *mut LayoutOut,
+) -> HRESULT {
     const KIB_64: u64 = 64 << 10;
     const BUFFER: u32 = 1;
     // SAFETY: the title passes a description (null tolerated).
@@ -1183,10 +1238,22 @@ pub extern "system" fn XGComputeBufferLayout(desc: *const BufferDesc, out: *mut 
     let size = u64::from(desc.byte_width).next_multiple_of(KIB_64);
     // SAFETY: plain integers; every field is written or zero.
     let mut layout: LayoutOut = unsafe { std::mem::zeroed() };
-    (layout.size, layout.alignment, layout.mips, layout.planes, layout.dimension) = (size, KIB_64, 1, 1, BUFFER);
+    (
+        layout.size,
+        layout.alignment,
+        layout.mips,
+        layout.planes,
+        layout.dimension,
+    ) = (size, KIB_64, 1, 1, BUFFER);
     let plane = &mut layout.plane[0];
-    (plane.usage, plane.size, plane.slice_size, plane.alignment, plane.element_bytes, plane.standard_mips) =
-        (1, size, size, KIB_64, 1, 1);
+    (
+        plane.usage,
+        plane.size,
+        plane.slice_size,
+        plane.alignment,
+        plane.element_bytes,
+        plane.standard_mips,
+    ) = (1, size, size, KIB_64, 1, 1);
     plane.mips[0] = MipOut {
         size,
         slice_size: size,
@@ -1241,15 +1308,25 @@ pub extern "system" fn XGComputeOptimalDepthStencilSwizzleMode(
 /// `XGValidateDepthStencilSwizzleMode(format, samples, mode)`: S_OK for a
 /// depth format in the depth mode the layouts here have (`SW_64KB_Z_X`),
 /// at 1, 2, 4 or 8 samples; E_INVALIDARG otherwise.
-pub extern "system" fn XGValidateDepthStencilSwizzleMode(format: u32, samples: u32, mode: u32) -> HRESULT {
-    let ok = is_depth_format(format) && matches!(samples, 1 | 2 | 4 | 8) && mode == Swizzle::SW_64KB_Z_X.0;
+pub extern "system" fn XGValidateDepthStencilSwizzleMode(
+    format: u32,
+    samples: u32,
+    mode: u32,
+) -> HRESULT {
+    let ok = is_depth_format(format)
+        && matches!(samples, 1 | 2 | 4 | 8)
+        && mode == Swizzle::SW_64KB_Z_X.0;
     if ok { S_OK } else { E_INVALIDARG }
 }
 
 /// `XGValidateDescriptor(dwords, descriptor, flags)`: a descriptor of the
 /// console's sizes (4 dwords for a buffer or sampler, 8 for a texture).
 // shortcut: the descriptor's fields are not checked.
-pub extern "system" fn XGValidateDescriptor(dwords: u32, descriptor: *const u32, _flags: u32) -> HRESULT {
+pub extern "system" fn XGValidateDescriptor(
+    dwords: u32,
+    descriptor: *const u32,
+    _flags: u32,
+) -> HRESULT {
     if descriptor.is_null() || !matches!(dwords, 4 | 8) {
         return E_INVALIDARG;
     }
@@ -1335,20 +1412,20 @@ struct Vtable([*const (); 22]);
 unsafe impl Sync for Vtable {}
 
 static VTABLE: Vtable = Vtable([
-    add_ref as *const (),   // 0x00
-    release as *const (),   // 0x08
-    layout as *const (),          // 0x10
-    size_bytes as *const (),      // 0x18
-    alignment_bytes as *const (), // 0x20
-    mip_offset as *const (),      // 0x28
-    element_offset as *const (),  // 0x30
+    add_ref as *const (),          // 0x00
+    release as *const (),          // 0x08
+    layout as *const (),           // 0x10
+    size_bytes as *const (),       // 0x18
+    alignment_bytes as *const (),  // 0x20
+    mip_offset as *const (),       // 0x28
+    element_offset as *const (),   // 0x30
     texel_coordinate as *const (), // 0x38 GetTexelCoordinate
-    copy_into as *const (),       // 0x40
-    copy_from as *const (),       // 0x48
-    tiling as *const (),          // 0x50
-    view_descriptor as *const (), // 0x58 GetTextureViewDescriptor
-    is_tiled as *const (),        // 0x60 IsTiledResource
-    swizzle_pattern as *const (), // 0x68 GetSwizzlePatternInfo
+    copy_into as *const (),        // 0x40
+    copy_from as *const (),        // 0x48
+    tiling as *const (),           // 0x50
+    view_descriptor as *const (),  // 0x58 GetTextureViewDescriptor
+    is_tiled as *const (),         // 0x60 IsTiledResource
+    swizzle_pattern as *const (),  // 0x68 GetSwizzlePatternInfo
     beyond::<0x70> as *const (),
     beyond::<0x78> as *const (),
     beyond::<0x80> as *const (),
@@ -1409,15 +1486,40 @@ mod tests {
     #[test]
     fn buffers_lay_out_as_the_device_places_them() {
         assert_eq!(size_of::<BufferDesc>(), 24);
-        let desc = BufferDesc { byte_width: 1000, usage: 0, bind: 0, cpu_access: 0, misc: 0, stride: 0 };
+        let desc = BufferDesc {
+            byte_width: 1000,
+            usage: 0,
+            bind: 0,
+            cpu_access: 0,
+            misc: 0,
+            stride: 0,
+        };
         // SAFETY: plain integers.
         let mut layout: LayoutOut = unsafe { std::mem::zeroed() };
         assert_eq!(XGComputeBufferLayout(&desc, &mut layout), S_OK);
-        assert_eq!((layout.size, layout.alignment, layout.mips, layout.planes, layout.dimension), (64 << 10, 64 << 10, 1, 1, 1));
-        assert_eq!((layout.plane[0].size, layout.plane[0].mips[0].pitch_bytes), (64 << 10, 1000));
-        let empty = BufferDesc { byte_width: 0, ..desc };
+        assert_eq!(
+            (
+                layout.size,
+                layout.alignment,
+                layout.mips,
+                layout.planes,
+                layout.dimension
+            ),
+            (64 << 10, 64 << 10, 1, 1, 1)
+        );
+        assert_eq!(
+            (layout.plane[0].size, layout.plane[0].mips[0].pitch_bytes),
+            (64 << 10, 1000)
+        );
+        let empty = BufferDesc {
+            byte_width: 0,
+            ..desc
+        };
         assert_eq!(XGComputeBufferLayout(&empty, &mut layout), E_INVALIDARG);
-        assert_eq!(XGComputeBufferLayout(std::ptr::null(), &mut layout), E_INVALIDARG);
+        assert_eq!(
+            XGComputeBufferLayout(std::ptr::null(), &mut layout),
+            E_INVALIDARG
+        );
     }
 
     #[test]
@@ -1427,10 +1529,24 @@ mod tests {
         assert_eq!(mode, Swizzle::SW_64KB_Z_X.0);
         XGComputeOptimalDepthStencilSwizzleMode(40, 1920, 1080, 1, 1, 1, 1, 1, &mut mode);
         assert_eq!(mode, NO_MODE, "no tiled depth mode");
-        assert_eq!(XGValidateDepthStencilSwizzleMode(45, 4, Swizzle::SW_64KB_Z_X.0), S_OK);
-        assert_eq!(XGValidateDepthStencilSwizzleMode(28, 1, Swizzle::SW_64KB_Z_X.0), E_INVALIDARG, "a colour format");
-        assert_eq!(XGValidateDepthStencilSwizzleMode(40, 1, Swizzle::SW_4KB_S.0), E_INVALIDARG, "not a depth mode");
-        assert_eq!(XGValidateDepthStencilSwizzleMode(40, 3, Swizzle::SW_64KB_Z_X.0), E_INVALIDARG);
+        assert_eq!(
+            XGValidateDepthStencilSwizzleMode(45, 4, Swizzle::SW_64KB_Z_X.0),
+            S_OK
+        );
+        assert_eq!(
+            XGValidateDepthStencilSwizzleMode(28, 1, Swizzle::SW_64KB_Z_X.0),
+            E_INVALIDARG,
+            "a colour format"
+        );
+        assert_eq!(
+            XGValidateDepthStencilSwizzleMode(40, 1, Swizzle::SW_4KB_S.0),
+            E_INVALIDARG,
+            "not a depth mode"
+        );
+        assert_eq!(
+            XGValidateDepthStencilSwizzleMode(40, 3, Swizzle::SW_64KB_Z_X.0),
+            E_INVALIDARG
+        );
         let words = [0u32; 8];
         assert_eq!(XGValidateDescriptor(8, words.as_ptr(), 0), S_OK);
         assert_eq!(XGValidateDescriptor(5, words.as_ptr(), 0), E_INVALIDARG);
@@ -1498,26 +1614,53 @@ mod tests {
     #[test]
     fn coordinates_pattern_info_and_view_descriptors() {
         type Offset = extern "system" fn(This, u32, u32, u64, u32, u32, u32, *mut u32) -> u64;
-        type Coordinate =
-            extern "system" fn(This, u64, *mut u32, *mut u32, *mut u64, *mut u32, *mut u32, *mut u32) -> HRESULT;
+        type Coordinate = extern "system" fn(
+            This,
+            u64,
+            *mut u32,
+            *mut u32,
+            *mut u64,
+            *mut u32,
+            *mut u32,
+            *mut u32,
+        ) -> HRESULT;
         // RGBA8, 64x64, the full chain, 4 KiB standard swizzle.
         let c = create(&desc(64, 64, 0, 28, 0x105));
         let (offset, coordinate): (Offset, Coordinate) = (slot(c, 6), slot(c, 7));
-        for (mip, x, y) in [(0, 0, 0), (0, 63, 0), (0, 17, 42), (1, 31, 31), (3, 5, 2), (6, 0, 0)] {
+        for (mip, x, y) in [
+            (0, 0, 0),
+            (0, 63, 0),
+            (0, 17, 42),
+            (1, 31, 31),
+            (3, 5, 2),
+            (6, 0, 0),
+        ] {
             let at = offset(c, 0, mip, x, y, 0, 0, std::ptr::null_mut());
             let (mut p, mut m, mut cx, mut cy, mut cz, mut s) = (9, 9, 9, 9, 9, 9);
-            assert_eq!(coordinate(c, at + 3, &mut p, &mut m, &mut cx, &mut cy, &mut cz, &mut s), S_OK, "{mip} {x} {y}");
+            assert_eq!(
+                coordinate(c, at + 3, &mut p, &mut m, &mut cx, &mut cy, &mut cz, &mut s),
+                S_OK,
+                "{mip} {x} {y}"
+            );
             assert_eq!((p, m, cx, cy, cz, s), (0, mip, x, y, 0, 0));
         }
         let size = slot::<extern "system" fn(This) -> u64>(c, 3)(c);
         let none = std::ptr::null_mut::<u32>();
-        assert_eq!(coordinate(c, size, none, none, std::ptr::null_mut(), none, none, none), E_INVALIDARG);
+        assert_eq!(
+            coordinate(c, size, none, none, std::ptr::null_mut(), none, none, none),
+            E_INVALIDARG
+        );
 
         let mut info = SwizzlePatternInfo::default();
-        let pattern: extern "system" fn(This, u32, *mut SwizzlePatternInfo) -> HRESULT = slot(c, 13);
+        let pattern: extern "system" fn(This, u32, *mut SwizzlePatternInfo) -> HRESULT =
+            slot(c, 13);
         assert_eq!(pattern(c, 0, &mut info), S_OK);
         assert_eq!(info.equation, Swizzle::SW_4KB_S.0);
-        assert_eq!((info.block[0] * info.block[1] * 4, info.block[2]), (4096, 1), "{info:?}");
+        assert_eq!(
+            (info.block[0] * info.block[1] * 4, info.block[2]),
+            (4096, 1),
+            "{info:?}"
+        );
         assert_eq!(pattern(c, 1, &mut info), E_INVALIDARG, "no second plane");
 
         let mut words = [7u32; 8];
@@ -1531,14 +1674,20 @@ mod tests {
     /// reaches the console's last slot.
     #[test]
     fn size_alignment_and_mip_offsets_agree_with_the_layout() {
-        assert!(VTABLE.0.len() * 8 >= 0x70, "through GetSwizzlePatternInfo at 0x68");
+        assert!(
+            VTABLE.0.len() * 8 >= 0x70,
+            "through GetSwizzlePatternInfo at 0x68"
+        );
         let c = create(&desc(256, 256, 0, 98, 0x10a));
         // SAFETY: plain data, filled by the call.
         let mut l: Box<LayoutOut> = Box::new(unsafe { std::mem::zeroed() });
         let get: extern "system" fn(This, *mut LayoutOut) -> HRESULT = slot(c, 2);
         assert_eq!(get(c, &mut *l), S_OK);
         assert_eq!(slot::<extern "system" fn(This) -> u64>(c, 3)(c), l.size);
-        assert_eq!(slot::<extern "system" fn(This) -> u64>(c, 4)(c), l.alignment);
+        assert_eq!(
+            slot::<extern "system" fn(This) -> u64>(c, 4)(c),
+            l.alignment
+        );
         let mip: extern "system" fn(This, u32, u32) -> u64 = slot(c, 5);
         let element: extern "system" fn(This, u32, u32, u64, u32, u32, u32, *mut u32) -> u64 =
             slot(c, 6);
@@ -1548,7 +1697,10 @@ mod tests {
         }
         assert_eq!(mip(c, 0, 0), l.plane[0].mips[0].offset);
         assert_eq!(mip(c, 1, 0), 0, "no second plane");
-        assert!(!slot::<extern "system" fn(This) -> bool>(c, 12)(c), "not a tiled resource");
+        assert!(
+            !slot::<extern "system" fn(This) -> bool>(c, 12)(c),
+            "not a tiled resource"
+        );
         slot::<extern "system" fn(This) -> u32>(c, 1)(c);
     }
 
@@ -1618,7 +1770,11 @@ mod tests {
         assert_eq!(XGSuggestSwizzleMode(&d, 0, &mut out), S_OK);
         assert_eq!(out, 0x105);
         d.dimension = 1;
-        assert_eq!(XGSuggestSwizzleMode(&d, 0, &mut out), E_INVALIDARG, "a buffer");
+        assert_eq!(
+            XGSuggestSwizzleMode(&d, 0, &mut out),
+            E_INVALIDARG,
+            "a buffer"
+        );
     }
 
     /// A D3D11-style 2D description lays out as the D3D12-style one of the
@@ -1663,33 +1819,75 @@ mod tests {
         assert_eq!(l.size, b.size);
 
         // Tiled: the flag says so.
-        let tiled = Texture2dDesc { misc: MISC_TILED, swizzle: 9, ..d2 };
+        let tiled = Texture2dDesc {
+            misc: MISC_TILED,
+            swizzle: 9,
+            ..d2
+        };
         assert_eq!(XGCreateTexture2DComputer(&tiled, &mut c), S_OK);
         assert!(slot::<extern "system" fn(This) -> bool>(c, 12)(c));
         slot::<extern "system" fn(This) -> u32>(c, 1)(c);
 
         // No mode, or a row pitch we cannot lay out: refused.
-        let none = Texture2dDesc { swizzle: NO_MODE, ..d2 };
+        let none = Texture2dDesc {
+            swizzle: NO_MODE,
+            ..d2
+        };
         assert_eq!(XGComputeTexture2DLayout(&none, &mut *l), E_INVALIDARG);
-        let linear = Texture2dDesc { swizzle: 0, format: 28, mips: 1, array: 1, ..d2 };
+        let linear = Texture2dDesc {
+            swizzle: 0,
+            format: 28,
+            mips: 1,
+            array: 1,
+            ..d2
+        };
         assert_eq!(XGCreateTexture2DComputer(&linear, &mut c), S_OK);
         let own = c_pitch(c);
         slot::<extern "system" fn(This) -> u32>(c, 1)(c);
-        let padded = Texture2dDesc { pitch: own + 64, ..linear };
+        let padded = Texture2dDesc {
+            pitch: own + 64,
+            ..linear
+        };
         assert_eq!(XGCreateTexture2DComputer(&padded, &mut c), E_NOTIMPL);
         assert!(c.is_null());
-        assert_eq!(XGCreateTexture2DComputer(&Texture2dDesc { pitch: own, ..linear }, &mut c), S_OK);
+        assert_eq!(
+            XGCreateTexture2DComputer(
+                &Texture2dDesc {
+                    pitch: own,
+                    ..linear
+                },
+                &mut c
+            ),
+            S_OK
+        );
         slot::<extern "system" fn(This) -> u32>(c, 1)(c);
 
         let d1 = Texture1dDesc {
-            width: 64, mips: 1, array: 1, format: 28, usage: 0, bind: 8, cpu_access: 0, misc: 0,
-            swizzle: 0, pitch: 0,
+            width: 64,
+            mips: 1,
+            array: 1,
+            format: 28,
+            usage: 0,
+            bind: 8,
+            cpu_access: 0,
+            misc: 0,
+            swizzle: 0,
+            pitch: 0,
         };
         assert_eq!(XGComputeTexture1DLayout(&d1, &mut *l), S_OK);
         assert_eq!(l.size, 64 * 4);
         let d3 = Texture3dDesc {
-            width: 64, height: 64, depth: 16, mips: 1, format: 28, usage: 0, bind: 8,
-            cpu_access: 0, misc: 0, swizzle: 9, pitch: 0,
+            width: 64,
+            height: 64,
+            depth: 16,
+            mips: 1,
+            format: 28,
+            usage: 0,
+            bind: 8,
+            cpu_access: 0,
+            misc: 0,
+            swizzle: 9,
+            pitch: 0,
         };
         assert_eq!(XGComputeTexture3DLayout(&d3, &mut *l), S_OK);
         assert_eq!(l.dimension, TEXTURE_3D);
@@ -1750,10 +1948,22 @@ mod tests {
         XGEnableExclusiveLocking(0);
 
         assert_eq!(XGComputeOptimalSwizzleMode(3, 28, 64, 64, 1, 1, 8, 0), 5);
-        assert_eq!(XGComputeOptimalSwizzleMode(3, 28, 64, 64, 1, 1, 0x20, 0), 27);
-        assert_eq!(XGComputeOptimalSwizzleMode(3, 28, 64, 64, 1, 1, 8, MISC_TILED), 9);
-        assert_eq!(XGComputeOptimalSwizzleMode(3, 40, 64, 64, 1, 1, 0x40, MISC_TILED), NO_MODE);
-        assert_eq!(XGComputeOptimalSwizzleMode(1, 28, 64, 1, 1, 1, 0, 0), NO_MODE);
+        assert_eq!(
+            XGComputeOptimalSwizzleMode(3, 28, 64, 64, 1, 1, 0x20, 0),
+            27
+        );
+        assert_eq!(
+            XGComputeOptimalSwizzleMode(3, 28, 64, 64, 1, 1, 8, MISC_TILED),
+            9
+        );
+        assert_eq!(
+            XGComputeOptimalSwizzleMode(3, 40, 64, 64, 1, 1, 0x40, MISC_TILED),
+            NO_MODE
+        );
+        assert_eq!(
+            XGComputeOptimalSwizzleMode(1, 28, 64, 1, 1, 1, 0, 0),
+            NO_MODE
+        );
     }
 
     /// The title's calls: layout, then a copy in and out of each mip.

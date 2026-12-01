@@ -74,7 +74,12 @@ fn exported_sdk_version(dll: &[u8]) -> Option<u32> {
     let offset = |rva: u32| -> Option<usize> {
         (0..sections).find_map(|i| {
             let s = table + i * 40;
-            let (size, va, raw_size, raw) = (u32_at(s + 8)?, u32_at(s + 12)?, u32_at(s + 16)?, u32_at(s + 20)?);
+            let (size, va, raw_size, raw) = (
+                u32_at(s + 8)?,
+                u32_at(s + 12)?,
+                u32_at(s + 16)?,
+                u32_at(s + 20)?,
+            );
             (va <= rva && rva < va + size.max(raw_size)).then(|| (rva - va + raw) as usize)
         })
     };
@@ -105,7 +110,9 @@ fn exported_sdk_version(dll: &[u8]) -> Option<u32> {
 /// unreadable (Windows older than 10 2004 reads no `D3D12SDKVersion`), 4.
 #[cfg(windows)]
 fn os_runtime() -> u32 {
-    let system = std::env::var_os("SystemRoot").map(std::path::PathBuf::from).unwrap_or_else(|| r"C:\Windows".into());
+    let system = std::env::var_os("SystemRoot")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| r"C:\Windows".into());
     std::fs::read(system.join("System32").join("D3D12Core.dll"))
         .ok()
         .and_then(|dll| exported_sdk_version(&dll))
@@ -117,7 +124,10 @@ fn os_runtime() -> u32 {
 /// `DEKUBI_WINDOWS_BUILD` stands in for it (to try Windows 10's path).
 #[cfg(windows)]
 pub(crate) fn windows_build() -> Option<u32> {
-    if let Some(build) = std::env::var("DEKUBI_WINDOWS_BUILD").ok().and_then(|v| v.trim().parse().ok()) {
+    if let Some(build) = std::env::var("DEKUBI_WINDOWS_BUILD")
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+    {
         return Some(build);
     }
     #[repr(C)]
@@ -133,7 +143,14 @@ pub(crate) fn windows_build() -> Option<u32> {
     unsafe extern "system" {
         fn RtlGetVersion(info: *mut OsVersionInfo) -> i32;
     }
-    let mut info = OsVersionInfo { size: size_of::<OsVersionInfo>() as u32, major: 0, minor: 0, build: 0, platform: 0, service_pack: [0; 128] };
+    let mut info = OsVersionInfo {
+        size: size_of::<OsVersionInfo>() as u32,
+        major: 0,
+        minor: 0,
+        build: 0,
+        platform: 0,
+        service_pack: [0; 128],
+    };
     // SAFETY: `info` is an OSVERSIONINFOW with its size set, as RtlGetVersion takes.
     (unsafe { RtlGetVersion(&mut info) } == 0).then_some(info.build)
 }
@@ -146,7 +163,10 @@ pub(crate) fn on_wine() -> bool {
     #[link(name = "kernel32")]
     unsafe extern "system" {
         fn GetModuleHandleW(name: *const u16) -> *mut core::ffi::c_void;
-        fn GetProcAddress(module: *mut core::ffi::c_void, name: *const u8) -> *const core::ffi::c_void;
+        fn GetProcAddress(
+            module: *mut core::ffi::c_void,
+            name: *const u8,
+        ) -> *const core::ffi::c_void;
     }
     let ntdll: Vec<u16> = "ntdll.dll\0".encode_utf16().collect();
     // SAFETY: both names end in NUL; ntdll is loaded in every process.
@@ -163,7 +183,9 @@ pub(crate) fn on_wine() -> bool {
 #[cfg(windows)]
 pub(crate) fn match_d3d12_core() {
     use std::sync::atomic::Ordering::Relaxed;
-    let Some(core) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("D3D12").join("D3D12Core.dll")))
+    let Some(core) = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.join("D3D12").join("D3D12Core.dll")))
     else {
         return;
     };
@@ -174,13 +196,19 @@ pub(crate) fn match_d3d12_core() {
     match agility_version(&bytes) {
         Some(v) => {
             if v != 614 {
-                println!("{} is the D3D12 Agility SDK 1.{v}: asking Windows for that version.", core.display());
+                println!(
+                    "{} is the D3D12 Agility SDK 1.{v}: asking Windows for that version.",
+                    core.display()
+                );
             }
             D3D12SDKVersion.store(v, Relaxed);
         }
         None => {
             D3D12SDKVersion.store(os_runtime(), Relaxed);
-            println!("{} is not a D3D12 Agility SDK runtime Windows can use: Windows' own is used.", core.display());
+            println!(
+                "{} is not a D3D12 Agility SDK runtime Windows can use: Windows' own is used.",
+                core.display()
+            );
         }
     }
 }
@@ -218,7 +246,8 @@ const DLI_NOTE_PRE_LOAD_LIBRARY: u32 = 1;
 /// A copy of Windows' own Direct3D 12 lies beside this program
 /// ([`check_d3d12_beside`]), so [`delay_load_hook`] loads System32's.
 #[cfg(windows)]
-static WINDOWS_COPY_BESIDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static WINDOWS_COPY_BESIDE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// Whether a delay-loaded DLL's name is Direct3D 12's (`d3d12.dll`, in any case).
 #[cfg(windows)]
@@ -241,11 +270,22 @@ fn loads_system32s(notify: u32, name: &[u8], windows_copy_beside: bool) -> bool 
 fn windows_d3d12_version(dll: &[u8]) -> Option<[u32; 4]> {
     let signature = 0xFEEF_04BD_u32.to_le_bytes();
     let at = dll.windows(4).position(|w| w == signature)?;
-    let word = |o: usize| Some(u32::from_le_bytes(dll.get(at + o..at + o + 4)?.try_into().ok()?));
+    let word = |o: usize| {
+        Some(u32::from_le_bytes(
+            dll.get(at + o..at + o + 4)?.try_into().ok()?,
+        ))
+    };
     let (most, least) = (word(8)?, word(12)?);
-    let company: Vec<u8> = "Microsoft Corporation".encode_utf16().flat_map(u16::to_le_bytes).collect();
-    (most >> 16 == 10 && memchr::memmem::find(dll, &company).is_some())
-        .then_some([most >> 16, most & 0xffff, least >> 16, least & 0xffff])
+    let company: Vec<u8> = "Microsoft Corporation"
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    (most >> 16 == 10 && memchr::memmem::find(dll, &company).is_some()).then_some([
+        most >> 16,
+        most & 0xffff,
+        least >> 16,
+        least & 0xffff,
+    ])
 }
 
 /// Called by the delay-load helper (build.rs's `/DELAYLOAD:d3d12.dll`) before
@@ -262,7 +302,10 @@ fn windows_d3d12_version(dll: &[u8]) -> Option<[u32; 4]> {
 ///
 /// `info` is the helper's own record, valid for the call.
 #[cfg(windows)]
-unsafe extern "system" fn delay_load_hook(notify: u32, info: *const DelayLoadInfo) -> *mut std::ffi::c_void {
+unsafe extern "system" fn delay_load_hook(
+    notify: u32,
+    info: *const DelayLoadInfo,
+) -> *mut std::ffi::c_void {
     if info.is_null() {
         return std::ptr::null_mut();
     }
@@ -285,12 +328,22 @@ unsafe extern "system" fn delay_load_hook(notify: u32, info: *const DelayLoadInf
 fn system32_d3d12() -> *mut std::ffi::c_void {
     #[link(name = "kernel32")]
     unsafe extern "system" {
-        fn LoadLibraryExW(name: *const u16, file: *mut std::ffi::c_void, flags: u32) -> *mut std::ffi::c_void;
+        fn LoadLibraryExW(
+            name: *const u16,
+            file: *mut std::ffi::c_void,
+            flags: u32,
+        ) -> *mut std::ffi::c_void;
     }
     const LOAD_LIBRARY_SEARCH_SYSTEM32: u32 = 0x800;
     let name: Vec<u16> = "d3d12.dll".encode_utf16().chain([0]).collect();
     // SAFETY: a NUL-terminated name, looked for in System32 only.
-    unsafe { LoadLibraryExW(name.as_ptr(), std::ptr::null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32) }
+    unsafe {
+        LoadLibraryExW(
+            name.as_ptr(),
+            std::ptr::null_mut(),
+            LOAD_LIBRARY_SEARCH_SYSTEM32,
+        )
+    }
 }
 
 /// The delay-load helper's notification hook (delayimp.h's
@@ -300,18 +353,26 @@ fn system32_d3d12() -> *mut std::ffi::c_void {
 #[unsafe(no_mangle)]
 #[used]
 #[allow(non_upper_case_globals)]
-pub static __pfnDliNotifyHook2: Option<unsafe extern "system" fn(u32, *const DelayLoadInfo) -> *mut std::ffi::c_void> =
-    Some(delay_load_hook);
+pub static __pfnDliNotifyHook2: Option<
+    unsafe extern "system" fn(u32, *const DelayLoadInfo) -> *mut std::ffi::c_void,
+> = Some(delay_load_hook);
 
 /// Looks at a `d3d12.dll` beside this program before Direct3D 12 is loaded. A
 /// copy of Windows' own is set aside for System32's ([`delay_load_hook`]), and
 /// that is said; anything else there is loaded as before, unsaid.
 #[cfg(windows)]
 fn check_d3d12_beside() {
-    let Some(beside) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("d3d12.dll"))) else {
+    let Some(beside) = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.join("d3d12.dll")))
+    else {
         return;
     };
-    let Some(v) = std::fs::read(&beside).ok().as_deref().and_then(windows_d3d12_version) else {
+    let Some(v) = std::fs::read(&beside)
+        .ok()
+        .as_deref()
+        .and_then(windows_d3d12_version)
+    else {
         return;
     };
     WINDOWS_COPY_BESIDE.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -611,13 +672,18 @@ fn main() -> Result<()> {
     }
     // Started with nothing after its name (a double click): play.
     let bare = std::env::args_os().len() == 1;
-    let cli = if bare && cfg!(windows) { Cli::parse_from(["victory", "play"]) } else { Cli::parse() };
+    let cli = if bare && cfg!(windows) {
+        Cli::parse_from(["victory", "play"])
+    } else {
+        Cli::parse()
+    };
     // Play puts its settings into the environment and names its log file
     // before anything else is set up.
     #[cfg(windows)]
     if let Command::Play(options) = &cli.command {
         // (Read before `prepare` clears the `DEKUBI_...` variables: the menu's restart sets it.)
-        let preload = options.preload || std::env::var_os("DEKUBI_PRELOAD").is_some_and(|v| v == "1");
+        let preload =
+            options.preload || std::env::var_os("DEKUBI_PRELOAD").is_some_and(|v| v == "1");
         let clear = std::env::var_os("DEKUBI_CLEAR_SHADERS").is_some_and(|v| v == "1");
         let done = play::prepare(options).and_then(|ready| {
             // Not clearing is said and the start goes on: the game makes what it finds missing.
@@ -636,7 +702,11 @@ fn main() -> Result<()> {
             play::load_mfg();
             // Other mods, each in its own place: after MFG's slot, before the title runs.
             play::load_mods();
-            let console = if ready.series_s { Console::SeriesS } else { Console::SeriesX };
+            let console = if ready.series_s {
+                Console::SeriesS
+            } else {
+                Console::SeriesX
+            };
             run::run(&ready.exe, Unimplemented::Trap, false, true, console)
         });
         if let Err(e) = &done
@@ -674,11 +744,17 @@ fn main() -> Result<()> {
             warm,
         } => {
             // `DEKUBI_VIEW_LIMIT=<null slot>`: translate as on a host whose view heap is capped
-            if let Some(n) = std::env::var("DEKUBI_VIEW_LIMIT").ok().and_then(|v| v.parse().ok()) {
+            if let Some(n) = std::env::var("DEKUBI_VIEW_LIMIT")
+                .ok()
+                .and_then(|v| v.parse().ok())
+            {
                 ally_shader::emit::set_view_heap_limit(n);
             }
             // `DEKUBI_HOST_WAVE=32`: translate as for a GPU whose waves are at most 32 lanes
-            if let Some(n) = std::env::var("DEKUBI_HOST_WAVE").ok().and_then(|v| v.parse().ok()) {
+            if let Some(n) = std::env::var("DEKUBI_HOST_WAVE")
+                .ok()
+                .and_then(|v| v.parse().ok())
+            {
                 ally_shader::emit::set_host_max_wave(n);
             }
             let jobs = jobs.map(NonZeroUsize::get);
@@ -691,12 +767,29 @@ fn main() -> Result<()> {
             translate::precompile(paths, jobs.map(NonZeroUsize::get))
         }
         #[cfg(windows)]
-        Command::Warm { jobs, limit, again, used, these } => warm::run(jobs, limit, again, used, these),
+        Command::Warm {
+            jobs,
+            limit,
+            again,
+            used,
+            these,
+        } => warm::run(jobs, limit, again, used, these),
         #[cfg(windows)]
-        Command::Preload { paths, jobs, used, all } => {
+        Command::Preload {
+            paths,
+            jobs,
+            used,
+            all,
+        } => {
             // The launcher and the F1 menu's restart pass it as a switch.
             let jobs = jobs
-                .or_else(|| std::env::var("DEKUBI_PRELOAD_JOBS").ok()?.trim().parse().ok())
+                .or_else(|| {
+                    std::env::var("DEKUBI_PRELOAD_JOBS")
+                        .ok()?
+                        .trim()
+                        .parse()
+                        .ok()
+                })
                 .filter(|&n| n > 0);
             if let Some(n) = jobs {
                 println!("Preloading on {n} threads at a time (DEKUBI_PRELOAD_JOBS / --jobs).");
@@ -787,17 +880,31 @@ fn main() -> Result<()> {
         Command::Replay(options) => replay::run(options),
         Command::Config => show_config(),
         #[cfg(windows)]
-        Command::UpscalerCheck { output, device, present, validate, iterations, validate_framegen, lifecycle, frames, focus_wait, combined } => {
+        Command::UpscalerCheck {
+            output,
+            device,
+            present,
+            validate,
+            iterations,
+            validate_framegen,
+            lifecycle,
+            frames,
+            focus_wait,
+            combined,
+        } => {
             let size = output
                 .split_once(['x', 'X'])
                 .and_then(|(w, h)| Some([w.trim().parse().ok()?, h.trim().parse().ok()?]))
                 .ok_or_else(|| anyhow::anyhow!("--output {output}: not <width>x<height>"))?;
             let lines = if combined {
-                ally_hle::streamline::combined_check(size, frames, lifecycle, focus_wait).map_err(anyhow::Error::msg)?
+                ally_hle::streamline::combined_check(size, frames, lifecycle, focus_wait)
+                    .map_err(anyhow::Error::msg)?
             } else if validate_framegen {
-                ally_hle::streamline::framegen_check(size, frames, lifecycle, focus_wait).map_err(anyhow::Error::msg)?
+                ally_hle::streamline::framegen_check(size, frames, lifecycle, focus_wait)
+                    .map_err(anyhow::Error::msg)?
             } else if validate {
-                ally_hle::streamline::verified_check(size, iterations).map_err(anyhow::Error::msg)?
+                ally_hle::streamline::verified_check(size, iterations)
+                    .map_err(anyhow::Error::msg)?
             } else {
                 ally_hle::streamline::check(size, device || present, present)
             };
@@ -955,9 +1062,11 @@ mod tests {
         .unwrap_err();
 
         assert_eq!(lines.len(), 2);
-        assert!(lines
-            .iter()
-            .all(|line| line.starts_with("POLICY VIOLATION: ")));
+        assert!(
+            lines
+                .iter()
+                .all(|line| line.starts_with("POLICY VIOLATION: "))
+        );
         assert!(error.to_string().contains('2'));
     }
 
@@ -999,9 +1108,12 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn windows_own_runtime_tells_its_version() {
-        let system = std::env::var_os("SystemRoot").map(std::path::PathBuf::from).unwrap();
+        let system = std::env::var_os("SystemRoot")
+            .map(std::path::PathBuf::from)
+            .unwrap();
         if let Ok(dll) = std::fs::read(system.join("System32").join("D3D12Core.dll")) {
-            let v = super::exported_sdk_version(&dll).expect("System32's D3D12Core.dll exports D3D12SDKVersion");
+            let v = super::exported_sdk_version(&dll)
+                .expect("System32's D3D12Core.dll exports D3D12SDKVersion");
             // Older Windows runtimes may export versions below 4.
             assert_eq!(super::os_runtime(), v.min(614));
         }
@@ -1021,30 +1133,60 @@ mod tests {
             fn GetModuleFileNameW(module: *mut std::ffi::c_void, name: *mut u16, size: u32) -> u32;
         }
         let pre = super::DLI_NOTE_PRE_LOAD_LIBRARY;
-        assert!(super::loads_system32s(pre, b"D3D12.dll", true) && super::loads_system32s(pre, b"d3d12.dll", true));
-        assert!(!super::loads_system32s(pre, b"d3d12.dll", false), "nothing beside it, or not Windows' own");
-        assert!(!super::loads_system32s(pre, b"dxgi.dll", true) && !super::loads_system32s(pre, b"D3D12Core.dll", true));
-        assert!(!super::loads_system32s(0, b"d3d12.dll", true), "dliStartProcessing is not a load");
+        assert!(
+            super::loads_system32s(pre, b"D3D12.dll", true)
+                && super::loads_system32s(pre, b"d3d12.dll", true)
+        );
+        assert!(
+            !super::loads_system32s(pre, b"d3d12.dll", false),
+            "nothing beside it, or not Windows' own"
+        );
+        assert!(
+            !super::loads_system32s(pre, b"dxgi.dll", true)
+                && !super::loads_system32s(pre, b"D3D12Core.dll", true)
+        );
+        assert!(
+            !super::loads_system32s(0, b"d3d12.dll", true),
+            "dliStartProcessing is not a load"
+        );
 
         // Windows' own file reads as one; a version resource of its numbering
         // without Microsoft's name, Microsoft's name in another numbering, and
         // no version resource do not.
-        let system = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
+        let system =
+            std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
         let own = std::fs::read(system.join("d3d12.dll")).unwrap();
         assert_eq!(super::windows_d3d12_version(&own).map(|v| v[0]), Some(10));
         let fixed = |v: [u32; 4]| -> Vec<u8> {
             let mut b = vec![0u8; 40];
-            for w in [0xFEEF_04BD_u32, 0x0001_0000, (v[0] << 16) | v[1], (v[2] << 16) | v[3]] {
+            for w in [
+                0xFEEF_04BD_u32,
+                0x0001_0000,
+                (v[0] << 16) | v[1],
+                (v[2] << 16) | v[3],
+            ] {
                 b.extend_from_slice(&w.to_le_bytes());
             }
             b.extend_from_slice(&[0u8; 16]);
             b
         };
-        let company: Vec<u8> = "Microsoft Corporation".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let company: Vec<u8> = "Microsoft Corporation"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
         let windows_10_2004 = [fixed([10, 0, 19041, 423]), company.clone()].concat();
-        assert_eq!(super::windows_d3d12_version(&windows_10_2004), Some([10, 0, 19041, 423]));
-        assert_eq!(super::windows_d3d12_version(&fixed([10, 0, 19041, 423])), None);
-        assert_eq!(super::windows_d3d12_version(&[fixed([2, 13, 0, 0]), company].concat()), None);
+        assert_eq!(
+            super::windows_d3d12_version(&windows_10_2004),
+            Some([10, 0, 19041, 423])
+        );
+        assert_eq!(
+            super::windows_d3d12_version(&fixed([10, 0, 19041, 423])),
+            None
+        );
+        assert_eq!(
+            super::windows_d3d12_version(&[fixed([2, 13, 0, 0]), company].concat()),
+            None
+        );
         assert_eq!(super::windows_d3d12_version(b"not a dll"), None);
 
         // and what the hook then loads is System32's
@@ -1052,9 +1194,16 @@ mod tests {
         assert!(!module.is_null());
         let mut buf = [0u16; 1024];
         // SAFETY: a loaded module, its file name into a buffer of the given size.
-        let len = unsafe { GetModuleFileNameW(module, buf.as_mut_ptr(), buf.len() as u32) } as usize;
+        let len =
+            unsafe { GetModuleFileNameW(module, buf.as_mut_ptr(), buf.len() as u32) } as usize;
         let path = String::from_utf16_lossy(&buf[..len]).to_ascii_lowercase();
-        assert_eq!(path, system.join("d3d12.dll").to_string_lossy().to_ascii_lowercase());
+        assert_eq!(
+            path,
+            system
+                .join("d3d12.dll")
+                .to_string_lossy()
+                .to_ascii_lowercase()
+        );
     }
 
     #[cfg(windows)]
@@ -1074,5 +1223,4 @@ mod tests {
 
         assert!(super::Cli::try_parse_from(["victory", "preload", "--used", "--all"]).is_err());
     }
-
 }

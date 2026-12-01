@@ -56,13 +56,17 @@ pub(super) struct Merger {
 const CALLS: u64 = 1 << 16;
 
 fn merge_pipeline(device: &ID3D12Device) -> Result<(ID3D12RootSignature, ID3D12PipelineState)> {
-    let code = crate::host::compile(SOURCE, s!("main"), s!("cs_5_1")).context("compiling the replay merge shader")?;
+    let code = crate::host::compile(SOURCE, s!("main"), s!("cs_5_1"))
+        .context("compiling the replay merge shader")?;
     // SAFETY: the code and root live through pipeline creation.
     unsafe {
         let root: ID3D12RootSignature = device.CreateRootSignature(0, &code)?;
         let pso = device.CreateComputePipelineState(&D3D12_COMPUTE_PIPELINE_STATE_DESC {
             pRootSignature: std::mem::transmute_copy(&root),
-            CS: D3D12_SHADER_BYTECODE { pShaderBytecode: code.as_ptr().cast(), BytecodeLength: code.len() },
+            CS: D3D12_SHADER_BYTECODE {
+                pShaderBytecode: code.as_ptr().cast(),
+                BytecodeLength: code.len(),
+            },
             ..Default::default()
         })?;
         Ok((root, pso))
@@ -289,7 +293,10 @@ mod tests {
         let (base, base_words) = buffer([1, 5, 6, 9])?;
         let (counts, count_words) = buffer([0; 4])?;
         // SAFETY: the queue and all root views live until the worker's fence completes.
-        let queue = unsafe { host.device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC::default())? };
+        let queue = unsafe {
+            host.device
+                .CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC::default())?
+        };
         let mut worker = Worker::new(&host.device, &queue)?;
         worker.run(|list| unsafe {
             list.SetComputeRootSignature(&root);

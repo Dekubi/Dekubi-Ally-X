@@ -153,8 +153,15 @@ fn heap_alloc(size: usize, align: usize, non_cached: bool) -> Result<(*mut u8, u
             len_bytes: layout.size(),
         });
     }
-    heap.blocks
-        .insert(ptr as usize, Block { size, apu, layout, non_cached });
+    heap.blocks.insert(
+        ptr as usize,
+        Block {
+            size,
+            apu,
+            layout,
+            non_cached,
+        },
+    );
     heap.by_apu.insert(apu, ptr as usize);
     // The big ones are named in the log: they are the title's audio memory
     // given out of our allocator, which the memory line counts as ours.
@@ -297,7 +304,9 @@ pub extern "system" fn ApuHeapGetState(state: *mut ApuHeapState, flags: u32) -> 
     for block in heap.blocks.values().filter(|b| b.non_cached == non_cached) {
         s.allocations += 1;
         s.bytes_allocated = s.bytes_allocated.saturating_add(block.size as u32);
-        s.bytes_lost = s.bytes_lost.saturating_add((block.layout.size() - block.size) as u32);
+        s.bytes_lost = s
+            .bytes_lost
+            .saturating_add((block.layout.size() - block.size) as u32);
         used += block.layout.size() as u64;
     }
     s.bytes_free = u64::from(heap.sizes[usize::from(non_cached)]).saturating_sub(used) as u32;
@@ -457,7 +466,12 @@ fn save_carry(context: Context, decoder: &xma::Decoder) -> bool {
     out[5] = 0;
     out[6..8].copy_from_slice(&carry.block_len[0].to_le_bytes());
     out[8..10].copy_from_slice(&carry.block_len[1].to_le_bytes());
-    for (pair, s) in out[CARRY_HEADER..].as_chunks_mut::<2>().0.iter_mut().zip(&carry.samples) {
+    for (pair, s) in out[CARRY_HEADER..]
+        .as_chunks_mut::<2>()
+        .0
+        .iter_mut()
+        .zip(&carry.samples)
+    {
         pair.copy_from_slice(&s.to_le_bytes());
     }
     true
@@ -476,8 +490,16 @@ fn resume_carry(context: Context, channels: usize, rate: u32) -> Option<xma::Dec
         return None;
     }
     let carry = xma::Carry {
-        block_len: [u16::from_le_bytes([bytes[6], bytes[7]]), u16::from_le_bytes([bytes[8], bytes[9]])],
-        samples: bytes[CARRY_HEADER..].as_chunks::<2>().0.iter().map(|p| i16::from_le_bytes(*p)).collect(),
+        block_len: [
+            u16::from_le_bytes([bytes[6], bytes[7]]),
+            u16::from_le_bytes([bytes[8], bytes[9]]),
+        ],
+        samples: bytes[CARRY_HEADER..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|p| i16::from_le_bytes(*p))
+            .collect(),
     };
     bytes[..4].fill(0);
     let mut decoder = xma::Decoder::new(channels, rate);
@@ -669,9 +691,10 @@ impl Xma {
         let start = Instant::now();
         let mut active = 0;
         for index in 0..self.voices.len() as u32 {
-            if let (Some(context), Some(voice)) =
-                (self.context(index), &mut *lock(&self.voices[index as usize]))
-            {
+            if let (Some(context), Some(voice)) = (
+                self.context(index),
+                &mut *lock(&self.voices[index as usize]),
+            ) {
                 pump(context, voice);
                 active += 1;
             }
@@ -785,7 +808,9 @@ fn decode(context: Context, voice: &mut Voice) -> bool {
         context.set_field(0, 20 + current, 1, 0);
         return true;
     };
-    let decoder = voice.decoder.get_or_insert_with(|| xma::Decoder::new(channels, rate(context)));
+    let decoder = voice
+        .decoder
+        .get_or_insert_with(|| xma::Decoder::new(channels, rate(context)));
     let mut pcm = Vec::with_capacity(xma::FRAME_SAMPLES * channels);
     voice.trace.frames += 1;
     if let Err(e) = decoder.decode(&frame.data, frame.bits, &mut pcm) {
@@ -853,7 +878,10 @@ fn dump_input(index: u32, context: Context) {
     );
     let _ = std::fs::create_dir_all(&dir);
     let _ = std::fs::write(dir.join(format!("{n:02}-{index}.ctx")), words);
-    let _ = std::fs::write(dir.join(format!("{n:02}-{index}.xma")), input.unwrap_or_default());
+    let _ = std::fs::write(
+        dir.join(format!("{n:02}-{index}.xma")),
+        input.unwrap_or_default(),
+    );
 }
 
 /// The ms of `DEKUBI_VOICE_LOG=<ms>`, shared with the Opus decoder's log.
@@ -1286,7 +1314,10 @@ mod tests {
         assert_eq!(ApuAlloc(&mut ptr, std::ptr::null_mut(), 100, 64, 2), S_OK);
         let mut state = ApuHeapState::default();
         assert_eq!(ApuHeapGetState(&mut state, 2), S_OK);
-        assert!(state.allocations >= 1 && state.bytes_allocated >= 100, "{state:?}");
+        assert!(
+            state.allocations >= 1 && state.bytes_allocated >= 100,
+            "{state:?}"
+        );
         assert_eq!(ApuHeapGetState(&mut state, 3), E_INVALIDARG);
         assert_eq!(ApuHeapGetState(std::ptr::null_mut(), 1), E_INVALIDARG);
         assert_eq!(size_of::<ApuHeapState>(), 20);
@@ -1474,7 +1505,10 @@ mod tests {
         // Blocks 2, 3 and 0 written (silence), 1 left for the title, and
         // nothing past the ring.
         assert_eq!((write, writable), (1, 0));
-        assert!(ring[0x400..].iter().all(|&b| b == 0x55), "written past the ring");
+        assert!(
+            ring[0x400..].iter().all(|&b| b == 0x55),
+            "written past the ring"
+        );
         let block = |n: usize| &ring[n * 0x100..(n + 1) * 0x100];
         assert!([0, 2, 3].iter().all(|&n| block(n).iter().all(|&b| b == 0)));
         assert!(block(1).iter().all(|&b| b == 0x55));
@@ -1575,7 +1609,10 @@ mod tests {
         // SAFETY: two packets were allocated.
         unsafe { std::ptr::copy_nonoverlapping(stream.as_ptr(), input.cast(), stream.len()) };
         let (mut overlap, mut overlap_apu) = (std::ptr::null_mut(), 0);
-        assert_eq!(ApuAlloc(&mut overlap, &mut overlap_apu, 0x800, 0x100, 1), S_OK);
+        assert_eq!(
+            ApuAlloc(&mut overlap, &mut overlap_apu, 0x800, 0x100, 1),
+            S_OK
+        );
 
         let mut words = [0u32; 16];
         let context = Context(words.as_mut_ptr());
@@ -1620,7 +1657,10 @@ mod tests {
         following.set(1, 3 << 27);
         following.set(8, overlap_apu);
         assert!(resume_carry(following, 1, rate(following)).is_some());
-        assert!(resume_carry(following, 1, rate(following)).is_none(), "gone on from once");
+        assert!(
+            resume_carry(following, 1, rate(following)).is_none(),
+            "gone on from once"
+        );
         // A context of other channels does not take it.
         save_carry(context, voice.decoder.as_ref().unwrap());
         assert!(resume_carry(following, 2, 48_000).is_none());

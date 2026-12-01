@@ -18,7 +18,10 @@ pub(super) fn on() -> bool {
 const LONGEST: usize = 0x1000;
 
 /// Fills of `runs` that `written` may change: source, bytes, what is there now.
-pub(super) fn before(written: &[(usize, usize)], runs: &[&HostList]) -> Vec<(usize, usize, Vec<u8>)> {
+pub(super) fn before(
+    written: &[(usize, usize)],
+    runs: &[&HostList],
+) -> Vec<(usize, usize, Vec<u8>)> {
     let mut seen = Vec::new();
     for list in runs {
         for step in &list.deferred().copies {
@@ -60,7 +63,11 @@ pub(super) fn after(seen: Vec<(usize, usize, Vec<u8>)>) {
 
 /// For the frame-rate line: the five read most.
 pub(super) fn log(frames: f64) {
-    let all = SEEN.lock().unwrap_or_else(|e| e.into_inner()).take().unwrap_or_default();
+    let all = SEEN
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take()
+        .unwrap_or_default();
     if all.is_empty() {
         return;
     }
@@ -70,7 +77,9 @@ pub(super) fn log(frames: f64) {
     let most: Vec<String> = most
         .into_iter()
         .take(5)
-        .map(|((src, len), (n, same, bytes))| format!("{src:#x}+{len:#x} {same} of {n} same ({bytes} bytes changed)"))
+        .map(|((src, len), (n, same, bytes))| {
+            format!("{src:#x}+{len:#x} {same} of {n} same ({bytes} bytes changed)")
+        })
         .collect();
     tracing::info!(
         "fills waited for under flights' writes (DEKUBI_FILL_WAIT_CHECK), per frame: {:.1} read, {:.1} the same after the wait; {}",

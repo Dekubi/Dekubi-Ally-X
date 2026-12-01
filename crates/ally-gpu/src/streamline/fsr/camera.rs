@@ -170,7 +170,8 @@ pub(crate) fn record(list: &HostList, address: u64, size: u32, viewport: [f32; 2
         return;
     };
     static FIRST_SAMPLE: std::sync::Once = std::sync::Once::new();
-    FIRST_SAMPLE.call_once(|| tracing::info!(?viewport, "FSR 4: decoded first velocity-pass camera"));
+    FIRST_SAMPLE
+        .call_once(|| tracing::info!(?viewport, "FSR 4: decoded first velocity-pass camera"));
     list.record_framegen_camera(|recording| add_sample(&mut recording.after, sample));
 }
 
@@ -247,7 +248,10 @@ mod tests {
         assert_eq!(first.submitted(Some((dimensions, jitter))), None);
         let mut second = Recording::default();
         second.mark_upscale();
-        assert_eq!(second.submitted(Some((dimensions, jitter))), Some(sample.pose));
+        assert_eq!(
+            second.submitted(Some((dimensions, jitter))),
+            Some(sample.pose)
+        );
         let mut third = Recording::default();
         third.mark_upscale();
         assert_eq!(third.submitted(Some((dimensions, jitter))), None);

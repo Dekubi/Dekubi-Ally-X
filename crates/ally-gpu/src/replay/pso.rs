@@ -496,17 +496,8 @@ mod tests {
         assert_eq!(subobject_bounds(0, 4, 4, 8), Some((4, 8)));
         assert_eq!(subobject_bounds(0, 4, 8, 12), Some((4, 16)));
         assert_eq!(subobject_bounds(0, 4, 4, 7), None);
-        assert_eq!(
-            subobject_bounds(usize::MAX - 3, 8, 16, usize::MAX),
-            None
-        );
-        assert_eq!(
-            subobject_bounds(0, usize::MAX - 3, 16, usize::MAX),
-            None
-        );
-        assert_eq!(
-            subobject_bounds(usize::MAX - 14, 0, 8, usize::MAX),
-            None
-        );
+        assert_eq!(subobject_bounds(usize::MAX - 3, 8, 16, usize::MAX), None);
+        assert_eq!(subobject_bounds(0, usize::MAX - 3, 16, usize::MAX), None);
+        assert_eq!(subobject_bounds(usize::MAX - 14, 0, 8, usize::MAX), None);
     }
 }

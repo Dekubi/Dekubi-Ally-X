@@ -246,7 +246,11 @@ fn display_size() -> (u32, u32) {
             Some((w, h)) if (640..=7680).contains(&w) && (360..=4320).contains(&h) => (w, h),
             _ => (3840, 2160),
         };
-        tracing::info!(width = size.0, height = size.1, "display mode reported to the title");
+        tracing::info!(
+            width = size.0,
+            height = size.1,
+            "display mode reported to the title"
+        );
         size
     })
 }
@@ -259,7 +263,10 @@ fn refresh_rates() -> &'static [u32] {
     static RATES: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
     RATES.get_or_init(|| {
         let mut rates = vec![60];
-        if let Some(hz) = std::env::var("DEKUBI_DISPLAY_REFRESH").ok().and_then(|v| v.trim().parse::<u32>().ok()) {
+        if let Some(hz) = std::env::var("DEKUBI_DISPLAY_REFRESH")
+            .ok()
+            .and_then(|v| v.trim().parse::<u32>().ok())
+        {
             if (61..=240).contains(&hz) {
                 rates.push(hz);
             } else {

@@ -57,7 +57,12 @@ fn layout(d: &ID3D12Device, t: &ID3D12Resource) -> (D3D12_PLACED_SUBRESOURCE_FOO
     (f, size)
 }
 
-pub(super) fn transition(l: &ID3D12GraphicsCommandList, t: &ID3D12Resource, before: u32, after: u32) {
+pub(super) fn transition(
+    l: &ID3D12GraphicsCommandList,
+    t: &ID3D12Resource,
+    before: u32,
+    after: u32,
+) {
     // SAFETY: borrowed resource remains alive; union is a transition; no COM reference is consumed.
     unsafe {
         l.ResourceBarrier(&[D3D12_RESOURCE_BARRIER {
@@ -156,12 +161,18 @@ pub(super) fn readback_from(
     if f.Footprint.Format != DXGI_FORMAT_R16G16B16A16_FLOAT {
         return Err("readback requires FP16 RGBA output".into());
     }
-    let row_bytes = (f.Footprint.Width as usize).checked_mul(8).ok_or("row size overflow")?;
-    let packed_size = row_bytes.checked_mul(f.Footprint.Height as usize).ok_or("readback size overflow")?;
+    let row_bytes = (f.Footprint.Width as usize)
+        .checked_mul(8)
+        .ok_or("row size overflow")?;
+    let packed_size = row_bytes
+        .checked_mul(f.Footprint.Height as usize)
+        .ok_or("readback size overflow")?;
     // Reserve before mapping. Row-wise Vec growth otherwise overallocates and copies
     // already-packed rows, producing a transient host-memory spike at final validation.
     let mut pixels = Vec::new();
-    pixels.try_reserve_exact(packed_size).map_err(|e| format!("readback allocation: {e}"))?;
+    pixels
+        .try_reserve_exact(packed_size)
+        .map_err(|e| format!("readback allocation: {e}"))?;
     let b = buffer(
         d,
         size,
@@ -169,23 +180,13 @@ pub(super) fn readback_from(
         D3D12_RESOURCE_STATE_COPY_DEST,
     )?;
     let l = host.new_list().map_err(err)?;
-    transition(
-        &l.list,
-        t,
-        state,
-        D3D12_RESOURCE_STATE_COPY_SOURCE.0 as u32,
-    );
+    transition(&l.list, t, state, D3D12_RESOURCE_STATE_COPY_SOURCE.0 as u32);
     let (from, to) = locations(t, &b, f);
     // SAFETY: initialized source texture, suitable readback buffer, open list.
     unsafe {
         l.list.CopyTextureRegion(&to, 0, 0, 0, &from, None);
     }
-    transition(
-        &l.list,
-        t,
-        D3D12_RESOURCE_STATE_COPY_SOURCE.0 as u32,
-        state,
-    );
+    transition(&l.list, t, D3D12_RESOURCE_STATE_COPY_SOURCE.0 as u32, state);
     l.close();
     host.execute_sync_internal(&l);
     let mut data = std::ptr::null_mut();

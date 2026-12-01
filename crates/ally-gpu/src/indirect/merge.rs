@@ -217,7 +217,9 @@ impl Held {
         // recorded since: everything that records records this first); the
         // run's records are in `buffer`, which `self` holds; the signature
         // is cached for the process.
-        unsafe { list.ExecuteIndirect(&self.signature, run.records, &self.buffer, run.at, None, 0) };
+        unsafe {
+            list.ExecuteIndirect(&self.signature, run.records, &self.buffer, run.at, None, 0)
+        };
     }
 }
 
@@ -236,9 +238,31 @@ pub(crate) fn count(verdict: Verdict, joined: bool) {
 
 /// The frame line of the joining: per frame of the last `frames`.
 pub(crate) fn line(frames: f64) {
-    let [joins, first, between, counted, alone, differs, clamped, rebound, constants, unsettled, apart, joined] =
-        std::array::from_fn::<f64, 12, _>(|i| COUNTS[i].swap(0, Ordering::Relaxed) as f64 / frames);
-    let all = joins + first + between + counted + alone + differs + clamped + rebound + constants + unsettled + apart;
+    let [
+        joins,
+        first,
+        between,
+        counted,
+        alone,
+        differs,
+        clamped,
+        rebound,
+        constants,
+        unsettled,
+        apart,
+        joined,
+    ] = std::array::from_fn::<f64, 12, _>(|i| COUNTS[i].swap(0, Ordering::Relaxed) as f64 / frames);
+    let all = joins
+        + first
+        + between
+        + counted
+        + alone
+        + differs
+        + clamped
+        + rebound
+        + constants
+        + unsettled
+        + apart;
     if all == 0.0 {
         return;
     }
@@ -308,36 +332,105 @@ mod tests {
     #[test]
     fn counts_and_more_records_keep_them_apart() {
         let run = Run::of(&call(3, 0), 7);
-        let counted = Call { single: false, ..call(3, 1) };
+        let counted = Call {
+            single: false,
+            ..call(3, 1)
+        };
         assert_eq!(verdict(Some(&run), &counted), Verdict::Counted);
         // Nor does a single record join a run of a counted one.
-        let run = Run::of(&Call { single: false, ..call(3, 0) }, 7);
+        let run = Run::of(
+            &Call {
+                single: false,
+                ..call(3, 0)
+            },
+            7,
+        );
         assert_eq!(verdict(Some(&run), &call(3, 1)), Verdict::Counted);
     }
 
     #[test]
     fn executions_kept_alone_join_nothing() {
         let run = Run::of(&call(3, 0), 7);
-        assert_eq!(verdict(Some(&run), &Call { alone: true, ..call(3, 1) }), Verdict::Alone);
-        let run = Run::of(&Call { alone: true, ..call(3, 0) }, 7);
+        assert_eq!(
+            verdict(
+                Some(&run),
+                &Call {
+                    alone: true,
+                    ..call(3, 1)
+                }
+            ),
+            Verdict::Alone
+        );
+        let run = Run::of(
+            &Call {
+                alone: true,
+                ..call(3, 0)
+            },
+            7,
+        );
         assert_eq!(verdict(Some(&run), &call(3, 1)), Verdict::Alone);
     }
 
     #[test]
     fn another_kind_or_pipeline_keeps_them_apart() {
         let run = Run::of(&call(3, 0), 7);
-        assert_eq!(verdict(Some(&run), &Call { kind: DRAW, ..call(3, 1) }), Verdict::Differs);
-        assert_eq!(verdict(Some(&run), &Call { pipeline: 0x6000, ..call(3, 1) }), Verdict::Differs);
+        assert_eq!(
+            verdict(
+                Some(&run),
+                &Call {
+                    kind: DRAW,
+                    ..call(3, 1)
+                }
+            ),
+            Verdict::Differs
+        );
+        assert_eq!(
+            verdict(
+                Some(&run),
+                &Call {
+                    pipeline: 0x6000,
+                    ..call(3, 1)
+                }
+            ),
+            Verdict::Differs
+        );
     }
 
     #[test]
     fn a_binding_the_title_changed_keeps_them_apart() {
         let run = Run::of(&call(3, 0), 7);
         // Another table or view between: not joined.
-        assert_eq!(verdict(Some(&run), &Call { rebinds: [2, 6], ..call(3, 1) }), Verdict::Rebound);
+        assert_eq!(
+            verdict(
+                Some(&run),
+                &Call {
+                    rebinds: [2, 6],
+                    ..call(3, 1)
+                }
+            ),
+            Verdict::Rebound
+        );
         // Root constants only: what a signature with root constants could join.
-        assert_eq!(verdict(Some(&run), &Call { rebinds: [3, 5], ..call(3, 1) }), Verdict::Constants);
-        assert_eq!(verdict(Some(&run), &Call { rebinds: [3, 6], ..call(3, 1) }), Verdict::Rebound);
+        assert_eq!(
+            verdict(
+                Some(&run),
+                &Call {
+                    rebinds: [3, 5],
+                    ..call(3, 1)
+                }
+            ),
+            Verdict::Constants
+        );
+        assert_eq!(
+            verdict(
+                Some(&run),
+                &Call {
+                    rebinds: [3, 6],
+                    ..call(3, 1)
+                }
+            ),
+            Verdict::Rebound
+        );
         // A joined execution carries the counts on.
         let mut run = Run::of(&call(3, 0), 7);
         run.join(&call(3, 1), 7);
@@ -347,7 +440,16 @@ mod tests {
     #[test]
     fn a_record_clamped_by_a_pass_of_its_own_does_not_join() {
         let run = Run::of(&call(3, 0), 7);
-        assert_eq!(verdict(Some(&run), &Call { clamped: true, ..call(3, 1) }), Verdict::Clamped);
+        assert_eq!(
+            verdict(
+                Some(&run),
+                &Call {
+                    clamped: true,
+                    ..call(3, 1)
+                }
+            ),
+            Verdict::Clamped
+        );
     }
 
     #[test]
@@ -355,26 +457,90 @@ mod tests {
         // Its binding moved the epoch from 7 to 8 (a texture changed state).
         let mut run = Run::of(&call(3, 0), 8);
         assert!(!run.settled);
-        assert_eq!(verdict(Some(&run), &Call { epoch: 8, ..call(3, 1) }), Verdict::Unsettled);
+        assert_eq!(
+            verdict(
+                Some(&run),
+                &Call {
+                    epoch: 8,
+                    ..call(3, 1)
+                }
+            ),
+            Verdict::Unsettled
+        );
         // Settled, but something moved the epoch since.
         run = Run::of(&call(3, 0), 7);
-        assert_eq!(verdict(Some(&run), &Call { epoch: 9, ..call(3, 1) }), Verdict::Unsettled);
+        assert_eq!(
+            verdict(
+                Some(&run),
+                &Call {
+                    epoch: 9,
+                    ..call(3, 1)
+                }
+            ),
+            Verdict::Unsettled
+        );
         // A second execution whose binding settles starts a run the third
         // can join.
-        let second = Call { epoch: 8, ..call(3, 1) };
+        let second = Call {
+            epoch: 8,
+            ..call(3, 1)
+        };
         let mut run = Run::of(&second, 8);
-        assert_eq!(verdict(Some(&run), &Call { epoch: 8, ..call(3, 2) }), Verdict::Joins);
+        assert_eq!(
+            verdict(
+                Some(&run),
+                &Call {
+                    epoch: 8,
+                    ..call(3, 2)
+                }
+            ),
+            Verdict::Joins
+        );
         // A joined execution whose binding moved the epoch unsettles the run.
-        run.join(&Call { epoch: 8, ..call(3, 2) }, 9);
-        assert_eq!(verdict(Some(&run), &Call { epoch: 9, ..call(3, 3) }), Verdict::Unsettled);
+        run.join(
+            &Call {
+                epoch: 8,
+                ..call(3, 2)
+            },
+            9,
+        );
+        assert_eq!(
+            verdict(
+                Some(&run),
+                &Call {
+                    epoch: 9,
+                    ..call(3, 3)
+                }
+            ),
+            Verdict::Unsettled
+        );
     }
 
     #[test]
     fn records_must_follow_in_the_same_buffer_at_the_same_step() {
         let run = Run::of(&call(3, 0), 7);
-        assert_eq!(verdict(Some(&run), &Call { buffer: 0x200, ..call(3, 1) }), Verdict::Apart);
+        assert_eq!(
+            verdict(
+                Some(&run),
+                &Call {
+                    buffer: 0x200,
+                    ..call(3, 1)
+                }
+            ),
+            Verdict::Apart
+        );
         // A window walked at 48 bytes is not a run of 32-byte slots.
-        assert_eq!(verdict(Some(&run), &Call { step: 48, at: 64 + 48, ..call(3, 1) }), Verdict::Apart);
+        assert_eq!(
+            verdict(
+                Some(&run),
+                &Call {
+                    step: 48,
+                    at: 64 + 48,
+                    ..call(3, 1)
+                }
+            ),
+            Verdict::Apart
+        );
         // The same record again (a batch gives a repeated record its slot).
         assert_eq!(verdict(Some(&run), &call(3, 0)), Verdict::Apart);
     }
@@ -382,7 +548,14 @@ mod tests {
     #[test]
     fn the_title_calls_come_first_among_the_reasons() {
         let run = Run::of(&call(3, 0), 8);
-        let other = Call { kind: DRAW, clamped: true, single: false, epoch: 9, buffer: 0x200, ..call(4, 5) };
+        let other = Call {
+            kind: DRAW,
+            clamped: true,
+            single: false,
+            epoch: 9,
+            buffer: 0x200,
+            ..call(4, 5)
+        };
         assert_eq!(verdict(Some(&run), &other), Verdict::Between);
     }
 }

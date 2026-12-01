@@ -24,8 +24,9 @@ use super::*;
 pub(super) const CARD_BUDGET_BYTES: u64 = crate::ahead::SIZE;
 
 /// Byte width of one [`HostList::batch_args`] buffer (`8 * 256 * 32 == 64 KiB`).
-pub(super) const BATCH_ARGS_BYTES: u64 =
-    (BATCHES as u64) * (crate::indirect::batch::JOBS as u64) * (crate::indirect::batch::SLOT as u64);
+pub(super) const BATCH_ARGS_BYTES: u64 = (BATCHES as u64)
+    * (crate::indirect::batch::JOBS as u64)
+    * (crate::indirect::batch::SLOT as u64);
 
 /// Maximum bytes kept in [`UAV_SPARE`] on >= 32+ GiB hosts.
 const UAV_SPARE_MOST: u64 = 256 << 20;
@@ -93,7 +94,10 @@ pub(super) fn uav_bucket_size(size: u64) -> u64 {
 pub(super) fn take_uav(host: &Host, size: u64) -> Option<ID3D12Resource> {
     if uav_pool()
         && size <= UAV_SPARE_MAX_ITEM
-        && let Some(buffer) = UAV_SPARE.lock().unwrap_or_else(|e| e.into_inner()).take(size)
+        && let Some(buffer) = UAV_SPARE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take(size)
     {
         UAV_SPARE_STATS[0].fetch_add(1, Ordering::Relaxed);
         UAV_SPARE_STATS[2].fetch_sub(1, Ordering::Relaxed);
@@ -322,7 +326,10 @@ mod tests {
 
         // Critical pressure trims the remaining floor to 0.
         let rest = spare.trim_to(0);
-        assert_eq!(rest.iter().map(|(id, _)| *id).collect::<Vec<_>>(), vec![5, 6]);
+        assert_eq!(
+            rest.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+            vec![5, 6]
+        );
         assert_eq!(spare.bytes, 0);
     }
 
@@ -354,7 +361,9 @@ mod tests {
         let _mode = PoolModeGuard::set(2);
         let _ = host.log_messages();
 
-        let fresh64 = host.uav_buffer(crate::ahead::SIZE).expect("64 KiB uav_buffer");
+        let fresh64 = host
+            .uav_buffer(crate::ahead::SIZE)
+            .expect("64 KiB uav_buffer");
         assert_eq!(unsafe { fresh64.GetDesc() }.Width, crate::ahead::SIZE);
         drop(fresh64);
 
@@ -368,13 +377,19 @@ mod tests {
         let [ind1m_raw, ind2m_raw, bet4m_raw] = {
             let list = host.new_list().expect("new_list");
             let _budget_gpu = list.budget().expect("budget with card_budget");
-            let card_ref = list.card_budget.get().and_then(|c| c.as_ref()).expect("card_budget");
+            let card_ref = list
+                .card_budget
+                .get()
+                .and_then(|c| c.as_ref())
+                .expect("card_budget");
             assert_eq!(unsafe { card_ref.GetDesc() }.Width, 64 << 10);
 
             let ind1m = list.indirect_scratch(700 << 10).expect("indirect 1 MiB");
             assert_eq!(unsafe { ind1m.GetDesc() }.Width, 1 << 20);
             // Grow mid-list to 2 MiB: 1 MiB buffer moves to `retired_uavs`.
-            let ind2m = list.indirect_scratch((1 << 20) + 4096).expect("indirect 2 MiB");
+            let ind2m = list
+                .indirect_scratch((1 << 20) + 4096)
+                .expect("indirect 2 MiB");
             assert_eq!(unsafe { ind2m.GetDesc() }.Width, 2 << 20);
 
             let (batch_buf, batch_off, batch_state) = list.batch_place().expect("batch_place");
@@ -403,7 +418,11 @@ mod tests {
 
             list.close();
             host.execute(&[&list]);
-            assert_eq!(host.log_messages(), None, "D3D12 debug layer clean on first run");
+            assert_eq!(
+                host.log_messages(),
+                None,
+                "D3D12 debug layer clean on first run"
+            );
 
             let ptrs = [
                 ind1m.as_raw() as usize,
@@ -446,7 +465,9 @@ mod tests {
         {
             let list2 = host.new_list().expect("new_list 2");
             let _ = list2.budget().expect("budget 2");
-            let ind2 = list2.indirect_scratch((1 << 20) + 4096).expect("indirect 2 MiB reuse");
+            let ind2 = list2
+                .indirect_scratch((1 << 20) + 4096)
+                .expect("indirect 2 MiB reuse");
             assert_eq!(unsafe { ind2.GetDesc() }.Width, 2 << 20);
             assert_eq!(ind2.as_raw() as usize, ind2m_raw);
 
@@ -460,7 +481,9 @@ mod tests {
                 )]);
             }
 
-            let bet2 = list2.between(host, (2 << 20) + 4096).expect("between 4 MiB reuse");
+            let bet2 = list2
+                .between(host, (2 << 20) + 4096)
+                .expect("between 4 MiB reuse");
             assert_eq!(unsafe { bet2.GetDesc() }.Width, 4 << 20);
             assert_eq!(bet2.as_raw() as usize, bet4m_raw);
             unsafe {
@@ -475,7 +498,11 @@ mod tests {
 
             list2.close();
             host.execute(&[&list2]);
-            assert_eq!(host.log_messages(), None, "D3D12 debug layer clean on pooled reuse");
+            assert_eq!(
+                host.log_messages(),
+                None,
+                "D3D12 debug layer clean on pooled reuse"
+            );
             assert!(UAV_SPARE_STATS[0].load(Ordering::Relaxed) >= hits_before + 3);
             wait_submissions_idle();
         }
@@ -589,13 +616,18 @@ mod tests {
         println!(
             "UAV_POOL=1 (64 new+dropped HostLists x 4 UAV ops): median {on_med:.2} ms (samples {on_ms:.2?}, D3D12 buffers made={on_made}, hits={on_hits})"
         );
-        println!("Full HostList churn speedup: {speedup:.2}x ({:.2} ms saved per 64-list wave)", off_med - on_med);
+        println!(
+            "Full HostList churn speedup: {speedup:.2}x ({:.2} ms saved per 64-list wave)",
+            off_med - on_med
+        );
 
         // Also measure steady-state `HostList::reset()` + `between()` (64 live HostLists x 4 between copies).
         let run_reset_between = |pool_enabled: bool| -> Vec<f64> {
             let _mode = PoolModeGuard::set(if pool_enabled { 2 } else { 1 });
             clear_pool_for_test();
-            let lists: Vec<HostList> = (0..LISTS_N).map(|_| host.new_list().expect("live list")).collect();
+            let lists: Vec<HostList> = (0..LISTS_N)
+                .map(|_| host.new_list().expect("live list"))
+                .collect();
             if pool_enabled {
                 for l in &lists {
                     for _ in 0..4 {
@@ -653,6 +685,10 @@ mod tests {
         println!(
             "UAV_POOL=1 (64 HostLists reset + 4x between): median {ron:.2} ms (samples {reset_on:.2?})"
         );
-        println!("Reset+between speedup: {:.2}x ({:.2} ms saved per 256 between copies)", roff / ron.max(1e-6), roff - ron);
+        println!(
+            "Reset+between speedup: {:.2}x ({:.2} ms saved per 256 between copies)",
+            roff / ron.max(1e-6),
+            roff - ron
+        );
     }
 }
