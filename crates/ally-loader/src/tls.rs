@@ -1,6 +1,3 @@
-// Adapted from victory-fork (https://github.com/fxceless/victory-fork, commit 9376fd6 + 106 VIctory fixes), a fork of
-// VIctory (https://github.com/Marvisak/VIctory). GPL-3.0-or-later, by Marvisak, fxceless
-// and contributors. Renamed for Dekubi X.
 //! Static TLS of an executable mapped as a DLL.
 //!
 //! An exe always gets TLS index 0, so title code reaches its thread-local
@@ -12,8 +9,8 @@
 
 use std::ffi::c_void;
 
-use ally_pe::ImageInfo;
 use anyhow::{Result, bail};
+use ally_pe::ImageInfo;
 use windows_sys::Win32::System::Diagnostics::Debug::FlushInstructionCache;
 use windows_sys::Win32::System::Memory::{
     MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READ, PAGE_EXECUTE_READWRITE, PAGE_READWRITE,
@@ -21,7 +18,8 @@ use windows_sys::Win32::System::Memory::{
 };
 use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
-const SCN_MEM_EXECUTE: u32 = 0x2000_0000;
+/// A section flag: the section holds code.
+pub(crate) const SCN_MEM_EXECUTE: u32 = 0x2000_0000;
 const TLS64_ADDRESS_OF_INDEX: usize = 16;
 /// `mov r64, gs:[0x58]` is `65 REX 8B ModRM 25 58 00 00 00`.
 const LOAD_LEN: usize = 9;
@@ -143,7 +141,7 @@ fn thunks(block: *mut u8, index: u32) -> Result<usize> {
 
 /// One writable page within `rel32` reach of `[base, base + size)`. Leaked:
 /// title code calls into it for the life of the process.
-fn near(base: usize, size: usize) -> Result<*mut u8> {
+pub(crate) fn near(base: usize, size: usize) -> Result<*mut u8> {
     const GRANULE: usize = 0x1_0000;
     // The search spans 1 GiB each side, so every call site stays in reach.
     if size >= 1 << 30 {

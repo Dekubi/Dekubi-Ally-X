@@ -1,6 +1,3 @@
-// Adapted from victory-fork (https://github.com/fxceless/victory-fork, commit a253706), a fork of
-// VIctory (https://github.com/Marvisak/VIctory). GPL-3.0-or-later, by Marvisak, fxceless
-// and contributors. Renamed for Dekubi X.
 //! A frame's worth of one-record indirect draws on the host GPU, clamped one
 //! at a time and in windows, recorded as `main` does (the scratch buffer
 //! back to the common state after every execution, the clamp charging the
@@ -417,7 +414,7 @@ fn bench_indirect_draw_barriers() {
                 for k in 0..records {
                     list.ExecuteIndirect(&signature, 1, &scratch, u64::from(k * STEP), None, 0);
                     if barriers == Barriers::Old {
-                        list.ResourceBarrier(&[transition(
+                        crate::barstat::rb(&list, &[transition(
                             &scratch,
                             D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT,
                             D3D12_RESOURCE_STATE_COMMON,
@@ -427,7 +424,7 @@ fn bench_indirect_draw_barriers() {
                 }
             }
             if state != D3D12_RESOURCE_STATE_COMMON {
-                list.ResourceBarrier(&[transition(&scratch, state, D3D12_RESOURCE_STATE_COMMON)]);
+                crate::barstat::rb(&list, &[transition(&scratch, state, D3D12_RESOURCE_STATE_COMMON)]);
             }
             list.EndQuery(&stamps, D3D12_QUERY_TYPE_TIMESTAMP, 1);
             list.ResolveQueryData(&stamps, D3D12_QUERY_TYPE_TIMESTAMP, 0, 2, &back, 0);

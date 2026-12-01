@@ -1,6 +1,3 @@
-// Adapted from victory-fork (https://github.com/fxceless/victory-fork, commit 9376fd6 + 106 VIctory fixes), a fork of
-// VIctory (https://github.com/Marvisak/VIctory). GPL-3.0-or-later, by Marvisak, fxceless
-// and contributors. Renamed for Dekubi X.
 //! The console's ray-tracing node test, `image_bvh_intersect_ray` and
 //! `image_bvh64_intersect_ray`, as inline DXIL: the host has no instruction
 //! that tests one ray against one node of the title's own structures.
@@ -13,7 +10,8 @@
 //!
 //! The title's nodes are in title memory, named by address: they are read
 //! through the host's copies of title memory ([`Lower::memory`]), one look
-//! in its directory per node (two for a 128-byte box node).
+//! in its directory per node (a second one only for a 128-byte box node
+//! that ends a 64 KiB page, [`Lower::bvh_second_words`]).
 //!
 //! Shape of the code, under the instruction's lane guard:
 //!
@@ -22,7 +20,7 @@
 //! box (4, 5):  4 child pointers; 24 box floats (kind 5) or 24 halves widened (kind 4);
 //!              four slab tests; the sorting network
 //! triangle (0-3): the id dword, three vertices at the bytes it names; the watertight test
-//! other (6, 7): a triangle miss
+//! other (6, 7): all ones (-1, as the hardware returns)
 //! ```
 //!
 //! Each lane reads only the dwords its node's kind needs: 28 for a 32-bit
@@ -42,31 +40,33 @@ thread_local! {
         const { std::cell::Cell::new(None) };
     /// The tests' way to translate as with `DEKUBI_BVH_NO_HIT=1`
     /// ([`no_hit`]).
-    pub(in crate::emit) static TEST_NO_HIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(in crate::emit) static TEST_NO_HIT: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(false) };
+    /// The tests' way to translate as with `DEKUBI_BVH_MISS=1`
+    /// ([`bvh_miss`]).
+    pub(in crate::emit) static TEST_MISS: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(false) };
 }
 
 /// Whether a node test answers "no hit" and reads nothing
-/// (`DEKUBI_BVH_NO_HIT=1`; off by default; never with
-/// `DEKUBI_BVH_BUILDER=1`, which has the structures built).
+/// (opt-in via `DEKUBI_BVH_NO_HIT=1`; off by default; never active with
+/// `DEKUBI_BVH_BUILDER=1`).
 ///
-/// The title's structure builder does not run in the layer unless asked
-/// for, and the title's ray-traced passes run all the same: each node test
-/// then reads whatever bytes lie where a structure would be, in a walk the
-/// title bounds at 65,535 steps a wave. What comes back is not the scene:
-/// it differs from launch to launch, and how long a pass runs depends on
-/// those bytes. With the switch a box node enters no child and any other
-/// node is missed, as in a scene with nothing in it: every ray leaves at
-/// its first test, shadow rays find no occluder, and the answer is the same
-/// in every run. (The idea is fork pull request #994's, which asks a host
-/// word at run time; here it is a translation, since the builder's state
-/// does not change during a run of ours.)
+/// With the structure builder off, ray-traced passes still run and walk
+/// unrehydrated packed memory. Answering no hit lets every ray leave on its
+/// first node test without loading `SLOT_MEMORY` or touching `SLOT_FAULTS`.
+/// Ported from `fxceless/victory-fork`.
 fn no_hit() -> bool {
+    // Unit tests opt in via `TEST_NO_HIT` so existing traversal tests keep
+    // running the full node test without environment mutation.
     #[cfg(test)]
-    if TEST_NO_HIT.get() {
-        return true;
+    {
+        TEST_NO_HIT.get()
     }
-    std::env::var_os("DEKUBI_BVH_NO_HIT").is_some_and(|v| v == "1")
-        && std::env::var_os("DEKUBI_BVH_BUILDER").is_none_or(|v| v != "1")
+    #[cfg(not(test))]
+    {
+        crate::emit::bvh_no_hit()
+    }
 }
 
 /// Where the instruction's node is.
@@ -76,8 +76,9 @@ enum NodeAt {
     Buffer { handle: V, byte: V },
     /// In title memory: the raw view of the host copy holding the node's
     /// first 64 bytes and the node's byte in it ([`Lower::bvh_memory`]),
-    /// and the node's address, for the second half of a 128-byte node.
-    Memory { handle: V, byte: V, low: V, high: V },
+    /// the node's address, for the second half of a 128-byte node, and
+    /// whether there is a copy.
+    Memory { handle: V, byte: V, low: V, high: V, mapped: V },
 }
 
 /// The ray operands, as floats.
@@ -86,6 +87,28 @@ struct Ray {
     origin: [V; 3],
     direction: [V; 3],
     inverse: [V; 3],
+}
+
+/// `DEKUBI_BVH_MISS=1`: the node test misses every node. While the title's
+/// structure builder is off its structures are never built, and a walk of
+/// what lies in their memory brings back garbage light (purple/magenta on
+/// plants). Ported from rorodev6's victory-nvidia-megafork. Lowered as
+/// [`no_hit`] is: a box returns no child, anything else the triangle miss,
+/// and nothing is read, so a walk ends at its first node.
+/// Part of the translation: the shader cache keys on it
+/// ([`crate::emit::bvh_miss`]).
+pub(in crate::emit) fn bvh_miss() -> bool {
+    #[cfg(test)]
+    if TEST_MISS.get() {
+        return true;
+    }
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    // Never while the title's own builder runs (DEKUBI_BVH_BUILDER=1, the F1
+    // menu's ray tracing): then the structures are real.
+    *ON.get_or_init(|| {
+        std::env::var_os("DEKUBI_BVH_MISS").is_some_and(|v| v == "1")
+            && !std::env::var_os("DEKUBI_BVH_BUILDER").is_some_and(|v| v == "1")
+    })
 }
 
 impl<'a> Lower<'a> {
@@ -115,7 +138,7 @@ impl<'a> Lower<'a> {
         let mut regs = Vec::new();
         for a in addr {
             if let Operand::Vector { reg, dwords } = *a {
-                regs.extend((0..dwords).map(|k| reg + k));
+                regs.extend((0..dwords).map(|k| reg + u16::from(k)));
             }
         }
         if regs.len() != if wide { 12 } else { 11 } {
@@ -145,7 +168,7 @@ impl<'a> Lower<'a> {
             // dwords; no program of the title asks for it.
             return Err("a ray-tracing structure that returns triangle ids");
         }
-        let guard = self.guard(b, i)?;
+        let guard = self.effect_guard(b, i)?;
         let mut x = Vec::with_capacity(regs.len());
         for &r in &regs {
             let v = inst.read(Reg::V(r)).ok_or("an unread operand")?;
@@ -164,10 +187,13 @@ impl<'a> Lower<'a> {
             inverse: [f[7], f[8], f[9]],
         };
         let c = self.cur;
-        if no_hit() {
-            // No structures: a box enters no child, anything else is
-            // missed ([`no_hit`]). Nothing is read, and nothing asked of
-            // the directory of title memory.
+        if no_hit() || bvh_miss() {
+            // No structures: a box enters no child, anything else is missed
+            // ([`no_hit`], [`bvh_miss`]). Nothing is read, and nothing is
+            // asked of the directory of title memory: a look there for a
+            // node no branch reads cost a directory load per test, and a
+            // page without a copy was noted, so that the host made and sent
+            // up 64 KiB of the card's memory for it (`take_faults`).
             let _ = &ray;
             let (k4, k6) = (self.s.m.i32(4), self.s.m.i32(6));
             let pair = self.s.m.bin(c, Bin::And, pointer, k6);
@@ -176,7 +202,7 @@ impl<'a> Lower<'a> {
             for (k, miss) in bvh::MISS.into_iter().enumerate() {
                 let miss = self.s.m.i32(miss.to_bits());
                 let r = self.s.m.select(c, is_box, none, miss);
-                self.write(inst, Reg::V(dst + k as u8), r, guard);
+                self.write(inst, Reg::V(dst + k as u16), r, guard);
             }
             return Ok(());
         }
@@ -209,12 +235,13 @@ impl<'a> Lower<'a> {
                 // One look for the node's copy, before the branches: a
                 // node is 64 bytes on 64, so its first half lies in one
                 // 64 KiB page whatever its kind.
-                let (handle, byte) = self.bvh_memory(low, high, guard);
+                let (handle, byte, mapped) = self.bvh_memory(low, high, guard, true);
                 NodeAt::Memory {
                     handle,
                     byte,
                     low,
                     high,
+                    mapped,
                 }
             }
         };
@@ -246,8 +273,8 @@ impl<'a> Lower<'a> {
         // Kinds 6 and 7 (an instance, a procedural primitive): the hardware
         // returns 0xFFFFFFFF in all four dwords (AMD GPURT
         // IntersectCommon.hlsl: "User defined node. HW returns -1"); a
-        // traversal tells such a node by that answer and handles it itself.
-        // Adapted from fxceless/victory-fork commit 9a9091d (GPL-3.0-or-later).
+        // traversal tells such a node by that answer and handles it itself
+        // (an instance: the ray goes into the object's structure).
         let other = [u32::MAX; 4].map(|v| self.s.m.i32(v));
         let i32t = self.s.t.i32;
         let mut results = Vec::with_capacity(4);
@@ -265,7 +292,7 @@ impl<'a> Lower<'a> {
         }
         let results = self.end_guarded(gate, &results);
         for (k, &r) in results.iter().enumerate() {
-            self.write(inst, Reg::V(dst + k as u8), r, guard);
+            self.write(inst, Reg::V(dst + k as u16), r, guard);
         }
         Ok(())
     }
@@ -274,7 +301,10 @@ impl<'a> Lower<'a> {
     /// host copy holding the address and the byte in that view
     /// ([`Lower::memory`]: a page the host has no copy of reads zeros and
     /// is left for the host to fetch, for lanes that run).
-    fn bvh_memory(&mut self, low: V, high: V, guard: Option<V>) -> (V, V) {
+    /// `top`: the code is in no branch of the instruction's own, so the loads
+    /// that come after it may take the node's page from this look
+    /// ([`Lower::memory_near`]).
+    fn bvh_memory(&mut self, low: V, high: V, guard: Option<V>, top: bool) -> (V, V, V) {
         #[cfg(test)]
         if let Some((slot, base)) = TEST_MEMORY.get() {
             // The buffer at heap slot `slot` holds the bytes from title
@@ -291,35 +321,106 @@ impl<'a> Lower<'a> {
             let inside = self.s.m.bin(c, Bin::And, in_low, in_high);
             let outside = self.s.m.i32(0xffff_ff00);
             let at = self.s.m.select(c, inside, at, outside);
-            return (handle, at);
+            return (handle, at, inside);
         }
-        self.memory(low, high, guard)
+        let (handle, byte) = if top {
+            self.memory_near(low, high, (low, high), guard)
+        } else {
+            self.memory(low, high, guard, false)
+        };
+        let mapped = self.page_there.expect("memory says");
+        (handle, byte, mapped)
     }
 
-    /// `count` dwords of the node from its byte `base` + `offset` (`base`
-    /// computed, `offset` fixed; none of the node's bytes past 127), read
-    /// four at a time.
+    /// The 12 dwords of the second 64 bytes of a 128-byte node, and for a
+    /// node in title memory whether those bytes have a copy. Goes on in
+    /// another block.
+    ///
+    /// In title memory the second half lies in the first half's 64 KiB page
+    /// unless the node begins in the page's last 64 bytes: the same directory
+    /// entry, so the same copy, 64 bytes on, and a page that is not there was
+    /// noted by the first half's look. Only a node that ends a page is looked
+    /// up again (one node in 1,024, in a branch of its own): every other box
+    /// node of 128 bytes cost a second look in the directory, a second fault
+    /// test and a second view picked by index, with every step of every ray.
+    fn bvh_second_words(&mut self, at: NodeAt) -> (Vec<V>, Option<V>) {
+        match at {
+            NodeAt::Buffer { handle, byte } => {
+                let size = self.s.m.i32(64);
+                let byte = self.s.m.bin(self.cur, Bin::Add, byte, size);
+                (self.bvh_node_words(NodeAt::Buffer { handle, byte }, None, 0, 12), None)
+            }
+            NodeAt::Memory { low, high, .. } if !crate::emit::memory_near() => {
+                // (As it was: `DEKUBI_MEMORY_NEAR=0`.)
+                let (low, high) = self.address_plus(low, high, 64);
+                let (handle, byte, mapped) = self.bvh_memory(low, high, None, false);
+                let second = NodeAt::Memory { handle, byte, low, high, mapped };
+                (self.bvh_node_words(second, None, 0, 12), Some(mapped))
+            }
+            NodeAt::Memory { handle, byte, low, high, mapped } => {
+                let head = self.cur;
+                let (in_page, last_whole, size) = (self.s.m.i32(0xFFFF), self.s.m.i32(0xFF80), self.s.m.i32(64));
+                let within = self.s.m.bin(head, Bin::And, low, in_page);
+                // The second half ends at `within` + 127: inside the page up
+                // to 0xFF80, whether the address is on 64 bytes (a node's
+                // always is, [`Lower::bvh_address`]) or not.
+                let leaves = self.s.m.cmp(head, pred::IUGT, within, last_whole);
+                let (far, near, join) = (self.s.m.new_block(), self.s.m.new_block(), self.s.m.new_block());
+                self.s.m.terminate(head, Term::CondBr(leaves, far, near));
+                // The same page: the same copy, 64 bytes on.
+                self.cur = near;
+                let near_byte = self.s.m.bin(near, Bin::Add, byte, size);
+                let near_at = NodeAt::Memory { handle, byte: near_byte, low, high, mapped };
+                let near_words = self.bvh_node_words(near_at, None, 0, 12);
+                let near_end = self.cur;
+                self.s.m.terminate(near_end, Term::Br(join));
+                // The next page: a place, and a copy, of its own maybe.
+                self.cur = far;
+                let (far_low, far_high) = self.address_plus(low, high, 64);
+                // Every lane in this block runs the instruction.
+                let (far_handle, far_byte, far_mapped) = self.bvh_memory(far_low, far_high, None, false);
+                let far_at = NodeAt::Memory {
+                    handle: far_handle,
+                    byte: far_byte,
+                    low: far_low,
+                    high: far_high,
+                    mapped: far_mapped,
+                };
+                let far_words = self.bvh_node_words(far_at, None, 0, 12);
+                let far_end = self.cur;
+                self.s.m.terminate(far_end, Term::Br(join));
+                self.cur = join;
+                let i32t = self.s.t.i32;
+                let words = near_words
+                    .iter()
+                    .zip(&far_words)
+                    .map(|(&n, &f)| {
+                        let phi = self.s.m.phi(join, i32t);
+                        self.s.m.set_phi(phi, vec![(n, near_end), (f, far_end)]);
+                        phi
+                    })
+                    .collect();
+                let i1t = self.s.m.type_of(mapped);
+                let there = self.s.m.phi(join, i1t);
+                self.s.m.set_phi(there, vec![(mapped, near_end), (far_mapped, far_end)]);
+                (words, Some(there))
+            }
+        }
+    }
+
+    /// `count` dwords of 64 bytes of a node from their byte `base` + `offset`
+    /// (`base` computed, `offset` fixed), read four at a time.
     fn bvh_node_words(&mut self, at: NodeAt, base: Option<V>, offset: u32, count: u32) -> Vec<V> {
-        let c = self.cur;
         let (undef, align) = (self.s.m.undef(self.s.t.i32), self.s.m.i32(4));
-        // The second half of a 128-byte node may lie in the next 64 KiB
-        // page, which may be in another copy: its own look, made once.
-        let mut second = None;
+        let (handle, start_byte) = match at {
+            NodeAt::Buffer { handle, byte } | NodeAt::Memory { handle, byte, .. } => (handle, byte),
+        };
         let mut out = Vec::with_capacity(count as usize);
         for start in (0..count).step_by(4) {
             let n = (count - start).min(4);
             let node_byte = offset + 4 * start;
-            let (handle, mut byte) = match at {
-                NodeAt::Buffer { handle, byte } => (handle, byte),
-                NodeAt::Memory { handle, byte, .. } if node_byte < 64 => (handle, byte),
-                NodeAt::Memory { low, high, .. } => *second.get_or_insert_with(|| {
-                    let (low, high) = self.address_plus(low, high, 64);
-                    // Every lane in this block runs the instruction.
-                    let (handle, byte) = self.bvh_memory(low, high, None);
-                    let k64 = self.s.m.i32(64);
-                    (handle, self.s.m.bin(c, Bin::Sub, byte, k64))
-                }),
-            };
+            let mut byte = start_byte;
+            let c = self.cur;
             if let Some(b) = base {
                 byte = self.s.m.bin(c, Bin::Add, byte, b);
             }
@@ -377,8 +478,12 @@ impl<'a> Lower<'a> {
         // 32-bit floats: 24 dwords from byte 16.
         self.cur = wide_block;
         let k16 = self.s.m.i32(16);
-        let words = self.bvh_node_words(at, None, 16, 24);
+        let mut words = self.bvh_node_words(at, None, 16, 12);
+        let (second, second_there) = self.bvh_second_words(at);
+        words.extend(second);
         let floats: Vec<V> = words.iter().map(|&w| self.as_float(w)).collect();
+        // (The look for the second half goes on in another block.)
+        let wide_block = self.cur;
         self.s.m.terminate(wide_block, Term::Br(join));
         // 16-bit floats: 24 halves in 12 dwords from byte 16, the low half
         // of a dword first.
@@ -403,6 +508,21 @@ impl<'a> Lower<'a> {
         }
         self.s.m.terminate(half_block, Term::Br(join));
         self.cur = join;
+        // A page that is not there reads zeros, which are a child and a box:
+        // no child of it is hit. (The last two boxes of a 128-byte node are in
+        // its second half.)
+        let there = match (at, second_there) {
+            (NodeAt::Memory { mapped: first, .. }, Some(last)) => {
+                let i1t = self.s.m.type_of(first);
+                let mapped = self.s.m.phi(join, i1t);
+                self.s
+                    .m
+                    .set_phi(mapped, vec![(last, wide_block), (first, half_block)]);
+                let both = self.s.m.bin(join, Bin::And, first, mapped);
+                Some([first, first, both, both])
+            }
+            _ => None,
+        };
         let mut coords = Vec::with_capacity(24);
         for n in 0..24 {
             let phi = self.s.m.phi(join, f32t);
@@ -452,6 +572,12 @@ impl<'a> Lower<'a> {
             let on = self.s.m.bin(c, Bin::Xor, off, on);
             let hit = self.s.m.bin(c, Bin::And, through, before);
             let hit = self.s.m.bin(c, Bin::And, hit, on);
+            let child = self.s.m.cmp(c, pred::NE, children[n], none);
+            let hit = self.s.m.bin(c, Bin::And, hit, child);
+            let hit = match there {
+                Some(there) => self.s.m.bin(c, Bin::And, hit, there[n]),
+                None => hit,
+            };
             ids[n] = self.s.m.select(c, hit, children[n], none);
             distances[n] = self.s.m.select(c, hit, enter, infinity);
         }

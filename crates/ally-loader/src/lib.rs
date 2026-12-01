@@ -1,6 +1,3 @@
-// Adapted from victory-fork (https://github.com/fxceless/victory-fork, commit 9376fd6 + 106 VIctory fixes), a fork of
-// VIctory (https://github.com/Marvisak/VIctory). GPL-3.0-or-later, by Marvisak, fxceless
-// and contributors. Renamed for Dekubi X.
 //! Runs a title's original x86-64 code natively, inside our process.
 //!
 //! Xbox Series X|S executables are x86-64 PE32+ images built for a Zen 2
@@ -25,11 +22,23 @@
 //!    on, pass every thread start and end on to the attached images.
 
 #[cfg(windows)]
+pub mod callhook;
+#[cfg(windows)]
 mod console_insn;
+#[cfg(windows)]
 mod crash;
+#[cfg(windows)]
+pub mod descriptor_sites;
+#[cfg(windows)]
+pub mod heap_sites;
+pub mod frame_rate;
 pub mod prepare;
+#[cfg(any(windows, test))]
 pub(crate) mod publish;
 pub mod resolve;
+pub mod scenes;
+#[cfg(all(windows, feature = "diagnostics"))]
+mod profile;
 #[cfg(all(windows, feature = "diagnostics"))]
 mod stacks;
 #[cfg(windows)]
@@ -39,25 +48,32 @@ mod thunks;
 #[cfg(windows)]
 mod tls;
 #[cfg(windows)]
+pub mod write_sites;
+#[cfg(windows)]
 mod windows;
 
-#[cfg(all(windows, feature = "diagnostics"))]
-pub use crash::save_on_crash;
 #[cfg(windows)]
 pub use crash::{
     locate, log_crash, log_crashes_to, note_title_output, report_crashes, report_unhandled,
 };
+#[cfg(all(windows, feature = "diagnostics"))]
+pub use crash::save_on_crash;
 pub use prepare::{PrepareError, PreparedImage, prepare};
 pub use resolve::{ImportResolver, Provenance, Resolution};
 #[cfg(all(windows, feature = "diagnostics"))]
 pub use stacks::{dump_stacks, dump_stacks_on_schedule};
+#[cfg(all(windows, feature = "diagnostics"))]
+pub use profile::profile_on_schedule;
 #[cfg(windows)]
 pub use threads::disable_thread_calls;
+#[cfg(windows)]
+pub use threads::exit_notices;
 #[cfg(windows)]
 pub use thunks::{UnimplementedPolicy, unimplemented_call_count};
 #[cfg(windows)]
 pub use windows::{
-    BindReport, LoadedImage, MissingImport, WithTitleDlls, load, load_title_dll, load_title_dlls,
+    BindReport, LoadedImage, MissingImport, SlotError, WithTitleDlls, load, load_title_dll,
+    load_title_dlls,
 };
 
 /// `DLL_PROCESS_ATTACH`, for TLS callbacks.

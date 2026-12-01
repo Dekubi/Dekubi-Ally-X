@@ -1,6 +1,3 @@
-// Adapted from victory-fork (https://github.com/fxceless/victory-fork, commit 9376fd6 + 106 VIctory fixes), a fork of
-// VIctory (https://github.com/Marvisak/VIctory). GPL-3.0-or-later, by Marvisak, fxceless
-// and contributors. Renamed for Dekubi X.
 //! End-to-end: prepare, load, bind and call into a stand-in title
 //! (tests/fixtures/hle-probe), without any game data.
 #![cfg(windows)]
@@ -138,8 +135,9 @@ fn loads_binds_and_calls_probe() {
         title_dir.path().join("victory-probe-title.dll"),
     )
     .unwrap();
-    let dlls = ally_loader::load_title_dlls(image.info(), title_dir.path(), dir.path(), &|_| true)
-        .unwrap();
+    let dlls =
+        ally_loader::load_title_dlls(image.info(), title_dir.path(), dir.path(), &|_| true)
+            .unwrap();
     let names: Vec<_> = dlls.iter().map(|(n, _)| n.as_str()).collect();
     assert_eq!(names, ["victory-probe-title.dll"]);
     let resolver = WithTitleDlls {
@@ -233,7 +231,10 @@ fn loads_binds_and_calls_probe() {
             "DllMain: {before:#x} → {after:#x}"
         );
         // It has static TLS, so Windows would refuse too.
-        assert_eq!(ally_loader::disable_thread_calls(image.base()), Some(false));
+        assert_eq!(
+            ally_loader::disable_thread_calls(image.base()),
+            Some(false)
+        );
         assert_eq!(ally_loader::disable_thread_calls(1), None);
 
         // `FreeLibrary`'s notice, as a failed late load sends it.

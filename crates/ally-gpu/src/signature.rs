@@ -1,6 +1,3 @@
-// Adapted from victory-fork (https://github.com/fxceless/victory-fork, commit 9376fd6 + 106 VIctory fixes), a fork of
-// VIctory (https://github.com/Marvisak/VIctory). GPL-3.0-or-later, by Marvisak, fxceless
-// and contributors. Renamed for Dekubi X.
 //! Command signatures: the record layout of indirect execution. Kept for
 //! translating it later.
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
@@ -95,6 +92,7 @@ static FUNCTIONS: Table<24> = {
     f[7] = object::parent_device as *const (); // 0x38
     Table(f)
 };
+const _: () = assert!(object::slots(&FUNCTIONS) >= object::console_slots::COMMAND_SIGNATURE);
 
 #[cfg(test)]
 mod tests {

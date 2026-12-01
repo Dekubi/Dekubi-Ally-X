@@ -1,6 +1,3 @@
-// Adapted from victory-fork (https://github.com/fxceless/victory-fork, commit 9376fd6 + 106 VIctory fixes), a fork of
-// VIctory (https://github.com/Marvisak/VIctory). GPL-3.0-or-later, by Marvisak, fxceless
-// and contributors. Renamed for Dekubi X.
 //! Rule #1, statically: the repository only ever contains small text files
 //! that we wrote. See docs/asset-policy.md.
 //!
@@ -13,20 +10,20 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 
-// 768 KiB: the fork's ally-shader emit/lower.rs is 513 KiB of source.
-const MAX_FILE_SIZE: usize = 768 * 1024;
+// (The two largest files of source are the translator's lowering, `crates/ally-shader/src/emit/lower.rs`,
+// 688 KiB, and `crates/ally-gpu/src/host.rs`, 593 KiB, on 2026-11-29; the first grew from 570 to
+// 688 KiB in four days.)
+const MAX_FILE_SIZE: usize = 1024 * 1024;
 const MAX_ENCODED_RUN: usize = 512;
 
 const ALLOWED_EXTENSIONS: &[&str] = &[
-    "rs", "toml", "md", "txt", "lock", "yml", "yaml", "json", "hlsl", "hlsli", "ps1", "cmd", "sh",
+    "rs", "toml", "md", "txt", "lock", "yml", "yaml", "json", "hlsl", "hlsli", "ps1", "cmd", "sh", "py",
 ];
 const ALLOWED_NAMES: &[&str] = &[
     ".gitignore",
     ".gitattributes",
     ".editorconfig",
     ".dekubi-root",
-    ".gitkeep",
-    ".claudeignore",
     "pre-commit",
     "LICENSE",
     "LICENSE-MIT",
@@ -153,7 +150,9 @@ pub fn check(path: &str, content: &[u8]) -> Vec<String> {
     let mut problems = Vec::new();
     let name = path.rsplit('/').next().unwrap_or(path);
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
-    let allowed = ALLOWED_NAMES.contains(&name)
+    // The launcher ships the root bindings.ini as its default key bindings.
+    let allowed = path == "bindings.ini"
+        || ALLOWED_NAMES.contains(&name)
         || ext
             .as_deref()
             .is_some_and(|e| ALLOWED_EXTENSIONS.contains(&e));
@@ -241,10 +240,20 @@ mod tests {
         assert!(check("crates/x/src/lib.rs", b"fn main() {}\n").is_empty());
         assert!(check(".gitignore", b"/target/\n").is_empty());
         assert!(check(".githooks/pre-commit", b"#!/bin/sh\n").is_empty());
+        assert!(check("bindings.ini", b"MoveUp = W\n").is_empty());
+    }
+
+    #[test]
+    fn accepts_only_the_root_bindings_template_with_content_checks() {
+        assert!(check("bindings.ini", b"MoveUp = W\n").is_empty());
+        assert!(!check("other/bindings.ini", b"MoveUp = W\n").is_empty());
+        assert!(!check("bindings.ini", b"MZ\x90\0").is_empty());
     }
 
     #[test]
     fn rejects_game_like_files() {
+        assert!(!check("bindings.ini", b"MZ\x90\0").is_empty());
+        assert!(!check("assets/bindings.ini", b"MoveUp = W\n").is_empty());
         assert!(!check("assets/tex.dds", b"DDS \x7c\0\0\0").is_empty());
         assert!(
             !check("notes.txt", b"MZ\x90\0").is_empty(),

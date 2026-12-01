@@ -12,107 +12,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ally-core"
-version = "0.1.35"
-dependencies = [
- "anyhow",
- "serde",
- "tempfile",
- "thiserror",
- "toml",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "ally-formats"
-version = "0.1.35"
-
-[[package]]
-name = "ally-game"
-version = "0.1.35"
-dependencies = [
- "memchr",
- "zlib-rs",
-]
-
-[[package]]
-name = "ally-gpu"
-version = "0.1.35"
-dependencies = [
- "ally-formats",
- "ally-pipeline",
- "ally-shader",
- "anyhow",
- "blake3",
- "tempfile",
- "tracing",
- "windows",
- "windows-sys",
- "zlib-rs",
-]
-
-[[package]]
-name = "ally-hle"
-version = "0.1.35"
-dependencies = [
- "ally-formats",
- "ally-gpu",
- "ally-loader",
- "ally-pe",
- "opus-pure",
- "tempfile",
- "tracing",
- "windows",
- "windows-core",
- "windows-sys",
- "zlib-rs",
-]
-
-[[package]]
-name = "ally-loader"
-version = "0.1.35"
-dependencies = [
- "ally-core",
- "ally-pe",
- "anyhow",
- "blake3",
- "tempfile",
- "thiserror",
- "tracing",
- "windows-sys",
-]
-
-[[package]]
-name = "ally-pe"
-version = "0.1.35"
-dependencies = [
- "object",
- "thiserror",
-]
-
-[[package]]
-name = "ally-pipeline"
-version = "0.1.35"
-dependencies = [
- "ally-core",
- "anyhow",
- "blake3",
- "tempfile",
- "tracing",
-]
-
-[[package]]
-name = "ally-shader"
-version = "0.1.35"
-dependencies = [
- "thiserror",
- "windows",
- "windows-sys",
- "zlib-rs",
-]
-
-[[package]]
 name = "anstream"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -268,27 +167,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5ca28b0ae3115b884660db4118d803791fd6756b6e88f39c0f3f7859060d7566"
 dependencies = [
  "libc",
-]
-
-[[package]]
-name = "dekubi-ally"
-version = "0.1.35"
-dependencies = [
- "ally-core",
- "ally-game",
- "ally-gpu",
- "ally-hle",
- "ally-loader",
- "ally-pe",
- "ally-shader",
- "anyhow",
- "blake3",
- "clap",
- "memchr",
- "tracing",
- "walkdir",
- "windows",
- "windows-sys",
 ]
 
 [[package]]
@@ -751,6 +629,134 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 
 [[package]]
+name = "victory"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "clap",
+ "memchr",
+ "tempfile",
+ "ally-core",
+ "ally-formats",
+ "ally-game",
+ "ally-hle",
+ "ally-loader",
+ "ally-pe",
+ "ally-shader",
+ "walkdir",
+ "windows-sys",
+]
+
+[[package]]
+name = "ally-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "tempfile",
+ "thiserror",
+ "toml",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "ally-formats"
+version = "0.1.0"
+
+[[package]]
+name = "ally-game"
+version = "0.1.0"
+dependencies = [
+ "memchr",
+ "thiserror",
+ "tracing",
+ "ally-core",
+ "ally-formats",
+ "ally-loader",
+ "windows-sys",
+ "zlib-rs",
+]
+
+[[package]]
+name = "ally-gpu"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "tempfile",
+ "tracing",
+ "ally-formats",
+ "ally-pipeline",
+ "ally-shader",
+ "windows",
+ "windows-sys",
+ "zlib-rs",
+]
+
+[[package]]
+name = "ally-hle"
+version = "0.1.0"
+dependencies = [
+ "opus-pure",
+ "tempfile",
+ "tracing",
+ "ally-core",
+ "ally-formats",
+ "ally-gpu",
+ "ally-loader",
+ "ally-pe",
+ "windows",
+ "windows-core",
+ "windows-sys",
+ "zlib-rs",
+]
+
+[[package]]
+name = "ally-loader"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "tempfile",
+ "thiserror",
+ "tracing",
+ "ally-core",
+ "ally-pe",
+ "windows-sys",
+]
+
+[[package]]
+name = "ally-pe"
+version = "0.1.0"
+dependencies = [
+ "object",
+ "thiserror",
+]
+
+[[package]]
+name = "ally-pipeline"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "tempfile",
+ "tracing",
+ "ally-core",
+]
+
+[[package]]
+name = "ally-shader"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "thiserror",
+ "windows",
+ "windows-sys",
+ "zlib-rs",
+]
+
+[[package]]
 name = "walkdir"
 version = "2.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -896,7 +902,7 @@ checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 
 [[package]]
 name = "xtask"
-version = "0.1.35"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",

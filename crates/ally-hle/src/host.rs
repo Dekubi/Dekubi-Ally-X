@@ -1,6 +1,3 @@
-// Adapted from victory-fork (https://github.com/fxceless/victory-fork, commit 9376fd6 + 106 VIctory fixes), a fork of
-// VIctory (https://github.com/Marvisak/VIctory). GPL-3.0-or-later, by Marvisak, fxceless
-// and contributors. Renamed for Dekubi X.
 //! Pass-through to the host's own implementation of shared APIs.
 
 use ally_pe::ImportSymbol;
@@ -61,6 +58,12 @@ impl Default for HostPolicy {
     }
 }
 
+/// True if `dll` is a plain file name with no path separators, drive/stream
+/// colons, NUL bytes, or `.`/`..` traversal segments.
+pub(crate) fn is_bare_dll_name(dll: &str) -> bool {
+    !dll.is_empty() && dll != "." && dll != ".." && !dll.contains(['\\', '/', ':', '\0'])
+}
+
 impl HostPolicy {
     /// No pass-through at all: shows the full surface a title needs.
     pub fn none() -> Self {
@@ -68,6 +71,9 @@ impl HostPolicy {
     }
 
     pub fn allows(&self, dll: &str) -> bool {
+        if !is_bare_dll_name(dll) {
+            return false;
+        }
         let dll = dll.to_ascii_lowercase();
         self.allow
             .iter()
@@ -81,7 +87,23 @@ impl HostPolicy {
         if !self.allows(dll) {
             return None;
         }
-        imp::resolve(dll, symbol)
+        let address = imp::resolve(dll, symbol)?;
+        // The title's copies of memory look where they write.
+        #[cfg(windows)]
+        if let ImportSymbol::Name { name, .. } = symbol {
+            let ours = ally_gpu::titlewrite::import(name, address);
+            // Descriptor heap hooks: copies into the hooked view heap go through our view.
+            let ours = ally_gpu::heap_hooks::import(name, ours);
+            if ours != address {
+                return Some(ours);
+            }
+        }
+        // With a timeline asked for, what threads wait with is wrapped.
+        #[cfg(all(windows, feature = "diagnostics"))]
+        if let ImportSymbol::Name { name, .. } = symbol {
+            return Some(ally_gpu::timeline::import(name, address));
+        }
+        Some(address)
     }
 }
 
@@ -124,6 +146,9 @@ mod imp {
     }
 
     fn module(dll: &str) -> Option<usize> {
+        if !super::is_bare_dll_name(dll) {
+            return None;
+        }
         let key = dll.to_ascii_lowercase();
         let cache = || MODULES.lock().unwrap_or_else(|e| e.into_inner());
         let cached = cache().get(&key).copied();

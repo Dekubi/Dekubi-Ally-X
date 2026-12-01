@@ -1,6 +1,3 @@
-// Adapted from victory-fork (https://github.com/fxceless/victory-fork, commit 9376fd6 + 106 VIctory fixes), a fork of
-// VIctory (https://github.com/Marvisak/VIctory). GPL-3.0-or-later, by Marvisak, fxceless
-// and contributors. Renamed for Dekubi X.
 //! Which console the title runs on. Titles pick settings (resolution,
 //! memory budgets) by it, so the user chooses; Series X unless told.
 
@@ -16,6 +13,15 @@ pub enum Console {
 }
 
 impl Console {
+    /// The GPU's pipes and packers, which the addresses of the XOR swizzle
+    /// modes depend on.
+    pub fn pipes(self) -> ally_formats::texture::PipeConfig {
+        match self {
+            Console::SeriesX => ally_formats::texture::PipeConfig::Pipes32Packers8,
+            Console::SeriesS => ally_formats::texture::PipeConfig::Pipes8Packers4,
+        }
+    }
+
     /// Title memory in bytes: (GPU-optimal, standard). Series X in the
     /// advanced configuration; Series S has one range, counted as standard
     /// (7,776 MiB, the published console-mode figure).

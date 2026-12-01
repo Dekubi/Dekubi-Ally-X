@@ -1,6 +1,3 @@
-// Adapted from victory-fork (https://github.com/fxceless/victory-fork, commit 9376fd6 + 106 VIctory fixes), a fork of
-// VIctory (https://github.com/Marvisak/VIctory). GPL-3.0-or-later, by Marvisak, fxceless
-// and contributors. Renamed for Dekubi X.
 //! Thread notices for title images. The prepared copies have no entry point
 //! and no TLS callbacks, so the Windows loader tells them nothing when a
 //! thread starts or ends. Our own TLS callback, which Windows calls on every
@@ -87,6 +84,11 @@ const DETACH_DEADLINE: Duration = Duration::from_secs(5);
 /// `DLL_PROCESS_DETACH`, DLLs in reverse initialisation order, then the
 /// exe's TLS callbacks; then the CRT ends the process.
 extern "C" fn detach_all() {
+    // The first call (the CRT's exit or the HLE's ExitProcess) does the
+    // work; a later one must not end threads or detach images twice.
+    if EXITING.swap(true, Ordering::SeqCst) {
+        return;
+    }
     let attached: Vec<_> = images()
         .iter_mut()
         .filter(|m| m.attached)
@@ -101,7 +103,6 @@ extern "C" fn detach_all() {
         images = dlls.len() + exes.len(),
         "process exit: ending other threads, detaching title images"
     );
-    EXITING.store(true, Ordering::SeqCst);
     // As on Windows, a lock a thread held when it ended stays taken; detach
     // code that waits for one would hang the exit. The watchdog runs before
     // the other threads end: a thread that ends can hold the heap lock or
@@ -144,6 +145,16 @@ extern "C" fn detach_all() {
     }
 }
 
+/// Sends the process-detach notices detach_all sends, from an exit path that
+/// does not run the CRT's atexit functions (the HLE's ExitProcess): title
+/// images are mapped from prepared copies with no entry point and no TLS
+/// callbacks, so the OS loader tells them nothing, and this is the only path
+/// that can. The first call (from here or the CRT) does the work; later ones
+/// return.
+pub fn exit_notices() {
+    detach_all();
+}
+
 /// Ends this process when the title images do not detach in time. It does
 /// not use the heap or any lock: a thread that ended can hold them.
 fn end_process() {
@@ -167,8 +178,8 @@ fn end_other_threads(keep: &[u32]) {
         CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
     };
     use windows_sys::Win32::System::Threading::{
-        GetCurrentProcessId, GetCurrentThreadId, OpenThread, THREAD_QUERY_INFORMATION,
-        THREAD_TERMINATE, TerminateThread,
+        GetCurrentProcessId, GetCurrentThreadId, OpenThread, THREAD_TERMINATE, TerminateThread,
+        THREAD_QUERY_INFORMATION,
     };
     // SAFETY: plain queries of the calling process and thread.
     let (process, me) = unsafe { (GetCurrentProcessId(), GetCurrentThreadId()) };
@@ -326,10 +337,7 @@ impl OwnTls {
 /// title callbacks.
 fn started_by_rust() -> bool {
     // SAFETY: the calling thread's pseudo handle.
-    starts_in(
-        unsafe { windows_sys::Win32::System::Threading::GetCurrentThread() },
-        c"",
-    )
+    starts_in(unsafe { windows_sys::Win32::System::Threading::GetCurrentThread() }, c"")
 }
 
 /// Whether `thread`'s start routine lies in the module named `module`

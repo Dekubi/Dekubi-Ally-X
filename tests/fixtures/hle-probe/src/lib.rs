@@ -1,6 +1,3 @@
-// Adapted from victory-fork (https://github.com/fxceless/victory-fork, commit 9376fd6 + 106 VIctory fixes), a fork of
-// VIctory (https://github.com/Marvisak/VIctory). GPL-3.0-or-later, by Marvisak, fxceless
-// and contributors. Renamed for Dekubi X.
 //! A stand-in for a title, written by us. It imports from DLLs that do not
 //! exist on a PC, which is exactly the situation ally-loader handles.
 //! Loaded normally, this DLL would fail with "module not found".

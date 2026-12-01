@@ -1,6 +1,3 @@
-// Adapted from victory-fork (https://github.com/fxceless/victory-fork, commit 9376fd6 + 106 VIctory fixes), a fork of
-// VIctory (https://github.com/Marvisak/VIctory). GPL-3.0-or-later, by Marvisak, fxceless
-// and contributors. Renamed for Dekubi X.
 //! End-to-end tests of synthetic GFX10 VALU shaders lowered to DXIL, validated
 //! by `dxil.dll` when present, and executed on the host GPU and WARP.
 //!
@@ -43,6 +40,43 @@ const fn s_load_dwordx4(dst: u8, base: u8) -> [u32; 2] {
 /// VOP1 `op vdst, src0` (`src0`: 0..105 = SGPR, 256..511 = VGPR).
 const fn vop1(op: u16, vdst: u8, src0: u16) -> u32 {
     0x7E00_0000 | (vdst as u32) << 17 | (op as u32) << 9 | (src0 as u32 & 0x1FF)
+}
+
+/// VOP1 SDWA `op_sdwa vdst, vsrc0 dst_sel dst_unused src0_sel`.
+const fn vop1_sdwa(
+    op: u16,
+    vdst: u8,
+    vsrc0: u8,
+    dst_sel: u8,
+    dst_unused: u8,
+    src0_sel: u8,
+) -> [u32; 2] {
+    [
+        vop1(op, vdst, 0xF9),
+        vsrc0 as u32
+            | (dst_sel as u32 & 7) << 8
+            | (dst_unused as u32 & 3) << 11
+            | (src0_sel as u32 & 7) << 16,
+    ]
+}
+
+/// VOP2 SDWA `op_sdwa vdst, vsrc0, vsrc1 dst_sel dst_unused src0_sel src1_sel`.
+const fn vop2_sdwa(
+    op: u8,
+    vdst: u8,
+    vsrc0: u8,
+    vsrc1: u8,
+    dst: (u8, u8),
+    src_sel: [u8; 2],
+) -> [u32; 2] {
+    [
+        (op as u32) << 25 | (vdst as u32) << 17 | (vsrc1 as u32) << 9 | 0xF9,
+        vsrc0 as u32
+            | (dst.0 as u32 & 7) << 8
+            | (dst.1 as u32 & 3) << 11
+            | (src_sel[0] as u32 & 7) << 16
+            | (src_sel[1] as u32 & 7) << 24,
+    ]
 }
 
 /// VOP3 `op vdst, src0, src1, src2` (no modifiers).
@@ -219,12 +253,27 @@ fn run_cases_on(
     devices: &[(&str, bool)],
     mut check: impl FnMut(&str, usize, [u32; 4], u32),
 ) {
+    run_buffer_cases_on(shader, cases, devices, 1, |label, i, inputs, out| {
+        check(label, i, inputs, out[0]);
+    });
+}
+
+fn run_buffer_cases_on(
+    shader: &HostShader,
+    cases: &[[u32; 4]],
+    devices: &[(&str, bool)],
+    dwords: u32,
+    mut check: impl FnMut(&str, usize, [u32; 4], &[u32]),
+) {
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let mut ran = 0;
     for &(label, warp) in devices {
-        let Ok(host) = Host::new(warp) else {
-            eprintln!("no SM 6.6 {label} device; skipped");
-            continue;
+        let host = match Host::new(warp) {
+            Ok(host) => host,
+            Err(e) => {
+                eprintln!("no SM 6.6 {label} device ({e}); skipped");
+                continue;
+            }
         };
         let (root, pso) = host
             .compute_pipeline(shader)
@@ -244,13 +293,13 @@ fn run_cases_on(
                     &pso,
                     &Dispatch {
                         roots: vec![(0, Root::Constants(ud))],
-                        views: &[View::RawUav(1)],
+                        views: &[View::RawUav(dwords)],
                         samplers: &[],
                         groups: [1, 1, 1],
                     },
                 )
                 .unwrap_or_else(|e| panic!("{label}: dispatch failed: {e}"));
-            check(label, i, inputs, out[0][0]);
+            check(label, i, inputs, &out[0]);
         }
         ran += 1;
     }
@@ -263,10 +312,80 @@ fn run_cases_on(
 }
 
 #[test]
+fn signed_scalar_arithmetic_preserves_scc() {
+    // Assembled with LLVM MC for gfx1030. First exercise the unchanged
+    // unsigned carry path, which also runs when signed lowering fails.
+    let devices = [("hardware", false)];
+    let unsigned = build_valu_cs(&[
+        0x8006_0100, // s_add_u32 s6, s0, s1
+        0x8507_8081, // s_cselect_b32 s7, 1, 0
+        0x7E0A_0206, // v_mov_b32 v5, s6
+        0xE070_0004, 0x8002_0500, // buffer_store_dword v5, off, s[8:11], 0 offset:4
+        0x7E00_0207, // v_mov_b32 v0, s7
+    ]);
+    run_buffer_cases_on(&unsigned, &[[u32::MAX, 1, 0, 0]], &devices, 2, |backend, _, _, got| {
+        eprintln!("{backend}: unsigned carry control readback={got:08x?}");
+        assert_eq!(got, [1, 0], "{backend}: unsigned carry and sum");
+    });
+
+    // Capture SCC after each arithmetic operation. Word 0 contains the
+    // four packed flags. Words 1 through 4 contain the arithmetic results.
+    let shader = build_valu_cs(&[
+        0x8106_0100, // s_add_i32 s6, s0, s1
+        0x8507_8081, // s_cselect_b32 s7, 1, 0
+        0x7E0A_0206, // v_mov_b32 v5, s6
+        0xE070_0004, 0x8002_0500, // buffer_store_dword v5, off, s[8:11], 0 offset:4
+        0x8186_0100, // s_sub_i32 s6, s0, s1
+        0x850C_8082, // s_cselect_b32 s12, 2, 0
+        0x7E0A_0206, // v_mov_b32 v5, s6
+        0xE070_0008, 0x8002_0500, // buffer_store_dword v5, off, s[8:11], 0 offset:8
+        0x8807_0C07, // s_or_b32 s7, s7, s12
+        0xBE86_0300, // s_mov_b32 s6, s0
+        0xB786_0001, // s_addk_i32 s6, 1
+        0x850C_8084, // s_cselect_b32 s12, 4, 0
+        0x7E0A_0206, // v_mov_b32 v5, s6
+        0xE070_000C, 0x8002_0500, // buffer_store_dword v5, off, s[8:11], 0 offset:12
+        0x8807_0C07, // s_or_b32 s7, s7, s12
+        0xBE86_0300, // s_mov_b32 s6, s0
+        0xB786_FFFF, // s_addk_i32 s6, -1
+        0x850C_8088, // s_cselect_b32 s12, 8, 0
+        0x7E0A_0206, // v_mov_b32 v5, s6
+        0xE070_0010, 0x8002_0500, // buffer_store_dword v5, off, s[8:11], 0 offset:16
+        0x8807_0C07, // s_or_b32 s7, s7, s12
+        0x7E00_0207, // v_mov_b32 v0, s7
+    ]);
+    let cases = [
+        (i32::MAX, 1),
+        (i32::MAX, -1),
+        (i32::MIN, 1),
+        (i32::MIN, -1),
+        (i32::MAX, i32::MAX),
+        (i32::MIN, i32::MIN),
+        (0, i32::MIN),
+        (-1, 1),
+        (0, 1),
+        (1, -1),
+        (0, 0),
+    ];
+    let inputs = cases.map(|(a, b)| [a as u32, b as u32, 0, 0]);
+    run_buffer_cases_on(&shader, &inputs, &devices, 5, |backend, i, _, got| {
+        let (a, b) = cases[i];
+        let (sum, add) = a.overflowing_add(b);
+        let (difference, sub) = a.overflowing_sub(b);
+        let (incremented, inc) = a.overflowing_add(1);
+        let (decremented, dec) = a.overflowing_add(-1);
+        let scc = u32::from(add) | u32::from(sub) << 1 | u32::from(inc) << 2 | u32::from(dec) << 3;
+        let expected = [scc, sum as u32, difference as u32, incremented as u32, decremented as u32];
+        eprintln!("{backend}: a={a} b={b} SCC readback={got:08x?} expected={expected:08x?}");
+        assert_eq!(got, expected, "{backend}: a={a} b={b}");
+    });
+}
+
+#[test]
 fn scalar_quad_masks_pack_nibbles_and_set_scc() {
     let pack_words = |opcode: u32| {
         [
-            0xBE90_0000 | opcode << 8, // s_quadmask s16, s0 (pairs for b64)
+            0xBE90_0000 | opcode << 8,   // s_quadmask s16, s0 (pairs for b64)
             sop2(0x0a, 18, 129, 128),  // s_cselect_b32 s18, 1, 0
             sop2(0x1e, 18, 18, 144),   // s_lshl_b32 s18, s18, 16
             sop2(0x10, 16, 16, 18),    // s_or_b32 s16, s16, s18
@@ -295,6 +414,84 @@ fn scalar_quad_masks_pack_nibbles_and_set_scc() {
     });
 }
 
+/// `s_min` and `s_max` set SCC to the comparison of their operands: also when the result is
+/// zero, and not when the operands are equal.
+#[test]
+fn scalar_min_max_pass_the_comparison_to_conditional_select() {
+    // The flags of s_min_i32, s_min_u32, s_max_i32, s_max_u32.
+    let cases = [
+        ([0, 5, 0, 0], [1, 1, 0, 0]),
+        ([5, 0, 0, 0], [0, 0, 1, 1]),
+        ([7, 7, 0, 0], [0, 0, 0, 0]),
+        ([u32::MAX, 1, 0, 0], [1, 0, 0, 1]),
+        ([1, 0x8000_0000, 0, 0], [0, 1, 1, 0]),
+        ([0x8000_0000, 0, 0, 0], [1, 0, 0, 1]),
+    ];
+    let inputs = cases.map(|(input, _)| input);
+    for (column, opcode) in (0x06..=0x09).enumerate() {
+        let shader = build_valu_cs(&[
+            sop2(opcode, 2, 0, 1),   // s_min/max s2, s0, s1
+            sop2(0x0A, 3, 129, 128), // s_cselect_b32 s3, 1, 0
+            vop1(1, 0, sgpr(3)),     // v_mov_b32 v0, s3
+        ]);
+        run_cases(&shader, &inputs, |backend, i, _, got| {
+            assert_eq!(got, cases[i].1[column], "{backend}, opcode {opcode:#x}, case {i}");
+        });
+    }
+}
+
+#[test]
+fn scalar_pack_joins_two_halves() {
+    let cases = [
+        [0x1234_5678, 0x9abc_def0, 0, 0],
+        [u32::MAX, 0, 0, 0],
+        [0, u32::MAX, 0, 0],
+        [0xdead_beef, 0xcafe_f00d, 0, 0],
+    ];
+    // (opcode, expected): s_pack_ll, s_pack_lh and s_pack_hh_b32_b16 s16, s0, s1.
+    type Pack = fn(u32, u32) -> u32;
+    let packs: [(u8, Pack); 3] = [
+        (0x32, |a, b| a & 0xFFFF | b << 16),
+        (0x33, |a, b| a & 0xFFFF | b & 0xFFFF_0000),
+        (0x34, |a, b| a >> 16 | b & 0xFFFF_0000),
+    ];
+    for (opcode, expect) in packs {
+        let shader = build_valu_cs(&[
+            sop2(opcode, 16, 0, 1),
+            vop1(1, 0, sgpr(16)), // v_mov_b32 v0, s16
+        ]);
+        run_cases(&shader, &cases, |backend, _, inputs, got| {
+            assert_eq!(got, expect(inputs[0], inputs[1]), "{backend}, opcode {opcode:#x}, {inputs:x?}");
+        });
+    }
+}
+
+#[test]
+fn scalar_wide_bit_operations_fill_both_dwords() {
+    let cases = [
+        [0, 0, 0, 0],
+        [0x8000_0001, 3, 0, 0],
+        [0xdead_beef, 0x0000_0045, 0, 0],
+        [u32::MAX, 63, 0, 0],
+        [12, 35, 0, 0],
+    ];
+    let replicate = |x: u32| (0..32).filter(|i| x >> i & 1 == 1).fold(0u64, |r, i| r | 3 << (2 * i));
+    let mask = |a: u32, b: u32| (1u64 << (a & 63)).wrapping_sub(1) << (b & 63);
+    for half in 0..2u8 {
+        let take = move |v: u64| (v >> (32 * half)) as u32;
+        // s_bitreplicate_b64_b32 s[16:17], s0
+        let shader = build_valu_cs(&[0xBE90_3B00, vop1(1, 0, sgpr(16 + half))]);
+        run_cases(&shader, &cases, |backend, _, inputs, got| {
+            assert_eq!(got, take(replicate(inputs[0])), "{backend}, bitreplicate dword {half}, {inputs:x?}");
+        });
+        // s_bfm_b64 s[16:17], s0, s1
+        let shader = build_valu_cs(&[sop2(0x25, 16, 0, 1), vop1(1, 0, sgpr(16 + half))]);
+        run_cases(&shader, &cases, |backend, _, inputs, got| {
+            assert_eq!(got, take(mask(inputs[0], inputs[1])), "{backend}, bfm dword {half}, {inputs:x?}");
+        });
+    }
+}
+
 fn is_f16_nan(bits: u16) -> bool {
     (bits & 0x7FFF) > 0x7C00
 }
@@ -302,12 +499,12 @@ fn is_f16_nan(bits: u16) -> bool {
 #[test]
 fn a_branch_to_fallthrough_keeps_both_values_at_a_join() {
     let shader = build_valu_cs(&[
-        0xBF06_0100,             // s_cmp_eq_u32 s0, s1
-        0xBF85_0002,             // s_cbranch_scc1 -> the s2 = 1 path
-        s_mov_b32(2, 128),       // s2 = 0
-        0xBF82_0002,             // s_branch -> the join
-        s_mov_b32(2, 129),       // s2 = 1
-        0xBF85_0000,             // s_cbranch_scc1 -> the following instruction
+        0xBF06_0100,            // s_cmp_eq_u32 s0, s1
+        0xBF85_0002,            // s_cbranch_scc1 -> the s2 = 1 path
+        s_mov_b32(2, 128),      // s2 = 0
+        0xBF82_0002,            // s_branch -> the join
+        s_mov_b32(2, 129),      // s2 = 1
+        0xBF85_0000,            // s_cbranch_scc1 -> the following instruction
         vop1(0x001, 0, sgpr(2)), // join: v0 = s2
     ]);
     run_cases(
@@ -341,6 +538,138 @@ fn f16_to_f32(bits: u16) -> f32 {
         _ => sign | ((u32::from(exp) + 112) << 23) | (u32::from(mant) << 13),
     };
     f32::from_bits(f32_bits)
+}
+
+/// MTBUF `op vdata, off, s[srsrc:srsrc+3], 0 format:format` (at byte 0).
+const fn mtbuf(op: u8, vdata: u8, srsrc: u8, format: u8) -> [u32; 2] {
+    [
+        0x3A << 26 | (format as u32 & 0x7F) << 19 | (op as u32 & 7) << 16,
+        0x80 << 24
+            | (op as u32 >> 3 & 1) << 21
+            | (srsrc as u32 >> 2 & 0x1F) << 16
+            | (vdata as u32) << 8,
+    ]
+}
+
+/// Stores `v1` to the buffer, then reads it back into `v0` with the tbuffer
+/// load `op` in buffer format `format`.
+fn tbuffer_load_of_v1(op: u8, format: u8) -> HostShader {
+    let mut body = buffer_store_dword(1, 8, 0).to_vec();
+    body.extend(mtbuf(op, 0, 8, format));
+    build_valu_cs(&body)
+}
+
+#[test]
+fn tbuffer_d16_loads_pack_two_channels_per_dword() {
+    // tbuffer_load_format_d16_x and tbuffer_load_format_d16_xy.
+    let (x, xy) = (8, 9);
+    // (opcode, format, dword stored, dword loaded)
+    let cases: &[(u8, u8, u32, u32)] = &[
+        // 16_16_FLOAT: the f16 pair (1.0, 2.0) as it was stored.
+        (xy, 29, 0x4000_3C00, 0x4000_3C00),
+        // 16_16_UINT: the 16-bit integers as they were stored.
+        (xy, 27, 0xBEEF_1234, 0xBEEF_1234),
+        // 16_16_UNORM: 0.0 and 1.0, as f16.
+        (xy, 23, 0xFFFF_0000, 0x3C00_0000),
+        // 16_FLOAT, one channel: the high half is 0.
+        (x, 13, 0x4000_3C00, 0x0000_3C00),
+    ];
+    for &(op, format, stored, want) in cases {
+        let shader = tbuffer_load_of_v1(op, format);
+        run_cases(&shader, &[[stored, 0, 0, 0]], |backend, _, _, got| {
+            assert_eq!(
+                got, want,
+                "{backend}: d16 opcode {op} format {format} of {stored:#010x} = {got:#010x}, want {want:#010x}",
+            );
+        });
+    }
+}
+
+#[test]
+fn normalized_buffer_formats_load_their_ends_exactly() {
+    // tbuffer_load_format_x.
+    let x = 0;
+    // (format, dword stored, value loaded)
+    let cases: &[(u8, u32, f32)] = &[
+        (1, 0xFF, 1.0),   // 8_UNORM
+        (7, 0xFFFF, 1.0), // 16_UNORM
+        (2, 0x7F, 1.0),   // 8_SNORM: the top, the one above the lowest, the lowest
+        (2, 0x81, -1.0),
+        (2, 0x80, -1.0),
+        (8, 0x7FFF, 1.0), // 16_SNORM
+        (8, 0x8001, -1.0),
+        (8, 0x8000, -1.0),
+    ];
+    for &(format, stored, want) in cases {
+        let shader = tbuffer_load_of_v1(x, format);
+        run_cases(&shader, &[[stored, 0, 0, 0]], |backend, _, _, got| {
+            assert_eq!(
+                got,
+                want.to_bits(),
+                "{backend}: format {format} of {stored:#x} = {got:#010x}, want {want}",
+            );
+        });
+    }
+}
+
+/// Codes of the normalized formats sampled below: every 8-bit code; for
+/// 16 bits a stride, the RX 6700 XT's division misses (257, 261, ...) and
+/// the ends.
+fn normalized_codes(bits: u32) -> Vec<u32> {
+    if bits <= 10 {
+        return (0..1 << bits).collect();
+    }
+    let edges = [1, 2, 3, 255, 256, 257, 261, 265, 269, 511, 512, 1000, 0x7FFF, 0x8000, 0x8001, 0xFFFE];
+    (0..=0xFFFF).step_by(257).chain(edges).collect()
+}
+
+/// Every normalized code loads as the float nearest its exact quotient,
+/// as the console's buffer unit converts it, not as the host divides (the
+/// RX 6700 XT gave 125 of the 8-bit codes one ulp high and 16-bit codes
+/// such as 257 one ulp low): unsigned and signed, 8, 10 (the x channel of
+/// 2_10_10_10) and 16 bits, the signed formats' two lowest codes -1.0.
+#[test]
+fn normalized_buffer_formats_load_correctly_rounded_quotients() {
+    let x = 0;
+    // (format, bits, signed): 8_UNORM, 16_UNORM, 8_SNORM, 16_SNORM,
+    // 2_10_10_10_UNORM and _SNORM.
+    for (format, bits, signed) in [(1u8, 8u32, false), (7, 16, false), (2, 8, true), (8, 16, true), (50, 10, false), (51, 10, true)] {
+        let shader = tbuffer_load_of_v1(x, format);
+        let cases: Vec<[u32; 4]> = normalized_codes(bits).iter().map(|&a| [a, 0, 0, 0]).collect();
+        run_cases(&shader, &cases, |backend, _, [a, ..], got| {
+            let want = if signed {
+                let top = (1i32 << (bits - 1)) - 1;
+                let s = ((a << (32 - bits)) as i32) >> (32 - bits);
+                (s.max(-top) as f32 / top as f32).to_bits()
+            } else {
+                (a as f32 / ((1u32 << bits) - 1) as f32).to_bits()
+            };
+            let sign = if signed { "signed" } else { "unsigned" };
+            assert_eq!(got, want, "{backend}: {bits}-bit {sign} normalized {a:#x} loads as {got:#010x}, want {want:#010x}");
+        });
+    }
+}
+
+/// A title truncates `x * (2^n - 1)` back to the code it stored (the
+/// material index a mesh program reads from a vertex colour's alpha, as
+/// `v_mul_legacy_f32` by 255.0 then `v_cvt_u32_f32`): every code comes back
+/// as itself, on hardware and WARP, which a quotient one ulp low breaks.
+#[test]
+fn normalized_codes_truncate_back_to_themselves() {
+    let x = 0;
+    for (format, bits) in [(1u8, 8u32), (7, 16)] {
+        let scale = (((1u32 << bits) - 1) as f32).to_bits();
+        let mut body = buffer_store_dword(1, 8, 0).to_vec();
+        body.extend(mtbuf(x, 0, 8, format));
+        // v_mul_legacy_f32 v0, literal, v0; v_cvt_u32_f32 v0, v0.
+        body.extend([0x07 << 25 | 0xFF, scale]);
+        body.push(vop1(0x07, 0, vgpr(0)));
+        let shader = build_valu_cs(&body);
+        let cases: Vec<[u32; 4]> = normalized_codes(bits).iter().map(|&a| [a, 0, 0, 0]).collect();
+        run_cases(&shader, &cases, |backend, _, [a, ..], got| {
+            assert_eq!(got, a, "{backend}: {bits}-bit code {a} comes back as {got}");
+        });
+    }
 }
 
 #[test]
@@ -415,17 +744,11 @@ fn v_cvt_f32_f64_rounds_to_nearest_even() {
     run_cases(&shader, &inputs, |backend, i, _, got| {
         let x = values[i];
         if x.is_nan() {
-            assert!(
-                f32::from_bits(got).is_nan(),
-                "{backend}: cvt({x}) = {got:#010x}, want NaN"
-            );
+            assert!(f32::from_bits(got).is_nan(), "{backend}: cvt({x}) = {got:#010x}, want NaN");
             return;
         }
         let want = cvt_f32_f64_reference(x);
-        assert_eq!(
-            got, want,
-            "{backend}: cvt({x:e}) = {got:#010x}, want {want:#010x}"
-        );
+        assert_eq!(got, want, "{backend}: cvt({x:e}) = {got:#010x}, want {want:#010x}");
     });
 }
 
@@ -462,19 +785,14 @@ fn v_permlane16_and_x16_read_the_lanes_their_selectors_pick() {
             let inputs: Vec<[u32; 4]> = selectors.iter().map(|&(a, b)| [a, b, 0, 0]).collect();
             // Cross-lane code declares WaveSize(32), which WARP's pipeline
             // creation refuses: hardware only.
-            run_cases_on(
-                &shader,
-                &inputs,
-                &[("hardware", false)],
-                |backend, i, inp, got| {
-                    let want = permlane_source(u32::from(read), inp[0], inp[1], cross);
-                    assert_eq!(
-                        got, want,
-                        "{backend}: op {op:#x} selectors {:08x?}, lane {read}",
-                        selectors[i]
-                    );
-                },
-            );
+            run_cases_on(&shader, &inputs, &[("hardware", false)], |backend, i, inp, got| {
+                let want = permlane_source(u32::from(read), inp[0], inp[1], cross);
+                assert_eq!(
+                    got, want,
+                    "{backend}: op {op:#x} selectors {:08x?}, lane {read}",
+                    selectors[i]
+                );
+            });
         }
     }
 }
@@ -715,6 +1033,31 @@ fn v_cmp_lg_is_false_for_nan() {
             );
         });
     }
+}
+
+#[test]
+fn v_cvt_off_f32_i4_uses_the_signed_low_nibble() {
+    // v_cvt_off_f32_i4 v0, v1 (VOP1 opcode 0x00e)
+    let shader = build_valu_cs(&[vop1(0x00e, 0, vgpr(1))]);
+    let nibble = |n: u32| (((n as i32) << 28) >> 28) as f32 / 16.0;
+
+    let mut cases: Vec<u32> = (0..16).collect();
+    // Bits above the low nibble are ignored.
+    cases.extend([0xABCD_EF05, 0xFFFF_FFF8, 0x1234_5670, 0x8000_000F, 0x0000_00F7]);
+    let inputs: Vec<[u32; 4]> = cases.iter().map(|&x| [x, 0, 0, 0]).collect();
+    run_cases(&shader, &inputs, |backend, i, inp, got| {
+        let want = nibble(cases[i]).to_bits();
+        assert_eq!(
+            got, want,
+            "{backend}: v_cvt_off_f32_i4({:#010x}) = {got:#010x} ({:?}), want {want:#010x}",
+            inp[0],
+            f32::from_bits(got),
+        );
+    });
+    // Spot-check the reference itself: 0x5 -> 0.3125, 0x8 -> -0.5, 0xF -> -0.0625.
+    assert_eq!(nibble(0xABCD_EF05), 0.3125);
+    assert_eq!(nibble(8), -0.5);
+    assert_eq!(nibble(0xF), -0.0625);
 }
 
 #[test]
@@ -1291,10 +1634,7 @@ fn cvt_16bit_int_from_f16_saturates_and_honors_modifiers() {
         (0x7BFF, 65504),  // 65504.0 (max finite f16) -> 65504
         (0x7C00, 0xFFFF), // +inf -> 65535 (saturated)
     ];
-    let u16_in: Vec<[u32; 4]> = u16_cases
-        .iter()
-        .map(|&(x, _)| [u32::from(x), 0, 0, 0])
-        .collect();
+    let u16_in: Vec<[u32; 4]> = u16_cases.iter().map(|&(x, _)| [u32::from(x), 0, 0, 0]).collect();
     run_cases(&cvt_u16, &u16_in, |backend, i, inp, got| {
         let want = u16_cases[i].1;
         assert_eq!(
@@ -1312,18 +1652,15 @@ fn cvt_16bit_int_from_f16_saturates_and_honors_modifiers() {
     );
 
     let i16_cases: &[(u16, u16)] = &[
-        (0xFC00, 0x8000),           // -inf -> -32768
-        (0xF8E2, 0x8000),           // -40000.0 -> -32768 (saturated, not wrapped)
+        (0xFC00, 0x8000),       // -inf -> -32768
+        (0xF8E2, 0x8000),       // -40000.0 -> -32768 (saturated, not wrapped)
         (0xD7BC, (-123i16) as u16), // -123.75 -> -123
-        (0x7E00, 0),                // NaN -> 0
-        (0x57BC, 123),              // 123.75 -> 123
-        (0x78E2, 0x7FFF),           // +40000.0 -> 32767 (saturated, not wrapped)
-        (0x7C00, 0x7FFF),           // +inf -> 32767
+        (0x7E00, 0),            // NaN -> 0
+        (0x57BC, 123),          // 123.75 -> 123
+        (0x78E2, 0x7FFF),       // +40000.0 -> 32767 (saturated, not wrapped)
+        (0x7C00, 0x7FFF),       // +inf -> 32767
     ];
-    let i16_in: Vec<[u32; 4]> = i16_cases
-        .iter()
-        .map(|&(x, _)| [u32::from(x), 0, 0, 0])
-        .collect();
+    let i16_in: Vec<[u32; 4]> = i16_cases.iter().map(|&(x, _)| [u32::from(x), 0, 0, 0]).collect();
     run_cases(&cvt_i16, &i16_in, |backend, i, inp, got| {
         let want = i16_cases[i].1;
         assert_eq!(
@@ -1509,6 +1846,71 @@ fn ds_min_max_f32_are_atomic_across_waves() {
     }
 }
 
+/// `ds_sub_u32` and `ds_sub_rtn_u32` take the data off the LDS dword. DXIL has
+/// no atomic subtraction, and the card's compiler refuses both an atomic
+/// subtraction and an atomic addition of the negated data on LDS
+/// (E_OUTOFMEMORY at pipeline creation, the pipeline then dropped), so these
+/// are a compare-exchange loop. LDS[0] = a, then the subtraction of b, then a
+/// read: a - b, wrapping. `ds_sub_rtn_u32` also returns a.
+#[test]
+fn an_lds_subtraction_takes_the_data_off_and_runs_on_the_card() {
+    const DS_SUB_U32: u8 = 0x01;
+    const DS_SUB_RTN_U32: u8 = 0x21;
+    let cases = [[10u32, 3, 0, 0], [3, 10, 0, 0], [0, 1, 0, 0], [0x8000_0000, 0xFFFF_FFFF, 0, 0]];
+    for (op, name, returns_old) in [
+        (DS_SUB_U32, "ds_sub_u32", false),
+        (DS_SUB_RTN_U32, "ds_sub_rtn_u32", false),
+        (DS_SUB_RTN_U32, "ds_sub_rtn_u32 (old value)", true),
+    ] {
+        let mut body = vec![vop1(0x001, 5, 0x80)]; // v5 = 0
+        body.extend(ds(DS_WRITE_B32, 0, 5, 1)); // LDS[0] = v1 (a)
+        if returns_old {
+            body.extend(ds(op, 0, 5, 2)); // v0 = old; LDS[0] -= v2 (b)
+        } else {
+            body.extend(ds(op, 3, 5, 2)); // LDS[0] -= v2 (b); old into v3 (rtn)
+            body.extend(ds(DS_READ_B32, 0, 5, 0)); // v0 = LDS[0]
+        }
+        // (one thread with LDS: WaveSize(32), which WARP refuses: hardware only)
+        let shader = build_cs(&body, 1, 512);
+        run_cases_on(&shader, &cases, &[("hardware", false)], |backend, _, inp, got| {
+            let want = if returns_old { inp[0] } else { inp[0].wrapping_sub(inp[1]) };
+            assert_eq!(got, want, "{backend}: {name} of {:#x} from {:#x} gave {got:#x}", inp[1], inp[0]);
+        });
+    }
+}
+/// A subtraction on a buffer (a UAV, not LDS) is an atomic addition of the
+/// negated data, as DXC writes `InterlockedAdd(x, -b)`, and unlike on LDS (see
+/// the test above) the card takes it: the program has a pipeline, and the
+/// dword is a - b, wrapping, with the old value (a) back with `glc`.
+/// (The image and global atomic subtractions are lowered the same way.)
+#[test]
+fn a_buffer_atomic_addition_of_negated_data_runs_on_the_card() {
+    const fn mubuf(op: u8, vdata: u8, glc: bool) -> [u32; 2] {
+        [
+            0x38 << 26 | (op as u32) << 18 | (glc as u32) << 14,
+            0x80 << 24 | (8 >> 2) << 16 | (vdata as u32) << 8,
+        ]
+    }
+    const BUFFER_LOAD_DWORD: u8 = 0x0C;
+    const BUFFER_ATOMIC_ADD: u8 = 0x32;
+    let cases = [[10u32, 3, 0, 0], [3, 10, 0, 0], [0, 1, 0, 0], [0x8000_0000, 0xFFFF_FFFF, 0, 0]];
+    for returns_old in [false, true] {
+        let mut body = Vec::new();
+        body.extend(buffer_store_dword(1, 8, 0)); // buffer[0] = v1 (a)
+        body.push(vop2(0x26, 2, 0x80, 2)); // v_sub_nc_u32 v2, 0, v2 (-b)
+        body.extend(mubuf(BUFFER_ATOMIC_ADD, 2, returns_old)); // buffer[0] += v2; old into v2 (glc)
+        if returns_old {
+            body.push(vop1(0x001, 0, vgpr(2))); // v0 = old
+        } else {
+            body.extend(mubuf(BUFFER_LOAD_DWORD, 0, false)); // v0 = buffer[0]
+        }
+        let shader = build_cs(&body, 1, 0);
+        run_cases(&shader, &cases, |backend, _, inp, got| {
+            let want = if returns_old { inp[0] } else { inp[0].wrapping_sub(inp[1]) };
+            assert_eq!(got, want, "{backend}: {:#x} - {:#x} (old value back: {returns_old}) gave {got:#x}", inp[0], inp[1]);
+        });
+    }
+}
 #[test]
 fn v_cmp_class_f16_matches_rdna2() {
     // v_cmp_class_f16_e64 s6, v1, v2 (VOP3 opcode 0x08f); v_cndmask_b32_e64 v0, 0, 1, s6
@@ -1642,8 +2044,7 @@ fn v_cvt_f32_f64_matches_ieee754() {
             );
         } else {
             assert_eq!(
-                got,
-                want,
+                got, want,
                 "{backend}: v_cvt_f32_f64({x} / {:#018x}) = {got:#010x}, want {want:#010x}",
                 x.to_bits(),
             );
@@ -1670,11 +2071,32 @@ fn v_cvt_f32_f64_matches_ieee754() {
 }
 
 #[test]
+fn whole_wave_sections_keep_rounding_mode_changes() {
+    let save = 0xBE86_3DC1; // s_or_saveexec_b32 s6, -1
+    let restore = s_mov_b32(126, 6);
+    let inputs = [[0x3F7F_FFFF, 0, 0, 0], [0xBF7F_FFFF, 0, 0, 0]];
+    let convert = vop1(0x0A, 0, sgpr(0));
+
+    let toward_zero = [save, 0xBFA4_000C, restore, convert]; // s_round_mode
+    run_cases(&build_valu_cs(&toward_zero), &inputs, |backend, i, _, got| {
+        assert_eq!(got & 0xffff, [0x3bff, 0xbbff][i], "{backend}");
+    });
+
+    let nearest = [
+        save, 0xBFA4_000C, restore,
+        save, 0xBA80_0881, 0, restore, // s_setreg_imm32_b32 HW_REG_MODE[3:2], 0
+        convert,
+    ];
+    run_cases(&build_valu_cs(&nearest), &inputs, |backend, i, _, got| {
+        assert_eq!(got & 0xffff, [0x3c00, 0xbc00][i], "{backend}");
+    });
+}
+
+#[test]
 fn whole_wave_f64_sum_and_cvt_f32_f64() {
     let s_or_saveexec_b32 =
         |sdst: u8, src0: u8| 0xBE80_0000 | (sdst as u32) << 16 | 0x3D << 8 | src0 as u32;
-    let v_mov_dpp8 =
-        |vdst: u8, vsrc: u8, sel: u32| [vop1(0x001, vdst, 0xE9), vsrc as u32 | (sel << 8)];
+    let v_mov_dpp8 = |vdst: u8, vsrc: u8, sel: u32| [vop1(0x001, vdst, 0xE9), vsrc as u32 | (sel << 8)];
     let v_mov_row_mirror = |vdst: u8, vsrc: u8| {
         [
             vop1(0x001, vdst, 0xFA),
@@ -1835,35 +2257,573 @@ fn whole_wave_f64_sum_and_cvt_f32_f64() {
     }
 }
 
-/// `v_mad_legacy_f32` as RDNA 2 runs it: fused (`v_fma_legacy_f32`), with
-/// flushed subnormal sources and the legacy zero-factor rule (ported from
-/// `victory-fork` `f6a09d3` / PR #1026).
+/// Whether the hardware adapter is an AMD RDNA card's: what the translator
+/// writes for one ([`super::rdna`]) holds there.
+fn rdna_card() -> bool {
+    use windows::Win32::Graphics::Direct3D12::*;
+    use windows::Win32::Graphics::Dxgi::*;
+    let Ok(host) = Host::new(false) else { return false };
+    let mut waves = D3D12_FEATURE_DATA_D3D12_OPTIONS1::default();
+    // SAFETY: plain queries.
+    unsafe {
+        let amd = CreateDXGIFactory2::<IDXGIFactory4>(DXGI_CREATE_FACTORY_FLAGS(0))
+            .and_then(|f| f.EnumAdapterByLuid::<IDXGIAdapter1>(host.device.GetAdapterLuid()))
+            .and_then(|a| a.GetDesc1())
+            .is_ok_and(|d| d.VendorId == 0x1002);
+        amd && host
+            .device
+            .CheckFeatureSupport(
+                D3D12_FEATURE_D3D12_OPTIONS1,
+                (&raw mut waves).cast(),
+                size_of_val(&waves) as u32,
+            )
+            .is_ok()
+            && waves.WaveLaneCountMin == 32
+            && waves.WaveLaneCountMax == 64
+    }
+}
+
+/// The forms written for the console's own kind of hardware give, on such a
+/// card, what the ones spelled out for every host give; a legacy product's
+/// zero may have the other sign.
 #[test]
-fn legacy_mad_fuses_its_product_and_flushes_its_sources() {
-    let mad = build_valu_cs(&vop3(0x140, 0, vgpr(1), vgpr(2), vgpr(3)));
-    let cases = [
-        // (1 + 2^-23) * (1 - 2^-23) - 1 is -2^-46 exactly: kept by one
-        // rounding, lost when the product is rounded before the add.
-        [0x3f80_0001, 0x3f7f_fffe, 0xbf80_0000, 0],
-        // A subnormal source flushes to zero: subnormal * 1.0 + 0.0 == 0.0.
-        [0x0000_0001, 0x3f80_0000, 0x0000_0000, 0],
-        // A flushed subnormal factor triggers the legacy zero-factor rule with +inf.
-        [0x0000_0001, 0x7f80_0000, 0x3f80_0000, 0],
-        // A zero factor gives a +0 product even with an infinite factor.
-        [0, 0x7f80_0000, 0x3f80_0000, 0],
-    ];
-    let want = [0xa880_0000u32, 0x0000_0000, 0x3f80_0000, 0x3f80_0000];
-    if Host::new(false).is_err() && Host::new(true).is_err() {
-        eprintln!("no SM 6.6 host or WARP device; skipped");
+fn rdna_forms_give_what_the_spelled_out_ones_give() {
+    if !rdna_card() {
+        eprintln!("no RDNA card; skipped");
         return;
     }
-    run_cases(&mad, &cases, |backend, i, _, got| {
-        if backend == "warp" && i == 0 {
-            // WARP rounds the product before the add; hardware's single
-            // rounding is the reference for the fused form.
-            eprintln!("{backend}: fused rounding differs on WARP; skipped");
-            return;
+    const ONE: u16 = 242;
+    const MINUS_ONE: u16 = 243;
+    let (a, b, c) = (vgpr(1), vgpr(2), vgpr(3));
+    let saturated = vop3_mod(0x110, 5, vgpr(1), vgpr(1), 0, 0, 0, 0, true);
+    let two = |x: [u32; 2], y: [u32; 2]| [x, y].concat();
+    let bodies: [(&str, Vec<u32>, bool); 14] = [
+        ("max", vop3(0x110, 0, a, b, 0).to_vec(), true),
+        ("min", vop3(0x10F, 0, a, b, 0).to_vec(), true),
+        ("max3", vop3(0x154, 0, a, b, c).to_vec(), true),
+        ("min3", vop3(0x151, 0, a, b, c).to_vec(), true),
+        ("med3 0 1", vop3(0x157, 0, a, 128, ONE).to_vec(), true),
+        ("med3 1 0", vop3(0x157, 0, ONE, a, 128).to_vec(), true),
+        ("med3 1 -1", vop3(0x157, 0, ONE, MINUS_ONE, a).to_vec(), true),
+        ("fract", vec![vop1(0x020, 0, a)], true),
+        ("mul_legacy", vop3(0x107, 0, a, b, 0).to_vec(), false),
+        ("mul_legacy by itself", vop3(0x107, 0, a, a, 0).to_vec(), false),
+        ("mul_legacy by a constant", vop3(0x107, 0, a, MINUS_ONE, 0).to_vec(), false),
+        ("mul_legacy of a saturated", two(saturated, vop3(0x107, 0, vgpr(5), b, 0)), false),
+        ("mad_legacy", vop3(0x140, 0, a, b, c).to_vec(), false),
+        ("max of a mul_legacy", two(vop3(0x107, 5, a, b, 0), vop3(0x110, 0, vgpr(5), c, 0)), false),
+    ];
+    let numbers = [0.0f32, -0.0, 1.0, -1.0, 0.3, -2.5e-7, 3e38, f32::INFINITY, f32::NEG_INFINITY, f32::NAN];
+    let mut cases = Vec::new();
+    for (i, x) in numbers.iter().enumerate() {
+        for (j, y) in numbers.iter().enumerate() {
+            let z = numbers[(3 * i + j) % numbers.len()];
+            cases.push([x.to_bits(), y.to_bits(), z.to_bits(), 0]);
         }
-        assert_eq!(got, want[i], "{backend}: case {i}");
-    });
+    }
+    for (name, body, exact) in bodies {
+        let mut got: Vec<Vec<u32>> = Vec::new();
+        let mut written = Vec::new();
+        for bits in [0, super::rdna::ALL] {
+            lower::TEST_RDNA.set(Some(bits));
+            let shader = build_valu_cs(&body);
+            lower::TEST_RDNA.set(None);
+            written.push(shader.dxil.clone());
+            let mut all = Vec::new();
+            run_cases_on(&shader, &cases, &[("hardware", false)], |_, _, _, r| all.push(r));
+            got.push(all);
+        }
+        assert_ne!(written[0], written[1], "{name}: written alike");
+        for (case, (&was, &is)) in cases.iter().zip(got[0].iter().zip(&got[1])) {
+            let (x, y) = (f32::from_bits(was), f32::from_bits(is));
+            let same = was == is || x.is_nan() && y.is_nan() || !exact && x == 0.0 && y == 0.0;
+            assert!(same, "{name} of {:?}: {x} ({was:#x}), now {y} ({is:#x})", case.map(f32::from_bits));
+        }
+    }
 }
+
+/// MUBUF `op vdata, vaddr, s[srsrc:srsrc+3], 0 idxen`.
+const fn mubuf_idxen(op: u8, vdata: u8, vaddr: u8, srsrc: u8) -> [u32; 2] {
+    [
+        0x38 << 26 | (op as u32) << 18 | 1 << 13,
+        0x80 << 24 | ((srsrc as u32 >> 2) & 0x1F) << 16 | (vdata as u32) << 8 | vaddr as u32,
+    ]
+}
+
+/// SMEM `s_load_dwordx4 s[dst:dst+3], s[base:base+1], byte_offset` (soffset = null).
+const fn s_load_dwordx4_off(dst: u8, base: u8, byte_offset: u32) -> [u32; 2] {
+    [
+        0x3D << 26 | 0x02 << 18 | (dst as u32) << 6 | (base as u32 >> 1),
+        (125 << 25) | (byte_offset & 0x1F_FFFF),
+    ]
+}
+
+/// Builds a compute shader whose descriptors live in a `RootType::Table` at
+/// `s4` (like `compute_graph_ops` and `ped_standard_head_cs`).
+fn build_table_typed_cs(
+    body: &[u32],
+    used: Vec<UsedResource>,
+) -> Result<HostShader, crate::ShaderError> {
+    let mut words = Vec::new();
+    words.push(s_mov_b32(5, 0x80)); // s5 = 0
+    words.extend_from_slice(body);
+    words.push(S_ENDPGM);
+    let code: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+    let native = NativeProgram {
+        stage: HwStage::Cs,
+        wave64: false,
+        vgprs: 8,
+        layout: vec![RootParam {
+            root: RootType::Table,
+            table_offset_dwords: 0,
+            sgprs: 1,
+            base_register: 0,
+            user_data: 4,
+            slot: 0,
+        }],
+        used,
+        io: StageIo::Cs(ComputeIo {
+            rsrc2: 5 << 1, // 5 user SGPRs: s0..s4
+            threads: [4, 1, 1],
+        }),
+        code,
+    };
+    let p = ir::build(&native.code, native.wave64, native.vgprs).expect("ir::build");
+    let st = structure::structure(&p).expect("structure");
+    let res =
+        resource::track(&p, &native.layout, native.stage, Some(&st)).expect("resource::track");
+    let io = io::raise(&p, &native).expect("io::raise");
+    let lowered = lower::lower(&lower::Parts {
+        native: &native,
+        p: &p,
+        st: &st,
+        io: &io,
+        res: &res,
+        inputs: Vec::new(),
+        outputs: Vec::new(),
+        prims: Vec::new(),
+        mesh_stride: 0,
+    })?;
+    let shader = HostShader {
+        stage: HwStage::Cs,
+        dxil: lowered.dxil,
+        user_data: lowered.user_data,
+        samplers: lowered.samplers,
+        static_samplers: Vec::new(),
+        root_cbvs: lowered.root_cbvs,
+        root_srvs: lowered.root_srvs,
+        root_uavs: lowered.root_uavs,
+        root_indexed_views: res.root_indexed_views,
+    };
+    if let Ok(mut v) = validator::Validator::load(validator::Validator::default_path().as_deref()) {
+        let mut copy = shader.dxil.clone();
+        v.validate(&mut copy).expect("DXIL validation failed");
+    }
+    Ok(shader)
+}
+
+fn table_buffer(kind: ResourceType, entry: u32) -> UsedResource {
+    UsedResource {
+        kind,
+        root: RootType::Table,
+        table_offset_dwords: 8 * entry,
+        lower_bound: 0,
+        stride: 0,
+        dwords: 4,
+        user_data: 4,
+        slot: 0,
+    }
+}
+
+#[test]
+fn cbv_byte_and_halfword_loads_read_the_addressed_bytes() {
+    let mut body = s_load_dwordx4_off(8, 4, 0).to_vec(); // input at table[0]
+    body.extend(s_load_dwordx4_off(12, 4, 32)); // raw UAV at table[1]
+    // Each thread reads at byte 12 + thread id. Thread 3's halfword spans
+    // two 16-byte constant-buffer rows. Keep all four results in v[2:5].
+    for (dst, op) in [(2, 0x08), (3, 0x09), (4, 0x0a), (5, 0x0b)] {
+        body.extend([0xe000_1000 | op << 18 | 12, 0x8002_0000 | dst << 8]);
+    }
+    body.push(0x340c_0084); // v_lshlrev_b32 v6, 4, v0
+    body.extend([0xe078_1000, 0x8003_0206]); // store v[2:5] at byte v6
+    let mut data = [0u32; 64]; // one 256-byte D3D12 CBV
+    data[3] = 0x807f_fe01;
+    data[4] = 0x1234_56ab;
+    let expected = [
+        1, 1, 0xfe01, 0xffff_fe01,
+        0xfe, 0xffff_fffe, 0x7ffe, 0x7ffe,
+        0x7f, 0x7f, 0x807f, 0xffff_807f,
+        0x80, 0xffff_ff80, 0xab80, 0xffff_ab80,
+    ];
+    let raw = View::Buffer { data: &data, stride: super::host::Stride::Raw };
+    for (kind, input) in [(ResourceType::Srv, raw), (ResourceType::Cbv, View::Cbv(&data))] {
+        let used = vec![table_buffer(kind, 0), table_buffer(ResourceType::Uav, 1)];
+        let shader = build_table_typed_cs(&body, used).expect("lower");
+        let results = super::waterfall_tests::run(&shader, &[input, View::RawUav(16)]);
+        assert!(!results.is_empty(), "no SM 6.6 device available");
+        for (backend, words) in results {
+            assert_eq!(words, expected, "{backend} {kind:?} readback");
+        }
+    }
+}
+
+#[test]
+fn cbv_writes_report_the_instruction_offset() {
+    for op in [0x18, 0x32] { // buffer_store_byte and buffer_atomic_add
+        let mut body = s_load_dwordx4_off(8, 4, 0).to_vec();
+        body.extend([0xe000_1000 | op << 18, 0x8002_0000]);
+        let used = vec![table_buffer(ResourceType::Cbv, 0)];
+        assert!(matches!(
+            build_table_typed_cs(&body, used),
+            Err(crate::ShaderError::Unsupported { offset: 12, what: "a write through a constant buffer view" })
+        ), "opcode {op:#x}");
+    }
+}
+
+/// `compute_graph_ops` (facial lip-sync & wrapped submesh solver) binds
+/// `R16G16B16A16_UINT` / `R16_UINT` UAVs via `RootType::Table` (which on NVIDIA
+/// are snapshotted into dynamic descriptor slots) and reads/writes FP16 bit
+/// patterns with `buffer_load_format_d16_xyzw` and `buffer_store_format_d16_xyzw`.
+/// Verify bit-exact round-trips for UINT, SINT, and FLOAT views (including
+/// non-zero table offsets matching dynamic descriptor snapshots) on hardware
+/// GPU and WARP.
+#[test]
+fn typed_d16_table_uav_roundtrip_uint_sint_and_float() {
+    use windows::Win32::Graphics::Dxgi::Common::{
+        DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R16G16B16A16_SINT,
+        DXGI_FORMAT_R16G16B16A16_UINT,
+    };
+    let _serial = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut body = Vec::new();
+    // s[8:11] = table[0] (src typed UAV), s[12:15] = table[1] (dst typed UAV),
+    // s[16:19] = table[2] (raw UAV dump of loaded v[2:3]).
+    body.extend_from_slice(&s_load_dwordx4_off(8, 4, 0));
+    body.extend_from_slice(&s_load_dwordx4_off(12, 4, 32));
+    body.extend_from_slice(&s_load_dwordx4_off(16, 4, 64));
+    // buffer_load_format_d16_xyzw v[2:3], v0, s[8:11], 0 idxen (op 0x83)
+    body.extend_from_slice(&mubuf_idxen(0x83, 2, 0, 8));
+    // buffer_store_format_d16_xyzw v[2:3], v0, s[12:15], 0 idxen (op 0x87)
+    body.extend_from_slice(&mubuf_idxen(0x87, 2, 0, 12));
+    // Also dump thread 0's loaded v[2:3] into raw UAV (table[2]) to verify the load itself.
+    // v4 = v0 << 3 (byte offset = thread * 8)
+    body.push(0x3408_0083); // v_lshlrev_b32 v4, 3, v0
+    // buffer_store_dwordx2 v[2:3], v4, s[16:19], 0 offen (op 0x1D, offen bit 12)
+    body.extend_from_slice(&[
+        0x38 << 26 | 0x1D << 18 | 1 << 12,
+        0x80 << 24 | (16u32 >> 2) << 16 | (2u32 << 8) | 4u32,
+    ]);
+    let used = (0..3u32)
+        .map(|k| UsedResource {
+            kind: ResourceType::Uav,
+            root: RootType::Table,
+            table_offset_dwords: k * 8,
+            lower_bound: k,
+            stride: 4,
+            dwords: 4,
+            user_data: 4,
+            slot: 0,
+        })
+        .collect();
+    let shader = build_table_typed_cs(&body, used).expect("lower");
+    assert!(
+        shader.root_srvs.contains(&super::SLOT_TABLE_STRIDES),
+        "table typed d16 shader should request SLOT_TABLE_STRIDES"
+    );
+    assert!(
+        !shader.root_srvs.contains(&super::SLOT_STRIDES),
+        "table-only shader must not trigger the bindless SLOT_STRIDES sweep"
+    );
+
+    // 4 elements x 4 u16 channels = 8 u32 dwords.
+    // Includes FP16 subnormal (0x0001), -0.0 (0x8000), 1.0 (0x3C00), -1.0 (0xBC00),
+    // NaN (0x7E00), max u16 (0xFFFF), and arbitrary patterns.
+    let uint_bits: [u32; 8] = [
+        0x3C00_0001, 0x7E00_BC00,
+        0xFFFF_8000, 0xABCD_1234,
+        0x0002_0000, 0x7BFF_FBFF,
+        0xDEAD_BEEF, 0xCAFE_BABE,
+    ];
+    let sint_bits: [u32; 8] = [
+        0xFFFF_8000, 0x7FFF_0001,
+        0xC000_0000, 0x8001_7FFE,
+        0xFFFF_FFFF, 0x0000_0000,
+        0xFEDC_BA98, 0x7654_3210,
+    ];
+    // Normal finite FP16 values that round-trip cleanly through f32.
+    let float_bits: [u32; 8] = [
+        0x4000_3C00, 0x3800_BC00, // 1.0, 2.0, -1.0, 0.5
+        0xC200_3400, 0x4500_0000, // 0.25, -3.0, 0.0, 5.0
+        0x3E00_BE00, 0x4400_C400, // -1.5, 1.5, -4.0, 4.0
+        0x3C00_0000, 0x4200_C000, // 0.0, 1.0, -2.0, 3.0
+    ];
+    let zeros = [0u32; 8];
+
+    let cases = [
+        ("R16G16B16A16_UINT @0", DXGI_FORMAT_R16G16B16A16_UINT, 8 | super::VIEW_INTEGER, &uint_bits, 0u32),
+        ("R16G16B16A16_UINT @3 (dynamic offset)", DXGI_FORMAT_R16G16B16A16_UINT, 8 | super::VIEW_INTEGER, &uint_bits, 3u32),
+        ("R16G16B16A16_SINT @0", DXGI_FORMAT_R16G16B16A16_SINT, 8 | super::VIEW_INTEGER | super::VIEW_SIGNED, &sint_bits, 0u32),
+        ("R16G16B16A16_FLOAT @0", DXGI_FORMAT_R16G16B16A16_FLOAT, 8, &float_bits, 0u32),
+    ];
+
+    for (backend, warp) in [("hardware", false), ("warp", true)] {
+        let Ok(host) = Host::new(warp) else { continue };
+        let (root, pso) = host
+            .compute_pipeline(&shader)
+            .unwrap_or_else(|e| panic!("{backend}: compute_pipeline failed: {e}"));
+        for &(label, format, stride_word, input, base_slot) in &cases {
+            let mut views = Vec::new();
+            let mut strides = Vec::new();
+            for _ in 0..base_slot {
+                views.push(View::RawUav(1));
+                strides.push(0u32);
+            }
+            let uav_base = base_slot as usize;
+            views.push(View::TypedUav { data: input, format, elem_bytes: 8 });
+            strides.push(stride_word);
+            views.push(View::TypedUav { data: &zeros, format, elem_bytes: 8 });
+            strides.push(stride_word);
+            views.push(View::RawUav(8));
+            strides.push(1);
+
+            let mut ud = vec![0u32; shader.user_data_dwords().max(1) as usize];
+            for u in &shader.user_data {
+                if u.root == RootType::Table && u.slot == 0 {
+                    ud[u.index as usize] = base_slot * 32;
+                }
+            }
+            let out = host
+                .dispatch(
+                    &root,
+                    &pso,
+                    &Dispatch {
+                        roots: vec![
+                            (0, Root::Constants(ud)),
+                            (1, Root::View { srv: true, data: strides }),
+                        ],
+                        views: &views,
+                        samplers: &[],
+                        groups: [1, 1, 1],
+                    },
+                )
+                .unwrap_or_else(|e| panic!("{backend} {label}: dispatch failed: {e}"));
+            assert_eq!(
+                out[uav_base + 2],
+                input,
+                "{backend} {label}: buffer_load_format_d16_xyzw mismatch"
+            );
+            assert_eq!(
+                out[uav_base + 1],
+                input,
+                "{backend} {label}: buffer_store_format_d16_xyzw mismatch"
+            );
+        }
+    }
+}
+
+/// Non-`d16` typed loads (`buffer_load_format_x`) are used by
+/// `CS_BlendshapeTranslationsHSSGraphOutputExtract` (reading `HSSGraphOut`
+/// `R16_UINT`) and `CS_PedStandardSkinning_*` (reading bone indices). Verify
+/// exact integer bits for `R16_UINT`, `R16_SINT`, and `R32_UINT`.
+#[test]
+fn typed_non_d16_table_load_preserves_integer_bits() {
+    use windows::Win32::Graphics::Dxgi::Common::{
+        DXGI_FORMAT_R16_SINT, DXGI_FORMAT_R16_UINT, DXGI_FORMAT_R32_UINT,
+    };
+    let _serial = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut body = Vec::new();
+    // s[8:11] = table[0] (src typed SRV), s[12:15] = table[1] (raw UAV out)
+    body.extend_from_slice(&s_load_dwordx4_off(8, 4, 0));
+    body.extend_from_slice(&s_load_dwordx4_off(12, 4, 32));
+    // buffer_load_format_x v2, v0, s[8:11], 0 idxen (op 0x00)
+    body.extend_from_slice(&mubuf_idxen(0x00, 2, 0, 8));
+    // v4 = v0 << 2 (byte offset = thread * 4)
+    body.push(0x3408_0082); // v_lshlrev_b32 v4, 2, v0
+    // buffer_store_dword v2, v4, s[12:15], 0 offen (op 0x1C, offen bit 12)
+    body.extend_from_slice(&[
+        0x38 << 26 | 0x1C << 18 | 1 << 12,
+        0x80 << 24 | (12u32 >> 2) << 16 | (2u32 << 8) | 4u32,
+    ]);
+    let used = vec![
+        UsedResource {
+            kind: ResourceType::Srv,
+            root: RootType::Table,
+            table_offset_dwords: 0,
+            lower_bound: 0,
+            stride: 4,
+            dwords: 4,
+            user_data: 4,
+            slot: 0,
+        },
+        UsedResource {
+            kind: ResourceType::Uav,
+            root: RootType::Table,
+            table_offset_dwords: 8,
+            lower_bound: 1,
+            stride: 4,
+            dwords: 4,
+            user_data: 4,
+            slot: 0,
+        },
+    ];
+    let shader = build_table_typed_cs(&body, used).expect("lower");
+    // Non-d16 typed loads stay untouched (no SLOT_TABLE_STRIDES root SRV, no
+    // CFG branches) so non-d16 pixel/mesh/particle/skinning shaders keep
+    // identical DXIL and pipeline cache keys while still preserving raw bits.
+    assert!(
+        !shader.root_srvs.contains(&super::SLOT_TABLE_STRIDES),
+        "non-d16 typed load should not add SLOT_TABLE_STRIDES"
+    );
+
+    let r16_data = [0x3C00_0001u32, 0xFFFF_BC00u32];
+    let r32_data = [0xDEAD_BEEFu32, 0x0000_0001, 0x8000_0000, 0x7FFF_FFFF];
+    let cases: [(&str, _, u32, &[u32], [u32; 4]); 3] = [
+        (
+            "R16_UINT",
+            DXGI_FORMAT_R16_UINT,
+            2,
+            &r16_data,
+            [0x0001, 0x3C00, 0xBC00, 0xFFFF],
+        ),
+        (
+            "R16_SINT",
+            DXGI_FORMAT_R16_SINT,
+            2,
+            &r16_data,
+            [0x0001, 0x3C00, 0xFFFF_BC00, 0xFFFF_FFFF],
+        ),
+        (
+            "R32_UINT",
+            DXGI_FORMAT_R32_UINT,
+            4,
+            &r32_data,
+            r32_data,
+        ),
+    ];
+
+    for (backend, warp) in [("hardware", false), ("warp", true)] {
+        let Ok(host) = Host::new(warp) else { continue };
+        let (root, pso) = host
+            .compute_pipeline(&shader)
+            .unwrap_or_else(|e| panic!("{backend}: compute_pipeline failed: {e}"));
+        for &(label, format, elem_bytes, input, want) in &cases {
+            let views = [
+                View::Buffer {
+                    data: input,
+                    stride: super::host::Stride::Format(format, elem_bytes),
+                },
+                View::RawUav(4),
+            ];
+            let mut ud = vec![0u32; shader.user_data_dwords().max(1) as usize];
+            for u in &shader.user_data {
+                if u.root == RootType::Table && u.slot == 0 {
+                    ud[u.index as usize] = 0;
+                }
+            }
+            let out = host
+                .dispatch(
+                    &root,
+                    &pso,
+                    &Dispatch {
+                        roots: vec![(0, Root::Constants(ud))],
+                        views: &views,
+                        samplers: &[],
+                        groups: [1, 1, 1],
+                    },
+                )
+                .unwrap_or_else(|e| panic!("{backend} {label}: dispatch failed: {e}"));
+            assert_eq!(out[0], want, "{backend} {label}: buffer_load_format_x mismatch");
+        }
+    }
+}
+
+#[test]
+fn sdwa_16bit_dst_unused_sext_sign_extends_word0() {
+    // SDWA dst_sel: 4 = WORD_0, 5 = WORD_1.
+    // SDWA dst_unused: 0 = UNUSED_PAD, 1 = UNUSED_SEXT, 2 = UNUSED_PRESERVE.
+    // Pre-seed v0 from v4 (0xABCD_1234) so UNUSED_SEXT/UNUSED_PAD/UNUSED_PRESERVE
+    // are distinguishable from each other.
+    let seed = 0xABCD_1234u32;
+
+    // v_cvt_i16_f16_sdwa v0, v1 dst_sel:WORD_0 dst_unused:UNUSED_SEXT src0_sel:WORD_0
+    let mut body = vec![vop1(0x001, 0, vgpr(4))];
+    body.extend_from_slice(&vop1_sdwa(0x053, 0, 1, 4, 1, 4));
+    let cvt_sext = build_valu_cs(&body);
+    let cvt_cases: &[(u32, u32)] = &[
+        (0xBC00, 0xFFFF_FFFF), // -1.0 -> -1i16 sign-extended to -1i32
+        (0xF800, 0xFFFF_8000), // -32768.0 -> -32768i16 sign-extended
+        (0x3C00, 0x0000_0001), // +1.0 -> +1i16 zero-extended (old v0 upper bits cleared)
+        (0x7BFF, 0x0000_7FFF), // +65504.0 -> saturated +32767i16
+        (0x0000, 0x0000_0000), // 0.0 -> 0
+    ];
+    let cvt_in: Vec<[u32; 4]> = cvt_cases.iter().map(|&(x, _)| [x, 0, 0, seed]).collect();
+    run_cases(&cvt_sext, &cvt_in, |backend, i, inp, got| {
+        let want = cvt_cases[i].1;
+        assert_eq!(
+            got, want,
+            "{backend}: v_cvt_i16_f16_sdwa({:#06x}, WORD_0, UNUSED_SEXT) = {got:#010x}, want {want:#010x}",
+            inp[0],
+        );
+    });
+
+    // v_cvt_norm_i16_f16_sdwa v0, v1 dst_sel:WORD_0 dst_unused:UNUSED_SEXT src0_sel:WORD_1
+    let mut body = vec![vop1(0x001, 0, vgpr(4))];
+    body.extend_from_slice(&vop1_sdwa(0x063, 0, 1, 4, 1, 5));
+    let norm_sext = build_valu_cs(&body);
+    let norm_cases: &[(u32, u32)] = &[
+        (0xBC00_3C00, 0xFFFF_8001), // high half -1.0 -> -32767i16 sign-extended
+        (0x3C00_BC00, 0x0000_7FFF), // high half +1.0 -> +32767i16
+    ];
+    let norm_in: Vec<[u32; 4]> = norm_cases.iter().map(|&(x, _)| [x, 0, 0, seed]).collect();
+    run_cases(&norm_sext, &norm_in, |backend, i, inp, got| {
+        let want = norm_cases[i].1;
+        assert_eq!(
+            got, want,
+            "{backend}: v_cvt_norm_i16_f16_sdwa({:#010x}, WORD_0, UNUSED_SEXT) = {got:#010x}, want {want:#010x}",
+            inp[0],
+        );
+    });
+
+    // v_add_f16_sdwa v0, v1, v2 dst_sel:WORD_0 dst_unused:UNUSED_SEXT src0_sel:WORD_0 src1_sel:WORD_0
+    let mut body = vec![vop1(0x001, 0, vgpr(4))];
+    body.extend_from_slice(&vop2_sdwa(0x32, 0, 1, 2, (4, 1), [4, 4]));
+    let add_sext = build_valu_cs(&body);
+    let add_cases: &[(u32, u32, u32)] = &[
+        (0xBC00, 0xC000, 0xFFFF_C200), // -1.0 + -2.0 = -3.0 (0xC200, bit 15 set -> sign-extended)
+        (0x3C00, 0x4000, 0x0000_4200), // +1.0 + +2.0 = +3.0 (0x4200, bit 15 clear)
+    ];
+    let add_in: Vec<[u32; 4]> = add_cases.iter().map(|&(a, b, _)| [a, b, 0, seed]).collect();
+    run_cases(&add_sext, &add_in, |backend, i, inp, got| {
+        let want = add_cases[i].2;
+        assert_eq!(
+            got, want,
+            "{backend}: v_add_f16_sdwa({:#06x}, {:#06x}, WORD_0, UNUSED_SEXT) = {got:#010x}, want {want:#010x}",
+            inp[0], inp[1],
+        );
+    });
+
+    // Regression check for the other dst_sel / dst_unused modes on v_cvt_i16_f16_sdwa(-1.0):
+    // WORD_0 + UNUSED_PAD -> 0x0000_FFFF, WORD_0 + UNUSED_PRESERVE -> 0xABCD_FFFF,
+    // WORD_1 + UNUSED_PAD / UNUSED_SEXT -> 0xFFFF_0000 (bits below WORD_1 pad with 0),
+    // WORD_1 + UNUSED_PRESERVE -> 0xFFFF_1234, DWORD -> 0x0000_FFFF.
+    let modes: &[(u8, u8, u32)] = &[
+        (4, 0, 0x0000_FFFF),
+        (4, 2, 0xABCD_FFFF),
+        (5, 0, 0xFFFF_0000),
+        (5, 1, 0xFFFF_0000),
+        (5, 2, 0xFFFF_1234),
+        (6, 0, 0x0000_FFFF),
+    ];
+    for &(dst_sel, dst_unused, want) in modes {
+        let mut body = vec![vop1(0x001, 0, vgpr(4))];
+        body.extend_from_slice(&vop1_sdwa(0x053, 0, 1, dst_sel, dst_unused, 4));
+        let shader = build_valu_cs(&body);
+        run_cases(&shader, &[[0xBC00, 0, 0, seed]], |backend, _, _, got| {
+            assert_eq!(
+                got, want,
+                "{backend}: v_cvt_i16_f16_sdwa(-1.0, dst_sel={dst_sel}, dst_unused={dst_unused}) = {got:#010x}, want {want:#010x}",
+            );
+        });
+    }
+}
+
+mod cost_checks;

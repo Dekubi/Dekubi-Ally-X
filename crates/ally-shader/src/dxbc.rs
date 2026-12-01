@@ -1,6 +1,3 @@
-// Adapted from victory-fork (https://github.com/fxceless/victory-fork, commit 9376fd6 + 106 VIctory fixes), a fork of
-// VIctory (https://github.com/Marvisak/VIctory). GPL-3.0-or-later, by Marvisak, fxceless
-// and contributors. Renamed for Dekubi X.
 //! The DXBC container: a header, then a table of FourCC-tagged parts.
 //!
 //! ```text
@@ -20,10 +17,8 @@ pub struct FourCC(pub [u8; 4]);
 
 impl FourCC {
     pub const DXIL: FourCC = FourCC(*b"DXIL");
-    /// A program a title passed as loose pieces, in a container of our own
-    /// making (`crate::pieces`); no title's container has this part
-    /// (ported from `Kemerd/VIctory-NVIDIA-RT`).
-    pub const PIECES: FourCC = FourCC(*b"VPCS");
+    /// Native code another compiler made, in place of `DXIL` (VIctory upstream 0b35b7f).
+    pub const ACCC: FourCC = FourCC(*b"ACCC");
     pub const STAT: FourCC = FourCC(*b"STAT");
     pub const RTS0: FourCC = FourCC(*b"RTS0");
     pub const PSV0: FourCC = FourCC(*b"PSV0");
@@ -87,18 +82,24 @@ impl<'a> Container<'a> {
         if count > MAX_PARTS {
             return Err(ShaderError::Malformed("implausible part count"));
         }
+        // The bounded count makes this multiplication safe. Validate the
+        // complete offset table before allocating or interpreting any part.
+        let table_end = HEADER_SIZE + 4 * count;
+        if table_end > data.len() {
+            return Err(ShaderError::Malformed("truncated part offset table"));
+        }
         let mut parts = Vec::with_capacity(count);
         for i in 0..count {
             let offset = u32_at(data, HEADER_SIZE + 4 * i)? as usize;
-            let fourcc = FourCC(
-                data.get(offset..offset + 4)
-                    .ok_or(ShaderError::Malformed("part header out of bounds"))?
-                    .try_into()
-                    .expect("4 bytes"),
-            );
-            let size = u32_at(data, offset + 4)? as usize;
-            let body = data
-                .get(offset + 8..offset + 8 + size)
+            if offset < table_end {
+                return Err(ShaderError::Malformed("part overlaps container header or offset table"));
+            }
+            let header = checked_bytes(data, offset, 8)
+                .ok_or(ShaderError::Malformed("part header out of bounds"))?;
+            let fourcc = FourCC(header[..4].try_into().expect("4 bytes"));
+            let size = u32_at(header, 4)? as usize;
+            // A successful header slice proves offset + 8 is representable.
+            let body = checked_bytes(data, offset + 8, size)
                 .ok_or(ShaderError::Malformed("part data out of bounds"))?;
             parts.push(Part {
                 fourcc,
@@ -116,35 +117,32 @@ impl<'a> Container<'a> {
     pub fn part(&self, fourcc: FourCC) -> Option<&Part<'a>> {
         self.parts.iter().find(|p| p.fourcc == fourcc)
     }
+}
 
-    /// The part that holds the container's native programs
-    /// ([`crate::native_programs`] reads its data): `DXIL`, else the part of
-    /// a program made from loose pieces.
-    pub fn native_part(&self) -> Option<&Part<'a>> {
-        self.part(FourCC::DXIL).or(self.part(FourCC::PIECES))
-    }
+/// Slice without overflowing when an offset or size is corrupt.
+fn checked_bytes(data: &[u8], at: usize, len: usize) -> Option<&[u8]> {
+    data.get(at..at.checked_add(len)?)
 }
 
 pub(crate) fn u16_at(data: &[u8], at: usize) -> Result<u16, ShaderError> {
-    data.get(at..at + 2)
+    checked_bytes(data, at, 2)
         .map(|b| u16::from_le_bytes(b.try_into().expect("2 bytes")))
         .ok_or(ShaderError::Malformed("truncated"))
 }
 
 pub(crate) fn u32_at(data: &[u8], at: usize) -> Result<u32, ShaderError> {
-    data.get(at..at + 4)
+    checked_bytes(data, at, 4)
         .map(|b| u32::from_le_bytes(b.try_into().expect("4 bytes")))
         .ok_or(ShaderError::Malformed("truncated"))
 }
 
 pub(crate) fn u64_at(data: &[u8], at: usize) -> Result<u64, ShaderError> {
-    data.get(at..at + 8)
+    checked_bytes(data, at, 8)
         .map(|b| u64::from_le_bytes(b.try_into().expect("8 bytes")))
         .ok_or(ShaderError::Malformed("truncated"))
 }
 
-/// Builds a container from parts (test helper).
-#[cfg(test)]
+/// Builds a container from parts.
 pub fn build(parts: &[(FourCC, &[u8])]) -> Vec<u8> {
     let table = HEADER_SIZE + 4 * parts.len();
     let total = table + parts.iter().map(|(_, d)| 8 + d.len()).sum::<usize>();
@@ -183,6 +181,51 @@ mod tests {
     }
 
     #[test]
+    fn rejects_parts_aliasing_header_and_offset_table() {
+        let bytes = build(&[(FourCC::SFI0, &[1, 2, 3, 4]), (FourCC::HASH, &[9; 20])]);
+        for at in 0..40u32 {
+            let mut bad = bytes.clone();
+            bad[0x20..0x24].copy_from_slice(&at.to_le_bytes());
+            assert!(Container::parse(&bad).is_err(), "offset {at}");
+        }
+        // A declared table extending beyond the declared container size.
+        let mut bad = bytes.clone();
+        bad[0x18..0x1c].copy_from_slice(&36u32.to_le_bytes());
+        assert!(Container::parse(&bad).is_err());
+        // The parser preserves table order, even when physical order differs.
+        let mut reversed = bytes.clone();
+        let first: [u8; 4] = bytes[0x20..0x24].try_into().unwrap();
+        let second: [u8; 4] = bytes[0x24..0x28].try_into().unwrap();
+        reversed[0x20..0x24].copy_from_slice(&second);
+        reversed[0x24..0x28].copy_from_slice(&first);
+        let c = Container::parse(&reversed).unwrap();
+        assert_eq!(c.parts[0].fourcc, FourCC::HASH);
+        assert_eq!(c.parts[1].fourcc, FourCC::SFI0);
+    }
+
+    #[test]
+    fn extreme_offsets_and_lengths_return_errors_without_panicking() {
+        let bytes = build(&[(FourCC::SFI0, &[0; 8])]);
+        for at in [usize::MAX, usize::MAX - 1, usize::MAX - 3, bytes.len()] {
+            assert!(u16_at(&bytes, at).is_err());
+            assert!(u32_at(&bytes, at).is_err());
+            assert!(u64_at(&bytes, at).is_err());
+        }
+        for value in [u32::MAX, u32::MAX - 3] {
+            let mut bad = bytes.clone();
+            bad[0x20..0x24].copy_from_slice(&value.to_le_bytes());
+            assert!(Container::parse(&bad).is_err());
+            let mut bad = bytes.clone();
+            bad[40..44].copy_from_slice(&value.to_le_bytes());
+            assert!(Container::parse(&bad).is_err());
+        }
+        for len in 0..bytes.len() {
+            assert!(Container::parse(&bytes[..len]).is_err());
+        }
+        assert!(Container::parse(&bytes).is_ok());
+    }
+
+    #[test]
     fn rejects_bad_input() {
         assert_eq!(Container::parse(b"nope").unwrap_err(), ShaderError::NotDxbc);
         let mut bytes = build(&[(FourCC::SFI0, &[0; 8])]);
@@ -191,23 +234,5 @@ mod tests {
         assert!(Container::parse(&bytes).is_err());
         bytes.truncate(last);
         assert!(Container::parse(&bytes).is_err());
-    }
-
-    #[test]
-    fn native_part_order_keeps_title_containers_as_they_were() {
-        let both = build(&[(FourCC::PIECES, &[3]), (FourCC::DXIL, &[1])]);
-        let c = Container::parse(&both).unwrap();
-        assert_eq!(c.native_part().unwrap().data, &[1]);
-        let pieces = build(&[(FourCC::PIECES, &[3])]);
-        assert_eq!(
-            Container::parse(&pieces)
-                .unwrap()
-                .native_part()
-                .unwrap()
-                .data,
-            &[3]
-        );
-        let none = build(&[(FourCC::SFI0, &[0; 4])]);
-        assert!(Container::parse(&none).unwrap().native_part().is_none());
     }
 }

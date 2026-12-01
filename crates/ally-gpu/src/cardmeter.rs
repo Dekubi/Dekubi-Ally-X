@@ -1,6 +1,3 @@
-// Adapted from victory-fork (https://github.com/fxceless/victory-fork, commit a253706), a fork of
-// VIctory (https://github.com/Marvisak/VIctory). GPL-3.0-or-later, by Marvisak, fxceless
-// and contributors. Renamed for Dekubi X.
 //! What the card's time goes to, by kind of list, in every run.
 //!
 //! The card's clock (`crate::host`) says how long the card had work of
@@ -18,14 +15,17 @@
 //! both resolved into one read-back buffer by the list itself. The card
 //! writes them when it gets there; a pair is read a second and a half
 //! after it was recorded, when every flight of that time has long landed,
-//! and its length goes to the frame log's totals by kind. So the frame
-//! log's card columns are of the frames of a moment ago: right for the
+//! and its length goes to the totals by kind. So the frame-rate
+//! line's card figures are of the frames of a moment ago: right for the
 //! usual frame, not for placing one long frame.
 //!
-//! On by default in diagnostics builds; `DEKUBI_CARD_METER=0` or `1` says
-//! otherwise. Two queries and a resolve a list.
+//! On by default in every build, diagnostics or not (it is the card's time by kind of list that
+//! `DEKUBI_GPU_TIMING` cannot give without changing the frame); `DEKUBI_CARD_METER=0` turns it off. Two
+//! queries and a resolve a list. The frame-rate line is followed by the
+//! per-kind totals ([`line`]).
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
@@ -45,6 +45,11 @@ pub(crate) enum Kind {
     /// next one is, or the list ends ([`begin_named`]).
     Pipeline,
 }
+
+/// Since the last frame-rate line: microseconds and lists of ours that bring
+/// the card's copies up to date (sync), of ours that compare (check), and of
+/// every other host list.
+static TOTALS: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
 
 /// Pairs of timestamps in the ring.
 const PAIRS: u32 = 32768;
@@ -102,29 +107,24 @@ pub(crate) fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| match std::env::var_os("DEKUBI_CARD_METER") {
         Some(v) => v != "0",
-        None => cfg!(feature = "diagnostics"),
+        // On in every build: two timestamps and a resolve a list.
+        None => true,
     })
 }
 
 fn make() -> Option<Meter> {
     let host = crate::host::host()?;
-    let device = host.device();
+    let device = &host.device;
     let mut heap: Option<ID3D12QueryHeap> = None;
     let mut back: Option<ID3D12Resource> = None;
-    let readback = D3D12_HEAP_PROPERTIES {
-        Type: D3D12_HEAP_TYPE_READBACK,
-        ..Default::default()
-    };
+    let readback = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_READBACK, ..Default::default() };
     let desc = D3D12_RESOURCE_DESC {
         Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
         Width: u64::from(PAIRS) * 16,
         Height: 1,
         DepthOrArraySize: 1,
         MipLevels: 1,
-        SampleDesc: DXGI_SAMPLE_DESC {
-            Count: 1,
-            Quality: 0,
-        },
+        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
         Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
         ..Default::default()
     };
@@ -132,23 +132,12 @@ fn make() -> Option<Meter> {
     unsafe {
         device
             .CreateQueryHeap(
-                &D3D12_QUERY_HEAP_DESC {
-                    Type: D3D12_QUERY_HEAP_TYPE_TIMESTAMP,
-                    Count: PAIRS * 2,
-                    NodeMask: 0,
-                },
+                &D3D12_QUERY_HEAP_DESC { Type: D3D12_QUERY_HEAP_TYPE_TIMESTAMP, Count: PAIRS * 2, NodeMask: 0 },
                 &mut heap,
             )
             .ok()?;
         device
-            .CreateCommittedResource(
-                &readback,
-                D3D12_HEAP_FLAG_NONE,
-                &desc,
-                D3D12_RESOURCE_STATE_COPY_DEST,
-                None,
-                &mut back,
-            )
+            .CreateCommittedResource(&readback, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_DEST, None, &mut back)
             .ok()?;
         let (heap, back) = (heap?, back?);
         let mut mapped = std::ptr::null_mut();
@@ -174,6 +163,28 @@ fn make() -> Option<Meter> {
             seen: vec![(0, 0); PAIRS as usize],
         })
     }
+}
+
+/// For the frame-rate line, over `frames` frames: the card's time per frame
+/// by kind of list, as read since the last line (of the frames a moment ago,
+/// see the module's notes).
+pub(crate) fn line(frames: f64) {
+    if !on() {
+        return;
+    }
+    let [sync_us, syncs, check_us, checks, lists_us, lists] = [0, 1, 2, 3, 4, 5].map(|i| TOTALS[i].swap(0, Relaxed));
+    let ms = |us: u64| us as f64 / 1e3 / frames;
+    tracing::info!(
+        "the card's time per frame by kind of list (card meter, read a second after the frames): {:.1} ms in the title's \
+         {:.0} lists and our present copies, {:.1} ms in {:.0} of our lists that bring the card's copies up to date, \
+         {:.1} ms in {:.0} of our compare lists",
+        ms(lists_us),
+        lists as f64 / frames,
+        ms(sync_us),
+        syncs as f64 / frames,
+        ms(check_us),
+        checks as f64 / frames
+    );
 }
 
 /// A list of `kind` begins here: the first timestamp of a pair.
@@ -211,14 +222,7 @@ pub(crate) fn end(list: &ID3D12GraphicsCommandList, span: Span) {
     // own sixteen bytes of it.
     unsafe {
         list.EndQuery(&m.heap, D3D12_QUERY_TYPE_TIMESTAMP, span.0 * 2 + 1);
-        list.ResolveQueryData(
-            &m.heap,
-            D3D12_QUERY_TYPE_TIMESTAMP,
-            span.0 * 2,
-            2,
-            &m.back,
-            u64::from(span.0) * 16,
-        );
+        list.ResolveQueryData(&m.heap, D3D12_QUERY_TYPE_TIMESTAMP, span.0 * 2, 2, &m.back, u64::from(span.0) * 16);
     }
 }
 
@@ -227,9 +231,7 @@ pub(crate) fn end(list: &ID3D12GraphicsCommandList, span: Span) {
 /// more queries and a resolve at every change of pipeline).
 pub(crate) fn pipelines() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| {
-        on() && std::env::var_os("DEKUBI_CARD_METER_PIPELINES").is_some_and(|v| v == "1")
-    })
+    *ON.get_or_init(|| on() && std::env::var_os("DEKUBI_CARD_METER_PIPELINES").is_some_and(|v| v == "1"))
 }
 
 /// The pipeline `name` is bound on `list` here: the first timestamp of a
@@ -254,11 +256,7 @@ pub(crate) fn begin_named(list: &ID3D12GraphicsCommandList, name: &str) -> Span 
 /// passes the card's time goes to, in a run like any other (the timing run
 /// that names every command sends each list alone and needs the
 /// device-removed notes).
-pub(crate) fn end_named(
-    list: &ID3D12GraphicsCommandList,
-    span: Span,
-    names: &std::collections::BTreeSet<String>,
-) {
+pub(crate) fn end_named(list: &ID3D12GraphicsCommandList, span: Span, names: &std::collections::BTreeSet<String>) {
     if span.0 == u32::MAX {
         return;
     }
@@ -293,8 +291,8 @@ fn micros(begin: u64, end: u64, frequency: u64) -> u64 {
     ((end - begin) as u128 * 1_000_000 / frequency as u128).min(10_000_000) as u64
 }
 
-/// The pairs recorded long enough ago are read and added to the frame
-/// log's totals. Called once a frame.
+/// The pairs recorded long enough ago are read and added to the totals the
+/// frame-rate line prints ([`line`]). Called once a frame.
 pub(crate) fn collect() {
     if !on() {
         return;
@@ -319,19 +317,18 @@ pub(crate) fn collect() {
             continue;
         }
         let us = micros(begin, end, m.frequency);
-        use crate::framelog::{T, add};
         match kind {
             Kind::Sync => {
-                add(T::CardSyncUs, us);
-                add(T::CardSyncLists, 1);
+                TOTALS[0].fetch_add(us, Relaxed);
+                TOTALS[1].fetch_add(1, Relaxed);
             }
             Kind::Check => {
-                add(T::CardCheckUs, us);
-                add(T::CardCheckLists, 1);
+                TOTALS[2].fetch_add(us, Relaxed);
+                TOTALS[3].fetch_add(1, Relaxed);
             }
             Kind::Lists => {
-                add(T::CardListsUs, us);
-                add(T::CardLists, 1);
+                TOTALS[4].fetch_add(us, Relaxed);
+                TOTALS[5].fetch_add(1, Relaxed);
                 if let Some(name) = m.names.remove(&pair) {
                     let e = m.by_name.entry(name).or_insert((0, 0));
                     e.0 += 1;
@@ -361,11 +358,7 @@ pub(crate) fn collect() {
             table.len()
         );
         for (name, (n, us)) in table.into_iter().take(24) {
-            tracing::info!(
-                "  card {:6.2} ms a frame in {:5.1} lists: {name}",
-                us as f64 / 1e3 / frames,
-                n as f64 / frames
-            );
+            tracing::info!("  card {:6.2} ms a frame in {:5.1} lists: {name}", us as f64 / 1e3 / frames, n as f64 / frames);
         }
         if !m.by_pipeline.is_empty() {
             let mut table: Vec<(String, (u64, u64))> = m.by_pipeline.drain().collect();
@@ -403,10 +396,7 @@ mod tests {
         assert_eq!(name_of(&names), "1 pipeline: compute CS_Blur");
         names.insert("mesh VS_A, pixel PS_B".to_string());
         names.insert("a".repeat(100));
-        assert_eq!(
-            name_of(&names),
-            format!("3 pipelines: {} / compute CS_Blur", "a".repeat(60))
-        );
+        assert_eq!(name_of(&names), format!("3 pipelines: {} / compute CS_Blur", "a".repeat(60)));
     }
 
     #[test]

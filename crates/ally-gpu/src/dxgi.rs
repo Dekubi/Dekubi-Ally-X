@@ -1,6 +1,3 @@
-// Adapted from victory-fork (https://github.com/fxceless/victory-fork, commit 9376fd6 + 106 VIctory fixes), a fork of
-// VIctory (https://github.com/Marvisak/VIctory). GPL-3.0-or-later, by Marvisak, fxceless
-// and contributors. Renamed for Dekubi X.
 //! The DXGI side of the device: one adapter with one output, reached from
 //! the device by interface query. Tables follow the PC interfaces' order
 //! (IUnknown, the object methods, then each interface's methods).
@@ -196,6 +193,7 @@ static DEVICE_FUNCTIONS: Table<32> = {
     f[7] = device_adapter as *const (); // 0x38
     Table(f)
 };
+const _: () = assert!(object::slots(&DEVICE_FUNCTIONS) >= object::console_slots::DXGI_DEVICE);
 
 /// IUnknown 3, object 4, adapter 3 + 1 + 1.
 static ADAPTER_FUNCTIONS: Table<24> = {
@@ -206,15 +204,17 @@ static ADAPTER_FUNCTIONS: Table<24> = {
     f[8] = adapter_description as *const (); // 0x40
     Table(f)
 };
+const _: () = assert!(object::slots(&ADAPTER_FUNCTIONS) >= object::console_slots::ADAPTER);
 
 /// IUnknown 3, object 4, factory 5 + 2 + 11.
-static FACTORY_FUNCTIONS: Table<32> = {
-    let mut f = object::missing_table::<FACTORY, 32>();
+static FACTORY_FUNCTIONS: Table<40> = {
+    let mut f = object::missing_table::<FACTORY, 40>();
     f[0] = factory_query as *const ();
     f[7] = factory_adapters as *const (); // 0x38
     f[12] = factory_adapters as *const (); // 0x60, the same for version 1
     Table(f)
 };
+const _: () = assert!(object::slots(&FACTORY_FUNCTIONS) >= object::console_slots::FACTORY);
 
 /// A display mode as the console lists it: size, refresh rate (numerator,
 /// denominator), format, scanline order, scaling, flags.
@@ -230,70 +230,50 @@ struct Mode {
 }
 const _: () = assert!(size_of::<Mode>() == 32);
 
-/// Parses an output resolution preset (`720p`, `900p`, `1080p`, `1440p`,
-/// `4k`/`2160p`) or `WxH` string (ported from `VIctory-7900XTX` output scaling).
-pub(crate) fn parse_output_size(value: &str) -> Option<(u32, u32)> {
-    let trimmed = value.trim();
-    match trimmed.to_ascii_lowercase().as_str() {
-        "720p" => Some((1280, 720)),
-        "900p" => Some((1600, 900)),
-        "1080p" => Some((1920, 1080)),
-        "1440p" => Some((2560, 1440)),
-        "2160p" | "4k" => Some((3840, 2160)),
-        _ => {
-            let (w, h) = trimmed.split_once(['x', 'X'])?;
-            let w = w.trim().parse::<u32>().ok()?;
-            let h = h.trim().parse::<u32>().ok()?;
-            ((640..=7680).contains(&w) && (360..=4320).contains(&h)).then_some((w, h))
-        }
-    }
-}
-
-/// Applies `DEKUBI_RENDER_SCALE` (percentage `50..=100`, rounded to 8 px)
-/// to a base display mode, clamped to at least 640x360.
-fn scale_display_size((w, h): (u32, u32), scale_percent: Option<u32>) -> (u32, u32) {
-    let Some(pct) = scale_percent.map(|p| p.clamp(50, 100)).filter(|&p| p < 100) else {
-        return (w, h);
-    };
-    let sw = ((u64::from(w) * u64::from(pct) / 100) as u32 & !7).max(640);
-    let sh = ((u64::from(h) * u64::from(pct) / 100) as u32 & !7).max(360);
-    (sw, sh)
-}
-
-/// The size of the display the console reports: `DEKUBI_OUTPUT` (preset like
-/// `1080p`/`1440p`/`4k` or `WxH`) or `DEKUBI_DISPLAY_MODE=WxH` if set (as a
-/// console reports the television it is plugged into: a Series X on a 1080p
-/// set lists a 1080p mode), optionally scaled by `DEKUBI_RENDER_SCALE`
-/// (`50..=100`), else 3840x2160.
+/// The size of the display the console reports: `DEKUBI_DISPLAY_MODE=WxH`
+/// if set (as a console reports the television it is plugged into: a
+/// Series X on a 1080p set lists a 1080p mode), else 3840x2160.
+/// shortcut: not yet the host display's own size by default; make it so
+/// once a title is seen to render for the mode it is given.
 fn display_size() -> (u32, u32) {
     static SIZE: std::sync::OnceLock<(u32, u32)> = std::sync::OnceLock::new();
     *SIZE.get_or_init(|| {
-        let base = std::env::var("DEKUBI_OUTPUT")
-            .ok()
-            .and_then(|v| parse_output_size(&v))
-            .or_else(|| {
-                std::env::var("DEKUBI_DISPLAY_MODE")
-                    .ok()
-                    .and_then(|v| parse_output_size(&v))
-            })
-            .unwrap_or((3840, 2160));
-        let scale = std::env::var("DEKUBI_RENDER_SCALE")
-            .ok()
-            .and_then(|v| v.trim().parse::<u32>().ok());
-        let size = scale_display_size(base, scale);
-        tracing::info!(
-            width = size.0,
-            height = size.1,
-            scale_percent = scale.unwrap_or(100),
-            "display mode reported to the title"
-        );
+        let asked = std::env::var("DEKUBI_DISPLAY_MODE").ok().and_then(|v| {
+            let (w, h) = v.trim().split_once(['x', 'X'])?;
+            Some((w.trim().parse::<u32>().ok()?, h.trim().parse::<u32>().ok()?))
+        });
+        let size = match asked {
+            Some((w, h)) if (640..=7680).contains(&w) && (360..=4320).contains(&h) => (w, h),
+            _ => (3840, 2160),
+        };
+        tracing::info!(width = size.0, height = size.1, "display mode reported to the title");
         size
     })
 }
 
-/// The console's mode list: one 4K mode at 60 Hz (the title looks
-/// for a 120 Hz one to allow 120 Hz frame intervals).
-/// shortcut: fixed mode, not the host display's; report the host's rates if
+/// The refresh rates the mode list offers: 60 Hz, and with
+/// `DEKUBI_DISPLAY_REFRESH=<hz>` (61..=240, e.g. 120) that rate too, as a
+/// console on a television with a faster mode lists it. The title looks for
+/// a 120 Hz mode to allow 120 Hz frame intervals.
+fn refresh_rates() -> &'static [u32] {
+    static RATES: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
+    RATES.get_or_init(|| {
+        let mut rates = vec![60];
+        if let Some(hz) = std::env::var("DEKUBI_DISPLAY_REFRESH").ok().and_then(|v| v.trim().parse::<u32>().ok()) {
+            if (61..=240).contains(&hz) {
+                rates.push(hz);
+            } else {
+                tracing::warn!(hz, "DEKUBI_DISPLAY_REFRESH outside 61..=240: ignored");
+            }
+        }
+        tracing::info!(?rates, "display refresh rates reported to the title");
+        rates
+    })
+}
+
+/// The console's mode list: the display size at each rate of
+/// [`refresh_rates`] (by default one mode at 60 Hz).
+/// shortcut: fixed modes, not the host display's; report the host's rates if
 /// a title paces by them.
 extern "system" fn modes(
     _: This,
@@ -306,26 +286,32 @@ extern "system" fn modes(
     let Some(count) = (unsafe { count.as_mut() }) else {
         return E_INVALIDARG;
     };
+    let rates = refresh_rates();
+    let n = rates.len() as u32;
     if out.is_null() {
-        *count = 1;
+        *count = n;
         return S_OK;
     }
-    if *count < 1 {
+    // As DXGI: what fits is written; a short buffer says so and keeps its count.
+    let fits = (*count).min(n) as usize;
+    let (width, height) = display_size();
+    for (i, &hz) in rates.iter().take(fits).enumerate() {
+        let mode = Mode {
+            width,
+            height,
+            refresh: [hz, 1],
+            format: 0,
+            scanlines: 1, // progressive
+            scaling: 0,
+            flags: 0,
+        };
+        // SAFETY: checked non-null; `i` < the title's `count`.
+        unsafe { out.add(i).write(mode) };
+    }
+    if *count < n {
         return MORE_DATA;
     }
-    *count = 1;
-    let (width, height) = display_size();
-    let mode = Mode {
-        width,
-        height,
-        refresh: [60, 1],
-        format: 0,
-        scanlines: 1, // progressive
-        scaling: 0,
-        flags: 0,
-    };
-    // SAFETY: checked non-null; room for `count` >= 1 modes.
-    unsafe { out.write(mode) };
+    *count = n;
     S_OK
 }
 
@@ -337,11 +323,17 @@ static OUTPUT_FUNCTIONS: Table<32> = {
     f[21] = modes as *const (); // 0xa8
     Table(f)
 };
+const _: () = assert!(object::slots(&OUTPUT_FUNCTIONS) >= object::console_slots::OUTPUT);
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::object::{E_NOINTERFACE, slot};
+
+    #[test]
+    fn the_factory_table_has_room_after_its_last_method() {
+        crate::object::assert_room::<{ crate::object::FACTORY }, 40>(&super::FACTORY_FUNCTIONS, 32);
+    }
 
     type Query = extern "system" fn(This, *const Iid, *mut This) -> HRESULT;
     type Get = extern "system" fn(This, *mut This) -> HRESULT;
@@ -402,20 +394,5 @@ mod tests {
             assert_eq!(enumerate(object, 1, &mut out), NOT_FOUND, "{method}");
             assert!(out.is_null(), "{method} left a stale output pointer");
         }
-    }
-
-    #[test]
-    fn output_presets_and_render_scale_parse_cleanly() {
-        assert_eq!(parse_output_size("720p"), Some((1280, 720)));
-        assert_eq!(parse_output_size("900p"), Some((1600, 900)));
-        assert_eq!(parse_output_size("1080p"), Some((1920, 1080)));
-        assert_eq!(parse_output_size("1440P"), Some((2560, 1440)));
-        assert_eq!(parse_output_size("4k"), Some((3840, 2160)));
-        assert_eq!(parse_output_size("1920x1080"), Some((1920, 1080)));
-        assert_eq!(parse_output_size("320x200"), None);
-        assert_eq!(scale_display_size((1920, 1080), None), (1920, 1080));
-        assert_eq!(scale_display_size((1920, 1080), Some(100)), (1920, 1080));
-        assert_eq!(scale_display_size((1920, 1080), Some(75)), (1440, 808));
-        assert_eq!(scale_display_size((1280, 720), Some(10)), (640, 360));
     }
 }

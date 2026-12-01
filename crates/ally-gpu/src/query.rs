@@ -1,6 +1,3 @@
-// Adapted from victory-fork (https://github.com/fxceless/victory-fork, commit 9376fd6 + 106 VIctory fixes), a fork of
-// VIctory (https://github.com/Marvisak/VIctory). GPL-3.0-or-later, by Marvisak, fxceless
-// and contributors. Renamed for Dekubi X.
 //! Query heaps. Nothing runs on a GPU yet, so no query ever produces a
 //! result; the heap only remembers its description.
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
@@ -73,6 +70,7 @@ static FUNCTIONS: Table<24> = {
     f[7] = object::parent_device as *const (); // 0x38
     Table(f)
 };
+const _: () = assert!(object::slots(&FUNCTIONS) >= object::console_slots::QUERY_HEAP);
 
 #[cfg(test)]
 mod tests {

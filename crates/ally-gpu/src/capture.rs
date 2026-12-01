@@ -1,12 +1,14 @@
-// Adapted from victory-fork (https://github.com/fxceless/victory-fork, commit 9376fd6 + 106 VIctory fixes), a fork of
-// VIctory (https://github.com/Marvisak/VIctory). GPL-3.0-or-later, by Marvisak, fxceless
-// and contributors. Renamed for Dekubi X.
 //! Presented frames written to PNG files, to see what reaches the screen:
 //! with `DEKUBI_CAPTURE=<folder>`, every frame whose number is a power of
 //! two (the frames the log reports) is saved as `frame-<n>.png`, at half
 //! size. Only in builds with diagnostics.
 
-use std::path::PathBuf;
+use std::collections::BTreeSet;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
@@ -19,9 +21,71 @@ pub(crate) fn folder() -> Option<&'static PathBuf> {
         .as_ref()
 }
 
+/// A queued present may ask about an earlier frame after the next request arrives.
+#[derive(Default)]
+struct RequestedFrames {
+    frames: Mutex<BTreeSet<u64>>,
+    latest: AtomicU64,
+}
+
+impl RequestedFrames {
+    fn consume(&self, marker: &Path, presented: u64) -> io::Result<Option<u64>> {
+        match std::fs::remove_file(marker) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error),
+        }
+        // Commands for presented + 1 may already be recording.
+        let frame = presented + 2;
+        self.frames.lock().unwrap_or_else(|e| e.into_inner()).insert(frame);
+        self.latest.fetch_max(frame, Ordering::Release);
+        Ok(Some(frame))
+    }
+
+    fn contains(&self, frame: u64) -> bool {
+        let latest = self.latest.load(Ordering::Acquire);
+        if latest == 0 || frame > latest {
+            return false;
+        }
+        frame == latest || self.frames.lock().unwrap_or_else(|e| e.into_inner()).contains(&frame)
+    }
+}
+
+static REQUESTS: RequestedFrames = RequestedFrames {
+    frames: Mutex::new(BTreeSet::new()),
+    latest: AtomicU64::new(0),
+};
+
+pub(crate) fn poll_request(presented: u64) {
+    static MARKER: OnceLock<Option<PathBuf>> = OnceLock::new();
+    let marker = MARKER.get_or_init(|| {
+        if crate::switch::on("DEKUBI_CAPTURE_ON_REQUEST") {
+            folder().map(|dir| dir.join("next-frame.request"))
+        } else {
+            None
+        }
+    });
+    let Some(marker) = marker else { return };
+    static NEXT_POLL: Mutex<Option<Instant>> = Mutex::new(None);
+    let mut next = NEXT_POLL.lock().unwrap_or_else(|e| e.into_inner());
+    let now = Instant::now();
+    if next.is_some_and(|due| now < due) {
+        return;
+    }
+    *next = Some(now + Duration::from_millis(250));
+    match REQUESTS.consume(marker, presented) {
+        Ok(Some(frame)) => tracing::info!(frame, "capturing the requested frame"),
+        Ok(None) => {}
+        Err(error) => tracing::warn!(path = ?marker, %error, "capture request could not be consumed"),
+    }
+}
+
 /// Frames listed in `DEKUBI_CAPTURE_FRAMES` (comma-separated): saved
 /// too, and their draws traced at debug level.
 pub(crate) fn listed(n: u64) -> bool {
+    if REQUESTS.contains(n) {
+        return true;
+    }
     static LIST: std::sync::OnceLock<Vec<u64>> = std::sync::OnceLock::new();
     let named = LIST
         .get_or_init(|| {
@@ -50,7 +114,36 @@ pub(crate) fn listed(n: u64) -> bool {
     });
     let first = WORLD.load(std::sync::atomic::Ordering::Relaxed);
     let after = n.wrapping_sub(first);
-    named || first != u64::MAX && ([2, 6, 30, 80].contains(&after) || also.contains(&after))
+    named
+        || n == F9_FRAME.load(std::sync::atomic::Ordering::Relaxed)
+        || first != u64::MAX && ([2, 6, 30, 80].contains(&after) || also.contains(&after) || by_time(n))
+}
+
+/// The frame F9 asked for (with a capture folder): treated as listed.
+static F9_FRAME: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
+
+/// At the present of `frame`, with a capture folder: F9 pressed (our window in front) asks for
+/// frame + 2, the first one recorded wholly after the press.
+fn poll_f9(frame: u64) {
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_F9};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    static DOWN: AtomicBool = AtomicBool::new(false);
+    if folder().is_none() {
+        return;
+    }
+    // SAFETY: a plain query.
+    let down = unsafe { GetAsyncKeyState(i32::from(VK_F9)) } < 0;
+    if DOWN.swap(down, Relaxed) || !down {
+        return;
+    }
+    let mut process = 0;
+    // SAFETY: plain queries; room for the answer.
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut process) };
+    if process == std::process::id() {
+        F9_FRAME.store(frame + 2, Relaxed);
+        tracing::info!(frame = frame + 2, "F9: this frame and its targets are captured");
+    }
 }
 
 /// With a capture folder, for the frames [`listed`]: `what` is added to
@@ -61,18 +154,6 @@ pub(crate) fn listed(n: u64) -> bool {
 /// stays empty.
 #[cfg(feature = "diagnostics")]
 pub(crate) fn op(list: usize, what: impl FnOnce() -> String) {
-    // A frame shot (`crate::shot`) keeps every line of its frame.
-    if crate::shot::keeping_lines() {
-        let text = what();
-        crate::shot::line(list, &text);
-        return op_listed(list, move || text);
-    }
-    op_listed(list, what);
-}
-
-/// [`op`] for the frames [`listed`] and the lines before the world.
-#[cfg(feature = "diagnostics")]
-fn op_listed(list: usize, what: impl FnOnce() -> String) {
     use std::io::Write;
     let frame = crate::queue::presented() + 1;
     if !listed(frame) {
@@ -135,75 +216,92 @@ fn world_on() -> bool {
     *ON.get_or_init(|| std::env::var_os("DEKUBI_CAPTURE_WORLD").is_some())
 }
 
-/// Every how many world frames a picture is saved with
-/// `DEKUBI_CAPTURE_WORLD` (`DEKUBI_CAPTURE_WORLD_EVERY`, 8 unless said).
-///
-/// A saved frame is read back at once and written as a PNG inside the
-/// present: run 225's frame log has every saved frame of the cell at 371 ms
-/// against a usual 136 (the present's own copy and show 137 ms instead of
-/// 2, and 123 ms more waiting for the card). At every 8th frame that was
-/// the regular dip of every test run, and a fifth of its time. A run that
-/// measures speed asks for 64 or more.
-fn world_every() -> u64 {
-    static EVERY: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
-    *EVERY.get_or_init(|| {
-        std::env::var("DEKUBI_CAPTURE_WORLD_EVERY")
-            .ok()
-            .and_then(|v| v.trim().parse().ok())
-            .filter(|&n| n > 0)
-            .unwrap_or(8)
-    })
-}
-
 /// The first frame that ran 500 draws or more (`DEKUBI_CAPTURE_WORLD`).
 static WORLD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
+/// When that frame was presented.
+static WORLD_AT: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
+/// `DEKUBI_CAPTURE_WORLD_SECONDS=<from>,<to>[,<every>]` (with
+/// `DEKUBI_CAPTURE_WORLD`): also every `every`th frame (1) presented from
+/// `from` to `to` seconds after the first frame of 500 draws or more. A
+/// cutscene's shot comes at the same time in every run, not at the same
+/// frame (the frame count follows the frame rate): the phone in the
+/// prologue's cafe, 332 to 334 s after it in runs f-pb and f-m2, at frames
+/// 27845 and 25174.
+fn by_time(n: u64) -> bool {
+    static SPEC: std::sync::OnceLock<Option<(f64, f64, u64)>> = std::sync::OnceLock::new();
+    let spec = *SPEC.get_or_init(|| parse_seconds(&std::env::var("DEKUBI_CAPTURE_WORLD_SECONDS").ok()?));
+    let (Some(spec), Some(at)) = (spec, WORLD_AT.get()) else {
+        return false;
+    };
+    in_window(at.elapsed().as_secs_f64(), n, spec)
+}
+
+fn parse_seconds(v: &str) -> Option<(f64, f64, u64)> {
+    let mut it = v.split(',');
+    let from = it.next()?.trim().parse().ok()?;
+    let to = it.next()?.trim().parse().ok()?;
+    let every = it.next().and_then(|e| e.trim().parse().ok()).unwrap_or(1u64).max(1);
+    Some((from, to, every))
+}
+
+fn in_window(seconds: f64, n: u64, (from, to, every): (f64, f64, u64)) -> bool {
+    (from..=to).contains(&seconds) && n.is_multiple_of(every)
+}
 
 /// At the present of `frame`: the draws run on the host so far.
 pub(crate) fn frame_drew(frame: u64, drawn: u64) {
     use std::sync::atomic::Ordering::Relaxed;
+    poll_f9(frame);
     static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let before = LAST.swap(drawn, Relaxed);
     if world_on()
         && drawn.saturating_sub(before) >= 500
-        && WORLD
-            .compare_exchange(u64::MAX, frame, Relaxed, Relaxed)
-            .is_ok()
+        && WORLD.compare_exchange(u64::MAX, frame, Relaxed, Relaxed).is_ok()
     {
-        tracing::info!(
-            frame,
-            "the first frame of 500 draws or more: frames {} and {} are captured",
-            frame + 2,
-            frame + 6
-        );
+        let _ = WORLD_AT.set(std::time::Instant::now());
+        tracing::info!(frame, "the first frame of 500 draws or more: frames {} and {} are captured", frame + 2, frame + 6);
         #[cfg(feature = "diagnostics")]
         if let Some(folder) = folder() {
-            let lines: Vec<String> =
-                std::mem::take(&mut *RING.lock().unwrap_or_else(|e| e.into_inner())).into();
-            let _ = std::fs::write(
-                folder.join("before-world-ops.txt"),
-                lines.join(
-                    "
-",
-                ),
-            );
+            let lines: Vec<String> = std::mem::take(&mut *RING.lock().unwrap_or_else(|e| e.into_inner())).into();
+            let _ = std::fs::write(folder.join("before-world-ops.txt"), lines.join("
+"));
         }
     }
 }
 
 /// Whether frame `n` is saved.
 pub(crate) fn wanted(n: u64) -> bool {
+    let Some(folder) = folder() else {
+        return false;
+    };
     // Before the world, with `DEKUBI_CAPTURE_WORLD`: every 16th frame too
     // (small pictures of menus, loading screens and title cards).
-    let before_world = world_on()
-        && n.is_multiple_of(16)
-        && WORLD.load(std::sync::atomic::Ordering::Relaxed) == u64::MAX;
+    let before_world = world_on() && n.is_multiple_of(16) && WORLD.load(std::sync::atomic::Ordering::Relaxed) == u64::MAX;
     // In the world: every 8th frame's picture, a timeline of the opening
     // cutscene (its shots do not fall on the same frame numbers from run to
     // run, so single frames cannot be compared between runs).
     let first = WORLD.load(std::sync::atomic::Ordering::Relaxed);
-    let in_world =
-        world_on() && first != u64::MAX && n > first && (n - first).is_multiple_of(world_every());
-    folder().is_some() && (n.is_power_of_two() || listed(n) || before_world || in_world)
+    let in_world = world_on() && first != u64::MAX && n > first && (n - first).is_multiple_of(8);
+    n.is_power_of_two() || listed(n) || before_world || in_world || asked(folder, n)
+}
+
+/// A file named `now` in the capture folder asks for the next frame (and
+/// is removed), so a tool (`scripts\bench.ps1`) can look at the screen of a
+/// title running in the background whenever it wants. The frame asked for
+/// stays wanted for every check of it.
+fn asked(folder: &std::path::Path, n: u64) -> bool {
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    static ASKED: AtomicU64 = AtomicU64::new(u64::MAX);
+    if ASKED.load(Relaxed) == n {
+        return true;
+    }
+    let now = folder.join("now");
+    if now.exists() && std::fs::remove_file(&now).is_ok() {
+        ASKED.store(n, Relaxed);
+        return true;
+    }
+    false
 }
 
 /// Saves 8-bit RGBA or BGRA rows (`pitch` bytes apart) as frame `n`.
@@ -229,60 +327,29 @@ fn save_as(name: &str, width: u32, height: u32, pitch: usize, bgra: bool, rows: 
             }
         }
     }
-    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
-    let mut header = Vec::new();
-    header.extend(w.to_be_bytes());
-    header.extend(h.to_be_bytes());
-    header.extend([8, 2, 0, 0, 0]); // 8-bit RGB
-    chunk(&mut png, b"IHDR", &header);
-    let mut compressed = vec![0u8; zlib_rs::compress_bound(raw.len())];
-    let (idat, rc) = zlib_rs::compress_slice(&mut compressed, &raw, zlib_rs::DeflateConfig::new(3));
-    debug_assert_eq!(rc, zlib_rs::ReturnCode::Ok);
-    chunk(&mut png, b"IDAT", idat);
-    chunk(&mut png, b"IEND", &[]);
+    let png = encode(w, h, &raw);
     let path = folder.join(format!("{name}.png"));
-    match std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&path, png)) {
+    match std::fs::write(&path, png) {
         Ok(()) => tracing::info!(path = %path.display(), "frame saved"),
         Err(e) => tracing::warn!(error = %e, path = %path.display(), "frame not saved"),
     }
 }
 
-/// A PNG of `w` by `h` 8-bit RGB pixels; `raw` is its rows, each after a
-/// filter byte 0 (for `crate::shot`, whose pictures have names and sizes
-/// of their own).
-pub(crate) fn png_rgb(w: u32, h: u32, raw: &[u8]) -> Vec<u8> {
-    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
-    let mut header = Vec::new();
-    header.extend(w.to_be_bytes());
-    header.extend(h.to_be_bytes());
-    header.extend([8, 2, 0, 0, 0]); // 8-bit RGB
-    chunk(&mut png, b"IHDR", &header);
-    let mut compressed = vec![0u8; zlib_rs::compress_bound(raw.len())];
-    let (idat, rc) = zlib_rs::compress_slice(&mut compressed, raw, zlib_rs::DeflateConfig::new(3));
-    debug_assert_eq!(rc, zlib_rs::ReturnCode::Ok);
-    chunk(&mut png, b"IDAT", idat);
-    chunk(&mut png, b"IEND", &[]);
-    png
-}
-
-fn chunk(png: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
-    png.extend((data.len() as u32).to_be_bytes());
-    let start = png.len();
-    png.extend(kind);
-    png.extend(data);
-    let crc = crc32(&png[start..]);
-    png.extend(crc.to_be_bytes());
-}
-
-fn crc32(bytes: &[u8]) -> u32 {
-    let mut crc = !0u32;
-    for &b in bytes {
-        crc ^= u32::from(b);
-        for _ in 0..8 {
-            crc = (crc >> 1) ^ (0xedb8_8320 & (crc & 1).wrapping_neg());
-        }
+/// A PNG of `width * height` pixels of 8-bit RGB.
+pub(crate) fn png(width: u32, height: u32, rgb: &[u8]) -> Vec<u8> {
+    let row = width as usize * 3;
+    let mut raw = Vec::with_capacity((row + 1) * height as usize);
+    for line in rgb.chunks_exact(row.max(1)) {
+        raw.push(0);
+        raw.extend_from_slice(line);
     }
-    !crc
+    encode(width, height, &raw)
+}
+
+/// A PNG of rows of RGB, each behind its filter byte ([`crate::screenshot`]
+/// writes them).
+fn encode(w: u32, h: u32, raw: &[u8]) -> Vec<u8> {
+    crate::screenshot::encode_png(w, h, raw)
 }
 
 /// Records a copy of `texture` (in the copy-source state) into a
@@ -297,76 +364,13 @@ pub(crate) fn read_back(
 
 /// As [`read_back`], of subresource `sub` (the stencil plane of a
 /// one-level, one-slice depth-stencil texture is subresource 1).
-pub(crate) fn read_back_of(
+fn read_back_of(
     device: &ID3D12Device,
     list: &ID3D12GraphicsCommandList,
     texture: &ID3D12Resource,
     sub: u32,
 ) -> Option<(ID3D12Resource, D3D12_PLACED_SUBRESOURCE_FOOTPRINT)> {
-    let mut footprint = D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default();
-    let mut total = 0;
-    // SAFETY: a live texture; outputs for one subresource.
-    unsafe {
-        let desc = texture.GetDesc();
-        device.GetCopyableFootprints(
-            &desc,
-            sub,
-            1,
-            0,
-            Some(&mut footprint),
-            None,
-            None,
-            Some(&mut total),
-        );
-    }
-    let heap = D3D12_HEAP_PROPERTIES {
-        Type: D3D12_HEAP_TYPE_READBACK,
-        ..Default::default()
-    };
-    let desc = D3D12_RESOURCE_DESC {
-        Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
-        Width: total,
-        Height: 1,
-        DepthOrArraySize: 1,
-        MipLevels: 1,
-        SampleDesc: DXGI_SAMPLE_DESC {
-            Count: 1,
-            Quality: 0,
-        },
-        Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
-        ..Default::default()
-    };
-    let mut buffer: Option<ID3D12Resource> = None;
-    // SAFETY: plain creation; an open list; locations naming live resources.
-    unsafe {
-        device
-            .CreateCommittedResource(
-                &heap,
-                D3D12_HEAP_FLAG_NONE,
-                &desc,
-                D3D12_RESOURCE_STATE_COPY_DEST,
-                None,
-                &mut buffer,
-            )
-            .ok()?;
-        let buffer = buffer?;
-        let to = D3D12_TEXTURE_COPY_LOCATION {
-            pResource: std::mem::transmute_copy(&buffer),
-            Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
-            Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
-                PlacedFootprint: footprint,
-            },
-        };
-        let from = D3D12_TEXTURE_COPY_LOCATION {
-            pResource: std::mem::transmute_copy(texture),
-            Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-            Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
-                SubresourceIndex: sub,
-            },
-        };
-        list.CopyTextureRegion(&to, 0, 0, 0, &from, None);
-        Some((buffer, footprint))
-    }
+    crate::screenshot::read_back(device, list, texture, sub)
 }
 
 /// Saves a frame read back by [`read_back`] (8-bit color only).
@@ -395,6 +399,45 @@ pub(crate) fn save_read_back(
         let rows = std::slice::from_raw_parts(data.cast::<u8>(), len);
         save(frame, f.Width, f.Height, f.RowPitch as usize, bgra, rows);
         buffer.Unmap(0, None);
+    }
+}
+
+/// Saved frames go ahead with their present (`DEKUBI_CAPTURE_AHEAD=1`, off
+/// until it wins an A/B; unset: the present thread sends a list of its own,
+/// waits for the card and writes the PNG, a drain every saved frame). A
+/// thread of ours writes the picture once the present's submission finished.
+pub(crate) fn ahead() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("DEKUBI_CAPTURE_AHEAD").is_some_and(|v| v == "1"))
+}
+
+/// Saves frame `frame`, read back into `buffer`, once submission `flown` has
+/// finished (0: it has).
+pub(crate) fn save_after(frame: u64, buffer: ID3D12Resource, footprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT, flown: u64) {
+    type Job = (u64, ID3D12Resource, D3D12_PLACED_SUBRESOURCE_FOOTPRINT, u64);
+    static THREAD: std::sync::OnceLock<Option<std::sync::mpsc::Sender<Job>>> = std::sync::OnceLock::new();
+    let to = THREAD.get_or_init(|| {
+        let (to, from) = std::sync::mpsc::channel::<Job>();
+        let saver = move || {
+            while let Ok((frame, buffer, footprint, flown)) = from.recv() {
+                while crate::host::submissions().1 < flown {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                save_read_back(frame, &buffer, &footprint);
+            }
+        };
+        std::thread::Builder::new().name("frame saver".into()).spawn(saver).ok().map(|_| to)
+    });
+    match to {
+        Some(to) => {
+            let _ = to.send((frame, buffer, footprint, flown));
+        }
+        None => {
+            while crate::host::submissions().1 < flown {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            save_read_back(frame, &buffer, &footprint);
+        }
     }
 }
 
@@ -430,9 +473,7 @@ pub(crate) fn note_target(resource: crate::object::This) {
 pub(crate) fn dump_targets(frame: u64) {
     use std::sync::atomic::Ordering::Relaxed;
     let targets = std::mem::take(&mut *TARGETS.lock().unwrap_or_else(|e| e.into_inner()));
-    let Some(host) = crate::host::host() else {
-        return;
-    };
+    let Some(host) = crate::host::host() else { return };
     for (i, (resource, copy)) in targets.iter().enumerate() {
         let texture = &copy.texture;
         // SAFETY: a live resource.
@@ -442,15 +483,7 @@ pub(crate) fn dump_targets(frame: u64) {
         }
         // Every submission has run; the dump's list moves it there and back.
         let state = copy.state.load(Relaxed);
-        dump_one(
-            host,
-            texture,
-            state,
-            frame,
-            i,
-            *resource as crate::object::This,
-            &d,
-        );
+        dump_one(host, texture, state, frame, i, *resource as crate::object::This, &d);
     }
 }
 
@@ -469,8 +502,7 @@ fn dump_one(
     // SAFETY: an open list of ours and a live texture.
     let read = unsafe {
         if state != copy {
-            list.list
-                .ResourceBarrier(&[crate::host::transition(texture, state, copy)]);
+            crate::barstat::rb(&list.list, &[crate::host::transition(texture, state, copy)]);
         }
         let read = read_back(&host.device, &list.list, texture);
         // The stencil plane of a depth-stencil target, which the title's
@@ -483,8 +515,7 @@ fn dump_one(
             .then(|| read_back_of(&host.device, &list.list, texture, 1))
             .flatten();
         if state != copy {
-            list.list
-                .ResourceBarrier(&[crate::host::transition(texture, copy, state)]);
+            crate::barstat::rb(&list.list, &[crate::host::transition(texture, copy, state)]);
         }
         (read, stencil)
     };
@@ -494,9 +525,7 @@ fn dump_one(
     if let Some((buffer, footprint)) = stencil {
         stencil_values(&buffer, &footprint, frame, resource);
     }
-    let Some((buffer, footprint)) = read else {
-        return;
-    };
+    let Some((buffer, footprint)) = read else { return };
     let f = footprint.Footprint;
     let mut data = std::ptr::null_mut();
     // SAFETY: the copy finished; the mapping spans the footprint's rows.
@@ -526,17 +555,19 @@ fn dump_one(
             };
             tracing::info!(?resource, depths = ?most(depths), top_bytes = ?most(tops), "24-bit depth plane values (value, texels)");
         }
-        if let Some(rgba) = to_rgba(
-            f.Format.0 as u32,
-            f.Width as usize,
-            f.Height as usize,
-            pitch,
-            rows,
-        ) {
-            let name = format!(
-                "frame-{frame}-{i:02}-{resource:?}-{}x{}-f{}",
-                d.Width, d.Height, d.Format.0
-            );
+        let name = format!(
+            "frame-{frame}-{i:02}-{resource:?}-{}x{}-f{}",
+            d.Width, d.Height, d.Format.0
+        );
+        // `DEKUBI_DUMP_RAW=1`: the rows as read back too (`<name>-pitch<p>.raw`), for the values the
+        // PNG's normalization hides; targets up to 1500 texels wide.
+        if f.Width <= 1500
+            && std::env::var_os("DEKUBI_DUMP_RAW").is_some_and(|v| v == "1")
+            && let Some(folder) = folder()
+        {
+            let _ = std::fs::write(folder.join(format!("{name}-pitch{pitch}.raw")), rows);
+        }
+        if let Some(rgba) = to_rgba(f.Format.0 as u32, f.Width as usize, f.Height as usize, pitch, rows) {
             save_as(&name, f.Width, f.Height, f.Width as usize * 4, false, &rgba);
         } else {
             tracing::info!(format = f.Format.0, ?resource, "target not dumped: format");
@@ -607,11 +638,7 @@ fn stencil_values(
 }
 
 fn half(h: u16) -> f32 {
-    let (sign, exp, man) = (
-        (h >> 15) as u32,
-        ((h >> 10) & 0x1f) as i32,
-        (h & 0x3ff) as f32,
-    );
+    let (sign, exp, man) = ((h >> 15) as u32, ((h >> 10) & 0x1f) as i32, (h & 0x3ff) as f32);
     let v = match exp {
         0 => man * 2f32.powi(-24),
         31 => f32::INFINITY,
@@ -635,18 +662,12 @@ fn small_float(bits: u32, man: u32) -> f32 {
 /// as channel values scaled so the largest finite one is white (single
 /// channels: lowest black, highest white, as grey). `None` for formats not
 /// handled.
-pub(crate) fn to_rgba(
-    format: u32,
-    w: usize,
-    h: usize,
-    pitch: usize,
-    rows: &[u8],
-) -> Option<Vec<u8>> {
+fn to_rgba(format: u32, w: usize, h: usize, pitch: usize, rows: &[u8]) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(w * h * 4);
     let px = |x: usize, y: usize, n: usize| &rows[y * pitch + x * n..][..n];
     let u16_at = |b: &[u8], i: usize| u16::from_le_bytes([b[2 * i], b[2 * i + 1]]);
-    let u32_at =
-        |b: &[u8], i: usize| u32::from_le_bytes(b[4 * i..4 * i + 4].try_into().unwrap_or([0; 4]));
+    let i16_at = |b: &[u8], i: usize| i16::from_le_bytes([b[2 * i], b[2 * i + 1]]);
+    let u32_at = |b: &[u8], i: usize| u32::from_le_bytes(b[4 * i..4 * i + 4].try_into().unwrap_or([0; 4]));
     // Channel values as floats, then scaled.
     type Decode = Box<dyn Fn(&[u8]) -> [f32; 3]>;
     let (n, decode): (usize, Decode) = match format {
@@ -669,62 +690,25 @@ pub(crate) fn to_rgba(
             }
             return Some(out);
         }
-        23..=25 | 89 => (
-            4,
-            Box::new(move |b| {
-                let v = u32_at(b, 0);
-                [
-                    (v & 0x3ff) as f32,
-                    (v >> 10 & 0x3ff) as f32,
-                    (v >> 20 & 0x3ff) as f32,
-                ]
-            }),
-        ),
-        26 => (
-            4,
-            Box::new(move |b| {
-                let v = u32_at(b, 0);
-                [
-                    small_float(v & 0x7ff, 6),
-                    small_float(v >> 11 & 0x7ff, 6),
-                    small_float(v >> 22, 5),
-                ]
-            }),
-        ),
-        9..=10 => (
-            8,
-            Box::new(move |b| [half(u16_at(b, 0)), half(u16_at(b, 1)), half(u16_at(b, 2))]),
-        ),
-        11..=14 => (
-            8,
-            Box::new(move |b| [0, 1, 2].map(|i| f32::from(u16_at(b, i)))),
-        ),
-        33..=34 => (
-            4,
-            Box::new(move |b| [half(u16_at(b, 0)), half(u16_at(b, 1)), 0.0]),
-        ),
-        1..=2 => (
-            16,
-            Box::new(move |b| [0, 1, 2].map(|i| f32::from_bits(u32_at(b, i)))),
-        ),
-        15..=16 => (
-            8,
-            Box::new(move |b| {
-                [
-                    f32::from_bits(u32_at(b, 0)),
-                    f32::from_bits(u32_at(b, 1)),
-                    0.0,
-                ]
-            }),
-        ),
-        35..=38 => (
-            4,
-            Box::new(move |b| [f32::from(u16_at(b, 0)), f32::from(u16_at(b, 1)), 0.0]),
-        ),
-        48..=52 => (
-            2,
-            Box::new(move |b| [f32::from(b[0]), f32::from(b[1]), 0.0]),
-        ),
+        23..=25 | 89 => (4, Box::new(move |b| {
+            let v = u32_at(b, 0);
+            [(v & 0x3ff) as f32, (v >> 10 & 0x3ff) as f32, (v >> 20 & 0x3ff) as f32]
+        })),
+        26 => (4, Box::new(move |b| {
+            let v = u32_at(b, 0);
+            [small_float(v & 0x7ff, 6), small_float(v >> 11 & 0x7ff, 6), small_float(v >> 22, 5)]
+        })),
+        9..=10 => (8, Box::new(move |b| [half(u16_at(b, 0)), half(u16_at(b, 1)), half(u16_at(b, 2))])),
+        11 | 12 => (8, Box::new(move |b| [0, 1, 2].map(|i| f32::from(u16_at(b, i))))),
+        13 | 14 => (8, Box::new(move |b| [0, 1, 2].map(|i| f32::from(i16_at(b, i))))),
+        33..=34 => (4, Box::new(move |b| [half(u16_at(b, 0)), half(u16_at(b, 1)), 0.0])),
+        1..=2 => (16, Box::new(move |b| {
+            [0, 1, 2].map(|i| f32::from_bits(u32_at(b, i)))
+        })),
+        15..=16 => (8, Box::new(move |b| [f32::from_bits(u32_at(b, 0)), f32::from_bits(u32_at(b, 1)), 0.0])),
+        35 | 36 => (4, Box::new(move |b| [f32::from(u16_at(b, 0)), f32::from(u16_at(b, 1)), 0.0])),
+        37 | 38 => (4, Box::new(move |b| [f32::from(i16_at(b, 0)), f32::from(i16_at(b, 1)), 0.0])),
+        48..=52 => (2, Box::new(move |b| [f32::from(b[0]), f32::from(b[1]), 0.0])),
         // Single channels (and depth planes): shown as grey.
         39..=43 => (4, Box::new(move |b| [f32::from_bits(u32_at(b, 0)); 3])),
         19..=22 => (8, Box::new(move |b| [f32::from_bits(u32_at(b, 0)); 3])),
@@ -748,10 +732,7 @@ pub(crate) fn to_rgba(
     let range = (high - low).max(1e-20);
     // How much of the target holds anything: a lit scene and one bright
     // lamp on black have the same highest value.
-    let above = values
-        .iter()
-        .filter(|v| v.iter().any(|c| c.is_finite() && *c > low))
-        .count();
+    let above = values.iter().filter(|v| v.iter().any(|c| c.is_finite() && *c > low)).count();
     let nonzero_percent = above as f32 * 100.0 / values.len().max(1) as f32;
     tracing::info!(format, low, high, nonzero_percent, "target values");
     // Small float colour targets (the 1x1 luminance and exposure targets):
@@ -787,12 +768,7 @@ pub(crate) fn to_rgba(
             }
         }
         let nonzero_bits_percent = set as f32 * 100.0 / (w * h).max(1) as f32;
-        tracing::info!(
-            format,
-            nonzero_bits_percent,
-            packed_high,
-            "target values as packed light"
-        );
+        tracing::info!(format, nonzero_bits_percent, packed_high, "target values as packed light");
         // The same words as plain numbers, by class. Tables of indices and
         // masks say nothing as floats or as packed light: in the title's
         // shadow-mask table 0 is a block in full shadow, a word up to 255
@@ -972,8 +948,143 @@ pub(crate) fn recent_levels() -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn crc_matches_the_png_check_value() {
-        assert_eq!(super::crc32(b"IEND"), 0xae42_6082);
+    fn each_capture_marker_selects_one_frame_and_queued_frames_stay_selected() {
+        let requests = super::RequestedFrames::default();
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let marker = std::env::temp_dir().join(format!("dekubi-capture-{}-{stamp}.request", std::process::id()));
+        assert_eq!(requests.consume(&marker, 39).unwrap(), None);
+        assert!(!requests.contains(0));
+        std::fs::File::create_new(&marker).unwrap();
+        assert_eq!(requests.consume(&marker, 40).unwrap(), Some(42));
+        assert_eq!(requests.consume(&marker, 41).unwrap(), None);
+        std::fs::File::create_new(&marker).unwrap();
+        assert_eq!(requests.consume(&marker, 43).unwrap(), Some(45));
+        assert!(requests.contains(42));
+        assert!(requests.contains(45));
+        assert!(!requests.contains(43));
+        assert!(!requests.contains(46));
+    }
+
+    #[test]
+    fn signed_normal_targets_keep_negative_channels_dark() {
+        // Two synthetic normals on separate rows, including inter-row padding.
+        let words = [
+            -16384i16, 8192, 16384, 32767, 0, 0, 0, 0, 32767, -32768, 0, 32767,
+        ];
+        let rows: Vec<u8> = words.into_iter().flat_map(i16::to_le_bytes).collect();
+        for format in [13, 14] {
+            // RGBA16_SNORM and RGBA16_SINT
+            assert_eq!(
+                super::to_rgba(format, 1, 2, 16, &rows),
+                Some(vec![0, 63, 127, 255, 255, 0, 0, 255])
+            );
+        }
+        for format in [37, 38] {
+            // RG16_SNORM and RG16_SINT
+            assert_eq!(
+                super::to_rgba(format, 1, 2, 16, &rows),
+                Some(vec![0, 63, 0, 255, 255, 0, 0, 255])
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "requires a D3D12 device with an RGBA16_SNORM render target"]
+    fn signed_normal_readback_matches_the_captured_image() {
+        use super::*;
+        use windows::Win32::Foundation::RECT;
+
+        let host = crate::host::host().expect("D3D12 device");
+        let list = host.new_list().unwrap();
+        let format = DXGI_FORMAT_R16G16B16A16_SNORM;
+        let desc = D3D12_RESOURCE_DESC {
+            Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+            Width: 2,
+            Height: 1,
+            DepthOrArraySize: 1,
+            MipLevels: 1,
+            Format: format,
+            SampleDesc: DXGI_SAMPLE_DESC {
+                Count: 1,
+                Quality: 0,
+            },
+            Flags: D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
+            ..Default::default()
+        };
+        let target = D3D12_RESOURCE_STATE_RENDER_TARGET;
+        // SAFETY: all objects outlive synchronous execution. The single row contains 16 bytes.
+        unsafe {
+            let mut tex = None;
+            host.device
+                .CreateCommittedResource(
+                    &D3D12_HEAP_PROPERTIES {
+                        Type: D3D12_HEAP_TYPE_DEFAULT,
+                        ..Default::default()
+                    },
+                    D3D12_HEAP_FLAG_NONE,
+                    &desc,
+                    target,
+                    None,
+                    &mut tex,
+                )
+                .unwrap();
+            let tex = tex.unwrap();
+            let rtv = host.rtv(Some(&tex), None);
+            list.list
+                .ClearRenderTargetView(rtv, &[-0.5, 0.25, 0.5, 1.0], None);
+            list.list.ClearRenderTargetView(
+                rtv,
+                &[1.0, -1.0, 0.0, 1.0],
+                Some(&[RECT {
+                    left: 1,
+                    top: 0,
+                    right: 2,
+                    bottom: 1,
+                }]),
+            );
+            list.list.ResourceBarrier(&[crate::host::transition(
+                &tex,
+                target,
+                D3D12_RESOURCE_STATE_COPY_SOURCE,
+            )]);
+            let (buffer, fp) = read_back(&host.device, &list.list, &tex).unwrap();
+            list.close();
+            host.execute(&[&list]);
+            host.device.GetDeviceRemovedReason().unwrap();
+            let mut ptr = std::ptr::null_mut();
+            buffer.Map(0, None, Some(&mut ptr)).unwrap();
+            let bytes = std::slice::from_raw_parts(ptr.cast::<u8>().add(fp.Offset as usize), 16);
+            let rgba = to_rgba(
+                fp.Footprint.Format.0 as u32,
+                2,
+                1,
+                fp.Footprint.RowPitch as usize,
+                bytes,
+            )
+            .unwrap();
+            buffer.Unmap(0, Some(&D3D12_RANGE::default()));
+            eprintln!("Signed normal RGBA readback: {rgba:?}");
+            assert!(
+                rgba.iter()
+                    .zip([0, 63, 127, 255, 255, 0, 0, 255])
+                    .all(|(v, e)| v.abs_diff(e) <= 1)
+            );
+        }
+    }
+
+    /// A time window lists every `every`th frame inside it, and none outside.
+    #[test]
+    fn frames_are_listed_by_their_time_after_the_world() {
+        let spec = super::parse_seconds("328, 338, 40").unwrap();
+        assert_eq!(spec, (328.0, 338.0, 40));
+        assert!(super::in_window(330.0, 27840, spec));
+        assert!(!super::in_window(330.0, 27845, spec));
+        assert!(!super::in_window(339.0, 27840, spec));
+        assert_eq!(super::parse_seconds("1,2"), Some((1.0, 2.0, 1)));
+        assert_eq!(super::parse_seconds("x"), None);
     }
 
     /// R16G16B16A16_UNORM is integers, not half floats; 89 is 10:10:10:2,
@@ -982,20 +1093,11 @@ mod tests {
     fn unorm16_and_xr_bias_targets_decode_as_their_formats() {
         // Red 0x8000 (a half-float -0), green 0x4000, blue 0.
         let unorm16 = [0x00, 0x80, 0x00, 0x40, 0, 0, 0xff, 0xff];
-        assert_eq!(
-            super::to_rgba(11, 1, 1, 8, &unorm16),
-            Some(vec![255, 127, 0, 255])
-        );
+        assert_eq!(super::to_rgba(11, 1, 1, 8, &unorm16), Some(vec![255, 127, 0, 255]));
         // Red 0x3ff, green 0x1ff, blue 0, alpha 3.
         let xr = (0x3ffu32 | 0x1ff << 10 | 3 << 30).to_le_bytes();
-        assert_eq!(
-            super::to_rgba(89, 1, 1, 4, &xr),
-            Some(vec![255, 127, 0, 255])
-        );
+        assert_eq!(super::to_rgba(89, 1, 1, 4, &xr), Some(vec![255, 127, 0, 255]));
         // B8G8R8A8 still swaps to RGBA.
-        assert_eq!(
-            super::to_rgba(87, 1, 1, 4, &[1, 2, 3, 4]),
-            Some(vec![3, 2, 1, 255])
-        );
+        assert_eq!(super::to_rgba(87, 1, 1, 4, &[1, 2, 3, 4]), Some(vec![3, 2, 1, 255]));
     }
 }

@@ -1,6 +1,3 @@
-// Adapted from victory-fork (https://github.com/fxceless/victory-fork, commit 9376fd6 + 106 VIctory fixes), a fork of
-// VIctory (https://github.com/Marvisak/VIctory). GPL-3.0-or-later, by Marvisak, fxceless
-// and contributors. Renamed for Dekubi X.
 //! Immediate samplers: the console's four sampler words (the GPU's public
 //! `SQ_IMG_SAMP_WORD0-3` layout) as a D3D12 static sampler.
 //!

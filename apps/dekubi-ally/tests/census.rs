@@ -1,6 +1,3 @@
-// Adapted from victory-fork (https://github.com/fxceless/victory-fork, commit 9376fd6 + 106 VIctory fixes), a fork of
-// VIctory (https://github.com/Marvisak/VIctory). GPL-3.0-or-later, by Marvisak, fxceless
-// and contributors. Renamed for Dekubi X.
 use std::path::Path;
 use std::process::Command;
 
@@ -10,7 +7,7 @@ fn census_fails_when_a_requested_path_is_missing() {
     let missing = valid.with_extension("missing-census-input");
     assert!(!missing.exists());
 
-    let output = Command::new(env!("CARGO_BIN_EXE_dekubi-x"))
+    let output = Command::new(env!("CARGO_BIN_EXE_victory"))
         .arg("census")
         .args([&valid, &missing])
         .output()
@@ -27,7 +24,7 @@ fn census_fails_when_a_requested_path_is_missing() {
 #[test]
 fn census_accepts_a_valid_path_with_no_pe_images() {
     let valid = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
-    let output = Command::new(env!("CARGO_BIN_EXE_dekubi-x"))
+    let output = Command::new(env!("CARGO_BIN_EXE_victory"))
         .arg("census")
         .arg(valid)
         .output()

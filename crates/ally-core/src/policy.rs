@@ -1,6 +1,3 @@
-// Adapted from victory-fork (https://github.com/fxceless/victory-fork, commit 9376fd6 + 106 VIctory fixes), a fork of
-// VIctory (https://github.com/Marvisak/VIctory). GPL-3.0-or-later, by Marvisak, fxceless
-// and contributors. Renamed for Dekubi X.
 //! Rule #1, enforced at runtime: game-derived data never lands in the repo.
 //!
 //! Everything VIctory produces from the user's files (converted assets,
@@ -23,7 +20,7 @@ fn compiled_workspace_root() -> PathBuf {
 #[derive(Debug, thiserror::Error)]
 pub enum PolicyError {
     #[error(
-        "refusing to use {path} for game-derived data: it is inside the VIctory source tree \
+        "refusing to use {path} for game-derived data: it is inside the Dekubi X source tree \
          ({root}). Keep game files, caches and outputs outside the repository \
          (see docs/asset-policy.md)"
     )]
@@ -63,6 +60,13 @@ pub fn ensure_outside_repo(path: &Path) -> Result<(), PolicyError> {
         }
     }
     Ok(())
+}
+
+/// True if `path` is `root` or lies below it, after resolving symlinks and
+/// `..` (neither path has to exist yet). Compares whole components, so
+/// `cache-old` is not inside `cache`.
+pub fn is_within(path: &Path, root: &Path) -> Result<bool, PolicyError> {
+    Ok(resolve(path)?.starts_with(resolve(root)?))
 }
 
 /// Canonicalizes the longest existing prefix of `path` and re-appends the
@@ -167,7 +171,7 @@ mod tests {
 
     #[test]
     fn resolves_dot_dot_in_a_path_that_does_not_exist_yet() {
-        let base = std::env::temp_dir().join("victory-policy-no-such");
+        let base = std::env::temp_dir().join("dekubi-policy-no-such");
         let path = base.join("a").join("..").join("b");
         let resolved = resolve(&path).expect("a `..` in the missing tail must resolve lexically");
         assert_eq!(resolved, resolve(&base.join("b")).unwrap());
