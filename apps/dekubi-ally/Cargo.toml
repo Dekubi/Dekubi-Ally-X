@@ -45,9 +45,6 @@ diagnostics = [
 ]
 # The A/B switches (`DEKUBI_AB`) in a build without the rest of diagnostics.
 ab = ["ally-hle/ab"]
-# mimalloc as the process allocator (mandy's build-nvidia.ps1): on by default since 0.1.37.
-mimalloc = ["ally-gpu/mimalloc"]
-default = ["mimalloc"]
 
 [lints]
 workspace = true

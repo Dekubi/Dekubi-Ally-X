@@ -1,5 +1,14 @@
 # What's New
 
+## 0.1.38 (2026-12-01)
+
+- **Newest VIctory-NVIDIA engine** (550 upstream commits merged): about a quarter
+  faster on a Ryzen 5 7500F + RTX 5060 8 GB, Series S, standing in the city:
+  23 fps instead of 18-19 (median frame 40.8 ms instead of 54.5), lows 19.9.
+- Everything Dekubi kept: launcher, F10 overlay, run summary, SCSKiller, Dynamic
+  FPS, first-start picture hold. mimalloc now comes from upstream.
+- The shader cache is rebuilt once. Details: `docs/release-notes/0.1.38.md`.
+
 ## 0.1.37 (2026-12-01)
 
 - **mimalloc** as the memory allocator (after ProjectLeonida/mandy): CPU preparing

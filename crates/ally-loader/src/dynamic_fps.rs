@@ -48,7 +48,12 @@ pub fn displacement(target: usize) -> i32 {
 /// # Safety
 /// The image must be mapped and readable and none of its code running.
 #[cfg(windows)]
-pub unsafe fn apply(base: usize, size: usize, target: usize, value: f32) -> Result<(), &'static str> {
+pub unsafe fn apply(
+    base: usize,
+    size: usize,
+    target: usize,
+    value: f32,
+) -> Result<(), &'static str> {
     use windows_sys::Win32::System::Diagnostics::Debug::FlushInstructionCache;
     use windows_sys::Win32::System::Memory::{PAGE_EXECUTE_READWRITE, VirtualProtect};
     use windows_sys::Win32::System::Threading::GetCurrentProcess;

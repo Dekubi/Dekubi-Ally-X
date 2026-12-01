@@ -33,6 +33,8 @@ macro_rules! assert_layout {
 mod host;
 mod image_watch;
 #[cfg(windows)]
+pub use ally_gpu::cpu_mirror_files;
+#[cfg(windows)]
 pub use ally_gpu::frame::decline_coupled_interval;
 #[cfg(all(windows, feature = "diagnostics"))]
 pub use ally_gpu::frame_phase;

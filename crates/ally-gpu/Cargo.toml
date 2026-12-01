@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dependencies]
 blake3.workspace = true
+# mimalloc (MIT) as the global allocator instead of the Windows heap (after HotScarlett).
+mimalloc = { version = "0.1.52", default-features = false }
 zlib-rs.workspace = true
 tracing.workspace = true
 anyhow.workspace = true
@@ -16,7 +18,6 @@ tempfile.workspace = true
 ally-formats.workspace = true
 ally-pipeline.workspace = true
 ally-shader = { workspace = true, features = ["host"] }
-mimalloc = { workspace = true, optional = true }
 
 [build-dependencies]
 blake3.workspace = true
@@ -26,8 +27,6 @@ blake3.workspace = true
 diagnostics = []
 # The A/B switches (`DEKUBI_AB`, crate::ab) without the rest of diagnostics.
 ab = []
-# mimalloc as the process allocator (off by default: the system allocator).
-mimalloc = ["dep:mimalloc"]
 
 [lints]
 workspace = true
