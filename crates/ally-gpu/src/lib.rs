@@ -15,6 +15,17 @@
 //! share, [`console`] which console model the title sees. Planned:
 //! `present` (swap chain).
 
+// Helpers kept from VIctory-NVIDIA that only diagnostics builds or switched-off
+// paths call (imported in the 0.1.36 rebase).
+#![cfg_attr(not(feature = "diagnostics"), allow(dead_code))]
+
+// With `mimalloc` the process allocates through mimalloc (mandy 935814e7's build:
+// a quarter of the submitting thread's time was in the system heap). In a
+// diagnostics build copystat's counting allocator wraps the same backend instead.
+#[cfg(all(feature = "mimalloc", not(feature = "diagnostics")))]
+#[global_allocator]
+static HEAP: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 #[cfg(windows)]
 mod ahead;
 #[cfg(windows)]
@@ -62,6 +73,8 @@ mod memprobe;
 mod mirror;
 #[cfg(windows)]
 pub mod screenshot;
+/// Dekubi X: the frame rate and video memory for the overlay and run summary.
+pub mod stats;
 #[cfg(windows)]
 pub use host::{settings_pad_capture, settings_pad_key};
 /// Controller access to the in-process settings menu.
@@ -277,6 +290,9 @@ pub use watch::{
     use_soft_views, writing as kernel_will_write,
 };
 
+#[doc(hidden)]
+pub use watch::set_range_lock;
+
 #[cfg(test)]
 mod world_tests {
     #[test]
@@ -288,5 +304,3 @@ mod world_tests {
         assert!(!super::world_reached(10_000, 20));
     }
 }
-#[doc(hidden)]
-pub use watch::set_range_lock;

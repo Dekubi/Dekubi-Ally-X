@@ -12,6 +12,115 @@ dependencies = [
 ]
 
 [[package]]
+name = "ally-core"
+version = "0.1.37"
+dependencies = [
+ "anyhow",
+ "serde",
+ "tempfile",
+ "thiserror",
+ "toml",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "ally-formats"
+version = "0.1.37"
+
+[[package]]
+name = "ally-game"
+version = "0.1.37"
+dependencies = [
+ "ally-core",
+ "ally-formats",
+ "ally-loader",
+ "memchr",
+ "thiserror",
+ "tracing",
+ "windows-sys",
+ "zlib-rs",
+]
+
+[[package]]
+name = "ally-gpu"
+version = "0.1.37"
+dependencies = [
+ "ally-formats",
+ "ally-pipeline",
+ "ally-shader",
+ "anyhow",
+ "blake3",
+ "mimalloc",
+ "tempfile",
+ "tracing",
+ "windows",
+ "windows-sys",
+ "zlib-rs",
+]
+
+[[package]]
+name = "ally-hle"
+version = "0.1.37"
+dependencies = [
+ "ally-core",
+ "ally-formats",
+ "ally-gpu",
+ "ally-loader",
+ "ally-pe",
+ "opus-pure",
+ "tempfile",
+ "tracing",
+ "windows",
+ "windows-core",
+ "windows-sys",
+ "zlib-rs",
+]
+
+[[package]]
+name = "ally-loader"
+version = "0.1.37"
+dependencies = [
+ "ally-core",
+ "ally-pe",
+ "anyhow",
+ "blake3",
+ "tempfile",
+ "thiserror",
+ "tracing",
+ "windows-sys",
+]
+
+[[package]]
+name = "ally-pe"
+version = "0.1.37"
+dependencies = [
+ "object",
+ "thiserror",
+]
+
+[[package]]
+name = "ally-pipeline"
+version = "0.1.37"
+dependencies = [
+ "ally-core",
+ "anyhow",
+ "blake3",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
+name = "ally-shader"
+version = "0.1.37"
+dependencies = [
+ "blake3",
+ "thiserror",
+ "windows",
+ "windows-sys",
+ "zlib-rs",
+]
+
+[[package]]
 name = "anstream"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -170,6 +279,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "dekubi-ally"
+version = "0.1.37"
+dependencies = [
+ "ally-core",
+ "ally-formats",
+ "ally-game",
+ "ally-gpu",
+ "ally-hle",
+ "ally-loader",
+ "ally-pe",
+ "ally-shader",
+ "anyhow",
+ "blake3",
+ "clap",
+ "embed-resource",
+ "memchr",
+ "tempfile",
+ "tracing",
+ "walkdir",
+ "windows-sys",
+]
+
+[[package]]
+name = "embed-resource"
+version = "3.0.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6168487b5e7eb2673e6efe1200b1848016e436a6ca0b8031bf04bd9d493a249f"
+dependencies = [
+ "cc",
+ "memchr",
+ "rustc_version",
+ "toml",
+ "vswhom",
+ "winreg",
+]
+
+[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -249,6 +395,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
+name = "libmimalloc-sys"
+version = "0.1.49"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a45a52f43e1c16f667ccfe4dd8c85b7f7c204fd5e3bf46c5b0db9a5c3c0b8e9"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -274,6 +429,15 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+
+[[package]]
+name = "mimalloc"
+version = "0.1.52"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2d4139bb28d14ad1facf21d5eb8825051b326e172d216b39f6d31df53cc97862"
+dependencies = [
+ "libmimalloc-sys",
+]
 
 [[package]]
 name = "nu-ansi-term"
@@ -359,6 +523,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
+name = "rustc_version"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cfcb3a22ef46e85b45de6ee7e79d063319ebb6594faafcf1c225ea92ab6e9b92"
+dependencies = [
+ "semver",
+]
+
+[[package]]
 name = "rustix"
 version = "1.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -379,6 +552,12 @@ checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
 ]
+
+[[package]]
+name = "semver"
+version = "1.0.28"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
 
 [[package]]
 name = "serde"
@@ -629,131 +808,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 
 [[package]]
-name = "victory"
+name = "vswhom"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "be979b7f07507105799e854203b470ff7c78a1639e330a58f183b5fea574608b"
 dependencies = [
- "anyhow",
- "blake3",
- "clap",
- "memchr",
- "tempfile",
- "ally-core",
- "ally-formats",
- "ally-game",
- "ally-hle",
- "ally-loader",
- "ally-pe",
- "ally-shader",
- "walkdir",
- "windows-sys",
+ "libc",
+ "vswhom-sys",
 ]
 
 [[package]]
-name = "ally-core"
-version = "0.1.0"
+name = "vswhom-sys"
+version = "0.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fb067e4cbd1ff067d1df46c9194b5de0e98efd2810bbc95c5d5e5f25a3231150"
 dependencies = [
- "anyhow",
- "serde",
- "tempfile",
- "thiserror",
- "toml",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "ally-formats"
-version = "0.1.0"
-
-[[package]]
-name = "ally-game"
-version = "0.1.0"
-dependencies = [
- "memchr",
- "thiserror",
- "tracing",
- "ally-core",
- "ally-formats",
- "ally-loader",
- "windows-sys",
- "zlib-rs",
-]
-
-[[package]]
-name = "ally-gpu"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "blake3",
- "tempfile",
- "tracing",
- "ally-formats",
- "ally-pipeline",
- "ally-shader",
- "windows",
- "windows-sys",
- "zlib-rs",
-]
-
-[[package]]
-name = "ally-hle"
-version = "0.1.0"
-dependencies = [
- "opus-pure",
- "tempfile",
- "tracing",
- "ally-core",
- "ally-formats",
- "ally-gpu",
- "ally-loader",
- "ally-pe",
- "windows",
- "windows-core",
- "windows-sys",
- "zlib-rs",
-]
-
-[[package]]
-name = "ally-loader"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "blake3",
- "tempfile",
- "thiserror",
- "tracing",
- "ally-core",
- "ally-pe",
- "windows-sys",
-]
-
-[[package]]
-name = "ally-pe"
-version = "0.1.0"
-dependencies = [
- "object",
- "thiserror",
-]
-
-[[package]]
-name = "ally-pipeline"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "blake3",
- "tempfile",
- "tracing",
- "ally-core",
-]
-
-[[package]]
-name = "ally-shader"
-version = "0.1.0"
-dependencies = [
- "blake3",
- "thiserror",
- "windows",
- "windows-sys",
- "zlib-rs",
+ "cc",
+ "libc",
 ]
 
 [[package]]
@@ -901,8 +972,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 
 [[package]]
+name = "winreg"
+version = "0.56.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7d6f32a0ff4a9f6f01231eb2059cc85479330739333e0e58cadf03b6af2cca10"
+dependencies = [
+ "cfg-if",
+ "windows-sys",
+]
+
+[[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.1.37"
 dependencies = [
  "anyhow",
  "clap",

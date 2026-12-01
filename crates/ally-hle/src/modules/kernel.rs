@@ -1648,7 +1648,7 @@ mod tests {
         let mut expected = vec![program.to_owned()];
         expected.extend(args.iter().cloned());
         assert_eq!(split(&w(&line)), expected, "{line}");
-        assert_eq!(command_line("Dekubi X.exe", &[]), "Dekubi X.exe");
+        assert_eq!(command_line("dekubi-x.exe", &[]), "dekubi-x.exe");
 
         // What the title is given: the same pointer every time, the same
         // list as argv, and nothing of ours.

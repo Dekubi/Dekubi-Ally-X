@@ -29,6 +29,7 @@ mod console_insn;
 mod crash;
 #[cfg(windows)]
 pub mod descriptor_sites;
+pub mod dynamic_fps;
 pub mod frame_rate;
 #[cfg(windows)]
 pub mod heap_sites;

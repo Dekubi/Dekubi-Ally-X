@@ -194,7 +194,7 @@ pub fn home_override() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// `%LOCALAPPDATA%/victory/<name>` (elsewhere the XDG or home cache), or
+/// `%LOCALAPPDATA%/DekubiX/<name>` (the cache in `cache-vn`, apart from 0.1.35's) (elsewhere the XDG or home cache), or
 /// `DEKUBI_HOME/<name>`.
 fn default_dir(name: &str) -> Result<PathBuf> {
     if let Some(home) = home_override() {
@@ -205,7 +205,9 @@ fn default_dir(name: &str) -> Result<PathBuf> {
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
         .context("cannot determine a user directory; set DEKUBI_CACHE_DIR and DEKUBI_DATA_DIR")?;
-    Ok(base.join("victory").join(name))
+    Ok(base
+        .join("DekubiX")
+        .join(if name == "cache" { "cache-vn" } else { name }))
 }
 
 #[cfg(test)]

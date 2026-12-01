@@ -6,7 +6,9 @@
 //! repository; the file names are read from the manifest.
 //!
 //! `DEKUBI_ICON` (read once, at the first top-level window):
-//! * unset or `game`: the title's logo (default on);
+//! * unset or `dekubi`: Dekubi X's own icon, resource 1 of the executable
+//!   (`apps/dekubi-ally/dekubi.rc`; default);
+//! * `game`: the title's logo;
 //! * `0`: leave the window as the system makes it;
 //! * a path to a `.ico` or `.png` file: that file.
 //!
@@ -199,8 +201,9 @@ mod imp {
         let setting = setting.as_deref().and_then(|s| s.to_str()).map(str::trim);
         let source = match setting {
             Some("0") => return,
-            None | Some("") | Some("game") => None,
-            Some(path) => Some(PathBuf::from(path)),
+            None | Some("") | Some("dekubi") => Source::Dekubi,
+            Some("game") => Source::Game,
+            Some(path) => Source::File(PathBuf::from(path)),
         };
         let hwnd = hwnd as usize;
         let spawned = std::thread::Builder::new()
@@ -215,7 +218,14 @@ mod imp {
         }
     }
 
-    fn run(hwnd: HWND, file: Option<PathBuf>) -> Result<(), String> {
+    /// Where the icon comes from (`DEKUBI_ICON`).
+    enum Source {
+        Dekubi,
+        Game,
+        File(PathBuf),
+    }
+
+    fn run(hwnd: HWND, source: Source) -> Result<(), String> {
         // SAFETY: plain queries; a window that is gone by now just gives defaults.
         let dpi = unsafe { GetDpiForWindow(hwnd) }.max(96);
         // SAFETY: as above.
@@ -225,19 +235,20 @@ mod imp {
                 GetSystemMetricsForDpi(wm::SM_CXSMICON, dpi).max(16) as u32,
             )
         };
-        let (big_icon, small_icon) = match file {
-            Some(path)
+        let (big_icon, small_icon) = match source {
+            Source::Dekubi => (exe_icon(big)?, exe_icon(small)?),
+            Source::File(path)
                 if path
                     .extension()
                     .is_some_and(|e| e.eq_ignore_ascii_case("ico")) =>
             {
                 (load_ico(&path, big)?, load_ico(&path, small)?)
             }
-            Some(path) => {
+            Source::File(path) => {
                 let sources = vec![(0, path)];
                 (png_icon(&sources, big)?, png_icon(&sources, small)?)
             }
-            None => {
+            Source::Game => {
                 let dir = game_dir().ok_or("no game folder")?;
                 let sources = game_logos(&dir);
                 if sources.is_empty() {
@@ -256,6 +267,27 @@ mod imp {
         }
         tracing::info!(big, small, dpi, "icon set");
         Ok(())
+    }
+
+    /// Dekubi X's icon at `size` pixels, from the executable's icon resource 1.
+    fn exe_icon(size: u32) -> Result<isize, String> {
+        // SAFETY: our own module and a resource id (MAKEINTRESOURCE(1)); the
+        // result is an icon we keep.
+        let icon = unsafe {
+            wm::LoadImageW(
+                windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null()),
+                std::ptr::without_provenance(1),
+                wm::IMAGE_ICON,
+                size as i32,
+                size as i32,
+                0,
+            )
+        };
+        if icon.is_null() {
+            Err("the executable has no icon resource 1".into())
+        } else {
+            Ok(icon as isize)
+        }
     }
 
     fn load_ico(path: &Path, size: u32) -> Result<isize, String> {

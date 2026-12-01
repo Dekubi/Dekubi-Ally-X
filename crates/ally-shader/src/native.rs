@@ -1647,6 +1647,7 @@ mod tests {
     }
 
     /// A 32-byte metadata record.
+    #[allow(clippy::too_many_arguments)]
     fn record(
         tag: u8,
         kind: u8,

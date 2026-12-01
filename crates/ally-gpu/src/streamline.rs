@@ -1145,7 +1145,7 @@ pub fn highest_shader_model() -> Option<(u32, u32)> {
     // on a laptop, or with the monitor on the board's outputs, that one is the integrated GPU,
     // and its answer stopped `victory play` before a card that runs 6.6 was ever asked (#1035:
     // 6.5 with Microsoft's runtime in place, on Windows 11 and an RTX 5060).
-    let (adapter, _) = game_adapter()?;
+    let (_adapter, _) = game_adapter()?;
     // SAFETY: a plain D3D12 call with an owned result.
     let device = unsafe {
         let mut device: Option<ID3D12Device> = None;
@@ -4434,6 +4434,7 @@ mod framegen_tests {
     use super::*;
 
     #[test]
+    #[allow(clippy::assertions_on_constants)]
     fn swapchain_buffer_count_prevents_starvation() {
         // Multi-frame generation (up to 6X) presents up to 5 synthesized frames per engine
         // frame. In DXGI flip-discard mode, at least 8 swap chain buffers are required so that

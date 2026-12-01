@@ -156,7 +156,7 @@ fn graph_lit(graphs: &[Vec<f32>], shape: Shape, x: u32, below: u32) -> bool {
         return false;
     }
     if within == GRAPH - 1 {
-        return x % 2 == 0;
+        return x.is_multiple_of(2);
     }
     let Some(samples) = graphs.get(i) else {
         return false;
@@ -905,7 +905,7 @@ fn first_start_of_build() -> bool {
         })
         .collect();
     let mark = std::path::Path::new(&home)
-        .join("victory")
+        .join("DekubiX")
         .join("advisor-shown")
         .join(build);
     if mark.exists() {

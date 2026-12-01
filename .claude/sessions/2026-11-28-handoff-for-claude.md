@@ -2,8 +2,8 @@
 
 ## Current State
 - **Branch**: `feat/v0.1.34-dxr-wave32-vram-gate` (pushed to `origin`, **PR #4** open: https://github.com/Dekubi/Dekubi-Ally-X/pull/4).
-- **Shipped binary**: `C:\Users\User\Dekubi Box Project\Dekubi X.exe` (`v0.1.34`, built clean).
-- **Diagnostics binary** (separate): `C:\Users\User\Dekubi Box Project\Dekubi X (Diag).exe` + `Play Dekubi X (Capture Striped Pass).cmd` + `Take Shot Now.cmd`.
+- **Shipped binary**: `<project folder>\Dekubi X.exe` (`v0.1.34`, built clean).
+- **Diagnostics binary** (separate): `<project folder>\Dekubi X (Diag).exe` + `Play Dekubi X (Capture Striped Pass).cmd` + `Take Shot Now.cmd`.
 - **Live verified result (RTX 5060 8 GB, Ryzen 5 7500F, 75% 1440x808 -> 1080p FSR1)**:
   - **5.4 FPS** (`186.5 ms/frame`) at **11,556 draws/frame**, `0` pipelines stuck `being made`, `bypass=0/0/0`.
   - **Horizontal sunlit stripes: 100% FIXED** (verified live in-game).
@@ -21,8 +21,8 @@
 3. **8 GB VRAM texture-block budget gate (`victory-fork` `2eade68`)**:
    - Ported `pool.rs`, `resource.rs`, `draw.rs`, `host.rs`, `shadow.rs` (`DEKUBI_POOL_GATE=1`, `DEKUBI_POOL_FULLEST=0`).
 4. **New local reference repos added (outside `Dekubi-Ally-X` repo)**:
-   - `C:\Users\User\Dekubi Box Project\mandy` (`ProjectLeonida/mandy`, **GPL-3.0**, `d3d12/` hits 10-13 FPS at 1440p on RTX 4060 Ti).
-   - `C:\Users\User\Dekubi Box Project\GDK` (`microsoft/GDK`, kept strictly outside repo — never commit).
+   - `<project folder>\mandy` (`ProjectLeonida/mandy`, **GPL-3.0**, `d3d12/` hits 10-13 FPS at 1440p on RTX 4060 Ti).
+   - `<project folder>\GDK` (`microsoft/GDK`, kept strictly outside repo — never commit).
 
 ## Next Priorities (Open GitHub Issues)
 - **#5** (Top visual priority): Dark / pitch-black shadowed areas & shaded character skin (indirect GI / ambient bounce).

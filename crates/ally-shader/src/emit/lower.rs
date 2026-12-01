@@ -586,7 +586,6 @@ pub(super) const MASK_ELSEWHERE: Why = "a lane mask holding lanes elsewhere read
 // Instructions that read a lane mask (not EXEC implicitly, not a lane's
 // bit) as a number.
 mod analysis;
-pub(in crate::emit) use analysis::lane_regions;
 pub(super) use analysis::last_resort_wanted;
 pub(in crate::emit) use analysis::once_per_thread;
 #[cfg(test)]

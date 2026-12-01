@@ -646,7 +646,7 @@ fn settings_file() -> Option<std::path::PathBuf> {
     set("DEKUBI_MENU_FILE")
         .or_else(|| set("DEKUBI_HOME").map(|home| home.join("dekubi-settings.txt")))
         .or_else(|| {
-            set("LOCALAPPDATA").map(|base| base.join("victory").join("dekubi-settings.txt"))
+            set("LOCALAPPDATA").map(|base| base.join("DekubiX").join("dekubi-settings.txt"))
         })
 }
 

@@ -23,5 +23,5 @@ detail = "0.1.34: DXR 1.1 Stages 1-2 (DEKUBI_BVH_HOOK + DEKUBI_NATIVE_BVH), DEKU
 
 [[goal]]
 title = "Phase 5: sustained frame rate and stability on RTX 5060 8 GB"
-state = "next"
-detail = "cut preparing/copy-back CPU time further while keeping 8 GB VRAM stable"
+state = "active"
+detail = "0.1.37: mimalloc (preparing 38.6 -> 34.5 ms), FIRST_HOLD; ~18-19 fps standing (Series S); next: list translation (~221 ms CPU a frame on all threads), title code 29% of the critical path"

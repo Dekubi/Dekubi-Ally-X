@@ -19,7 +19,7 @@ formats, ...), mirroring VIctory's split.
 
 ## Reference clones (owner's PC, 15 repos)
 
-`C:\Users\User\Dekubi Box Project\`: `VIctory`, `victory-fork`, `VItoriaBr`,
+`<project folder>\`: `VIctory`, `victory-fork`, `VItoriaBr`,
 `ztrx`, `neptune-dolberth-nvidia-8gb`, `cool_fox`, `VIctory-7900XTX`,
 `VIctory-Belobug-AMD`, `DexNom-VIctory`, `kelvaroq`, `leonida-legacy`,
 `leonida-ubiquitarianism`, `Xbox2Windows`, `Reach-Project-Emulator-For-GTA-6`,

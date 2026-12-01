@@ -2,7 +2,7 @@
 
 Owner has permission from the authors to reuse GPL-3.0-or-later code from the
 VIctory / Dekubi family of forks, and keeps local clones next to this repo in
-`C:\Users\User\Dekubi Box Project\`.
+`<project folder>\`.
 
 - Keep each file's copyright headers and license notices.
 - Credit the source repo and commit in comments, the commit body, and `README.md` Credits.

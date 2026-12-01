@@ -170,7 +170,7 @@ const KEPT: &[&str] = &[
 
 /// A `DEKUBI_...` variable (in any case, as Windows reads the names) that is not a kept path.
 fn stale_switch(name: &str) -> bool {
-    name.get(..8)
+    name.get(.."DEKUBI_".len())
         .is_some_and(|p| p.eq_ignore_ascii_case("DEKUBI_"))
         && !KEPT.iter().any(|kept| name.eq_ignore_ascii_case(kept))
 }
@@ -372,14 +372,14 @@ fn without_verbatim_prefix(path: &Path) -> PathBuf {
     }
 }
 
-/// `%LOCALAPPDATA%\victory`, or the folder `DEKUBI_HOME` names.
+/// `%LOCALAPPDATA%\DekubiX`, or the folder `DEKUBI_HOME` names.
 fn home() -> Result<PathBuf> {
     if let Some(home) = ally_core::config::home_override() {
         return Ok(home);
     }
     let base = std::env::var_os("LOCALAPPDATA")
         .context("no %LOCALAPPDATA% to keep settings and logs in")?;
-    Ok(PathBuf::from(base).join("victory"))
+    Ok(PathBuf::from(base).join("DekubiX"))
 }
 
 /// `victory pads`: the pad settings `dekubi-settings.txt` holds (`DEKUBI_PAD_BUTTONS`,
@@ -1428,10 +1428,14 @@ pub(crate) fn prepare(o: &Play) -> Result<Ready> {
     let here = program.parent().map(Path::to_path_buf).unwrap_or_default();
     let exe = match &o.exe {
         Some(exe) => exe.clone(),
-        None => [here.join(GAME), PathBuf::from(GAME)].into_iter().find(|p| p.is_file()).with_context(|| {
+        // Dekubi X's own layout too: the dump in `Dekubi Ally X\` beside the program.
+        None => [here.join(GAME), here.join("Dekubi Ally X").join(GAME), PathBuf::from(GAME)]
+            .into_iter()
+            .find(|p| p.is_file())
+            .with_context(|| {
             format!(
                 "no {GAME} beside this program ({}): put the program into your own dump's folder, \
-                 or name the title's executable (`victory play <path to {GAME}>`)",
+                 into a `Dekubi Ally X` folder beside it, or name the title's executable (`\"Dekubi X.exe\" play <path to {GAME}>`)",
                 here.display()
             )
         })?,
@@ -1778,22 +1782,19 @@ mod tests {
 
     /// The clearing takes every `DEKUBI_...` variable however it is
     /// cased, and leaves the kept paths: Windows reads the names without
-    /// case, so `victory_framegen` would answer a `DEKUBI_FRAMEGEN`
+    /// case, so `dekubi_framegen` would answer a `DEKUBI_FRAMEGEN`
     /// lookup and survive the settings.
     #[test]
-    fn a_differently_cased_victory_leftover_is_cleared_too() {
+    fn a_differently_cased_dekubi_leftover_is_cleared_too() {
         let names = [
-            "victory_framegen",
-            "Victory_Fps",
+            "dekubi_framegen",
+            "Dekubi_Fps",
             "DEKUBI_GAME_DIR",
-            "OTHER_VICTORY",
-            "victory_lowercase",
+            "OTHER_DEKUBI",
+            "dekubi_lowercase",
         ];
         let gone = leftovers(names.into_iter().map(String::from));
-        assert_eq!(
-            gone,
-            ["victory_framegen", "Victory_Fps", "victory_lowercase"]
-        );
+        assert_eq!(gone, ["dekubi_framegen", "Dekubi_Fps", "dekubi_lowercase"]);
     }
 
     #[test]

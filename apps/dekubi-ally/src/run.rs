@@ -926,6 +926,20 @@ pub fn run(
                 eprintln!("frame rate: invalid DEKUBI_TITLE_FPS with {from}={ms} ms");
             }
         }
+        // Dekubi X's Dynamic FPS (after Fritchii's): real game speed below 15 fps.
+        let asked = std::env::var("DEKUBI_DYNAMIC_FPS").ok();
+        if let Some((target, value)) = ally_loader::dynamic_fps::longest_step(asked.as_deref()) {
+            let size = image.info().size_of_image as usize;
+            // SAFETY: the image stays mapped and nothing of it has run yet.
+            match unsafe { ally_loader::dynamic_fps::apply(image.base(), size, target, value) } {
+                Ok(()) => tracing::info!(
+                    step_s = value,
+                    "dynamic fps: the game's longest step is {value} s (real speed down to {:.0} fps)",
+                    1.0 / value
+                ),
+                Err(why) => tracing::warn!("dynamic fps: left as it is ({why})"),
+            }
+        }
     }
     if !execute {
         println!("not executing (pass --execute to start the title)");

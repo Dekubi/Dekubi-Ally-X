@@ -17,6 +17,15 @@
 //! there: loaded before `main`, it reads the 614 the static starts with, which
 //! is the version the `D3D12` folder holds.
 fn main() {
+    // The Dekubi X icon on the executable (Windows only).
+    if std::env::var("CARGO_CFG_WINDOWS").is_ok() {
+        println!("cargo:rerun-if-changed=dekubi.rc");
+        println!("cargo:rerun-if-changed=dekubi.ico");
+        println!("cargo:rerun-if-changed=dekubi.manifest");
+        embed_resource::compile("dekubi.rc", embed_resource::NONE)
+            .manifest_optional()
+            .expect("the icon resource compiles");
+    }
     match std::env::var("CARGO_CFG_TARGET_ENV").as_deref() {
         Ok("msvc") => {
             println!("cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKVersion,DATA");

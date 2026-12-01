@@ -1,17 +1,22 @@
 [package]
-name = "victory"
-description = "Command-line front end: inspect, census, convert, run."
+name = "dekubi-ally"
+description = "Dekubi X: run Xbox Series X|S titles on Windows."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[[bin]]
+name = "dekubi-x"
+path = "src/main.rs"
+
 [dependencies]
 ally-core.workspace = true
 ally-pe.workspace = true
 ally-loader.workspace = true
 ally-hle.workspace = true
+ally-gpu.workspace = true
 ally-shader = { workspace = true, features = ["host"] }
 ally-game.workspace = true
 ally-formats.workspace = true
@@ -20,13 +25,14 @@ blake3.workspace = true
 memchr.workspace = true
 clap.workspace = true
 walkdir.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # The main monitor's size, for the output size's default (`native_1440p::size`).
-windows-sys = { workspace = true, features = ["Win32_UI_WindowsAndMessaging"] }
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_ProcessStatus", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Win32_UI_Controls", "Win32_UI_Controls_Dialogs", "Win32_System_Console", "Win32_Graphics_Dwm"] }
 
 [features]
 # Debug-level logs and the debugging switches (frame capture, stack dumps,
@@ -39,6 +45,12 @@ diagnostics = [
 ]
 # The A/B switches (`DEKUBI_AB`) in a build without the rest of diagnostics.
 ab = ["ally-hle/ab"]
+# mimalloc as the process allocator (mandy's build-nvidia.ps1): on by default since 0.1.37.
+mimalloc = ["ally-gpu/mimalloc"]
+default = ["mimalloc"]
 
 [lints]
 workspace = true
+
+[build-dependencies]
+embed-resource = "3"

@@ -1,5 +1,42 @@
 # What's New
 
+## 0.1.37 (2026-12-01)
+
+- **mimalloc** as the memory allocator (after ProjectLeonida/mandy): CPU preparing
+  about 4 ms a frame less on a Ryzen 5 7500F (38.6 -> 34.5 ms), copies 18.4 -> 15.3 ms.
+- **First start without black frames** (`DEKUBI_FIRST_HOLD`, after foxhound): while
+  the first scene's pipelines are made, the loading screen stays up (at most 2 min).
+- The shader cache is rebuilt once (its key changed). Details:
+  `docs/release-notes/0.1.37.md`.
+
+## 0.1.36 (2026-11-30)
+
+- **Rebased on trustno1-coder/VIctory-NVIDIA** (`41adb551`, GPL-3.0-or-later):
+  crates renamed `ally-*`, switches `DEKUBI_*`, exe `Dekubi X.exe`. On the
+  RTX 5060 8 GB in the world: 10-16 fps (0.1.35: 3.5-6 fps); copy-back
+  ~1.3 MB a frame (was ~45 MB); VRAM stays under budget.
+- F1 settings menu, DLSS / DLSS frame generation 2x-6x, shader preload.
+- Dekubi branding and icon (exe and window); settings, logs and saves in
+  `%LOCALAPPDATA%\DekubiX` (cache in `cache-vn`).
+- **Dynamic FPS** (after Fritchii's "Dynamic FPS by Dark"; `DEKUBI_DYNAMIC_FPS`,
+  on by default): the game's longest step is 0.1 s instead of 1/15 s, so it
+  keeps real speed down to 10 fps instead of slow motion below 15 (`5`: down
+  to 5 fps, `off`: the game's own). Checked against the exact instruction.
+- Launcher: Dynamic FPS option; **Locate game...** scans the folders under the
+  program for `game_scarlett_master.exe` (then asks), and a missing game is
+  looked for there automatically.
+- Game window and taskbar show the Dekubi icon (`DEKUBI_ICON=game`: the
+  title's logo).
+- Kept from Dekubi X: SCSKiller, single instance, the F10 performance overlay
+  and `logs\last-summary.txt` (`DEKUBI_OVERLAY=0`: off).
+- **Launcher window**: a double click on `Dekubi X.exe` opens the settings
+  (console, resolution, DLSS, frame generation, frame cap, ray tracing,
+  overlay), shared with the F1 menu, then precompiles with a progress bar and
+  starts the game without a terminal (`DEKUBI_LAUNCHER=0`: the old way).
+- Launchers: `Play Dekubi X.cmd` (DLSS Performance), `(Quality)`,
+  `(Frame Gen)` (needs GPU scheduling on), `(Series S Fast)`.
+- 0.1.35 switches such as `DEKUBI_MIP_SKIP` are gone with the old engine.
+
 ## 0.1.35 (2026-11-30)
 
 - Logging synchronous by default; `DEKUBI_LOG_ASYNC=1` opts into batching

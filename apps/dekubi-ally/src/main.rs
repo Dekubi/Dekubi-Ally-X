@@ -6,11 +6,19 @@
 mod census;
 mod inspect;
 #[cfg(windows)]
+mod launcher;
+#[cfg(windows)]
+mod monitor;
+#[cfg(windows)]
 mod play;
 #[cfg(all(windows, feature = "diagnostics"))]
 mod replay;
 mod run;
+#[cfg(windows)]
+mod scskiller;
 mod shader;
+#[cfg(windows)]
+mod single;
 mod translate;
 #[cfg(windows)]
 mod warm;
@@ -390,7 +398,7 @@ fn check_d3d12_beside() {
 
 #[derive(Parser)]
 #[command(
-    name = "victory",
+    name = "dekubi-x",
     version,
     about = "Run an Xbox Series title natively on Windows"
 )]
@@ -536,6 +544,10 @@ enum Command {
     /// menu, F3 the stats panel.
     #[cfg(windows)]
     Play(play::Play),
+    /// The launcher window: the settings, a shader precompile, and Play (what a
+    /// double click shows; `DEKUBI_LAUNCHER=0` makes the double click play at once).
+    #[cfg(windows)]
+    Launcher,
     /// Fetch NVIDIA's DLSS and frame generation files from NVIDIA's GitHub
     /// (about 70 MB) to where `play` looks for them.
     #[cfg(windows)]
@@ -672,8 +684,13 @@ fn main() -> Result<()> {
     }
     // Started with nothing after its name (a double click): play.
     let bare = std::env::args_os().len() == 1;
+    // A double click: the launcher window (DEKUBI_LAUNCHER=0: play at once, as before).
+    #[cfg(windows)]
+    if bare && std::env::var_os("DEKUBI_LAUNCHER").is_none_or(|v| v != "0") {
+        return launcher::run();
+    }
     let cli = if bare && cfg!(windows) {
-        Cli::parse_from(["victory", "play"])
+        Cli::parse_from(["dekubi-x", "play"])
     } else {
         Cli::parse()
     };
@@ -681,6 +698,10 @@ fn main() -> Result<()> {
     // before anything else is set up.
     #[cfg(windows)]
     if let Command::Play(options) = &cli.command {
+        // Dekubi X: one game at a time (a second start brings the first forward).
+        if !single::claim() {
+            return Ok(());
+        }
         // (Read before `prepare` clears the `DEKUBI_...` variables: the menu's restart sets it.)
         let preload =
             options.preload || std::env::var_os("DEKUBI_PRELOAD").is_some_and(|v| v == "1");
@@ -698,6 +719,19 @@ fn main() -> Result<()> {
                 play::preload(&ready.exe);
             }
             ally_core::logging::init("info");
+            // Dekubi X's SCSKiller: the driver's shader cache kept big enough (DEKUBI_SCS_AUTO=0: not).
+            if let Ok(cfg) = ally_core::Config::load() {
+                scskiller::run_on_launch(&cfg.cache_dir);
+            }
+            // Dekubi X's overlay (F10, DEKUBI_OVERLAY=0: off) and logs\last-summary.txt.
+            monitor::start(
+                &ready.exe,
+                std::env::var_os("DEKUBI_LOG_FILE").and_then(|f| {
+                    std::path::Path::new(&f)
+                        .parent()
+                        .map(std::path::Path::to_path_buf)
+                }),
+            );
             // F1's MFG UNLOCKER: the mod, before the layer makes its device or loads Streamline.
             play::load_mfg();
             // Other mods, each in its own place: after MFG's slot, before the title runs.
@@ -815,6 +849,8 @@ fn main() -> Result<()> {
         Command::ClearShaders => play::clear_shaders(),
         #[cfg(windows)]
         Command::Play(_) => unreachable!("handled above"),
+        #[cfg(windows)]
+        Command::Launcher => launcher::run(),
         #[cfg(windows)]
         Command::GetDlss => play::get_dlss(),
         #[cfg(windows)]

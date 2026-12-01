@@ -73,6 +73,8 @@ gave permission to reuse their code; each project's license still applies.
 | [victory-fork](https://github.com/fxceless/victory-fork) | fxceless | GPL-3.0-or-later | World rendering, lighting, relay/VRAM fixes |
 | [VItoriaBr](https://github.com/uiliannn/VItoriaBr) | uiliannn | GPL-3.0-or-later | Continuation of VIctory + victory-fork |
 | [ztrx](https://github.com/Zettrox/ztrx) | Zettrox | GPL-3.0-or-later | VIctory-based, NVIDIA-focused |
+| [foxhound](https://github.com/readmet3xt-lab/foxhound) | readmet3xt-lab | GPL-3.0-or-later | First-start picture hold (`DEKUBI_FIRST_HOLD`) |
+| [mandy](https://github.com/ProjectLeonida/mandy) | ProjectLeonida | GPL-3.0-or-later | mimalloc as the process allocator |
 | [XCL](https://github.com/xcl-dev/xcl) | xcl-dev / ivall and contributors | GPL-2.0-only | Reference only, see below |
 
 XCL is GPL-2.0-only, which cannot be combined with GPL-3.0 code. This private

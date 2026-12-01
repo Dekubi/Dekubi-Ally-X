@@ -10,7 +10,7 @@
 //! are ignored anyway).
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, OnceLock};
 
 use ally_pipeline::{Cache, CacheKey, Converter};
@@ -47,9 +47,8 @@ pub(crate) fn counts() -> (u64, u64) {
 /// `DEKUBI_HDR_CLAMP=0`, `DEKUBI_SAMPLED_MARKS=1` or `DEKUBI_DEFRAG=0` still
 /// were. The other switches the translator reads are in the key another way or
 /// change no translation: the tests check each of them.
-const KEYED: [&str; 46] = [
+const KEYED: [&str; 45] = [
     "DEKUBI_WAVE_WIDE",
-    "DEKUBI_SCALAR_SPLITS",
     "DEKUBI_WATER_VOLUME_PORTALS",
     "DEKUBI_WAVE_DEEP_SKIPS",
     "DEKUBI_WAVE_OWN_BITS",
@@ -1014,12 +1013,6 @@ mod tests {
             "DEKUBI_SHADER_SOURCE_HASH",
             "DEKUBI_SHADER_SWITCHES",
             "DEKUBI_REQUIRE_HW_GPU",
-            // The differential fuzzer's (oracle_tests.rs): how many programs, from
-            // which seed, which shapes it leaves out, where it writes its cases.
-            "DEKUBI_ORACLE_RUNS",
-            "DEKUBI_ORACLE_SEED",
-            "DEKUBI_ORACLE_AVOID",
-            "DEKUBI_ORACLE_OUT",
         ];
         let read: Vec<&str> = ally_shader::emit::SWITCHES
             .split(',')

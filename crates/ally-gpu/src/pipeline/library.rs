@@ -858,7 +858,7 @@ fn load_sharded(
     let copies = shards(library);
     let at = shard_of(text, copies.len() + 1);
     let done = SHARD_LOADS[at].fetch_add(1, Ordering::Relaxed) + 1;
-    if done % 500 == 0 {
+    if done.is_multiple_of(500) {
         let per: Vec<u64> = (0..=copies.len())
             .map(|i| SHARD_LOADS[i].load(Ordering::Relaxed))
             .collect();
@@ -1628,9 +1628,18 @@ fn used() -> std::sync::MutexGuard<'static, Option<HashSet<String>>> {
             .map(str::to_owned)
             .collect();
         tracing::info!(pipelines = set.len(), "title pipelines to start early");
+        let _ = COLD.set(set.is_empty());
         *used = Some(set);
     }
     used
+}
+
+/// Whether this is a first start: no title pipelines were listed to start
+/// early (`crate::pipeline::hold_present`; foxhound 7c53527).
+static COLD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+pub(crate) fn cold_start() -> bool {
+    COLD.get().copied().unwrap_or(false)
 }
 
 /// Whether the title pipeline with `key` was requested in this or an earlier run.

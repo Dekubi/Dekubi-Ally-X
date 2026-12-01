@@ -17,7 +17,7 @@ clippy, tests on `windows-latest` plus an asset-policy check.
 ## Run
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\play.ps1 -Game "C:\Users\User\Dekubi Box Project\Dekubi Ally X\game_scarlett_master.exe"
+powershell -ExecutionPolicy Bypass -File scripts\play.ps1 -Game "<project folder>\Dekubi Ally X\game_scarlett_master.exe"
 ```
 
 Env vars are `DEKUBI_*` (were `VICTORY_*`). Cache/data: `%LOCALAPPDATA%\DekubiX\`.
@@ -25,11 +25,11 @@ Env vars are `DEKUBI_*` (were `VICTORY_*`). Cache/data: `%LOCALAPPDATA%\DekubiX\
 ## Helpers (owner's PC)
 
 ```powershell
-# Gemini, read-only, report to claude_notes
-C:\Users\User\claude_notes\launch_gemini.ps1
+# Gemini, read-only, report to the notes folder
+<notes folder>\launch_gemini.ps1
 
 # Ollama draft (prompt < 45K chars)
-python C:\Users\User\claude_notes\ollama_draft.py <task.txt> [ctx...] --out <ans.md>
+python <notes folder>\ollama_draft.py <task.txt> [ctx...] --out <ans.md>
 ```
 
 WSL from Git Bash: prefix `MSYS_NO_PATHCONV=1`. Long builds in background.

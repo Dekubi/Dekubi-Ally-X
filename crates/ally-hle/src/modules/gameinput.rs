@@ -997,7 +997,7 @@ impl State {
             self.update(
                 devices,
                 KEYBOARD,
-                (!pads_only).then(|| Value::Keys(keys)),
+                (!pads_only).then_some(Value::Keys(keys)),
                 now,
                 &mut events,
             );
@@ -1049,7 +1049,7 @@ impl State {
         self.update(
             devices,
             KEYBOARD,
-            (!pads_only).then(|| Value::Keys(keys)),
+            (!pads_only).then_some(Value::Keys(keys)),
             now,
             &mut events,
         );

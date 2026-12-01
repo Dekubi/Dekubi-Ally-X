@@ -14149,7 +14149,7 @@ impl Batch {
         if ahead {
             crate::watch::ahead_snapshot_into(&mut self.ahead_snap);
         }
-        let ahead_snap = &self.ahead_snap;
+        let _ahead_snap = &self.ahead_snap;
         FLUSHES[3].fetch_add(spans.len() as u64, Ordering::Relaxed);
         // (The textures one to a thread; the copies as `DEKUBI_WIDE_CHUNK` says.)
         crate::shadow::wide_each_scoped(spans.len() + due.len(), 1, &|lo, hi| {
@@ -16036,6 +16036,8 @@ impl Meter {
                     per_frame(6) / 1e3
                 );
             }
+            // Dekubi X's overlay (F10) and run summary.
+            crate::stats::record(fps, ms, draws, host().and_then(|h| h.video_memory()));
             let [raw_srv, raw_uav] = crate::descriptor::host::raw_view_counts();
             tracing::info!(
                 "{fps:.1} fps, {ms:.1} ms/frame ({cpu:.1} preparing: copies {copy_ms:.1} ms \
@@ -16664,44 +16666,52 @@ impl Host {
             #[cfg(feature = "diagnostics")]
             crate::replay::record::present(texture, state);
             let mut showing = crate::timeline::span("the host's Present");
-            // Frame generation: the frame's markers, constants and tags.
-            let presenting = crate::streamline::present_begins(
-                frame,
-                crate::streamline::Planes {
-                    base: (texture, state_u32),
-                    overlay: overlay.filter(|_| composed),
-                    size: [width, height],
-                },
-                video,
-            );
-            let called = crate::streamline::present_called(&presenting);
-            let shown = p.swap_chain.Present(
-                0,
-                if p.presents_tearing {
-                    DXGI_PRESENT_ALLOW_TEARING
-                } else {
-                    DXGI_PRESENT(0)
-                },
-            );
-            let mut retry = None;
-            if shown.is_err() && p.presents_tearing {
-                // A white window on an RTX 5070 at 1440p (2026-11-28): presents that may tear
-                // were not shown. The rest of the run presents at the next refresh.
-                tracing::warn!(code = %shown, frame, "a present shown at once was refused; presenting at the next refresh for the rest of the run");
-                p.presents_tearing = false;
-                retry = Some(p.swap_chain.Present(0, DXGI_PRESENT(0)).0);
-            } else if shown.is_err() && !p.present_refused {
-                p.present_refused = true;
-                tracing::warn!(code = %shown, frame, "a present was refused (logged once)");
-            }
-            crate::streamline::present_returned(called);
-            crate::streamline::present_ends(presenting);
-            crate::streamline::fsr::presented(&p.swap_chain, frame);
+            // A first start's frames that lack the pipelines being made: the
+            // last whole picture stays (`crate::pipeline::hold_present`; ported
+            // from readmet3xt-lab/foxhound 7c53527, GPL-3.0-or-later).
+            let (shown_code, retry) = if crate::pipeline::hold_present() {
+                (0, None)
+            } else {
+                // Frame generation: the frame's markers, constants and tags.
+                let presenting = crate::streamline::present_begins(
+                    frame,
+                    crate::streamline::Planes {
+                        base: (texture, state_u32),
+                        overlay: overlay.filter(|_| composed),
+                        size: [width, height],
+                    },
+                    video,
+                );
+                let called = crate::streamline::present_called(&presenting);
+                let shown = p.swap_chain.Present(
+                    0,
+                    if p.presents_tearing {
+                        DXGI_PRESENT_ALLOW_TEARING
+                    } else {
+                        DXGI_PRESENT(0)
+                    },
+                );
+                let mut retry = None;
+                if shown.is_err() && p.presents_tearing {
+                    // A white window on an RTX 5070 at 1440p (2026-11-28): presents that may tear
+                    // were not shown. The rest of the run presents at the next refresh.
+                    tracing::warn!(code = %shown, frame, "a present shown at once was refused; presenting at the next refresh for the rest of the run");
+                    p.presents_tearing = false;
+                    retry = Some(p.swap_chain.Present(0, DXGI_PRESENT(0)).0);
+                } else if shown.is_err() && !p.present_refused {
+                    p.present_refused = true;
+                    tracing::warn!(code = %shown, frame, "a present was refused (logged once)");
+                }
+                crate::streamline::present_returned(called);
+                crate::streamline::present_ends(presenting);
+                crate::streamline::fsr::presented(&p.swap_chain, frame);
+                (shown.0, retry)
+            };
             showing.next("the frame meter");
             p.panel.frame(p.meter.line_due());
             p.advisor.frame();
             p.menu.frame();
-            p.meter.frame(p.hwnd, shown.0, retry);
+            p.meter.frame(p.hwnd, shown_code, retry);
             showing.end();
             #[cfg(feature = "diagnostics")]
             let black = probe.is_some_and(|b| crate::capture::black(&b));
@@ -18262,6 +18272,9 @@ fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
             hInstance: instance.into(),
             lpszClassName: CLASS,
             hCursor: LoadCursorW(None, IDC_ARROW)?,
+            // The executable's icon (resource 1, apps/dekubi-ally/dekubi.rc).
+            hIcon: LoadIconW(Some(instance.into()), PCWSTR(std::ptr::dangling::<u16>()))
+                .unwrap_or_default(),
             ..Default::default()
         };
         RegisterClassExW(&class);
