@@ -64,6 +64,9 @@ const SETTINGS: &[(&str, &str)] = &[
     ("DEKUBI_WIDE_BACK", "1"),
     ("DEKUBI_CARD_REHASH_RUNS", "1"),
     ("DEKUBI_JOIN_COPIES", "1"),
+    // A title write forgets only the copies refreshed ahead it touches (mandy 1d22590b;
+    // RTX 5060 city save: 23.0 -> 23.4 fps mean, low tenth 19.3 -> 20.6)
+    ("DEKUBI_COPY_SCOPED", "1"),
     ("DEKUBI_CARD_STEPS", "2"),
     // Not DEKUBI_CARD_AWAKE (a compute job kept running between the submissions): measured in
     // the game it was slower, 17.4 frames a second against 19.0 on an RTX 4070 Ti SUPER, and it
@@ -131,7 +134,9 @@ const SETTINGS: &[(&str, &str)] = &[
     // are taken anew, small buffers share card memory (off since .8; on again 2026-11-28)
     ("DEKUBI_SLOT_EVICT", "1"),
     ("DEKUBI_SAMPLED_MARKS", "1"),
-    // Off (2026-11-28): textures it let go flickered on foliage in play.
+    // Off (2026-11-28): textures it let go flickered on foliage in play. RTX 5060 8 GB,
+    // 2026-12-01: standing +4 fps and ~940 MB less VRAM, but walking +1 fps with gray
+    // stand-ins 189k vs 100k and 12,900 textures made again within 2 s: still off.
     ("DEKUBI_SAMPLED_EVICT", "0"),
     ("DEKUBI_ALLOCATOR_TRIM", "1"),
     ("DEKUBI_BUDGET_PACK", "1"),

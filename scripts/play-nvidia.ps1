@@ -125,7 +125,7 @@ $settings = @{
     # and the prologue's cell, release, every pipeline warmed) with more frames over 50 ms, and the switch
     # fxceless/victory-fork #89 found characters' skin missing with on an RTX 5070 Laptop.
     DEKUBI_THIN = '1'; DEKUBI_JOIN_PARTS = '8'; DEKUBI_RELAY_COPY = '1'; DEKUBI_WIDE_BACK = '1'
-    DEKUBI_CARD_REHASH_RUNS = '1'; DEKUBI_JOIN_COPIES = '1'; DEKUBI_CARD_STEPS = '2'
+    DEKUBI_CARD_REHASH_RUNS = '1'; DEKUBI_JOIN_COPIES = '1'; DEKUBI_COPY_SCOPED = '1'; DEKUBI_CARD_STEPS = '2'
     # Not DEKUBI_CARD_AWAKE (a compute job kept running between submissions): slower in the game, 17.4 fps against
     # 19.0 on an RTX 4070 Ti SUPER, and it held a menu back (#771). -More @{DEKUBI_CARD_AWAKE='1'} turns it on.
     DEKUBI_CARD_BUFFERS_MIN_KB = '64'; DEKUBI_INDIRECT_WINDOW = '1'; DEKUBI_INDIRECT_BATCH = '2'

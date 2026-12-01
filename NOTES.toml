@@ -24,4 +24,4 @@ detail = "0.1.34: DXR 1.1 Stages 1-2 (DEKUBI_BVH_HOOK + DEKUBI_NATIVE_BVH), DEKU
 [[goal]]
 title = "Phase 5: sustained frame rate and stability on RTX 5060 8 GB"
 state = "active"
-detail = "0.1.38: VIctory-NVIDIA 5fabb46e merged: 23 fps standing (Series S), median frame 40.8 ms; next: 30 fps (33 ms), RAM ~23 GB and VRAM over budget on 8 GB"
+detail = "0.1.39: mandy COPY_SCOPED + TAKE_BLOCKS (neutral here); profiled: submit thread half idle, no single hot spot; gray texture flicker = slots waiting on a full card; next: 30 fps (33 ms), VRAM over budget on 8 GB"

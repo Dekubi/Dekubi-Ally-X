@@ -1,5 +1,15 @@
 # What's New
 
+## 0.1.39 (2026-12-01)
+
+- **Fewer copies refreshed after the game writes memory** (`DEKUBI_COPY_SCOPED`, from
+  ProjectLeonida/mandy) and **only the changed 4 KiB blocks sent to the card**
+  (`DEKUBI_TAKE_BLOCKS`, mandy, on as upstream). On this PC both measure within
+  run-to-run noise (about +0.4 fps standing).
+- Measured, not turned on: idle-texture eviction (`DEKUBI_SAMPLED_EVICT=1`) gives +4 fps
+  and ~940 MB less VRAM standing, but walking it doubles the gray texture stand-ins.
+- Details: `docs/release-notes/0.1.39.md`.
+
 ## 0.1.38 (2026-12-01)
 
 - **Newest VIctory-NVIDIA engine** (550 upstream commits merged): about a quarter
