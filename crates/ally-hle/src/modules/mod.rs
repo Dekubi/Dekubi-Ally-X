@@ -39,6 +39,8 @@ pub mod theme;
 pub mod xasync;
 #[cfg(windows)]
 pub mod xaudio2;
+#[cfg(windows)]
+pub mod xboxbvh;
 pub mod xcurl;
 pub mod xg;
 pub mod xgame;
@@ -87,5 +89,10 @@ pub(crate) fn all() -> Vec<HleModule> {
     all.push(xmem::module());
     #[cfg(windows)]
     all.push(xsystem::module());
+    // Hardware ray tracing (`DEKUBI_HW_RT=1`): the title's `XboxBvhBuilder.dll` is ours.
+    #[cfg(windows)]
+    if ally_gpu::hwrt::requested() {
+        all.push(xboxbvh::module());
+    }
     all
 }

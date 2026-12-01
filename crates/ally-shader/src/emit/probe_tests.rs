@@ -29,6 +29,7 @@ fn probe() {
             .to_string_lossy()
             .into_owned();
         let shader = HostShader {
+            ray_queries: Default::default(),
             stage: HwStage::Cs,
             dxil: std::fs::read(&file).expect("the file"),
             user_data: (0..4)

@@ -191,11 +191,8 @@ pub(crate) fn enhanced_barriers(host: &Host) -> bool {
 ///
 /// # Safety
 /// `list` is open; every resource inside `barriers` is live for the list's run.
-unsafe fn buffer_barriers(
-    list: &ID3D12GraphicsCommandList,
-    barriers: &[D3D12_BUFFER_BARRIER],
-) -> bool {
-    let Ok(list7) = list.cast::<ID3D12GraphicsCommandList7>() else {
+unsafe fn buffer_barriers(list: &HostList, barriers: &[D3D12_BUFFER_BARRIER]) -> bool {
+    let Some(list7) = list.list7() else {
         return false;
     };
     let group = [D3D12_BARRIER_GROUP {
@@ -416,11 +413,11 @@ pub(super) fn forwarded(forwards: &[Forward], n: usize, i: usize) -> bool {
 ///
 /// # Safety
 /// An open list.
-unsafe fn wait_for_all(host: &Host, list: &ID3D12GraphicsCommandList) {
+unsafe fn wait_for_all(host: &Host, list: &HostList) {
     let enhanced = enhanced_barriers(host);
     // SAFETY: the caller's.
     unsafe {
-        if enhanced && let Ok(list) = list.cast::<ID3D12GraphicsCommandList7>() {
+        if enhanced && let Some(list7) = list.list7() {
             let all = [D3D12_GLOBAL_BARRIER {
                 SyncBefore: D3D12_BARRIER_SYNC_ALL,
                 SyncAfter: D3D12_BARRIER_SYNC_ALL,
@@ -428,7 +425,7 @@ unsafe fn wait_for_all(host: &Host, list: &ID3D12GraphicsCommandList) {
                 AccessAfter: D3D12_BARRIER_ACCESS_COMMON,
             }];
             crate::barstat::enhanced(1, 0, 0);
-            list.Barrier(&[D3D12_BARRIER_GROUP {
+            list7.Barrier(&[D3D12_BARRIER_GROUP {
                 Type: D3D12_BARRIER_TYPE_GLOBAL,
                 NumBarriers: 1,
                 Anonymous: D3D12_BARRIER_GROUP_0 {
@@ -456,7 +453,7 @@ unsafe fn wait_for_all(host: &Host, list: &ID3D12GraphicsCommandList) {
                 }),
             },
         };
-        crate::barstat::rb(list, &[alias, uav]);
+        crate::barstat::rb(&list.list, &[alias, uav]);
     }
 }
 
@@ -600,13 +597,13 @@ impl HostList {
                     D3D12_BARRIER_ACCESS_COPY_DEST,
                 ));
             }
-            let ok = unsafe { buffer_barriers(&self.list, &pre) };
+            let ok = unsafe { buffer_barriers(self, &pre) };
             drop_buf_barriers(&mut pre);
             if !ok {
-                unsafe { wait_for_all(host, &self.list) };
+                unsafe { wait_for_all(host, self) };
             }
         } else {
-            unsafe { wait_for_all(host, &self.list) };
+            unsafe { wait_for_all(host, self) };
         }
         match (&own, &scratch) {
             (Some(from), _) => {
@@ -636,7 +633,7 @@ impl HostList {
                                     D3D12_BARRIER_ACCESS_COPY_DEST,
                                 ),
                             ];
-                            let ok = buffer_barriers(&self.list, &mid);
+                            let ok = buffer_barriers(self, &mid);
                             drop_buf_barriers(&mut mid);
                             if !ok {
                                 crate::barstat::rb(
@@ -647,7 +644,7 @@ impl HostList {
                                         D3D12_RESOURCE_STATE_COPY_SOURCE,
                                     )],
                                 );
-                                wait_for_all(host, &self.list);
+                                wait_for_all(host, self);
                             }
                         } else {
                             crate::barstat::rb(
@@ -658,7 +655,7 @@ impl HostList {
                                     D3D12_RESOURCE_STATE_COPY_SOURCE,
                                 )],
                             );
-                            wait_for_all(host, &self.list);
+                            wait_for_all(host, self);
                         }
                         self.list
                             .CopyBufferRegion(&to.buffer, at, &between, 0, len as u64);
@@ -699,15 +696,15 @@ impl HostList {
                 ));
             }
             // SAFETY: an open list; live destination (and source) buffers.
-            let ok = unsafe { buffer_barriers(&self.list, &post) };
+            let ok = unsafe { buffer_barriers(self, &post) };
             drop_buf_barriers(&mut post);
             if !ok {
                 // SAFETY: an open list.
-                unsafe { wait_for_all(host, &self.list) };
+                unsafe { wait_for_all(host, self) };
             }
         } else {
             // SAFETY: an open list.
-            unsafe { wait_for_all(host, &self.list) };
+            unsafe { wait_for_all(host, self) };
         }
         STATS[0].fetch_add(1, Ordering::Relaxed);
         STATS[1].fetch_add(len as u64, Ordering::Relaxed);
@@ -808,7 +805,7 @@ impl HostList {
                     )],
                 );
             }
-            wait_for_all(host, &self.list);
+            wait_for_all(host, self);
             self.list.CopyBufferRegion(
                 &cbv_buf,
                 at,
@@ -853,10 +850,10 @@ impl HostList {
                     D3D12_BARRIER_ACCESS_COMMON,
                     D3D12_BARRIER_ACCESS_COPY_SOURCE,
                 )];
-                let ok = buffer_barriers(&self.list, &pre);
+                let ok = buffer_barriers(self, &pre);
                 drop_buf_barriers(&mut pre);
                 if !ok {
-                    wait_for_all(host, &self.list);
+                    wait_for_all(host, self);
                 }
                 self.list.CopyBufferRegion(
                     &between,
@@ -882,7 +879,7 @@ impl HostList {
                         D3D12_BARRIER_ACCESS_COMMON,
                     ),
                 ];
-                let ok = buffer_barriers(&self.list, &post);
+                let ok = buffer_barriers(self, &post);
                 drop_buf_barriers(&mut post);
                 if !ok {
                     crate::barstat::rb(
@@ -893,10 +890,10 @@ impl HostList {
                             D3D12_RESOURCE_STATE_COPY_SOURCE,
                         )],
                     );
-                    wait_for_all(host, &self.list);
+                    wait_for_all(host, self);
                 }
             } else {
-                wait_for_all(host, &self.list);
+                wait_for_all(host, self);
                 self.list.CopyBufferRegion(
                     &between,
                     0,
@@ -912,7 +909,7 @@ impl HostList {
                         D3D12_RESOURCE_STATE_COPY_SOURCE,
                     )],
                 );
-                wait_for_all(host, &self.list);
+                wait_for_all(host, self);
             }
         }
         Some(between)

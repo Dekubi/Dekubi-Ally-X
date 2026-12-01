@@ -169,7 +169,7 @@ pub(crate) fn on(role: Role) -> bool {
     if set == Set::Off && specular().is_none() {
         return false;
     }
-    let builder = crate::pipeline::builder_runs();
+    let builder = crate::pipeline::rays_found();
     runs(
         role,
         true,
@@ -263,7 +263,7 @@ fn band_now() -> Option<Band> {
 /// between ([`bounds_of`]).
 fn bounds() -> (f32, f32) {
     match band_now() {
-        Some(band) => bounds_of(Some(band), crate::pipeline::builder_runs()),
+        Some(band) => bounds_of(Some(band), crate::pipeline::rays_found()),
         None => bounds_of(None, false),
     }
 }
@@ -945,7 +945,7 @@ pub(crate) fn neutral_after(
     };
     // With rays (here only with `DEKUBI_AMBIENT_RT`'s band, [`on`]) the
     // band's keep and raise run instead: the traced light is kept, not replaced.
-    if crate::pipeline::builder_runs() {
+    if crate::pipeline::rays_found() {
         return false;
     }
     static PASS: OnceLock<Option<NeutralPass>> = OnceLock::new();
