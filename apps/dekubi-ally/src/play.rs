@@ -104,6 +104,9 @@ const SETTINGS: &[(&str, &str)] = &[
     // The device losses that kept this off are where the switch is read.
     // Off again (2026-11-28): with it on, trees flashed in and out in play.
     ("DEKUBI_POOL_SMALL", "0"),
+    // 2026-12-02: only textures that are not block-compressed at 4 KiB: card 6.9 -> 6.2-6.5 GB,
+    // 25 min clean (the faults and a hang with POOL_SMALL=1 were block-compressed ones).
+    ("DEKUBI_POOL_SMALL_PLAIN", "1"),
     ("DEKUBI_TABLED_REREAD", "1"),
     ("DEKUBI_QUEUE_HOST_TEXTURES", "0"),
     // Descriptor heaps' records

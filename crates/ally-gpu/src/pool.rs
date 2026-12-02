@@ -950,6 +950,18 @@ fn stats() {
         mb(smaller[2]),
         mb(smaller[1]),
     );
+    fn line<T: Clone>(name: &str, pool: &'static Mutex<Pool<T>>) {
+        if let Ok(p) = pool.try_lock() {
+            let h = p.census();
+            tracing::info!(
+                "{name} blocks (DEKUBI_POOL_STATS=1): {} ({} MB), {} MB free in {} ranges, {} MB resting, {} empty; by fullness {:?}",
+                h.blocks, (h.blocks * BLOCK) >> 20, h.free >> 20, h.ranges, h.resting >> 20, h.empty, h.full,
+            );
+        }
+    }
+    line("staging", &STAGING);
+    line("uploads", &UPLOADS);
+    line("shared", &SHARED);
 }
 
 /// For the memory line: texture blocks by how full they are ([`Pool::fullness`]).
@@ -1174,6 +1186,19 @@ unsafe extern "system" fn release(this: *mut c_void) -> u32 {
 /// No device loss. The texture queue was still just over its line (5,044
 /// against 4,579). Logs dekubi-x-play-20261128-202800 and
 /// dekubi-x-play-20261128-194556.
+/// `DEKUBI_POOL_SMALL_PLAIN=1` (with `DEKUBI_POOL_SMALL=0`): only textures that
+/// are not block-compressed lie at multiples of 4 KiB. The faults and the hang
+/// (run poolsmall, 2026-12-02) were with block-compressed ones.
+fn small_plain() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("DEKUBI_POOL_SMALL_PLAIN").is_some_and(|v| v == "1"))
+}
+
+/// BC1-BC5 (DXGI 70-84) and BC6H/BC7 (94-99).
+fn block_compressed(format: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT) -> bool {
+    matches!(format.0, 70..=84 | 94..=99)
+}
+
 fn small_placement() -> bool {
     // `DEKUBI_HOT_AB` file: new placements only (each piece keeps the alignment it was made with).
     if let Some(v) = crate::hot::over("DEKUBI_POOL_SMALL") {
@@ -1415,7 +1440,7 @@ pub(crate) unsafe fn texture(
     // each otherwise.
     // SAFETY: the caller's description.
     let mut d = unsafe { *desc };
-    d.Alignment = if small_placement() {
+    d.Alignment = if small_placement() || (small_plain() && !block_compressed(d.Format)) {
         u64::from(D3D12_SMALL_RESOURCE_PLACEMENT_ALIGNMENT)
     } else {
         0
