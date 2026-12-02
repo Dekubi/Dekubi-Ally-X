@@ -477,10 +477,45 @@ fn block_class(size: usize) -> usize {
     }
 }
 
+/// Bytes of our own blocks made since the start, by [`block_class`]: the
+/// heap's churn, which [`OWN`] (alive now) does not show.
+static MADE: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+/// All bytes made, for [`churn_sample`]'s spacing.
+static MADE_ALL: AtomicU64 = AtomicU64::new(0);
+/// One sample per this many bytes made.
+const SAMPLE_EVERY: u64 = 256 << 20;
+
+/// Logs where a block is made once per [`SAMPLE_EVERY`] bytes made (the
+/// first 400), so the sites that make most of the heap's churn show up in
+/// proportion, with the totals by class.
+fn churn_sample(size: usize) {
+    let before = MADE_ALL.fetch_add(size as u64, Relaxed);
+    if (before + size as u64) / SAMPLE_EVERY == before / SAMPLE_EVERY {
+        return;
+    }
+    if NAMING_BIG.with(|n| n.replace(true)) {
+        return;
+    }
+    static N: AtomicU64 = AtomicU64::new(0);
+    if N.fetch_add(1, Relaxed) < 400 {
+        let trace = std::backtrace::Backtrace::force_capture();
+        let mb = |i: usize| MADE[i].load(Relaxed) >> 20;
+        tracing::info!(
+            size,
+            made_mb = ?[mb(0), mb(1), mb(2), mb(3)],
+            "heap churn sample:
+        {trace}"
+        );
+    }
+    NAMING_BIG.with(|n| n.set(false));
+}
+
 fn own(size: usize, made: bool) {
     let class = block_class(size);
     let own = &OWN[bank()].0;
     if made {
+        MADE[class].fetch_add(size as u64, Relaxed);
+        churn_sample(size);
         own[class].fetch_add(size as u64, Relaxed);
         own[4 + class].fetch_add(1, Relaxed);
     } else {

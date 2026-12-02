@@ -1,5 +1,18 @@
 # What's New
 
+## 0.1.41 (2026-12-02)
+
+- **Steadier frame pacing**: the once-a-second and five-second log lines are now made on a
+  thread of their own instead of the one that shows frames (from victory-corgi;
+  `DEKUBI_METER_THREAD=0` turns it off). Same average fps, slightly fewer long frames.
+- **VRAM stays under budget**: about 6.0 GB of a 6.9 GB budget on an 8 GB card for the whole
+  session, with no creep (smaller placement for small textures, `DEKUBI_POOL_SMALL_PLAIN`).
+- **Clearer memory line in the log** (`DEKUBI_PROCESS_MEMORY=1`): it now names the shared
+  buffer pool, the real size of host copies, mimalloc's own memory and the driver's
+  write-combined memory, to guide the next RAM work (goal: 16 GB; now about 19.7 GB in use).
+- Measured on a Ryzen 5 7500F + RTX 5060 8 GB, Series S, standing in the city: about 24 fps
+  in 6-minute runs. Details: `docs/release-notes/0.1.41.md`.
+
 ## 0.1.40 (2026-12-02)
 
 - **Settings in the launcher, not in the game**: "More settings..." opens every option the

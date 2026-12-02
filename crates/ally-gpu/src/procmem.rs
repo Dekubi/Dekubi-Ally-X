@@ -131,8 +131,14 @@ pub(crate) fn tally(
     c
 }
 
+/// Private bytes at host addresses that are write-combined, and read-write
+/// write-back, from the last walk: write-combined private memory is the
+/// card driver's (upload heaps, the driver's own), not our heap's.
+static HOST_PRIVATE_WC: AtomicU64 = AtomicU64::new(0);
+
 /// The committed regions of this process, by a walk over the address space.
 fn committed_regions() -> Vec<Region> {
+    let mut wc = 0u64;
     use windows_sys::Win32::System::Memory::{
         MEM_COMMIT, MEM_IMAGE, MEM_MAPPED, MEM_PRIVATE, MEMORY_BASIC_INFORMATION, VirtualQuery,
     };
@@ -159,6 +165,12 @@ fn committed_regions() -> Vec<Region> {
                 MEM_IMAGE => Some(Kind::Image),
                 _ => None,
             };
+            if kind == Some(Kind::Private)
+                && info.BaseAddress as usize >= HOST
+                && info.Protect & windows_sys::Win32::System::Memory::PAGE_WRITECOMBINE != 0
+            {
+                wc += info.RegionSize as u64;
+            }
             if let Some(kind) = kind {
                 out.push(Region {
                     base: info.BaseAddress as usize,
@@ -172,6 +184,7 @@ fn committed_regions() -> Vec<Region> {
             _ => break,
         }
     }
+    HOST_PRIVATE_WC.store(wc, Relaxed);
     out
 }
 
@@ -352,7 +365,7 @@ fn log() {
         n = N.fetch_add(1, Relaxed) + 1,
         "process memory: {} MB private by the system ({} MB in memory), {} MB committed found by address in {} regions \
          ({} ms): at console addresses (the title's own) {} MB private and {} MB mapped ({} sections made, {} MB \
-         reserved), at host addresses {} MB private (the layer's heap, stacks, the driver) and {} MB mapped (without the \
+         reserved), at host addresses {} MB private ({} MB of it write-combined: the driver's) and {} MB mapped (without the \
          pipeline library's file, {} MB), images {} MB; the PC has {} MB free | held by us, in the process: shader \
          containers {} ({} MB), translated shaders {} ({} MB host code), host copies of title memory {} ({} MB in buffers of {} MB; shared blocks {} MB, {} MB of them held by no copy), XMem \
          heap blocks {} ({} MB); the pipeline library file {} MB, last save {} MB, {} MB let go from memory | in the \
@@ -368,6 +381,7 @@ fn log() {
         sections[0],
         mb(sections[1]),
         mb(census.private[1]),
+        mb(HOST_PRIVATE_WC.load(Relaxed)),
         mb(mapped_other),
         mb(library),
         mb(census.image),
