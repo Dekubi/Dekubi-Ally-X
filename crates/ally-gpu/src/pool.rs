@@ -955,7 +955,13 @@ fn stats() {
             let h = p.census();
             tracing::info!(
                 "{name} blocks (DEKUBI_POOL_STATS=1): {} ({} MB), {} MB free in {} ranges, {} MB resting, {} empty; by fullness {:?}",
-                h.blocks, (h.blocks * BLOCK) >> 20, h.free >> 20, h.ranges, h.resting >> 20, h.empty, h.full,
+                h.blocks,
+                (h.blocks * BLOCK) >> 20,
+                h.free >> 20,
+                h.ranges,
+                h.resting >> 20,
+                h.empty,
+                h.full,
             );
         }
     }
