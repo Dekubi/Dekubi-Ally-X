@@ -1845,7 +1845,8 @@ fn root_view_len(list: &HostList, address: u64, srv: bool) -> Option<(u64, Optio
             .map_or(u64::MAX, |mb| mb << 20)
     });
     let (shadow, len) = if srv {
-        let shadow = crate::shadow::find(address, 1)?;
+        // (`DEKUBI_STREAM_BOUND`: a shader resource view up to the next texture.)
+        let shadow = crate::shadow::find_stream(address)?;
         let len = shadow.left(address).min(limit);
         (Some(shadow), len)
     } else {
@@ -3599,7 +3600,7 @@ impl State {
             }
             index
         } else {
-            let shadow = address.and_then(|a| crate::shadow::find(a, 1).map(|s| (a, s)));
+            let shadow = address.and_then(|a| crate::shadow::find_stream(a).map(|s| (a, s)));
             let Some(index) = host
                 .dynamic(1)
                 .or_else(|| unparked_room(key.0, host, 1))

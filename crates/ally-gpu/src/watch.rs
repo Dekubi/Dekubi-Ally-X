@@ -4734,6 +4734,8 @@ pub fn title_memory_reading_of_now(at: usize, len: usize) -> Option<Reading> {
 /// write access is given back.
 pub fn title_memory_remapped(at: usize, len: usize) {
     crate::texback::remapped(at, len);
+    // (`DEKUBI_STREAM_BOUND`: a texture whose memory was mapped anew ends no stream.)
+    crate::texture::live_freed(at, len);
     open(
         &mut title_memory_changed(at, len),
         at,
@@ -4758,6 +4760,7 @@ pub fn title_memory_notes_gathered<R>(f: impl FnOnce() -> R) -> R {
 /// its bits ([`PUBLISHED`]) with no view behind it.
 pub fn title_memory_unmapping(at: usize, len: usize) {
     crate::texback::remapped(at, len);
+    crate::texture::live_freed(at, len);
     #[cfg(windows)]
     crate::hwrt::title_memory_freed(at, len);
     let mut g = title_memory_changed(at, len);
@@ -4795,6 +4798,16 @@ pub fn title_memory_freed(at: usize, len: usize) {
         0
     };
     crate::shadow::write_combined_freed(at, len);
+    // (`DEKUBI_STREAM_BOUND`: textures whose memory went end no stream; a
+    // whole allocation, no length, to the end found before it goes.)
+    if crate::shadow::stream_bound() {
+        let n = if len != 0 {
+            len
+        } else {
+            allocation_end(at, at).saturating_sub(at)
+        };
+        crate::texture::live_freed(at, n);
+    }
     crate::shadow::protection_freed(at, len);
     crate::shadow::gpu_readonly_freed(at, ro_len);
     // What is in place there (`crate::inplace`) is let go as well: the
