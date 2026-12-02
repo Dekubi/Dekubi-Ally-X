@@ -235,8 +235,35 @@ pub(crate) fn line() {
     }
 }
 
+/// mimalloc's own counts of the memory it reserved and committed (the
+/// layer's heap), logged once a minute beside the line: the census sees that
+/// heap only as private pages at host addresses ("unnamed").
+#[cfg(not(test))]
+fn heap_line() {
+    unsafe extern "C" fn out(text: *const std::ffi::c_char, arg: *mut std::ffi::c_void) {
+        // SAFETY: mimalloc hands a NUL-ended string and our `String`.
+        let (text, into) = unsafe { (std::ffi::CStr::from_ptr(text), &mut *arg.cast::<String>()) };
+        into.push_str(&text.to_string_lossy());
+    }
+    let mut text = String::new();
+    // SAFETY: the callback writes only into `text`, alive for the call.
+    unsafe {
+        libmimalloc_sys::mi_stats_print_out(Some(out), (&raw mut text).cast());
+    }
+    for l in text.lines().filter(|l| {
+        let l = l.trim_start();
+        l.starts_with("reserved") || l.starts_with("committed") || l.starts_with("purged")
+    }) {
+        tracing::info!("process memory, mimalloc: {}", l.trim());
+    }
+}
+
 fn log() {
     static N: AtomicU64 = AtomicU64::new(0);
+    #[cfg(not(test))]
+    if N.load(Relaxed).is_multiple_of(12) {
+        heap_line();
+    }
     let started = std::time::Instant::now();
     let (working, private) = process_memory();
     let census = tally(committed_regions(), |at| at < HOST);
@@ -266,7 +293,7 @@ fn log() {
     // buffers are the card driver's (system memory it shares with the card).
     // Shared-buffer blocks' bytes no copy holds: committed, ours too.
     let shared = crate::pool::shared_blocks();
-    let ours = shader_bytes + translated_bytes + copies[1] + shared[1] + heap[1];
+    let ours = shader_bytes + translated_bytes + copies[2].max(copies[1]) + shared[1] + heap[1];
     let found = census.private[0] + census.mapped[0] + ours;
     let seen = census.private[0] + census.private[1] + census.mapped[0] + mapped_other;
     let heaps = if std::env::var_os("DEKUBI_PROCESS_HEAPS").is_some_and(|v| v != "0") {
@@ -301,7 +328,7 @@ fn log() {
          ({} ms): at console addresses (the title's own) {} MB private and {} MB mapped ({} sections made, {} MB \
          reserved), at host addresses {} MB private (the layer's heap, stacks, the driver) and {} MB mapped (without the \
          pipeline library's file, {} MB), images {} MB; the PC has {} MB free | held by us, in the process: shader \
-         containers {} ({} MB), translated shaders {} ({} MB host code), host copies of title memory {} ({} MB; shared blocks {} MB, {} MB of them held by no copy), XMem \
+         containers {} ({} MB), translated shaders {} ({} MB host code), host copies of title memory {} ({} MB in buffers of {} MB; shared blocks {} MB, {} MB of them held by no copy), XMem \
          heap blocks {} ({} MB); the pipeline library file {} MB, last save {} MB, {} MB let go from memory | in the \
          PC's memory shared with the card: staging of textures {} MB, upload buffers held by lists {} ({} MB) | named \
          {} MB, unnamed {} MB of the private bytes; largest at host addresses: {}{heaps}",
@@ -325,6 +352,7 @@ fn log() {
         mb(translated_bytes),
         copies[0],
         mb(copies[1]),
+        mb(copies[2]),
         mb(shared[0]),
         mb(shared[1]),
         heap[0],

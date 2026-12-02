@@ -5782,6 +5782,9 @@ mod merge_tests {
 /// snapshot still holds) and the bytes of title memory they copy.
 static LIVE: [std::sync::atomic::AtomicU64; 2] =
     [const { std::sync::atomic::AtomicU64::new(0) }; 2];
+/// The host buffers' bytes behind [`LIVE`] (a buffer may be wider than the
+/// memory it copies).
+static LIVE_WIDTH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 impl Drop for Shadow {
     fn drop(&mut self) {
@@ -5794,6 +5797,7 @@ impl Drop for Shadow {
         crate::residency::fallback_freed(self.fallback.0, self.fallback.1);
         LIVE[0].fetch_sub(1, Ordering::Relaxed);
         LIVE[1].fetch_sub(self.len, Ordering::Relaxed);
+        LIVE_WIDTH.fetch_sub(self.width.get().copied().unwrap_or(0), Ordering::Relaxed);
         if self.kept.get_mut().unwrap_or_else(|e| e.into_inner()).1 {
             KEPT_BYTES.fetch_sub(self.len, Ordering::Relaxed);
         }
@@ -6387,10 +6391,11 @@ pub(crate) fn let_go_idle() {
 
 /// Host copies alive and the bytes of title memory they copy (counters only:
 /// the always-on process memory: line, crate::procmem).
-pub(crate) fn live_copies() -> [u64; 2] {
+pub(crate) fn live_copies() -> [u64; 3] {
     [
         LIVE[0].load(Ordering::Relaxed),
         LIVE[1].load(Ordering::Relaxed),
+        LIVE_WIDTH.load(Ordering::Relaxed),
     ]
 }
 
@@ -6669,6 +6674,7 @@ impl Shadow {
         // title wrote there.
         LIVE[0].fetch_sub(1, Ordering::Relaxed);
         LIVE[1].fetch_sub(len, Ordering::Relaxed);
+        LIVE_WIDTH.fetch_sub(shadow.width.get().copied().unwrap_or(0), Ordering::Relaxed);
         *shadow.watched.get_mut() = NOT_WATCHED;
         shadow.window = window;
         shadow.place = Some((placed.heap, placed.bias));
@@ -6746,10 +6752,18 @@ impl Shadow {
         let pages = (start + len).div_ceil(PAGE as u64) - start / PAGE as u64;
         LIVE[0].fetch_add(1, Ordering::Relaxed);
         LIVE[1].fetch_add(len, Ordering::Relaxed);
+        let width = std::sync::OnceLock::new();
+        #[cfg(not(test))]
+        {
+            // SAFETY: a live buffer.
+            let w = unsafe { buffer.GetDesc() }.Width;
+            LIVE_WIDTH.fetch_add(w, Ordering::Relaxed);
+            let _ = width.set(w);
+        }
         Shadow {
             landings: Mutex::default(),
             landing: Default::default(),
-            width: Default::default(),
+            width,
             buffer,
             data,
             gpu,

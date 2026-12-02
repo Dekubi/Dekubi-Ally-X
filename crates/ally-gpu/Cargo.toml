@@ -11,6 +11,7 @@ publish.workspace = true
 blake3.workspace = true
 # mimalloc (MIT) as the global allocator instead of the Windows heap (after HotScarlett).
 mimalloc = { version = "0.1.52", default-features = false }
+libmimalloc-sys = { version = "0.1.49", default-features = false, features = ["extended"] }
 zlib-rs.workspace = true
 tracing.workspace = true
 anyhow.workspace = true
