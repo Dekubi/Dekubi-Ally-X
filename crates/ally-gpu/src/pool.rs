@@ -753,6 +753,33 @@ fn take_from<B: Clone + 'static>(
     })
 }
 
+/// [`take_from`] for the texture pools: blocks of [`texture_block`] bytes.
+fn take_texture_block<B: Clone + 'static>(
+    pool: &'static Mutex<Pool<B>>,
+    len: u64,
+    align: u64,
+    ripe: impl Fn() -> Ripe,
+    mut make: impl FnMut() -> Option<B>,
+) -> Option<(Piece, B, bool)> {
+    take_from_with_growth(pool, len, align, ripe, || {
+        BlockGrowth::Attempted(make().map(|memory| (memory, texture_block())))
+    })
+}
+
+/// The bytes of a texture block: 64 MiB unless `DEKUBI_TEXTURE_BLOCK_MB`
+/// names a power of two from 8 to 64 (foxhound d871a99): smaller blocks
+/// empty sooner and go back to the card.
+fn texture_block() -> u64 {
+    static SIZE: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *SIZE.get_or_init(|| {
+        std::env::var("DEKUBI_TEXTURE_BLOCK_MB")
+            .ok()
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .filter(|mb| mb.is_power_of_two() && (8..=64).contains(mb))
+            .map_or(BLOCK, |mb| mb << 20)
+    })
+}
+
 fn take_from_with_growth<B: Clone + 'static>(
     pool: &'static Mutex<Pool<B>>,
     len: u64,
@@ -844,7 +871,7 @@ pub(crate) fn texture_widest_free() -> u64 {
 /// For the memory line: blocks of textures and of staging buffers, in MiB.
 #[cfg(any(test, feature = "diagnostics"))]
 pub(crate) fn memory() -> [u64; 2] {
-    let textures = (lock(&TEXTURES).blocks() + lock(&SMALL).blocks()) as u64 * BLOCK;
+    let textures = (lock(&TEXTURES).blocks() + lock(&SMALL).blocks()) as u64 * texture_block();
     let staging = lock(&STAGING)
         .blocks
         .iter()
@@ -923,7 +950,7 @@ fn stats() {
          1 MiB ({} MB), {} to 4 MiB ({} MB), {} larger ({} MB); {} of them could lie at multiples of 4 KiB and would hold {} MB where \
          they hold {} MB",
         c.blocks,
-        mb(c.blocks * BLOCK),
+        mb(c.blocks * texture_block()),
         mb(HELD.load(Ordering::Relaxed)),
         live.iter().map(|l| l[0]).sum::<u64>(),
         mb(c.free),
@@ -1477,16 +1504,21 @@ pub(crate) unsafe fn texture(
         } else {
             0
         };
+    // Smaller texture blocks (`DEKUBI_TEXTURE_BLOCK_MB`): a texture over half
+    // of one is an allocation of its own (foxhound d871a99).
+    if texture_block() < BLOCK && info.SizeInBytes > texture_block() / 2 {
+        return None;
+    }
     let (pool, _) = pool_for(info.Alignment.max(1), small_apart());
     #[cfg_attr(not(feature = "diagnostics"), allow(unused_variables))]
-    let (piece, heap, again) = take_from(
+    let (piece, heap, again) = take_texture_block(
         pool,
         info.SizeInBytes,
         info.Alignment.max(1),
         Ripe::now,
         || {
             let desc = D3D12_HEAP_DESC {
-                SizeInBytes: BLOCK,
+                SizeInBytes: texture_block(),
                 Properties: D3D12_HEAP_PROPERTIES {
                     Type: D3D12_HEAP_TYPE_DEFAULT,
                     ..Default::default()
