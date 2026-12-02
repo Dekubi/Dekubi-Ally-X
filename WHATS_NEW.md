@@ -1,5 +1,20 @@
 # What's New
 
+## 0.1.40 (2026-12-02)
+
+- **Settings in the launcher, not in the game**: "More settings..." opens every option the
+  F1 menu had (about 37, with their help text) before the game starts. F1 no longer opens a
+  menu in the game (`DEKUBI_F1_MENU=1` brings it back). F2, F3 and F10 work as before.
+- **F11**: borderless full screen on or off while you play (as Alt+Enter), for easy Alt+Tab.
+- **Faster and steadier** on a Ryzen 5 7500F + RTX 5060 8 GB, Series S, standing in the city:
+  26.0 fps mean over 25 minutes (0.1.39: about 23), lows 22.8, no GPU hang.
+- **About 0.8 GB less RAM**: smaller CPU-visible upload pools on every PC. RAM stays flat
+  (about 23 GB) over a 25-minute session: no leak.
+- Ported from foxhound, mandy and VIctory-NVIDIA-RT: tightest-fit texture blocks, AES
+  texture hashes, a faster texture lookup, shorter shader math on NVIDIA, a fix for large
+  idle textures that were never let go, and a fix for the split-submission path.
+- The shader cache is rebuilt once. Details: `docs/release-notes/0.1.40.md`.
+
 ## 0.1.39 (2026-12-01)
 
 - **Fewer copies refreshed after the game writes memory** (`DEKUBI_COPY_SCOPED`, from

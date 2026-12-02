@@ -86,7 +86,7 @@ mod host;
 /// Dekubi X: the frame rate and video memory for the overlay and run summary.
 pub mod stats;
 #[cfg(windows)]
-pub use host::{settings_pad_capture, settings_pad_key};
+pub use host::{LauncherItem, launcher_items, settings_pad_capture, settings_pad_key};
 /// Controller access to the in-process settings menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingsPadMode {

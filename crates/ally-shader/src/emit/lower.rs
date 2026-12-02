@@ -1035,6 +1035,15 @@ pub fn set_host_rdna(on: bool) {
     HOST_RDNA.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
+static HOST_NVIDIA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Tells the translator that the host's shaders run on NVIDIA hardware
+/// ([`super::host_float`]: its forms were checked on such a card only).
+// foxhound 9b11fac (readmet3xt-lab/foxhound, GPL-3.0+)
+pub fn set_host_nvidia(on: bool) {
+    HOST_NVIDIA.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 #[cfg(test)]
 thread_local! {
     /// A test's choice for [`host_rdna`], for its thread only.
@@ -1049,6 +1058,8 @@ pub(super) fn host_rdna() -> u32 {
     }
     if HOST_RDNA.load(std::sync::atomic::Ordering::Relaxed) {
         super::rdna_float()
+    } else if HOST_NVIDIA.load(std::sync::atomic::Ordering::Relaxed) {
+        super::host_float()
     } else {
         0
     }
@@ -4752,8 +4763,8 @@ impl<'a> Lower<'a> {
     /// `0 × anything = 0`, as in D3D9.
     fn legacy_mul(&mut self, a: V, b: V) -> V {
         let c = self.cur;
-        if host_rdna() & super::rdna::LEGACY != 0 {
-            let m = self.s.m.bin(c, Bin::Mul, a, b);
+        let bits = host_rdna();
+        if bits & super::rdna::LEGACY != 0 {
             let zero = self.s.m.f32(0);
             // A product is not 0 only where one factor is 0 and the other an
             // infinity or no number: never of a value with itself, nor of two
@@ -4764,12 +4775,23 @@ impl<'a> Lower<'a> {
             );
             let not_zero =
                 |l: &Self, x: V| l.s.m.float_k(x).is_some_and(|k| k != 0.0 && k.is_finite());
-            if a == b || fa && fb || not_zero(self, a) || not_zero(self, b) {
-                return m;
+            if a == b {
+                // Never -0.
+                return self.s.m.bin(c, Bin::Mul, a, b);
             }
+            // With the hardware's zero kept, +0 exactly where a factor is 0:
+            // asked of the factors, not of the product (a product of two
+            // numbers that are not 0 may round to -0, and stays -0).
+            let exact = bits & super::rdna::ZERO_SIGN != 0;
+            if !exact && (fa && fb || not_zero(self, a) || not_zero(self, b)) {
+                return self.s.m.bin(c, Bin::Mul, a, b);
+            }
+            let m = self.s.m.bin(c, Bin::Mul, a, b);
             let asked = match (fa, fb) {
-                (true, _) => a,
-                (_, true) => b,
+                _ if exact && not_zero(self, a) => b,
+                _ if exact && not_zero(self, b) => a,
+                (true, _) if !exact => a,
+                (_, true) if !exact => b,
                 _ => {
                     let (a, b) = (self.unary(6, a), self.unary(6, b));
                     self.binary(36, a, b)

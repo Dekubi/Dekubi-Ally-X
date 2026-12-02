@@ -4464,6 +4464,23 @@ fn reclaim_dead_render_targets_with(
 }
 
 #[cfg(windows)]
+/// Over budget, slot eviction's idle and protect times (ms), read once:
+/// `DEKUBI_SLOT_EVICT_OVER_IDLE_MS` (3 s) and `_OVER_PROTECT_MS` (10 s).
+fn over_budget_ms(key: &'static str, default: u64) -> u64 {
+    static CACHE: std::sync::Mutex<Vec<(&str, u64)>> = std::sync::Mutex::new(Vec::new());
+    let mut c = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(&(_, v)) = c.iter().find(|(k, _)| *k == key) {
+        return v;
+    }
+    let v = std::env::var(key)
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .map_or(default, |v| v.clamp(1_000, 120_000));
+    c.push((key, v));
+    v
+}
+
+#[cfg(windows)]
 fn slot_evict(video: Option<[u64; 4]>, idle_ms: u64, frames: u64, flush: u8) -> (u64, u64) {
     use std::sync::atomic::Ordering::Relaxed;
     let forced = flush != 0;
@@ -4472,7 +4489,7 @@ fn slot_evict(video: Option<[u64; 4]>, idle_ms: u64, frames: u64, flush: u8) -> 
     let frame = crate::frame::current();
     let over_budget = video.is_some_and(|[budget, used, ..]| used >= budget);
     let evict_idle_ms = if over_budget {
-        3_000
+        over_budget_ms("DEKUBI_SLOT_EVICT_OVER_IDLE_MS", 3_000)
     } else {
         idle_ms.clamp(4_000, 15_000)
     };
@@ -4531,7 +4548,11 @@ fn slot_evict(video: Option<[u64; 4]>, idle_ms: u64, frames: u64, flush: u8) -> 
     if !forced && now_ms < NEXT_SLOT_MS.load(Relaxed) {
         return (0, 0);
     }
-    let protect_ms = if over_budget { 10_000 } else { PROTECT_MS };
+    let protect_ms = if over_budget {
+        over_budget_ms("DEKUBI_SLOT_EVICT_OVER_PROTECT_MS", 10_000)
+    } else {
+        PROTECT_MS
+    };
     let job = SlotJob {
         need,
         evict_idle_ms,
@@ -6120,6 +6141,151 @@ pub(crate) extern "system" fn create_at_address(
 static PLACED_TEXTURES: std::sync::Mutex<std::collections::BTreeMap<(u64, [u32; 14]), usize>> =
     std::sync::Mutex::new(std::collections::BTreeMap::new());
 
+// `DEKUBI_PLACED_NEAR` (on unless `0`): ported from mandy 4747c764
+// (ProjectLeonida/mandy, GPL-3.0+), `LEONIDA_LIST_LOCK_FAST` / `LEONIDA_PLACED_SHARDS`.
+// A placed texture [`texture_at`] found before is found again in a 2-way table
+// of the thread's own ([`PLACED_NEAR`], no lock), else in one of
+// [`PLACED_SHARD_COUNT`] tables under a shared lock ([`PLACED_FOUND`]), in
+// front of [`PLACED_TEXTURES`] and its one lock. [`PLACED_TEXTURES`] is only
+// ever added to (no removal, eviction or release takes a resource out of it:
+// `slot_evict` / `let_go_idle` let go of host copies, not of the resource), so
+// what the tables hold of it stays true. Ours adds what mandy lacks: the answer
+// of `crate::texture::host_written_like` (`DEKUBI_PLACED_COPIED`), which does
+// change; a thread's entry keeps it with the `crate::texture::HOST_WRITTEN_GEN`
+// it was asked under and asks again once that moved.
+#[cfg(windows)]
+fn placed_near_on() -> bool {
+    crate::toggled!("DEKUBI_PLACED_NEAR")
+}
+
+/// The tables in front of [`PLACED_TEXTURES`] ([`placed_near_on`]).
+#[cfg(windows)]
+const PLACED_SHARD_COUNT: usize = 64;
+
+#[cfg(windows)]
+type PlacedFound = std::collections::HashMap<
+    (u64, [u32; 14]),
+    usize,
+    std::hash::BuildHasherDefault<crate::host::AddressHash>,
+>;
+
+/// Copies of [`PLACED_TEXTURES`]' entries, in 64 tables each with a shared
+/// lock. Written only under [`PLACED_TEXTURES`]' lock (never taken under theirs).
+#[cfg(windows)]
+static PLACED_FOUND: std::sync::LazyLock<Vec<std::sync::RwLock<PlacedFound>>> =
+    std::sync::LazyLock::new(|| {
+        (0..PLACED_SHARD_COUNT)
+            .map(|_| Default::default())
+            .collect()
+    });
+
+/// The table of [`PLACED_FOUND`] for a placed texture.
+#[cfg(windows)]
+fn placed_shard(address: u64, key: &[u32; 14]) -> &'static std::sync::RwLock<PlacedFound> {
+    // The address and the width, height and format words, mixed; the top bits pick the table.
+    let mixed =
+        (address ^ (u64::from(key[2]) << 40) ^ (u64::from(key[3]) << 20) ^ u64::from(key[8]))
+            .wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    &PLACED_FOUND[(mixed >> 58) as usize % PLACED_SHARD_COUNT]
+}
+
+/// The bits of a place's number in [`PLACED_NEAR`].
+#[cfg(windows)]
+const PLACED_NEAR_BITS: u32 = 11;
+
+/// The places of [`PLACED_NEAR`].
+#[cfg(windows)]
+const PLACED_NEAR_SETS: usize = 1 << PLACED_NEAR_BITS;
+
+/// One way of a place of [`PLACED_NEAR`].
+#[cfg(windows)]
+#[derive(Clone, Copy)]
+struct PlacedNear {
+    /// Address and description (filler blanked as [`texture_at`] keys it).
+    key: (u64, [u32; 14]),
+    /// The resource of [`PLACED_TEXTURES`] (0: an empty way).
+    placed: usize,
+    /// What `crate::texture::host_written_like` answered (0: none), as of `generation`.
+    written: usize,
+    /// `crate::texture::HOST_WRITTEN_GEN` read before `written` was asked for.
+    generation: u64,
+    /// Found here again since a texture last found both ways taken.
+    again: bool,
+}
+
+#[cfg(windows)]
+const PLACED_NEAR_EMPTY: PlacedNear = PlacedNear {
+    key: (0, [0; 14]),
+    placed: 0,
+    written: 0,
+    generation: 0,
+    again: false,
+};
+
+#[cfg(windows)]
+thread_local! {
+    /// The placed textures this thread found ([`PLACED_NEAR_SETS`] places of
+    /// two; none until it finds one).
+    static PLACED_NEAR: std::cell::RefCell<Vec<[PlacedNear; 2]>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The place in [`PLACED_NEAR`] of the placed texture at `address` with the description `key`.
+#[cfg(windows)]
+fn placed_near_set(address: u64, key: &[u32; 14]) -> usize {
+    // The address and, above its bits, the format, mixed; the top bits pick the place.
+    let mixed = (address ^ (u64::from(key[8]) << 48)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    (mixed >> (64 - PLACED_NEAR_BITS)) as usize
+}
+
+/// This thread's entry for the placed texture at `address` with the
+/// description `key`, if it has one: (resource of [`PLACED_TEXTURES`], host
+/// written answer, generation that answer was asked under).
+#[cfg(windows)]
+fn placed_near(address: u64, key: &[u32; 14]) -> Option<(usize, usize, u64)> {
+    PLACED_NEAR.with_borrow_mut(|sets| {
+        let set = sets.get_mut(placed_near_set(address, key))?;
+        let found = set
+            .iter_mut()
+            .find(|w| w.placed != 0 && w.key.0 == address && w.key.1 == *key)?;
+        found.again = true;
+        Some((found.placed, found.written, found.generation))
+    })
+}
+
+/// This thread found `placed` (and, asked under `generation`, `written`) for
+/// the placed texture at `address` with the description `key`: an entry it
+/// has is brought up to date; else it takes a way of its place in
+/// [`PLACED_NEAR`], unless both were found again since the last that did not.
+#[cfg(windows)]
+fn placed_near_note(address: u64, key: &[u32; 14], placed: usize, written: usize, generation: u64) {
+    PLACED_NEAR.with_borrow_mut(|sets| {
+        if sets.is_empty() {
+            sets.resize(PLACED_NEAR_SETS, [PLACED_NEAR_EMPTY; 2]);
+        }
+        let set = &mut sets[placed_near_set(address, key)];
+        let entry = PlacedNear {
+            key: (address, *key),
+            placed,
+            written,
+            generation,
+            again: true,
+        };
+        if let Some(w) = set
+            .iter_mut()
+            .find(|w| w.placed != 0 && w.key.0 == address && w.key.1 == *key)
+        {
+            *w = entry;
+            return;
+        }
+        match set.iter().position(|w| !w.again) {
+            Some(way) => set[way] = entry,
+            // Both stay this time: the one not found again before the next such lookup goes then.
+            None => set.iter_mut().for_each(|w| w.again = false),
+        }
+    });
+}
+
 /// The placed textures asked for with filler words set, as asked
 /// (address and description): for [`PLACED_TWINS`]. Diagnostics builds
 /// only: nothing outside `copystat` (itself diagnostics-only) consumes
@@ -6403,6 +6569,26 @@ pub(crate) fn texture_at(address: u64, desc: &[u32; 14]) -> Option<This> {
         key[13] = 0;
     }
     let desc = &key;
+    let copied = placed_copied();
+    // `DEKUBI_PLACED_NEAR` (mandy 4747c764): found before, found again with
+    // no lock or under a shared one. The generation is read before
+    // `host_written_like` is asked, so an answer kept with it is never newer
+    // than it says.
+    let near = placed_near_on();
+    let generation = crate::texture::HOST_WRITTEN_GEN.load(std::sync::atomic::Ordering::Acquire);
+    if near && let Some((placed, written, asked)) = placed_near(address, desc) {
+        let written = if !copied {
+            0
+        } else if asked == generation {
+            written
+        } else {
+            // HOST_WRITTEN_AT changed since: asked again.
+            let w = crate::texture::host_written_like(address, desc).map_or(0, |r| r as usize);
+            placed_near_note(address, desc, placed, w, generation);
+            w
+        };
+        return Some((if written != 0 { written } else { placed }) as This);
+    }
     // A title texture at that address that the host copied into, laid out
     // alike, is what the view reads: on the console the copy wrote this very
     // memory. A resource of our own for the view was filled from title
@@ -6412,12 +6598,33 @@ pub(crate) fn texture_at(address: u64, desc: &[u32; 14]) -> Option<This> {
     // such a view: the face showed zeros (no beard, no make-up) or another
     // texture's bytes, a different face in every launch (ScarlettPort,
     // 2026-11-27; VIctory-NVIDIA, the boat man's beard, 2026-11-28).
-    if placed_copied()
-        && let Some(written) = crate::texture::host_written_like(address, desc)
-    {
+    if copied && let Some(written) = crate::texture::host_written_like(address, desc) {
         return Some(written);
     }
+    // (From here on `host_written_like` answered none as of `generation`.)
+    if near {
+        // (The table's shared lock is given back before the thread's own table is written.)
+        let known = placed_shard(address, desc)
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&(address, *desc))
+            .copied();
+        if let Some(r) = known {
+            placed_near_note(address, desc, r, 0, generation);
+            return Some(r as This);
+        }
+    }
     let mut map = PLACED_TEXTURES.lock().unwrap_or_else(|e| e.into_inner());
+    // (Into the tables in front under PLACED_TEXTURES' lock: that lock is never taken under theirs.)
+    let found = |r: usize| {
+        if near {
+            placed_shard(address, desc)
+                .write()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert((address, *desc), r);
+            placed_near_note(address, desc, r, 0, generation);
+        }
+    };
     // How many resources the filler alone would have added (a count for
     // the log: `placed_filler_twins`). Diagnostics builds only: without
     // that feature this whole block -- its mutex, its set, and its O(seen
@@ -6441,6 +6648,7 @@ pub(crate) fn texture_at(address: u64, desc: &[u32; 14]) -> Option<This> {
         }
     }
     if let Some(&r) = map.get(&(address, *desc)) {
+        found(r);
         return Some(r as This);
     }
     // SAFETY: 56 bytes in the description's layout.
@@ -6462,6 +6670,9 @@ pub(crate) fn texture_at(address: u64, desc: &[u32; 14]) -> Option<This> {
         return None;
     }
     map.insert((address, *desc), out as usize);
+    // (`seed_later` below may change HOST_WRITTEN_AT: it bumps the generation,
+    // and this thread's entry is asked again at its next use.)
+    found(out as usize);
     tracing::debug!(
         address = format_args!("{address:#x}"),
         width = d.width,
@@ -6706,6 +6917,49 @@ pub(crate) fn test_buffer(width: u64) -> This {
 mod tests {
     use super::*;
     use crate::object::slot;
+
+    /// A thread's own table of placed textures (`DEKUBI_PLACED_NEAR`; mandy
+    /// 4747c764, ProjectLeonida/mandy, GPL-3.0+): two that share a place are
+    /// both kept; a third is looked up under the lock while those two are
+    /// found again, and takes the place of the one that no longer is. An
+    /// entry noted again is brought up to date, with its generation.
+    #[cfg(windows)]
+    #[test]
+    fn a_place_keeps_the_two_textures_found_again() {
+        let key = [3u32, 0, 0, 0, 16, 0, 16, 0x1_0001, 28, 1, 0, 0, 0, 0];
+        // Three addresses of one place (numbers only: nothing is made or read at them).
+        let a = 0x5eed_0000_0000u64;
+        let place = placed_near_set(a, &key);
+        let mut others = (1..)
+            .map(|i: u64| a + (i << 16))
+            .filter(|&at| placed_near_set(at, &key) == place);
+        let (b, c) = (others.next().unwrap(), others.next().unwrap());
+        let got = |at: u64, k: &[u32; 14]| placed_near(at, k).map(|(p, _, _)| p);
+        assert_eq!(got(a, &key), None, "nothing before the thread found one");
+        placed_near_note(a, &key, 0xa0, 0, 7);
+        placed_near_note(b, &key, 0xb0, 0, 7);
+        assert_eq!((got(a, &key), got(b, &key)), (Some(0xa0), Some(0xb0)));
+        // Another description at an address is another texture.
+        let mut wider = key;
+        wider[4] = 32;
+        assert_eq!(placed_near_set(a, &wider), place);
+        assert_eq!(got(a, &wider), None);
+        // A third: the two found again since stay, and it is looked up under the lock each time.
+        placed_near_note(c, &key, 0xc0, 0, 7);
+        assert_eq!(got(c, &key), None);
+        assert_eq!((got(a, &key), got(b, &key)), (Some(0xa0), Some(0xb0)));
+        placed_near_note(c, &key, 0xc0, 0, 7);
+        assert_eq!(got(c, &key), None);
+        // One of the two is no longer asked for: the third takes its place.
+        assert_eq!(got(b, &key), Some(0xb0));
+        placed_near_note(c, &key, 0xc0, 0, 7);
+        assert_eq!(got(a, &key), None);
+        assert_eq!((got(b, &key), got(c, &key)), (Some(0xb0), Some(0xc0)));
+        // Noted again (asked under a newer generation): updated in place.
+        placed_near_note(b, &key, 0xb0, 0xbb, 8);
+        assert_eq!(placed_near(b, &key), Some((0xb0, 0xbb, 8)));
+        assert_eq!(got(c, &key), Some(0xc0));
+    }
 
     #[test]
     fn unregistering_page_pools_reclaims_their_records() {

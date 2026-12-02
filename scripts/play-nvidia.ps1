@@ -166,6 +166,10 @@ $settings = @{
     DEKUBI_SLOT_EVICT = '1'
     DEKUBI_ALLOCATOR_TRIM = '1'
     DEKUBI_BUDGET_PACK = '1'
+    # foxhound guard batching: no measured gain, one GPU hang with it on (2026-12-02)
+    DEKUBI_GUARD_BATCH = '0'
+    # Smaller CPU-visible pools: ~0.8 GB less RAM, same fps (2026-12-02)
+    DEKUBI_UPLOAD_POOL_MB = '128'; DEKUBI_BUFFERS_AHEAD = '1024'; DEKUBI_LOWSPEC_SNAPSHOT_MB = '128'
 }
 # PCs with 16 GB of RAM or less: the host copies of title memory are cut on a 1 MiB grid, and an ask without a
 # length (a root view) takes its 4 MiB cell from its own 256 KiB step on, not from the cell's start. Measured on an

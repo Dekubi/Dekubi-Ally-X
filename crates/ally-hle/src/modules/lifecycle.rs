@@ -1065,6 +1065,15 @@ extern "system" fn window_proc(
                 super::gameinput::toggle_user_mouse_capture(hwnd);
                 return 0;
             }
+            0x7A => {
+                // VK_F11: borderless full screen on or off, as Alt+Enter does
+                // (easy Alt+Tab; the title does not see the key).
+                // SAFETY: a plain query on the window of this call.
+                if unsafe { wm::GetParent(hwnd) }.is_null() {
+                    toggle_fullscreen(hwnd);
+                }
+                return 0;
+            }
             0xDB if super::gameinput::native_mouse_enabled() => {
                 // '[' decreases sensitivity
                 super::gameinput::adjust_mouse_sensitivity(1.0 / 1.15);

@@ -138,6 +138,15 @@ const SETTINGS: &[(&str, &str)] = &[
     // 2026-12-01: standing +4 fps and ~940 MB less VRAM, but walking +1 fps with gray
     // stand-ins 189k vs 100k and 12,900 textures made again within 2 s: still off.
     ("DEKUBI_SAMPLED_EVICT", "0"),
+    // foxhound dd8c48a guard batching: off (2026-12-02). RTX 5060 8 GB: 22.1/24.0 vs 22.6/21.7 fps,
+    // preparing the same, and one GPU hang in the long run with it on.
+    ("DEKUBI_GUARD_BATCH", "0"),
+    // Smaller CPU-visible pools on every PC (2026-12-02, RTX 5060 8 GB, 32 GB RAM): 23.1 -> 22.3 GB private,
+    // the card's shared memory 5.5 -> 5.0 GB, fps the same (23.8 / 23.7). VMMap: 5.7 GB of write-combined
+    // upload blocks were committed with 0.85 GB of them in use.
+    ("DEKUBI_UPLOAD_POOL_MB", "128"),
+    ("DEKUBI_BUFFERS_AHEAD", "1024"),
+    ("DEKUBI_LOWSPEC_SNAPSHOT_MB", "128"),
     ("DEKUBI_ALLOCATOR_TRIM", "1"),
     ("DEKUBI_BUDGET_PACK", "1"),
     // The set the 2026-11-30 native 1440p route benches ran with (route2,
@@ -195,6 +204,8 @@ const KEPT: &[&str] = &[
     "DEKUBI_MENU_MOUSE",
     "DEKUBI_VEHICLE_AUTO_CENTER",
     "DEKUBI_PROMPTS",
+    // 1 brings the F1 settings menu back in game (the launcher sets the rest).
+    "DEKUBI_F1_MENU",
 ];
 
 /// A `DEKUBI_...` variable (in any case, as Windows reads the names) that is not a kept path.
@@ -216,7 +227,7 @@ const MNK_BINDINGS: &str = include_str!("../../../bindings.ini");
 /// first could not see (a file the system would not answer for just then, or one made in
 /// between by a second start or by the player) was emptied and written over by the second,
 /// and the keys the player had set were gone.
-fn default_bindings(file: &Path) -> std::io::Result<()> {
+pub(crate) fn default_bindings(file: &Path) -> std::io::Result<()> {
     match std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -631,6 +642,11 @@ fn fidelityfx_dir(here: &Path) -> Option<PathBuf> {
 }
 
 /// The lines `NAME=value` of the menu's file.
+/// What a start sets for `key` when the settings file does not name it (the launcher shows it).
+pub(crate) fn default_setting(key: &str) -> Option<&'static str> {
+    SETTINGS.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)
+}
+
 fn parse_menu(text: &str) -> Vec<(String, String)> {
     text.lines()
         .filter_map(|l| l.split_once('='))
@@ -2820,6 +2836,7 @@ DEKUBI_MENU_S_RES=360
     #[test]
     fn controller_menu_mode_survives_startup_cleanup() {
         assert!(KEPT.contains(&"DEKUBI_MENU_PAD"));
+        assert!(KEPT.contains(&"DEKUBI_F1_MENU"));
         assert!(!KEPT.contains(&"DEKUBI_MENU_ARGS"));
     }
 

@@ -17,8 +17,8 @@ use anyhow::{Context, Result};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
 use windows_sys::Win32::Graphics::Gdi::{
-    CLEARTYPE_QUALITY, CreateFontW, CreateSolidBrush, DEFAULT_CHARSET, HBRUSH, HDC, SetBkColor,
-    SetTextColor,
+    CLEARTYPE_QUALITY, CreateFontW, CreateSolidBrush, DEFAULT_CHARSET, DeleteObject, HBRUSH, HDC,
+    SetBkColor, SetTextColor,
 };
 use windows_sys::Win32::System::Console::{FreeConsole, GetConsoleProcessList};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -30,7 +30,7 @@ use windows_sys::Win32::UI::Controls::{
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AdjustWindowRect, BM_GETCHECK, BM_SETCHECK, BN_CLICKED, BS_AUTOCHECKBOX, BS_PUSHBUTTON,
+    AdjustWindowRect, BM_GETCHECK, BM_SETCHECK, BN_CLICKED, BS_AUTOCHECKBOX, BS_DEFPUSHBUTTON, BS_PUSHBUTTON,
     CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, CBS_DROPDOWNLIST, CreateWindowExW, DefWindowProcW,
     DestroyWindow, DispatchMessageW, GetMessageW, IDC_ARROW, IsDialogMessageW, LoadCursorW,
     LoadIconW, MB_ICONERROR, MB_OK, MSG, MessageBoxW, PostMessageW, PostQuitMessage,
@@ -372,7 +372,7 @@ pub fn run() -> Result<()> {
             left: 0,
             top: 0,
             right: 470,
-            bottom: 454,
+            bottom: 494,
         };
         AdjustWindowRect(&mut frame, style, 0);
         let title = wide(&format!("Dekubi X {}", env!("CARGO_PKG_VERSION")));
@@ -403,7 +403,7 @@ pub fn run() -> Result<()> {
 
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
-            if IsDialogMessageW(hwnd, &msg) == 0 {
+            if IsDialogMessageW(more_window().unwrap_or(hwnd), &msg) == 0 {
                 TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
@@ -528,6 +528,16 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
                 32,
             );
         }
+        make(
+            button.as_ptr(),
+            "More settings...",
+            BS_PUSHBUTTON as u32 | WS_TABSTOP,
+            ID_MORE,
+            20,
+            442,
+            430,
+            32,
+        );
         UI.set(Some(ui));
         let _ = parent;
     }
@@ -870,6 +880,404 @@ fn on_done(hwnd: HWND, ok: bool) {
     );
 }
 
+// ---- The second window: the F1 menu's other settings, chosen before the game starts ----
+
+/// The keys the main window shows (the Series S picture follows DLSS there).
+const MAIN_KEYS: [&str; 7] = [K_CONSOLE, K_RES, K_DLSS, K_S_RES, K_FRAMEGEN, K_FPS, K_RAYS];
+/// The menu's key bindings row: a button here, the file opens in Notepad.
+const K_BINDS: &str = "DEKUBI_MENU_KEY_BINDINGS";
+/// Short words kept in capitals when the menu's capitals are turned into sentences.
+const ACRONYMS: [&str; 17] = [
+    "DLSS", "DLAA", "RTX", "FSR", "AMD", "NVIDIA", "CPU", "GPU", "MFG", "FPS", "PC", "BVH", "UAV",
+    "GB", "KB", "X", "S",
+];
+
+/// The menu's rows that the main window does not show.
+fn more_items(all: Vec<ally_gpu::LauncherItem>) -> Vec<ally_gpu::LauncherItem> {
+    all.into_iter()
+        .filter(|i| i.var != K_BINDS && !MAIN_KEYS.contains(&i.var))
+        .collect()
+}
+
+/// The menu's capitals as a sentence: acronyms and words with digits stay as they are.
+fn sentence(text: &str) -> String {
+    let mut out = String::new();
+    let mut start = true;
+    for word in text.split(' ').filter(|w| !w.is_empty()) {
+        let core = word.trim_matches(|c: char| !c.is_alphanumeric());
+        let keep = ACRONYMS.contains(&core) || core.chars().any(|c| c.is_ascii_digit());
+        let lower = word.to_lowercase();
+        let shown = if keep {
+            word.to_owned()
+        } else if start {
+            let mut chars = lower.chars();
+            chars
+                .next()
+                .map(|c| c.to_uppercase().chain(chars).collect())
+                .unwrap_or_default()
+        } else {
+            lower
+        };
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(&shown);
+        start = word.ends_with('.') || word.ends_with(':');
+    }
+    out
+}
+
+/// The entry a row starts on: the saved value, else what `play` sets, else the entry for
+/// "unset" (value ""), else the first.
+fn start_index(var: &str, values: &[(&str, &str)], saved: Option<&str>) -> usize {
+    let wanted = saved
+        .or_else(|| crate::play::default_setting(var))
+        .unwrap_or("");
+    values
+        .iter()
+        .position(|(v, _)| *v == wanted)
+        .or_else(|| values.iter().position(|(v, _)| v.is_empty()))
+        .unwrap_or(0)
+}
+
+/// The lines to write: only the rows changed since the window opened. A value "" stays as
+/// `KEY=` in the file, as the menu saves it (`play` reads it as unset).
+fn more_updates(
+    items: &[ally_gpu::LauncherItem],
+    start: &[usize],
+    now: &[usize],
+) -> Vec<(&'static str, String)> {
+    items
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| start[*i] != now[*i])
+        .map(|(i, item)| (item.var, item.values[now[i]].0.to_owned()))
+        .collect()
+}
+
+const ID_MORE: i32 = 135;
+const ID_MORE_SAVE: i32 = 190;
+const ID_MORE_CANCEL: i32 = 191;
+const ID_MORE_BINDS: i32 = 192;
+const ID_MORE_COMBO: i32 = 200; // + the row
+const CBN_SELCHANGE: u32 = 1;
+const CBN_SETFOCUS: u32 = 3;
+const ROW_H: i32 = 30;
+const COL_W: i32 = 530;
+
+/// The second window's rows and controls.
+struct More {
+    hwnd: HWND,
+    owner: HWND,
+    font: *mut std::ffi::c_void,
+    items: Vec<ally_gpu::LauncherItem>,
+    start: Vec<usize>,
+    combos: Vec<HWND>,
+    about: HWND,
+}
+
+thread_local! {
+    static MORE: RefCell<Option<More>> = const { RefCell::new(None) };
+}
+
+fn more_window() -> Option<HWND> {
+    MORE.with_borrow(|m| m.as_ref().map(|m| m.hwnd))
+}
+
+/// Opens the second window over `owner`, which waits (disabled) until it closes.
+fn on_more(owner: HWND) {
+    if more_window().is_some() {
+        return;
+    }
+    let items = more_items(ally_gpu::launcher_items());
+    let text = settings_file()
+        .and_then(|f| std::fs::read_to_string(f).ok())
+        .unwrap_or_default();
+    let start: Vec<usize> = items
+        .iter()
+        .map(|i| start_index(i.var, i.values, read_value(&text, i.var).as_deref()))
+        .collect();
+    let rows = items.len().div_ceil(2) as i32;
+    let width = 20 + 2 * COL_W;
+    let height = 20 + rows * ROW_H + 10 + 70 + 14 + 32 + 20;
+    // SAFETY: plain Win32 window set-up on this thread; strings are NUL-terminated and
+    // outlive each call, and the window procedure is `more_proc` below.
+    unsafe {
+        let instance = GetModuleHandleW(std::ptr::null());
+        let class = wide("DekubiXMore");
+        let wc = WNDCLASSW {
+            style: 0,
+            lpfnWndProc: Some(more_proc),
+            cbClsExtra: 0,
+            cbWndExtra: 0,
+            hInstance: instance,
+            hIcon: LoadIconW(instance, std::ptr::without_provenance(1)),
+            hCursor: LoadCursorW(std::ptr::null_mut(), IDC_ARROW),
+            hbrBackground: BRUSH.get(),
+            lpszMenuName: std::ptr::null(),
+            lpszClassName: class.as_ptr(),
+        };
+        // Registered once; a second try only says it is there.
+        RegisterClassW(&wc);
+        let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
+        let mut frame = RECT {
+            left: 0,
+            top: 0,
+            right: width,
+            bottom: height,
+        };
+        AdjustWindowRect(&mut frame, style, 0);
+        let hwnd = CreateWindowExW(
+            0,
+            class.as_ptr(),
+            wide("Dekubi X: more settings").as_ptr(),
+            style,
+            100,
+            20,
+            frame.right - frame.left,
+            frame.bottom - frame.top,
+            owner,
+            std::ptr::null_mut(),
+            instance,
+            std::ptr::null(),
+        );
+        if hwnd.is_null() {
+            return message(owner, "The settings window did not open.");
+        }
+        let dark: i32 = 1;
+        DwmSetWindowAttribute(hwnd, 20, (&raw const dark).cast(), 4);
+        let font = CreateFontW(
+            -15,
+            0,
+            0,
+            0,
+            400,
+            0,
+            0,
+            0,
+            u32::from(DEFAULT_CHARSET),
+            0,
+            0,
+            u32::from(CLEARTYPE_QUALITY),
+            0,
+            wide("Segoe UI").as_ptr(),
+        );
+        let make =
+            |class: &str, text: &str, style: u32, id: i32, x: i32, y: i32, w: i32, h: i32| {
+                let c = CreateWindowExW(
+                    0,
+                    wide(class).as_ptr(),
+                    wide(text).as_ptr(),
+                    WS_CHILD | WS_VISIBLE | style,
+                    x,
+                    y,
+                    w,
+                    h,
+                    hwnd,
+                    id as usize as *mut _,
+                    instance,
+                    std::ptr::null(),
+                );
+                SendMessageW(c, WM_SETFONT, font as WPARAM, 1);
+                c
+            };
+        let mut combos = Vec::new();
+        for (i, item) in items.iter().enumerate() {
+            let (col, row) = (i as i32 / rows, i as i32 % rows);
+            let (x, y) = (20 + COL_W * col, 20 + ROW_H * row);
+            make("STATIC", &sentence(item.label), SS_LEFT, 0, x, y + 3, 270, 22);
+            let c = make(
+                "COMBOBOX",
+                "",
+                CBS_DROPDOWNLIST as u32 | WS_VSCROLL | WS_TABSTOP,
+                ID_MORE_COMBO + i as i32,
+                x + 275,
+                y,
+                225,
+                280,
+            );
+            for (_, shown) in item.values {
+                SendMessageW(c, CB_ADDSTRING, 0, wide(&sentence(shown)).as_ptr() as LPARAM);
+            }
+            SendMessageW(c, CB_SETCURSEL, start[i], 0);
+            combos.push(c);
+        }
+        let below = 20 + rows * ROW_H + 10;
+        let about = make(
+            "STATIC",
+            "Pick a setting to see what it does. Changes apply at the next start.",
+            SS_LEFT,
+            0,
+            20,
+            below,
+            width - 40,
+            70,
+        );
+        let y = below + 70 + 14;
+        make(
+            "BUTTON",
+            "Key bindings (Notepad)...",
+            BS_PUSHBUTTON as u32 | WS_TABSTOP,
+            ID_MORE_BINDS,
+            20,
+            y,
+            200,
+            32,
+        );
+        make(
+            "BUTTON",
+            "Save",
+            BS_DEFPUSHBUTTON as u32 | WS_TABSTOP,
+            ID_MORE_SAVE,
+            width - 230,
+            y,
+            100,
+            32,
+        );
+        make(
+            "BUTTON",
+            "Cancel",
+            BS_PUSHBUTTON as u32 | WS_TABSTOP,
+            ID_MORE_CANCEL,
+            width - 120,
+            y,
+            100,
+            32,
+        );
+        MORE.set(Some(More {
+            hwnd,
+            owner,
+            font,
+            items,
+            start,
+            combos,
+            about,
+        }));
+        EnableWindow(owner, 0);
+        ShowWindow(hwnd, SW_SHOW);
+    }
+}
+
+/// Enables the main window again and closes the second one.
+fn close_more() {
+    let Some((hwnd, owner)) = MORE.with_borrow(|m| m.as_ref().map(|m| (m.hwnd, m.owner))) else {
+        return;
+    };
+    // SAFETY: this thread's two windows; the owner is enabled first so it keeps the focus.
+    unsafe {
+        EnableWindow(owner, 1);
+        DestroyWindow(hwnd);
+    }
+}
+
+/// Writes the changed rows into the settings file (the lines it does not own are kept).
+fn on_more_save() {
+    let Some((hwnd, updates)) = MORE.with_borrow(|m| {
+        let m = m.as_ref()?;
+        let now: Vec<usize> = m
+            .combos
+            .iter()
+            .zip(&m.start)
+            .map(|(c, s)| {
+                // SAFETY: a message to this window's own control.
+                let n = unsafe { SendMessageW(*c, CB_GETCURSEL, 0, 0) };
+                usize::try_from(n).unwrap_or(*s)
+            })
+            .collect();
+        Some((m.hwnd, more_updates(&m.items, &m.start, &now)))
+    }) else {
+        return;
+    };
+    if !updates.is_empty() {
+        let Some(file) = settings_file() else {
+            return message(hwnd, "No %LOCALAPPDATA% to keep the settings in.");
+        };
+        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        let wrote = file
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&file, merge(&text, &updates)));
+        if let Err(e) = wrote {
+            return message(
+                hwnd,
+                &format!("The settings were not saved ({}): {e}", file.display()),
+            );
+        }
+    }
+    close_more();
+}
+
+/// Opens `bindings.ini` (beside the settings; the defaults are written if it is not there).
+fn on_bindings(owner: HWND) {
+    let Some(file) = settings_file().map(|f| f.with_file_name("bindings.ini")) else {
+        return message(owner, "No %LOCALAPPDATA% to keep the settings in.");
+    };
+    let opened = file
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| crate::play::default_bindings(&file))
+        .and_then(|()| Command::new("notepad.exe").arg(&file).spawn().map(drop));
+    if let Err(e) = opened {
+        message(owner, &format!("The bindings file did not open: {e}"));
+    }
+}
+
+/// The help of a row, in the status area at the bottom.
+fn show_about(row: usize) {
+    MORE.with_borrow(|m| {
+        if let Some(m) = m
+            && let Some(item) = m.items.get(row)
+        {
+            let help = sentence(&item.about.join(" "));
+            let text = if help.is_empty() {
+                sentence(item.label)
+            } else {
+                format!("{}: {help}", sentence(item.label))
+            };
+            set_text(m.about, &text);
+        }
+    });
+}
+
+unsafe extern "system" fn more_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    match msg {
+        WM_COMMAND => {
+            let (id, code) = ((wp & 0xffff) as i32, (wp >> 16) as u32);
+            match id {
+                ID_MORE_SAVE if code == BN_CLICKED => on_more_save(),
+                ID_MORE_CANCEL if code == BN_CLICKED => close_more(),
+                ID_MORE_BINDS if code == BN_CLICKED => on_bindings(hwnd),
+                i if i >= ID_MORE_COMBO && (code == CBN_SELCHANGE || code == CBN_SETFOCUS) => {
+                    show_about((i - ID_MORE_COMBO) as usize)
+                }
+                _ => {}
+            }
+            0
+        }
+        WM_CTLCOLORSTATIC | WM_CTLCOLORBTN | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
+            // SAFETY: `wp` is the control's device context.
+            unsafe {
+                SetTextColor(wp as HDC, FG);
+                SetBkColor(wp as HDC, BG);
+            }
+            BRUSH.get() as LRESULT
+        }
+        WM_CLOSE => {
+            close_more();
+            0
+        }
+        WM_DESTROY => {
+            if let Some(m) = MORE.take() {
+                // SAFETY: the font this window made, no longer used.
+                unsafe { DeleteObject(m.font) };
+            }
+            0
+        }
+        // SAFETY: the default handling of the same message.
+        _ => unsafe { DefWindowProcW(hwnd, msg, wp, lp) },
+    }
+}
+
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_COMMAND if (wp >> 16) as u32 == BN_CLICKED => {
@@ -877,6 +1285,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 ID_PLAY => on_press(hwnd, true),
                 ID_PRECOMPILE => on_press(hwnd, false),
                 ID_LOCATE => on_locate(hwnd),
+                ID_MORE => on_more(hwnd),
                 ID_QUIT => {
                     stop_precompile();
                     // SAFETY: this window.
@@ -974,6 +1383,49 @@ mod tests {
             read_value(&merge("", &updates(&c)), K_S_RES).as_deref(),
             Some("540")
         );
+    }
+
+    #[test]
+    fn more_rows_skip_the_main_window_and_start_where_saved() {
+        let rows = more_items(ally_gpu::launcher_items());
+        assert!(
+            rows.iter()
+                .all(|r| !MAIN_KEYS.contains(&r.var) && r.var != K_BINDS)
+        );
+        assert!(rows.iter().any(|r| r.var == "DEKUBI_ADVISOR"));
+        let a = rows.iter().find(|r| r.var == "DEKUBI_AMBIENT").unwrap();
+        let at = |saved| a.values[start_index(a.var, a.values, saved)].0;
+        // Saved, then unset by "", then a value the list does not have.
+        assert_eq!(at(Some("0.5")), "0.5");
+        assert_eq!(at(Some("")), "");
+        assert_eq!(at(Some("9")), "");
+        // No "" entry: the first.
+        let f = rows.iter().find(|r| r.var == "DEKUBI_FPS_LINE").unwrap();
+        assert_eq!(start_index(f.var, f.values, Some("7")), 0);
+    }
+
+    #[test]
+    fn more_writes_only_changed_rows_and_empty_values_stay_as_keys() {
+        let rows = more_items(ally_gpu::launcher_items());
+        let start = vec![0; rows.len()];
+        let mut now = start.clone();
+        assert!(more_updates(&rows, &start, &now).is_empty());
+        let i = rows.iter().position(|r| r.var == "DEKUBI_AMBIENT").unwrap();
+        now[i] = rows[i].values.iter().position(|(v, _)| v.is_empty()).unwrap();
+        let ups = more_updates(&rows, &start, &now);
+        assert_eq!(ups, [("DEKUBI_AMBIENT", String::new())]);
+        let text = merge("# n\r\nDEKUBI_AMBIENT=0.8\r\nDEKUBI_X=1\r\n", &ups);
+        assert_eq!(text, "# n\r\nDEKUBI_AMBIENT=\r\nDEKUBI_X=1\r\n");
+    }
+
+    #[test]
+    fn menu_capitals_become_sentences() {
+        assert_eq!(sentence("DLSS MODEL"), "DLSS model");
+        assert_eq!(
+            sentence("FRAME GEN PAUSED IN MOVIES"),
+            "Frame gen paused in movies"
+        );
+        assert_eq!(sentence("ON. THE CARD (RTX 40)."), "On. The card (RTX 40).");
     }
 
     #[test]

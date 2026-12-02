@@ -495,7 +495,12 @@ fn retranslate(
         .and_then(|v| v.trim().parse().ok())
         .unwrap_or(64);
     ally_shader::emit::set_host_max_wave(wave);
-    ally_shader::emit::set_host_rdna(std::env::var_os("DEKUBI_HOST_RDNA").is_none_or(|v| v != "0"));
+    let rdna = std::env::var_os("DEKUBI_HOST_RDNA").is_none_or(|v| v != "0");
+    ally_shader::emit::set_host_rdna(rdna);
+    // foxhound 9b11fac: with `DEKUBI_HOST_RDNA=0`, NVIDIA's unless `DEKUBI_HOST_NVIDIA=0`.
+    ally_shader::emit::set_host_nvidia(
+        !rdna && std::env::var_os("DEKUBI_HOST_NVIDIA").is_none_or(|v| v != "0"),
+    );
     ally_shader::emit::set_view_heap_limit(view_limit);
     ally_shader::emit::set_raw_views(raw_views);
     let all: Vec<_> = wanted.iter().collect();

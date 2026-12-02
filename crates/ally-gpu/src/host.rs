@@ -1972,6 +1972,7 @@ fn create() -> anyhow::Result<Host> {
             // host-neutral bits (2, the legacy products) elsewhere.
             let amd = crate::indirect::amd(&device);
             let forced = std::env::var_os("DEKUBI_HOST_RDNA").is_some_and(|v| v == "1");
+            ally_shader::emit::set_host_nvidia(crate::indirect::vendor(&device) == Some(0x10DE));
             ally_shader::emit::set_host_rdna(
                 forced || amd && o1.WaveLaneCountMin == 32 && o1.WaveLaneCountMax == 64,
             );
@@ -6146,6 +6147,11 @@ struct Handoff {
     heaps: crate::descriptor::SyncedHeaps,
     /// The slots its steps on the card fill ([`off_line`]).
     slots: Option<card_steps::Slots>,
+    /// Its fills put off to the card's turn ([`card_steps::put_off`]) and
+    /// made beside it ([`beside`]): the sender hands them over, as the
+    /// one thread did, before its lists go to the queue.
+    put_off: Vec<(usize, usize, usize)>,
+    beside: Vec<(usize, usize, usize)>,
 }
 
 // SAFETY: D3D12 objects are free-threaded; a handoff is touched by the
@@ -7653,9 +7659,14 @@ mod beside {
         runs: &[&HostList],
         steps: &[(usize, usize)],
     ) {
-        let Some(beside) = get(device) else {
-            return;
-        };
+        send_fills(device, queue, fills(runs, steps));
+    }
+
+    /// The fills (upload memory, place, length) of `steps` in `runs`.
+    pub(super) fn fills(
+        runs: &[&HostList],
+        steps: &[(usize, usize)],
+    ) -> Vec<(usize, usize, usize)> {
         let mut fills = Vec::with_capacity(steps.len());
         for list in runs {
             for (i, step) in list.deferred().copies.iter().enumerate() {
@@ -7666,6 +7677,19 @@ mod beside {
                 }
             }
         }
+        fills
+    }
+
+    /// As [`send`], with the fills taken already ([`fills`]): by the sender
+    /// of a published submission ([`split_send`]).
+    pub(super) fn send_fills(
+        device: &ID3D12Device,
+        queue: &ID3D12CommandQueue,
+        fills: Vec<(usize, usize, usize)>,
+    ) {
+        let Some(beside) = get(device) else {
+            return;
+        };
         let value = beside.sent.fetch_add(1, Ordering::Relaxed) + 1;
         let jobs = beside.jobs.lock().unwrap_or_else(|e| e.into_inner());
         if jobs.send(Job { fills, value }).is_err() {
@@ -8165,7 +8189,7 @@ mod lazy;
 #[cfg(test)]
 mod membench;
 mod menu;
-pub use menu::{settings_pad_capture, settings_pad_key};
+pub use menu::{LauncherItem, launcher_items, settings_pad_capture, settings_pad_key};
 mod pacing;
 mod panel;
 pub(crate) mod place;
@@ -11029,11 +11053,28 @@ impl Host {
             .iter()
             .filter_map(|&n| h.firsts.get(n).copied())
             .collect();
+        // As the one thread does: fills put off to the card's turn, behind
+        // the submission before this one, then those made beside it.
+        if !h.put_off.is_empty()
+            && let Some((fence, value)) = card_steps::put_off::send(
+                &self.device,
+                &self.fence,
+                h.fence - 1,
+                std::mem::take(&mut h.put_off),
+            )
+        {
+            // SAFETY: a live fence its thread always signals.
+            let _ = unsafe { self.queue.Wait(&fence, value) };
+        }
+        if !h.beside.is_empty() {
+            beside::send_fills(&self.device, &self.queue, std::mem::take(&mut h.beside));
+        }
         // SAFETY: closed lists; the fence is ours, and its value was given
         // under the submission lock, in the order of this thread's sends.
         let signalled = unsafe {
             let mut from = 0;
             for to in cuts.into_iter().chain([h.lists.len()]) {
+                before_send(&self.queue);
                 self.queue.ExecuteCommandLists(&h.lists[from..to]);
                 from = to;
             }
@@ -11543,6 +11584,9 @@ impl Host {
                 }
                 None => crate::watch::ask_once(&batch.ranges),
             }
+            // The view memory its lists refresh, guarded in one go (`crate::watch::guard_ahead`):
+            // the refreshes then find it published.
+            crate::watch::guard_ahead(&guarded_refreshes(runs));
             split.part(0);
             next("submit: title bytes under flights' writes");
             // Behind flights: the title wrote memory that a flight's shaders
@@ -11738,6 +11782,12 @@ impl Host {
             submitting(0, 0);
             #[cfg(feature = "diagnostics")]
             crate::copystat::submission_ends(lock);
+            let put_off = own.as_ref().map(|own| own.put_off()).unwrap_or_default();
+            let beside = if put_beside.is_empty() {
+                Vec::new()
+            } else {
+                beside::fills(runs, &put_beside)
+            };
             let handoff = Handoff {
                 number: this_submission,
                 fence: *submitted,
@@ -11748,6 +11798,8 @@ impl Host {
                 flown,
                 heaps: heaps_synced,
                 slots: own.as_mut().and_then(card_steps::Taken::slots),
+                put_off,
+                beside,
             };
             let sent = Sent {
                 number: this_submission,
@@ -14818,6 +14870,23 @@ static HEAP_SYNC_FIRST: [std::sync::atomic::AtomicU64; 2] =
 /// asked for more where it was made before.
 static ASKED_FIRST: [std::sync::atomic::AtomicU64; 3] =
     [const { std::sync::atomic::AtomicU64::new(0) }; 3];
+
+/// The ranges `(start, end)` the steps of `runs` refresh of copies of view memory, which they guard
+/// ([`crate::shadow::Shadow::guarded_copy`]): what [`crate::watch::guard_ahead`] guards in one go.
+/// (foxhound dd8c48a, readmet3xt-lab/foxhound, GPL-3.0+.)
+fn guarded_refreshes(runs: &[&HostList]) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    for list in runs {
+        for step in &list.deferred().copies {
+            if let Step::Refresh(shadow, at, len) = step
+                && shadow.guarded_copy()
+            {
+                out.push((*at, *at + *len));
+            }
+        }
+    }
+    out
+}
 
 pub(crate) fn submission_timing() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();

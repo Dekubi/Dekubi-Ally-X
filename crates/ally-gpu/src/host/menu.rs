@@ -148,6 +148,41 @@ impl Item {
     }
 }
 
+/// One row of the menu's table, for the launcher window (it sets these before the game starts).
+pub struct LauncherItem {
+    pub var: &'static str,
+    pub label: &'static str,
+    /// (saved value, shown text); the GPU item lists the cards found.
+    pub values: &'static [(&'static str, &'static str)],
+    /// Also changed in game by its own key (F2, F3) or applied at once.
+    pub live: bool,
+    /// The help lines of the menu (empty ones left out).
+    pub about: Vec<&'static str>,
+}
+
+/// Every row of the menu, in its order.
+pub fn launcher_items() -> Vec<LauncherItem> {
+    ITEMS
+        .iter()
+        .map(|i| LauncherItem {
+            var: i.var,
+            label: i.label,
+            values: i.values(),
+            live: i.live,
+            about: about_item(i.var)
+                .into_iter()
+                .filter(|l| !l.is_empty())
+                .collect(),
+        })
+        .collect()
+}
+
+/// F1 opens the menu in game only with `DEKUBI_F1_MENU=1`; the launcher sets the rest.
+fn f1_menu() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("DEKUBI_F1_MENU").is_some_and(|v| v == "1"))
+}
+
 fn adapters() -> &'static [(&'static str, &'static str)] {
     static ALL: OnceLock<&'static [(&'static str, &'static str)]> = OnceLock::new();
     ALL.get_or_init(|| {
@@ -303,7 +338,7 @@ fn about_item(var: &str) -> [&'static str; 3] {
         "DEKUBI_FULLSCREEN" => [
             "ON: THE GAME FILLS THE SCREEN IN A WINDOW WITH NO BORDER.",
             "OFF: A NORMAL WINDOW YOU CAN MOVE AND RESIZE.",
-            "",
+            "F11 OR ALT+ENTER SWITCHES IT WHILE YOU PLAY.",
         ],
         "DEKUBI_CONTROLS" => [
             "AUTO: CONTROLLER PROMPTS, KEYBOARD ONES WHEN MOUSE AND",
@@ -672,6 +707,9 @@ pub fn settings_pad_key(key: Option<u16>) {
     let mut keys = MENU_KEYS.lock().unwrap_or_else(|e| e.into_inner());
     match key {
         Some(vk) => {
+            if vk == VK_F1 && !f1_menu() {
+                return;
+            }
             if vk == VK_F1 {
                 PAD_TOGGLES.fetch_add(1, Ordering::Relaxed);
             }
@@ -711,6 +749,9 @@ fn watch_keys() {
                     std::thread::sleep(Duration::from_millis(10));
                     let ours = focused();
                     for (i, &vk) in WATCHED.iter().enumerate() {
+                        if vk == VK_F1 && !f1_menu() {
+                            continue;
+                        }
                         let down = ours && unsafe { GetAsyncKeyState(i32::from(vk)) } < 0;
                         if down {
                             let repeatable = matches!(vk, VK_UP | VK_DOWN | VK_LEFT | VK_RIGHT);
@@ -2325,5 +2366,24 @@ mod binds {
             40 => "Down".into(),
             _ => format!("0x{vk:02X}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod launcher_tests {
+    use super::*;
+
+    #[test]
+    fn launcher_list_has_every_menu_row_once() {
+        let list = launcher_items();
+        assert_eq!(list.len(), ITEMS.len());
+        for (i, item) in list.iter().enumerate() {
+            assert_eq!(item.var, ITEMS[i].var);
+            assert!(!item.values.is_empty(), "{}", item.var);
+            assert_eq!(list.iter().filter(|o| o.var == item.var).count(), 1);
+        }
+        // The GPU row lists AUTO first (the cards follow).
+        let gpu = list.iter().find(|i| i.var == ADAPTER).unwrap();
+        assert_eq!(gpu.values[0], ("", "AUTO"));
     }
 }

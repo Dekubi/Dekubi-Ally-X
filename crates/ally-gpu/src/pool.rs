@@ -261,12 +261,30 @@ impl Ranges {
         Ranges(BTreeMap::from([(0, size)]))
     }
 
-    /// The lowest place for `len` bytes at a multiple of `align`.
+    /// The tightest place for `len` bytes at a multiple of `align`: the free
+    /// range with the least left over after the alignment, the lowest such on
+    /// a tie; an exact fit ends the look. First-fit cut small pieces from a
+    /// block's big ranges while its small holes stayed, so the holes never
+    /// joined into a whole block to give back. Ported from foxhound 47bd47b
+    /// (readmet3xt-lab/foxhound, GPL-3.0+).
     fn take(&mut self, len: u64, align: u64) -> Option<u64> {
-        let (start, size, at) = self.0.iter().find_map(|(&start, &size)| {
+        let mut best: Option<(u64, u64, u64, u64)> = None;
+        for (&start, &size) in &self.0 {
             let at = start.next_multiple_of(align);
-            (at + len <= start + size).then_some((start, size, at))
-        })?;
+            if at + len > start + size {
+                continue;
+            }
+            let leftover = start + size - at - len;
+            if leftover == 0 {
+                best = Some((0, start, size, at));
+                break;
+            }
+            // Ascending starts: a strict less keeps the lowest on a tie.
+            if best.is_none_or(|(left, ..)| leftover < left) {
+                best = Some((leftover, start, size, at));
+            }
+        }
+        let (_, start, size, at) = best?;
         self.0.remove(&start);
         if at > start {
             self.0.insert(start, at - start);
@@ -1881,6 +1899,30 @@ mod tests {
         assert!(!small(4096, false));
         assert!(std::ptr::eq(pool_for(4096, true).0, &SMALL));
         assert!(std::ptr::eq(pool_for(64 << 10, true).0, &TEXTURES));
+    }
+
+    /// A small piece takes the tightest hole, not the lowest range that fits:
+    /// the big ranges stay whole for big pieces, and the holes can join into
+    /// a whole block to give back (foxhound 47bd47b, GPL-3.0+).
+    #[test]
+    fn a_small_piece_takes_the_tightest_hole() {
+        let mut r = Ranges::new(4096);
+        assert_eq!(r.take(2048, 1), Some(0));
+        assert_eq!(r.take(256, 1), Some(2048));
+        assert_eq!(r.take(1536, 1), Some(2304));
+        r.give(0, 2048);
+        // Free: the big [0, 2048) and the exact hole [3840, 4096).
+        assert_eq!(r.take(256, 1), Some(3840));
+        // The big range is untouched.
+        assert_eq!(r.take(2048, 1), Some(0));
+        // A tie goes to the lowest: three equal holes, the first taken.
+        let mut t = Ranges::new(1024);
+        for _ in 0..3 {
+            t.take(256, 1);
+        }
+        t.give(0, 256);
+        t.give(512, 256);
+        assert_eq!(t.take(128, 1), Some(0));
     }
 
     #[test]

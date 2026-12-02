@@ -24,4 +24,4 @@ detail = "0.1.34: DXR 1.1 Stages 1-2 (DEKUBI_BVH_HOOK + DEKUBI_NATIVE_BVH), DEKU
 [[goal]]
 title = "Phase 5: sustained frame rate and stability on RTX 5060 8 GB"
 state = "active"
-detail = "0.1.39: mandy COPY_SCOPED + TAKE_BLOCKS (neutral here); profiled: submit thread half idle, no single hot spot; gray texture flicker = slots waiting on a full card; next: 30 fps (33 ms), VRAM over budget on 8 GB"
+detail = "0.1.40: 26.0 fps mean in a 25-min run (Series S, standing), no GPU hang, RAM flat ~23 GB (not a leak: ~10 GB jump at world load; VMMap: ~4.9 GB committed but unused write-combined upload memory, partly cut); next: 30 fps (33 ms), RAM toward 16 GB, VRAM creep over budget on 8 GB"
