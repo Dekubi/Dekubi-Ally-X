@@ -2506,7 +2506,10 @@ impl SnapshotPool {
 /// reserved (1.4 GB in run 24).
 fn pooled(n: usize) -> Vec<u8> {
     let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
-    let mut v = pool.take_fit(n).unwrap_or_else(|| Vec::with_capacity(n));
+    let mut v = pool.take_fit(n).unwrap_or_else(|| {
+        crate::procmem::churn(1, n);
+        Vec::with_capacity(n)
+    });
     v.clear();
     v
 }

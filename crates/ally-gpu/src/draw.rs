@@ -7302,6 +7302,7 @@ impl State {
                 // the world streams a change is under way most of the time,
                 // and this is the thread that submits.
                 let mut read = vec![0u8; src_len];
+                crate::procmem::churn(4, src_len);
                 let held = (!crate::host::read_into(from as *const u8, &mut read))
                     .then(crate::watch::title_memory_reading);
                 // SAFETY: the vertices lie in a title buffer (checked when

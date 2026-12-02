@@ -268,6 +268,7 @@ impl Placed {
             return None;
         }
         let mut bytes = vec![0u8; self.len];
+        crate::procmem::churn(2, self.len);
         // (What is not there reads as zeros, as any copy's source.)
         copy_mapped(bytes.as_mut_ptr(), self.src as *const u8, self.len, false);
         if let Some(to) = self.from {
@@ -281,6 +282,7 @@ impl Placed {
         crate::watch::wrote(self.dst, self.len);
         // Title memory that is not all there was left alone.
         let mut there = vec![0u8; self.len];
+        crate::procmem::churn(2, self.len);
         let held = read_into(self.dst as *const u8, &mut there) && there == bytes;
         Some((bytes, held))
     }

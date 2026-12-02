@@ -51,6 +51,23 @@ pub fn heap_block(size: usize, made: bool) {
     }
 }
 
+/// Fresh heap bytes by the site that allocated them, for the minute line:
+/// title heaps and resources from our allocator, snapshots the pool had no
+/// buffer for, placed copies, DirectStorage scratch, rectangle reads.
+static CHURN: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
+const CHURN_NAMES: [&str; 5] = [
+    "title memory",
+    "snapshots",
+    "placed copies",
+    "dstorage scratch",
+    "rect reads",
+];
+
+/// `bytes` fresh heap bytes were allocated at `site` (an index of [`CHURN`]).
+pub fn churn(site: usize, bytes: usize) {
+    CHURN[site].fetch_add(bytes as u64, Relaxed);
+}
+
 /// A section of physical pages of `bytes` bytes was made.
 pub fn section_made(bytes: u64) {
     SECTIONS[0].fetch_add(1, Relaxed);
@@ -256,6 +273,15 @@ fn heap_line() {
     }) {
         tracing::info!("process memory, mimalloc: {}", l.trim());
     }
+    let churn: Vec<String> = CHURN
+        .iter()
+        .zip(CHURN_NAMES)
+        .map(|(c, name)| format!("{name} {} MB", c.load(Relaxed) >> 20))
+        .collect();
+    tracing::info!(
+        "process memory, fresh heap bytes since the start: {}",
+        churn.join(", ")
+    );
 }
 
 fn log() {

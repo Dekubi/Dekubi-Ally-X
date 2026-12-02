@@ -2841,6 +2841,7 @@ impl Scratch {
     /// `len` zero bytes.
     fn zeroed(len: usize) -> Scratch {
         if !buffers_on() || len > SPARE_MAX {
+            ally_gpu::procmem::churn(3, len);
             return Scratch {
                 bytes: vec![0; len],
                 keep: false,
@@ -2861,6 +2862,7 @@ impl Scratch {
             bytes
         } else {
             // Room for the next larger request too.
+            ally_gpu::procmem::churn(3, len.next_power_of_two().clamp(64 << 10, SPARE_MAX));
             Vec::with_capacity(len.next_power_of_two().clamp(64 << 10, SPARE_MAX))
         };
         bytes.resize(len, 0);
