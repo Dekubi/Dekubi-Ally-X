@@ -128,8 +128,9 @@ pub(crate) struct Shadow {
     /// Of a copy with two sides: only the dwords the title changed go up,
     /// as with [`send_changed`] ([`by_address`]).
     changes_only: std::sync::atomic::AtomicBool,
-    /// Whether its title memory is write-combined ([`Shadow::write_combined`]):
-    /// 0 not known yet, 1 no, 2 yes.
+    /// Whether its title memory is write-combined ([`Shadow::wc_kind`]):
+    /// 0 not known yet, 1 none, 2 all of it, 3 in part (a mixed copy with
+    /// write-combined sub-ranges, `DEKUBI_WC_SUBRANGE_NO_BACK`).
     wc: AtomicU8,
     /// A window in card memory the CPU maps ([`window_mapped_for`]).
     mapped: bool,
@@ -4718,6 +4719,14 @@ mod unified_class_tests {
 /// Title memory the title asked for write-combined (the console's 0x400
 /// protection bit), as `[start, end)` ([`title_memory_write_combined`]).
 static WRITE_COMBINED: RwLock<Vec<(u64, u64)>> = RwLock::new(Vec::new());
+/// Whether [`WRITE_COMBINED`] holds anything (looked at before its lock).
+static ANY_WRITE_COMBINED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Whether any write-combined region is registered.
+pub(crate) fn any_write_combined() -> bool {
+    ANY_WRITE_COMBINED.load(Ordering::Relaxed)
+}
 
 /// The title asked for `[at, at + len)` write-combined: its CPU writes the
 /// memory and does not read it (reads of such memory are uncached on the
@@ -4727,7 +4736,11 @@ pub fn title_memory_write_combined(at: usize, len: usize) {
         return;
     }
     let mut all = WRITE_COMBINED.write().unwrap_or_else(|e| e.into_inner());
-    all.push((at as u64, (at + len) as u64));
+    all.push((at as u64, (at as u64).saturating_add(len as u64)));
+    // Kept sorted by start (for [`classify_write_combined`]'s walk).
+    all.sort_unstable();
+    all.dedup();
+    ANY_WRITE_COMBINED.store(true, Ordering::Relaxed);
 }
 
 /// The title let go of `[at, at + len)` (`len` 0: of the allocation at `at`):
@@ -4742,6 +4755,7 @@ pub(crate) fn write_combined_freed(at: usize, len: usize) {
             to <= at || from >= end
         }
     });
+    ANY_WRITE_COMBINED.store(!all.is_empty(), Ordering::Relaxed);
 }
 
 /// Whether all of `[start, start + len)` lies in write-combined title memory
@@ -4750,6 +4764,175 @@ fn is_write_combined(start: u64, len: u64) -> bool {
     let all = WRITE_COMBINED.read().unwrap_or_else(|e| e.into_inner());
     all.iter()
         .any(|&(from, to)| from <= start && start + len <= to)
+}
+
+/// Whether `[at, at + len)` is non-empty and lies inside a write-combined region.
+pub fn title_memory_is_write_combined(at: usize, len: usize) -> bool {
+    len != 0 && is_write_combined(at as u64, len as u64)
+}
+
+/// How much of a copy's span is write-combined title memory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WcKind {
+    None,
+    /// One registered region covers the whole span.
+    Whole,
+    /// At least one region of `min_region_bytes` or more overlaps part of it.
+    Partial,
+}
+
+/// Classifies `[start, start + len)` against [`WRITE_COMBINED`] in one sorted pass.
+fn classify_write_combined(start: u64, len: u64, min_region_bytes: u64) -> WcKind {
+    let end = start.saturating_add(len);
+    if !any_write_combined() || start >= end {
+        return WcKind::None;
+    }
+    let all = WRITE_COMBINED.read().unwrap_or_else(|e| e.into_inner());
+    let mut partial = false;
+    for &(from, to) in &*all {
+        if from >= end {
+            break;
+        }
+        if from <= start && end <= to {
+            return WcKind::Whole;
+        }
+        if to > start && to.saturating_sub(from) >= min_region_bytes {
+            partial = true;
+        }
+    }
+    if partial {
+        WcKind::Partial
+    } else {
+        WcKind::None
+    }
+}
+
+/// Interval list that stays inline up to 4 entries: the pieces a declared
+/// range is cut into are few, and shader writes are declared on the hot path.
+enum SmallRanges {
+    Inline([(u64, u64); 4], usize),
+    Heap(Vec<(u64, u64)>),
+}
+
+impl SmallRanges {
+    fn new() -> Self {
+        Self::Inline([(0, 0); 4], 0)
+    }
+
+    fn as_slice(&self) -> &[(u64, u64)] {
+        match self {
+            Self::Inline(buf, len) => &buf[..*len],
+            Self::Heap(vec) => vec.as_slice(),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.as_slice().is_empty()
+    }
+
+    fn last_mut(&mut self) -> Option<&mut (u64, u64)> {
+        match self {
+            Self::Inline(buf, len) => buf[..*len].last_mut(),
+            Self::Heap(vec) => vec.last_mut(),
+        }
+    }
+
+    fn push(&mut self, range: (u64, u64)) {
+        match self {
+            Self::Inline(buf, len) if *len < buf.len() => {
+                buf[*len] = range;
+                *len += 1;
+            }
+            Self::Inline(buf, len) => {
+                let mut vec = Vec::with_capacity(8);
+                vec.extend_from_slice(&buf[..*len]);
+                vec.push(range);
+                *self = Self::Heap(vec);
+            }
+            Self::Heap(vec) => vec.push(range),
+        }
+    }
+}
+
+/// The parts of `[start, end)` that lie in write-combined regions of at
+/// least `min_region_bytes`, in order, cut to it, overlapping or adjacent
+/// ones merged.
+fn write_combined_parts(start: u64, end: u64, min_region_bytes: u64) -> SmallRanges {
+    let mut parts = SmallRanges::new();
+    if !any_write_combined() || start >= end {
+        return parts;
+    }
+    let all = WRITE_COMBINED.read().unwrap_or_else(|e| e.into_inner());
+    for &(from, to) in &*all {
+        if from >= end {
+            break;
+        }
+        if to <= start || to.saturating_sub(from) < min_region_bytes {
+            continue;
+        }
+        let clipped = (from.max(start), to.min(end));
+        match parts.last_mut() {
+            Some(prev) if clipped.0 <= prev.1 => prev.1 = prev.1.max(clipped.1),
+            _ => parts.push(clipped),
+        }
+    }
+    parts
+}
+
+/// What is left of `[start, end)` without the sorted, disjoint `excluded`
+/// parts (cut to it), pushed to `out`.
+fn subtract_sorted_parts_into(
+    start: u64,
+    end: u64,
+    excluded: &[(u64, u64)],
+    out: &mut SmallRanges,
+) {
+    let mut at = start;
+    for &(from, to) in excluded {
+        if from > at {
+            out.push((at, from.min(end)));
+        }
+        at = at.max(to);
+        if at >= end {
+            break;
+        }
+    }
+    if at < end {
+        out.push((at, end));
+    }
+}
+
+/// Pure policy of [`wc_subrange_no_back`]: off with an explicit
+/// `DEKUBI_WC_NO_BACK=0`, and with hardware ray tracing, as the whole-copy rule.
+fn wc_subrange_enabled(wc_explicit_off: bool, hwrt: bool, switch_on: bool) -> bool {
+    switch_on && !wc_explicit_off && !hwrt
+}
+
+/// Whether shader writes in the write-combined sub-ranges of a mixed copy in
+/// the card's memory (such as the 47 MB `0x2404` part of the title's 32-bit
+/// graphics heap, whose copy also holds cached parts, so the whole-copy rule
+/// [`wc_no_back`] never takes it) stay on the card
+/// (`DEKUBI_WC_SUBRANGE_NO_BACK`, on unless `0`; `DEKUBI_AB` can name it;
+/// a `DEKUBI_WC_NO_BACK=0` or hardware ray tracing turn it off too).
+///
+/// From the mandy runtime (f85d1790a by hardly-relevant, on by default since
+/// 51fbf718; GPL-3.0). There, standing at a save on an RTX 4060 Ti, by turns
+/// of 4 s: the card -0.99 +-0.40 ms a frame, the submitting thread
+/// -0.99 +-0.40. Not measured here. What it risks is [`wc_no_back`]'s: the
+/// title's CPU reading what shaders wrote in such a part reads older bytes.
+fn wc_subrange_no_back() -> bool {
+    static OFF: std::sync::OnceLock<(bool, bool)> = std::sync::OnceLock::new();
+    let &(explicit_off, hwrt) = OFF.get_or_init(|| {
+        (
+            std::env::var_os("DEKUBI_WC_NO_BACK").is_some_and(|v| v == "0"),
+            crate::hwrt::requested(),
+        )
+    });
+    wc_subrange_enabled(
+        explicit_off,
+        hwrt,
+        crate::toggled!("DEKUBI_WC_SUBRANGE_NO_BACK"),
+    )
 }
 
 /// Title memory the title asked for with read-only GPU page protection
@@ -7004,6 +7187,9 @@ impl Shadow {
         if unified_stats() {
             unified_pieces(address, len, false, false, None);
         }
+        // A mixed copy's write-combined sub-ranges stay on the card too
+        // (`DEKUBI_WC_SUBRANGE_NO_BACK`), after the read-only parts are cut.
+        let wc_sub = self.wc_subrange();
         if gpu_ro_skip()
             && let Some(ranges) = writable_subranges(address, len)
         {
@@ -7031,37 +7217,98 @@ impl Shadow {
             if !ranges.is_empty() {
                 self.written.store(true, Ordering::Relaxed);
                 for (a, b) in ranges {
-                    #[cfg(feature = "diagnostics")]
-                    crate::host::wide_write(a, b - a, pipeline);
-                    list.defer_gpu_write(self, a as usize, (b - a) as usize);
+                    self.defer_shader_range(list, a, b, pipeline, wc_sub);
                 }
             }
             return;
         }
         self.written.store(true, Ordering::Relaxed);
-        #[cfg(feature = "diagnostics")]
-        crate::host::wide_write(address, len, pipeline);
-        list.defer_gpu_write(self, address as usize, len as usize);
+        self.defer_shader_range(list, address, address + len, pipeline, wc_sub);
+    }
+
+    /// Declares shader writes over `[from, to)`; with `wc_sub` the parts of
+    /// it in write-combined regions stay on the card (noted for the batch
+    /// log as [`Shadow::gpu_writes`]'s whole-copy rule does), the rest is
+    /// declared. No heap allocation for up to four pieces.
+    fn defer_shader_range(
+        self: &Arc<Self>,
+        list: &HostList,
+        from: u64,
+        to: u64,
+        pipeline: usize,
+        wc_sub: bool,
+    ) {
+        let _ = pipeline;
+        let declare = |a: u64, b: u64| {
+            #[cfg(feature = "diagnostics")]
+            crate::host::wide_write(a, b - a, pipeline);
+            list.defer_gpu_write(self, a as usize, (b - a) as usize);
+        };
+        if wc_sub {
+            let wc = write_combined_parts(from, to, wc_no_back_min());
+            if !wc.is_empty() {
+                let mut kept = SmallRanges::new();
+                subtract_sorted_parts_into(from, to, wc.as_slice(), &mut kept);
+                for &(a, b) in wc.as_slice() {
+                    list.note_batch_write(a, b - a);
+                    WC_LEFT.fetch_add(b - a, Ordering::Relaxed);
+                }
+                for &(a, b) in kept.as_slice() {
+                    declare(a, b);
+                }
+                return;
+            }
+        }
+        declare(from, to);
+    }
+
+    /// Whether shader writes in this copy's write-combined sub-ranges stay on
+    /// the card ([`wc_subrange_no_back`]): a copy in the card's memory, at
+    /// least the size floor of [`wc_no_back_min`], partly write-combined.
+    fn wc_subrange(&self) -> bool {
+        self.card.is_some()
+            && wc_subrange_no_back()
+            && self.len >= wc_no_back_min()
+            && self.wc_kind() == WcKind::Partial
     }
 
     /// Whether all of the copy's title memory was asked for write-combined
     /// ([`title_memory_write_combined`]); found once.
     fn write_combined(&self) -> bool {
-        // 0 unknown, 1 no, 2 yes.
+        self.wc_kind() == WcKind::Whole
+    }
+
+    /// How much of the copy's title memory was asked for write-combined;
+    /// found once (regions the title registers later are not seen).
+    fn wc_kind(&self) -> WcKind {
+        // 0 unknown, 1 none, 2 whole, 3 partial.
         match self.wc.load(Ordering::Relaxed) {
-            1 => false,
-            2 => true,
+            1 => WcKind::None,
+            2 => WcKind::Whole,
+            3 => WcKind::Partial,
             _ => {
-                let wc = is_write_combined(self.start, self.len);
-                self.wc.store(if wc { 2 } else { 1 }, Ordering::Relaxed);
-                if wc {
-                    tracing::info!(
-                        start = format_args!("{:#x}", self.start),
-                        len = format_args!("{:#x}", self.len),
-                        "write-combined title memory: what shaders write in its copy is not copied back (DEKUBI_WC_NO_BACK)"
-                    );
+                let kind = classify_write_combined(self.start, self.len, wc_no_back_min());
+                let code = match kind {
+                    WcKind::None => 1,
+                    WcKind::Whole => 2,
+                    WcKind::Partial => 3,
+                };
+                if self.wc.swap(code, Ordering::Relaxed) == 0 {
+                    match kind {
+                        WcKind::Whole => tracing::info!(
+                            start = format_args!("{:#x}", self.start),
+                            len = format_args!("{:#x}", self.len),
+                            "write-combined title memory: what shaders write in its copy is not copied back (DEKUBI_WC_NO_BACK)"
+                        ),
+                        WcKind::Partial if wc_subrange_no_back() => tracing::info!(
+                            start = format_args!("{:#x}", self.start),
+                            len = format_args!("{:#x}", self.len),
+                            "write-combined parts of a mixed copy: what shaders write in them is not copied back (DEKUBI_WC_SUBRANGE_NO_BACK)"
+                        ),
+                        _ => {}
+                    }
                 }
-                wc
+                kind
             }
         }
     }
@@ -11646,6 +11893,127 @@ mod write_combined_tests {
         assert!(
             !is_write_combined(other as u64, 0x1000),
             "the allocation released"
+        );
+    }
+}
+
+#[cfg(test)]
+mod wc_subrange_tests {
+    use super::{
+        SmallRanges, WcKind, classify_write_combined, subtract_sorted_parts_into,
+        title_memory_is_write_combined, title_memory_write_combined, wc_subrange_enabled,
+        write_combined_freed, write_combined_parts,
+    };
+
+    const MIB: u64 = 1 << 20;
+
+    /// Forgets what a test registered, whether it passes or not.
+    struct Cleanup(u64, u64);
+    impl Drop for Cleanup {
+        fn drop(&mut self) {
+            write_combined_freed(self.0 as usize, self.1 as usize);
+        }
+    }
+
+    /// The pieces a range is cut into, honoring the per-region floor, merging
+    /// overlapping regions and the 4-entry inline list spilling to the heap.
+    #[test]
+    fn write_combined_parts_clip_merge_and_floor() {
+        let base = 0x7d00_0000_0000u64;
+        let _guard = Cleanup(base, 0x100_0000);
+        // Two 512 KiB regions: under a 1 MiB floor, though adjacent.
+        title_memory_write_combined(base as usize, (MIB / 2) as usize);
+        title_memory_write_combined((base + MIB / 2) as usize, (MIB / 2) as usize);
+        // Two overlapping 2 MiB regions: one part.
+        title_memory_write_combined((base + 2 * MIB) as usize, (2 * MIB) as usize);
+        title_memory_write_combined((base + 3 * MIB) as usize, (2 * MIB) as usize);
+        assert_eq!(
+            write_combined_parts(base, base + 6 * MIB, MIB).as_slice(),
+            [(base + 2 * MIB, base + 5 * MIB)]
+        );
+        assert_eq!(
+            write_combined_parts(base + MIB / 2, base + 4 * MIB + MIB / 2, 0).as_slice(),
+            [
+                (base + MIB / 2, base + MIB),
+                (base + 2 * MIB, base + 4 * MIB + MIB / 2)
+            ]
+        );
+        // Five holes cut a range into six pieces: past the inline four.
+        let far = 0x7a00_0000_0000u64;
+        let _far = Cleanup(far, 0x100_0000);
+        for hole in 0..5 {
+            title_memory_write_combined((far + (1 + 2 * hole) * MIB) as usize, MIB as usize);
+        }
+        let wc = write_combined_parts(far, far + 12 * MIB, MIB);
+        let mut kept = SmallRanges::new();
+        subtract_sorted_parts_into(far, far + 12 * MIB, wc.as_slice(), &mut kept);
+        assert_eq!(wc.as_slice().len(), 5);
+        assert_eq!(
+            kept.as_slice(),
+            [
+                (far, far + MIB),
+                (far + 2 * MIB, far + 3 * MIB),
+                (far + 4 * MIB, far + 5 * MIB),
+                (far + 6 * MIB, far + 7 * MIB),
+                (far + 8 * MIB, far + 9 * MIB),
+                (far + 10 * MIB, far + 12 * MIB),
+            ]
+        );
+    }
+
+    /// A copy over the title's 32-bit graphics heap, after its first 11 MiB:
+    /// 27 MiB write-combined read-only, 47 MiB write-combined writable,
+    /// 100 MiB cached. Partial, not whole; a copy inside the writable part
+    /// is whole.
+    #[test]
+    fn classifies_none_whole_and_partial() {
+        let base = 0x7c00_0000_0000u64;
+        let _guard = Cleanup(base, 200 * MIB);
+        title_memory_write_combined((base + 11 * MIB) as usize, (27 * MIB) as usize);
+        title_memory_write_combined((base + 38 * MIB) as usize, (47 * MIB) as usize);
+        let (start, len) = (base + 11 * MIB, 174 * MIB);
+        assert_eq!(classify_write_combined(start, len, MIB), WcKind::Partial);
+        assert!(!title_memory_is_write_combined(
+            start as usize,
+            len as usize
+        ));
+        assert_eq!(
+            classify_write_combined(base + 40 * MIB, MIB, MIB),
+            WcKind::Whole
+        );
+        assert_eq!(
+            classify_write_combined(base + 90 * MIB, 10 * MIB, MIB),
+            WcKind::None
+        );
+        // Over a floor the regions do not reach: not partial.
+        assert_eq!(classify_write_combined(start, len, 64 * MIB), WcKind::None);
+        // Both write-combined parts cut out of the declared range leave the rest.
+        let mut kept = SmallRanges::new();
+        let wc = write_combined_parts(start, start + len, MIB);
+        subtract_sorted_parts_into(start, start + len, wc.as_slice(), &mut kept);
+        assert_eq!(kept.as_slice(), [(base + 85 * MIB, base + 185 * MIB)]);
+        // Let go by allocation (length 0): the region found by its start.
+        write_combined_freed((base + 38 * MIB) as usize, 0);
+        assert_eq!(
+            classify_write_combined(base + 40 * MIB, MIB, MIB),
+            WcKind::None
+        );
+    }
+
+    #[test]
+    fn switch_policy() {
+        assert!(wc_subrange_enabled(false, false, true));
+        assert!(
+            !wc_subrange_enabled(false, false, false),
+            "DEKUBI_WC_SUBRANGE_NO_BACK=0"
+        );
+        assert!(
+            !wc_subrange_enabled(true, false, true),
+            "DEKUBI_WC_NO_BACK=0 turns it off too"
+        );
+        assert!(
+            !wc_subrange_enabled(false, true, true),
+            "not with hardware ray tracing"
         );
     }
 }

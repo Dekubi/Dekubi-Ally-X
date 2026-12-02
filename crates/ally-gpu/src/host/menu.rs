@@ -278,6 +278,7 @@ const ITEMS: &[Item] = &[
     Item { var: "DEKUBI_LEAVE_OUT", label: "FACE RELOCATION AND HEAT HAZE", values: &[("02384a60fda6f2d0,731a39171b568298", "LEFT OUT"), ("", "RUN (SLOWER, SMEARS)")], live: false },
     Item { var: "DEKUBI_EARLY_DEPTH", label: "EARLY DEPTH TEST", values: ON_UNSET, live: false },
     Item { var: "DEKUBI_WC_NO_BACK", label: "SKIP BIG COPY-BACKS", values: ON_UNSET, live: false },
+    Item { var: "DEKUBI_WC_SUBRANGE_NO_BACK", label: "SKIP MIXED COPY-BACKS", values: &[("1", "ON"), ("0", "OFF")], live: false },
     Item { var: "DEKUBI_SOFT_VIEWS", label: "SOFT VIEWS (NO CUT FREEZES)", values: &[("copies", "ON"), ("", "OFF")], live: false },
     Item { var: "DEKUBI_TEXTURE_NO_WAIT", label: "TEXTURE NO WAIT", values: ON_UNSET, live: false },
     Item { var: "DEKUBI_PAINTED_EVERY", label: "REPAINTED TEXTURES", values: &[("", "OFF"), ("1", "EVERY FRAME"), ("4", "EVERY 4 FRAMES")], live: false },
@@ -440,6 +441,11 @@ fn about_item(var: &str) -> [&'static str; 3] {
             "ON: WHAT SHADERS WRITE INTO BIG BUFFERS STAYS ON THE",
             "CARD, NOT COPIED BACK TO THE PC EACH FRAME. FASTER.",
             "OFF ONLY TO TEST A MISSING PART OF THE PICTURE.",
+        ],
+        "DEKUBI_WC_SUBRANGE_NO_BACK" => [
+            "ON: THE WRITE-COMBINED PARTS OF MIXED BIG BUFFERS ALSO",
+            "STAY ON THE CARD, NOT COPIED BACK. FASTER. OFF ONLY TO",
+            "TEST A MISSING PART OF THE PICTURE.",
         ],
         "DEKUBI_SOFT_VIEWS" => [
             "ON: MEMORY THE GAME MAPS TWICE IS KEPT AS COPIES, NOT",

@@ -86,6 +86,9 @@ const SETTINGS: &[(&str, &str)] = &[
     // Shader writes into big write-combined copies stay on the card
     ("DEKUBI_WC_NO_BACK", "1"),
     ("DEKUBI_WC_NO_BACK_MIN_KB", "1024"),
+    // The write-combined parts of mixed copies of 1 MiB and more too (on in
+    // the library unless 0; the 32-bit graphics heap's 0x2404 part)
+    ("DEKUBI_WC_SUBRANGE_NO_BACK", "1"),
     // The title's page-mapping copies kept without Windows views
     ("DEKUBI_SOFT_VIEWS", "copies"),
     // Textures

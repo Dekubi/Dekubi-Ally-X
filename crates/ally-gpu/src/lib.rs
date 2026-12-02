@@ -349,8 +349,8 @@ pub use inplace::{
 };
 #[cfg(windows)]
 pub use shadow::{
-    title_memory_gpu_readonly, title_memory_gpu_writable, title_memory_protection,
-    title_memory_write_combined,
+    title_memory_gpu_readonly, title_memory_gpu_writable, title_memory_is_write_combined,
+    title_memory_protection, title_memory_write_combined,
 };
 #[cfg(windows)]
 pub use watch::{

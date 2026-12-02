@@ -498,6 +498,13 @@ pub extern "system" fn XMemVirtualAlloc(
         // sub-regions of a shared placed buffer).
         if !base.is_null() {
             note_gpu_protection(base as usize, size, asked);
+            // Write-combined parts (such as the 32-bit graphics heap's
+            // 0x2404 one) are registered as they are split off, so a copy
+            // over several parts can leave them out of the copy-back
+            // (`DEKUBI_WC_SUBRANGE_NO_BACK`).
+            if asked & 0x400 != 0 {
+                ally_gpu::title_memory_write_combined(base as usize, size);
+            }
         }
         return base;
     }
@@ -6938,6 +6945,44 @@ mod tests {
         assert!(page_window(&[a[0], b[0]], 0, PAGE).is_some());
         assert_eq!(XMemFreePhysicalPages(3, a.as_ptr()), 1);
         assert_eq!(XMemFreePhysicalPages(1, b.as_ptr()), 1);
+    }
+
+    /// The parts of a split placeholder the title asks for write-combined are
+    /// registered as such, and forgotten when the allocation is released.
+    #[test]
+    fn placeholder_replace_registers_write_combined() {
+        let base = XMemVirtualAlloc(
+            std::ptr::null_mut(),
+            4 * PAGE,
+            MEM_RESERVE | PAGES_64K,
+            GRAPHICS | ADDRESS_32BIT,
+            PAGE_NOACCESS,
+        );
+        assert!(!base.is_null());
+        let at = |page: usize| base.wrapping_byte_add(page * PAGE);
+        // 0: CPU RW, GPU RO; 1: write-combined, GPU execute-read;
+        // 2: write-combined, GPU RW; 3: cached, GPU RW.
+        for (page, protect) in [0x1004u32, 0x8404, 0x2404, 0x2004].into_iter().enumerate() {
+            let part = XMemVirtualAlloc(
+                at(page),
+                PAGE,
+                MEM_RESERVE | MEM_REPLACE_PLACEHOLDER | PAGES_64K,
+                GRAPHICS | ADDRESS_32BIT,
+                protect,
+            );
+            assert_eq!(part, at(page));
+        }
+        let wc: Vec<bool> = (0..4)
+            .map(|page| ally_gpu::title_memory_is_write_combined(at(page) as usize, PAGE))
+            .collect();
+        assert_eq!(wc, [false, true, true, false]);
+        assert_ne!(title_virtual_free(base, 0, MEM_RELEASE), 0);
+        for page in 0..4 {
+            assert!(
+                !ally_gpu::title_memory_is_write_combined(at(page) as usize, PAGE),
+                "forgotten on release: page {page}"
+            );
+        }
     }
 
     #[test]

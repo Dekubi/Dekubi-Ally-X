@@ -4790,14 +4790,17 @@ pub fn title_memory_unmapping(at: usize, len: usize) {
 /// was noted of its blocks (guarded, clean, absent) would be taken for true
 /// of the next memory at the address.
 pub fn title_memory_freed(at: usize, len: usize) {
+    // A whole allocation (no length) is resolved to its extent when
+    // write-combined or GPU-read-only parts of it may be recorded: the title
+    // splits its placeholders and registers the parts one by one.
     let ro_len = if len != 0 {
         len
-    } else if crate::shadow::has_gpu_readonly_from(at) {
+    } else if crate::shadow::has_gpu_readonly_from(at) || crate::shadow::any_write_combined() {
         allocation_end(at, at).saturating_sub(at)
     } else {
         0
     };
-    crate::shadow::write_combined_freed(at, len);
+    crate::shadow::write_combined_freed(at, ro_len);
     // (`DEKUBI_STREAM_BOUND`: textures whose memory went end no stream; a
     // whole allocation, no length, to the end found before it goes.)
     if crate::shadow::stream_bound() {

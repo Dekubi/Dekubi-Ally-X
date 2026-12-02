@@ -1734,6 +1734,7 @@ fn say_separation_switches() {
         "DEKUBI_SEND_BAR",
         "DEKUBI_WC_BAR",
         "DEKUBI_WC_NO_BACK",
+        "DEKUBI_WC_SUBRANGE_NO_BACK",
         "DEKUBI_INPLACE",
         "DEKUBI_INPLACE_MB",
         "DEKUBI_INPLACE_PROBE",
@@ -18221,6 +18222,7 @@ impl Meter {
         {
             self.copy_stats_frames += 1;
         }
+        long_frame();
         let now = std::time::Instant::now();
         if let Some(log) = &mut self.frame_log
             && let Err(error) = log.present(now, crate::draw::drawn())
@@ -18356,7 +18358,7 @@ impl Meter {
                     tracing::info!(
                         "our passes over copies in the card's memory per frame: {passes:.0} hash passes over {pieces:.0} pieces after \
                      ranges were sent up (DEKUBI_CARD_REHASH_RUNS=1 joins them: now {}), {compares:.0} compare passes; \
-                     {wc_left:.1} MB declared written in write-combined memory left on the card (DEKUBI_WC_NO_BACK); \
+                     {wc_left:.1} MB declared written in write-combined memory left on the card (DEKUBI_WC_NO_BACK, DEKUBI_WC_SUBRANGE_NO_BACK); \
                      {gpu_ro_left:.1} MB declared written in GPU-read-only memory clipped (DEKUBI_GPU_RO_SKIP)",
                         if rehash_runs() { "on" } else { "off" }
                     );
@@ -23718,5 +23720,45 @@ void main(uint3 tid : SV_DispatchThreadID) {
             after_sub_us * SUBS_PER_FRAME as f64,
             before_ns / after_ns,
         );
+    }
+}
+
+/// A frame that took 50 ms or more from the present before it, with what
+/// its own time went to (counters the second's line takes and clears are
+/// read here as they stand: a frame across that take shows less): to find
+/// what the hitches are, by the lines around them.
+fn long_frame() {
+    static LAST: Mutex<Option<(Instant, [u64; 6])>> = Mutex::new(None);
+    static TOLD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let two = |v: f64| (v * 100.0).round() / 100.0;
+    let now = Instant::now();
+    let counts = [
+        SUBMISSION_US[0].load(Ordering::Relaxed),
+        SUBMISSION_US[1].load(Ordering::Relaxed),
+        PREPARING[0].load(Ordering::Relaxed),
+        PREPARING[1].load(Ordering::Relaxed),
+        PREPARING[2].load(Ordering::Relaxed),
+        PREPARING[3].load(Ordering::Relaxed),
+    ];
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, before)) = last.replace((now, counts)) {
+        let ms = now.duration_since(at).as_secs_f64() * 1000.0;
+        if ms >= 50.0 && TOLD.fetch_add(1, Ordering::Relaxed) < 5000 {
+            let d: Vec<u64> = counts
+                .iter()
+                .zip(before)
+                .map(|(&c, b)| if c >= b { c - b } else { c })
+                .collect();
+            tracing::info!(
+                ms = two(ms),
+                preparing_ms = two(d[0] as f64 / 1000.0),
+                gpu_wait_ms = two(d[1] as f64 / 1000.0),
+                copy_ms = two(d[2] as f64 / 1000.0),
+                copy_mb = two(d[3] as f64 / 1e6),
+                texture_ms = two(d[4] as f64 / 1000.0),
+                texture_mb = two(d[5] as f64 / 1e6),
+                "long frame"
+            );
+        }
     }
 }
