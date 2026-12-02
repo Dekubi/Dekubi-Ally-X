@@ -264,7 +264,9 @@ fn log() {
     let mapped_other = census.mapped[1].saturating_sub(library);
     // Ours, in the process's own commit. The texture staging and the upload
     // buffers are the card driver's (system memory it shares with the card).
-    let ours = shader_bytes + translated_bytes + copies[1] + heap[1];
+    // Shared-buffer blocks' bytes no copy holds: committed, ours too.
+    let shared = crate::pool::shared_blocks();
+    let ours = shader_bytes + translated_bytes + copies[1] + shared[1] + heap[1];
     let found = census.private[0] + census.mapped[0] + ours;
     let seen = census.private[0] + census.private[1] + census.mapped[0] + mapped_other;
     let heaps = if std::env::var_os("DEKUBI_PROCESS_HEAPS").is_some_and(|v| v != "0") {
@@ -299,7 +301,7 @@ fn log() {
          ({} ms): at console addresses (the title's own) {} MB private and {} MB mapped ({} sections made, {} MB \
          reserved), at host addresses {} MB private (the layer's heap, stacks, the driver) and {} MB mapped (without the \
          pipeline library's file, {} MB), images {} MB; the PC has {} MB free | held by us, in the process: shader \
-         containers {} ({} MB), translated shaders {} ({} MB host code), host copies of title memory {} ({} MB), XMem \
+         containers {} ({} MB), translated shaders {} ({} MB host code), host copies of title memory {} ({} MB; shared blocks {} MB, {} MB of them held by no copy), XMem \
          heap blocks {} ({} MB); the pipeline library file {} MB, last save {} MB, {} MB let go from memory | in the \
          PC's memory shared with the card: staging of textures {} MB, upload buffers held by lists {} ({} MB) | named \
          {} MB, unnamed {} MB of the private bytes; largest at host addresses: {}{heaps}",
@@ -323,6 +325,8 @@ fn log() {
         mb(translated_bytes),
         copies[0],
         mb(copies[1]),
+        mb(shared[0]),
+        mb(shared[1]),
         heap[0],
         mb(heap[1]),
         mb(library),

@@ -881,6 +881,16 @@ pub(crate) fn memory() -> [u64; 2] {
     [textures >> 20, staging >> 20]
 }
 
+/// For `procmem`'s line, in every build: the bytes of the shared-buffer
+/// blocks (host copies of title memory up to [`BUFFER_MOST`] are cut from
+/// them) and, of those, the bytes no copy holds (free or resting). The
+/// census counts a copy by its length; the rest of a block is committed
+/// all the same.
+pub(crate) fn shared_blocks() -> [u64; 2] {
+    let c = lock(&SHARED).census();
+    [c.blocks * BLOCK, c.free + c.resting]
+}
+
 /// Whether the texture blocks are counted in the log every five seconds
 /// (`DEKUBI_POOL_STATS=1`; off by default): how full the blocks are, how
 /// their free bytes lie, the textures by the size of their pieces, and what
