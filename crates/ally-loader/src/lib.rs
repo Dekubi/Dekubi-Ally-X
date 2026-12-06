@@ -24,6 +24,8 @@
 #[cfg(windows)]
 pub mod callhook;
 #[cfg(windows)]
+pub mod camera_hook;
+#[cfg(windows)]
 pub mod console_insn;
 #[cfg(windows)]
 mod crash;
@@ -38,6 +40,8 @@ pub mod prepare;
 mod profile;
 #[cfg(any(windows, test))]
 pub(crate) mod publish;
+#[cfg(windows)]
+pub mod queue_hook;
 pub mod range_allocator;
 pub mod resolve;
 pub mod scenes;

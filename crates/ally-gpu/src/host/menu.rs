@@ -11,7 +11,7 @@ use std::time::Duration;
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VK_DOWN, VK_ESCAPE, VK_F1, VK_LEFT, VK_RETURN, VK_RIGHT, VK_UP,
+    GetAsyncKeyState, VK_DOWN, VK_ESCAPE, VK_F1, VK_F5, VK_LEFT, VK_RETURN, VK_RIGHT, VK_UP,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
@@ -29,6 +29,7 @@ const CLOSE: usize = 5;
 const SAVE_QUIT: usize = 6;
 const SAVE_RESTART: usize = 7;
 const SAVE_NEXT: usize = 8;
+const CHEATS_ACTION: usize = 9;
 const IMPORT_NAME: usize = 56;
 const SCENE_DRAWS: u64 = 100;
 const UPLOADS: usize = 4;
@@ -566,7 +567,13 @@ const ABOUT_SAVE_QUIT: [&str; 3] = [
     "",
 ];
 
-const ACTIONS: [&str; 9] = [
+const ABOUT_CHEATS: [&str; 3] = [
+    "OPENS THE BUILT-IN MOD MENU / CHEATS (OR PRESS F5 ANYTIME).",
+    "PLAYER, WANTED, VEHICLE & WEAPON SPAWNERS, WEATHER, FREE-CAM.",
+    "DISABLE WITH DEKUBI_CHEATS=0 IF YOU WANT CHEATS OFF.",
+];
+
+const ACTIONS: [&str; 10] = [
     "PRELOAD SHADERS (RESTARTS THE GAME)",
     "CLEAR SHADER CACHE (RESTARTS THE GAME)",
     "RESET ALL TO PLAY DEFAULTS",
@@ -576,6 +583,7 @@ const ACTIONS: [&str; 9] = [
     "SAVE AND CLOSE GAME",
     "SAVE AND RESTART NOW",
     "SAVE FOR NEXT START",
+    "MOD MENU / CHEATS  [F5]",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -776,8 +784,8 @@ fn watch_keys() {
         let _ = std::thread::Builder::new()
             .name("settings menu keys".into())
             .spawn(|| {
-                const WATCHED: [u16; 7] = [
-                    VK_F1, VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN, VK_ESCAPE,
+                const WATCHED: [u16; 8] = [
+                    VK_F1, VK_F5, VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN, VK_ESCAPE,
                 ];
                 const REPEAT_DELAY: u32 = 30;
                 const REPEAT_EVERY: u32 = 6;
@@ -787,6 +795,9 @@ fn watch_keys() {
                     let ours = focused();
                     for (i, &vk) in WATCHED.iter().enumerate() {
                         if vk == VK_F1 && !f1_menu() {
+                            continue;
+                        }
+                        if vk == VK_F5 && !crate::cheats_feed::cheats_enabled() {
                             continue;
                         }
                         let down = ours && unsafe { GetAsyncKeyState(i32::from(vk)) } < 0;
@@ -926,6 +937,8 @@ pub(super) struct Menu {
     import_at: usize,
     picking: bool,
     binds: Option<binds::Binds>,
+    cheats_open: bool,
+    cheats: mod_menu::ModMenu,
 }
 
 impl Menu {
@@ -958,6 +971,8 @@ impl Menu {
             import_at: 0,
             picking: false,
             binds: None,
+            cheats_open: false,
+            cheats: mod_menu::ModMenu::new(),
         }
     }
 
@@ -1027,6 +1042,14 @@ impl Menu {
         let f_tag = s(11, pct) as i32;
         let footer_y = height.saturating_sub(s(94, pct));
         let f_foot = s(11, pct) as i32;
+
+        // 0. MOD MENU / CHEATS view (F2)
+        if self.cheats_open {
+            return self.cheats.render(
+                &mut c, width, height, pct, border, bar_h, pad_x, shadow, hdr_y, div1_y, row_h,
+                f_row, footer_y, f_foot, &self.note, format, pitch,
+            );
+        }
 
         // 1. IMPORT SAVE picker view
         if self.picking {
@@ -1469,7 +1492,11 @@ impl Menu {
                 let act_idx = row - ITEMS.len();
                 let act_col = if act_idx == SAVE_RESTART || act_idx == SAVE_QUIT {
                     theme::PINK
-                } else if act_idx == SAVE_NEXT || act_idx == EXPORT || act_idx == IMPORT {
+                } else if act_idx == CHEATS_ACTION
+                    || act_idx == SAVE_NEXT
+                    || act_idx == EXPORT
+                    || act_idx == IMPORT
+                {
                     theme::CYAN
                 } else if act_idx == CLEAR || act_idx == RESET {
                     theme::AMBER
@@ -1538,6 +1565,8 @@ impl Menu {
             (ABOUT_SAVE_NEXT, theme::CYAN)
         } else if self.at == ITEMS.len() + SAVE_QUIT {
             (ABOUT_SAVE_QUIT, theme::PINK)
+        } else if self.at == ITEMS.len() + CHEATS_ACTION {
+            (ABOUT_CHEATS, theme::CYAN)
         } else if self.at == ITEMS.len() + RESET {
             (ABOUT_RESET, theme::AMBER)
         } else if self.at == ITEMS.len() + CLOSE {
@@ -1943,7 +1972,9 @@ impl Menu {
                 if notches != 0 && !self.binds.as_ref().is_some_and(|b| b.waiting.is_some()) {
                     let dir = if notches > 0 { -1 } else { 1 };
                     for _ in 0..notches.unsigned_abs().min(64) {
-                        if self.picking {
+                        if self.cheats_open {
+                            self.cheats.scroll(dir);
+                        } else if self.picking {
                             let n = self.imports.len() + 1;
                             self.import_at =
                                 (self.import_at as isize + dir).rem_euclid(n as isize) as usize;
@@ -1992,12 +2023,35 @@ impl Menu {
                 self.changed = true;
                 continue;
             }
-            if vk == VK_F1 || (open && vk == VK_ESCAPE) {
-                crate::SETTINGS_MENU_OPEN.store(!open && vk == VK_F1, Ordering::Relaxed);
+            if open && self.cheats_open && vk == VK_ESCAPE {
+                self.cheats_open = false;
+                crate::SETTINGS_MENU_OPEN.store(false, Ordering::Relaxed);
                 self.note.clear();
+                self.changed = true;
+                continue;
+            }
+            if vk == VK_F5 && crate::cheats_feed::cheats_enabled() {
+                if open && self.cheats_open {
+                    self.cheats_open = false;
+                    crate::SETTINGS_MENU_OPEN.store(false, Ordering::Relaxed);
+                } else {
+                    self.cheats_open = true;
+                    self.picking = false;
+                    self.binds = None;
+                    crate::SETTINGS_MENU_OPEN.store(true, Ordering::Relaxed);
+                }
+                self.note.clear();
+                self.changed = true;
+                continue;
+            }
+            if vk == VK_F1 || (open && vk == VK_ESCAPE) {
+                let closing = open && (!self.cheats_open || vk == VK_ESCAPE);
+                crate::SETTINGS_MENU_OPEN.store(!closing && vk == VK_F1, Ordering::Relaxed);
+                self.note.clear();
+                self.cheats_open = false;
                 self.picking = false;
                 self.binds = None;
-                if !open {
+                if !closing {
                     self.read_imports();
                     if let Some(i) = ITEMS
                         .iter()
@@ -2016,6 +2070,14 @@ impl Menu {
                 [CONFIRM_PRELOAD, CONFIRM_CLEAR, CONFIRM_IMPORT].contains(&self.note.as_str());
             if confirmed {
                 self.note.clear();
+            }
+            if self.cheats_open {
+                if self.cheats.handle_key(vk, &mut self.note) {
+                    self.cheats_open = false;
+                    self.note.clear();
+                }
+                self.changed = true;
+                continue;
             }
             if self.picking {
                 let (n, back) = (self.imports.len() + 1, self.import_at >= self.imports.len());
@@ -2115,6 +2177,14 @@ impl Menu {
                         self.read_imports();
                         self.import_at = 0;
                         self.picking = true;
+                    }
+                    CHEATS_ACTION => {
+                        if crate::cheats_feed::cheats_enabled() {
+                            self.cheats_open = true;
+                            self.note.clear();
+                        } else {
+                            self.note = "CHEATS DISABLED (DEKUBI_CHEATS=0)".to_owned();
+                        }
                     }
                     _ => crate::SETTINGS_MENU_OPEN.store(false, Ordering::Relaxed),
                 },
@@ -2252,6 +2322,752 @@ impl Menu {
                 back: 1,
             };
             list.CopyTextureRegion(&to, x, y, 0, &from, Some(&part));
+        }
+    }
+}
+
+mod mod_menu {
+    use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        VK_DOWN, VK_LEFT, VK_RETURN, VK_RIGHT, VK_UP,
+    };
+
+    use super::{Canvas, ROWS, s, theme};
+    use crate::cheats_feed::{self, Cheat, Outcome};
+
+    const SUPER_JUMP_NAMES: [&str; 4] = ["OFF", "2X", "4X", "8X"];
+    const SNOW_NAMES: [&str; 4] = ["OFF", "GROUND", "SNOWFALL", "BLIZZARD"];
+    const TIME_SCALES: [(&str, f32); 6] = [
+        ("100% (NORMAL)", 1.0),
+        ("50% (SLOW)", 0.5),
+        ("25% (BULLET)", 0.25),
+        ("150% (FAST)", 1.5),
+        ("200% (TURBO)", 2.0),
+        ("10% (FREEZE)", 0.1),
+    ];
+    const GRAVITIES: [(&str, f32); 5] = [
+        ("NORMAL (-9.8)", -9.8),
+        ("MOON (-1.62)", -1.62),
+        ("LOW (-3.5)", -3.5),
+        ("ZERO-G (0.0)", 0.0),
+        ("REVERSE (+9.8)", 9.8),
+    ];
+    const FOVS: [f32; 8] = [0.0, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0, 110.0];
+
+    #[derive(Clone, Copy)]
+    enum Row {
+        GodMode,
+        Heal,
+        FortifiedHealth,
+        Invisible,
+        InfiniteStamina,
+        InfiniteAmmo,
+        SuperJump,
+        AddCash,
+        ClearWanted,
+        NeverWanted,
+        WantedUp,
+        WantedDown,
+        UnlockSixStar,
+        RepairVehicle,
+        VehicleGodMode,
+        NoVehicleTracker,
+        VehicleBoost,
+        VehicleJump,
+        FlipVehicle,
+        DeleteVehicle,
+        SpawnVehicle,
+        GiveWeapon,
+        NextWeather,
+        SetWeather,
+        SnowMode,
+        CityBlackout,
+        FreezeTime,
+        SetHour,
+        TimeScale,
+        Gravity,
+        RevealMap,
+        TeleportWaypoint,
+        FreeCam,
+        TeleportFreeCam,
+        CameraFov,
+        RefreshCatalogs,
+        Back,
+    }
+
+    const ALL_ROWS: &[Row] = &[
+        Row::GodMode,
+        Row::Heal,
+        Row::FortifiedHealth,
+        Row::Invisible,
+        Row::InfiniteStamina,
+        Row::InfiniteAmmo,
+        Row::SuperJump,
+        Row::AddCash,
+        Row::ClearWanted,
+        Row::NeverWanted,
+        Row::WantedUp,
+        Row::WantedDown,
+        Row::UnlockSixStar,
+        Row::RepairVehicle,
+        Row::VehicleGodMode,
+        Row::NoVehicleTracker,
+        Row::VehicleBoost,
+        Row::VehicleJump,
+        Row::FlipVehicle,
+        Row::DeleteVehicle,
+        Row::SpawnVehicle,
+        Row::GiveWeapon,
+        Row::NextWeather,
+        Row::SetWeather,
+        Row::SnowMode,
+        Row::CityBlackout,
+        Row::FreezeTime,
+        Row::SetHour,
+        Row::TimeScale,
+        Row::Gravity,
+        Row::RevealMap,
+        Row::TeleportWaypoint,
+        Row::FreeCam,
+        Row::TeleportFreeCam,
+        Row::CameraFov,
+        Row::RefreshCatalogs,
+        Row::Back,
+    ];
+
+    pub(super) struct ModMenu {
+        at: usize,
+        god_mode: bool,
+        fortified: bool,
+        invisible: bool,
+        inf_stamina: bool,
+        inf_ammo: bool,
+        super_jump: u8,
+        never_wanted: bool,
+        six_star: bool,
+        veh_god: bool,
+        no_tracker: bool,
+        snow: u8,
+        blackout: bool,
+        freeze_time: bool,
+        hour: u8,
+        time_scale_idx: usize,
+        gravity_idx: usize,
+        reveal_map: bool,
+        free_cam: bool,
+        fov_idx: usize,
+        veh_idx: usize,
+        weap_idx: usize,
+        weather_idx: usize,
+        last_cheat: Option<Cheat>,
+    }
+
+    impl ModMenu {
+        pub(super) fn new() -> Self {
+            Self {
+                at: 0,
+                god_mode: false,
+                fortified: false,
+                invisible: false,
+                inf_stamina: false,
+                inf_ammo: false,
+                super_jump: 0,
+                never_wanted: false,
+                six_star: false,
+                veh_god: false,
+                no_tracker: false,
+                snow: 0,
+                blackout: false,
+                freeze_time: false,
+                hour: 12,
+                time_scale_idx: 0,
+                gravity_idx: 0,
+                reveal_map: false,
+                free_cam: false,
+                fov_idx: 0,
+                veh_idx: 0,
+                weap_idx: 0,
+                weather_idx: 0,
+                last_cheat: None,
+            }
+        }
+
+        pub(super) fn scroll(&mut self, dir: isize) {
+            let n = ALL_ROWS.len() as isize;
+            self.at = (self.at as isize + dir).rem_euclid(n) as usize;
+        }
+
+        fn send(&mut self, cheat: Cheat, note: &mut String) {
+            cheats_feed::request_cheat(cheat);
+            self.last_cheat = Some(cheat);
+            if let Some((outcome, msg)) = cheats_feed::last_cheat_outcome(cheat) {
+                let tag = match outcome {
+                    Outcome::Applied => "OK",
+                    Outcome::Waiting => "QUEUED",
+                    Outcome::Refused => "REFUSED",
+                };
+                *note = format!("{tag}: {}", msg.to_ascii_uppercase());
+            } else {
+                *note = format!("QUEUED: {}", cheat.label().to_ascii_uppercase());
+            }
+        }
+
+        /// Returns `true` if the user chose "BACK TO SETTINGS".
+        pub(super) fn handle_key(&mut self, vk: u16, note: &mut String) -> bool {
+            let row = ALL_ROWS[self.at];
+            match vk {
+                VK_UP => {
+                    self.scroll(-1);
+                    false
+                }
+                VK_DOWN => {
+                    self.scroll(1);
+                    false
+                }
+                VK_LEFT | VK_RIGHT => {
+                    let dir: isize = if vk == VK_LEFT { -1 } else { 1 };
+                    match row {
+                        Row::SuperJump => {
+                            self.super_jump = (self.super_jump as isize + dir).rem_euclid(4) as u8;
+                            self.send(Cheat::SuperJump(self.super_jump), note);
+                        }
+                        Row::SnowMode => {
+                            self.snow = (self.snow as isize + dir).rem_euclid(4) as u8;
+                            self.send(Cheat::SetSnow(self.snow), note);
+                        }
+                        Row::SetHour => {
+                            self.hour = (self.hour as isize + dir).rem_euclid(24) as u8;
+                            self.send(Cheat::SetHour(self.hour), note);
+                        }
+                        Row::TimeScale => {
+                            let n = TIME_SCALES.len() as isize;
+                            self.time_scale_idx =
+                                (self.time_scale_idx as isize + dir).rem_euclid(n) as usize;
+                            self.send(
+                                Cheat::SetTimeScale(TIME_SCALES[self.time_scale_idx].1.to_bits()),
+                                note,
+                            );
+                        }
+                        Row::Gravity => {
+                            let n = GRAVITIES.len() as isize;
+                            self.gravity_idx =
+                                (self.gravity_idx as isize + dir).rem_euclid(n) as usize;
+                            self.send(
+                                Cheat::SetGravity(GRAVITIES[self.gravity_idx].1.to_bits()),
+                                note,
+                            );
+                        }
+                        Row::CameraFov => {
+                            let n = FOVS.len() as isize;
+                            self.fov_idx = (self.fov_idx as isize + dir).rem_euclid(n) as usize;
+                            let fov = FOVS[self.fov_idx];
+                            cheats_feed::set_camera_fov_override(fov);
+                            *note = if fov <= 0.0 {
+                                "CAMERA FOV: NATIVE".to_owned()
+                            } else {
+                                format!("CAMERA FOV: {fov:.0} DEG")
+                            };
+                        }
+                        Row::SpawnVehicle => {
+                            let n = cheats_feed::vehicles().len();
+                            if n > 0 {
+                                self.veh_idx =
+                                    (self.veh_idx as isize + dir).rem_euclid(n as isize) as usize;
+                            }
+                        }
+                        Row::GiveWeapon => {
+                            let n = cheats_feed::weapons().len();
+                            if n > 0 {
+                                self.weap_idx =
+                                    (self.weap_idx as isize + dir).rem_euclid(n as isize) as usize;
+                            }
+                        }
+                        Row::SetWeather => {
+                            let n = cheats_feed::weathers().entries.len();
+                            if n > 0 {
+                                self.weather_idx = (self.weather_idx as isize + dir)
+                                    .rem_euclid(n as isize)
+                                    as usize;
+                            }
+                        }
+                        _ => {
+                            return self.activate(row, note);
+                        }
+                    }
+                    false
+                }
+                VK_RETURN => self.activate(row, note),
+                _ => false,
+            }
+        }
+
+        fn activate(&mut self, row: Row, note: &mut String) -> bool {
+            match row {
+                Row::GodMode => {
+                    self.god_mode = !self.god_mode;
+                    self.send(Cheat::GodMode(self.god_mode), note);
+                }
+                Row::Heal => self.send(Cheat::Heal, note),
+                Row::FortifiedHealth => {
+                    self.fortified = !self.fortified;
+                    self.send(Cheat::FortifiedHealth(self.fortified), note);
+                }
+                Row::Invisible => {
+                    self.invisible = !self.invisible;
+                    self.send(Cheat::Invisible(self.invisible), note);
+                }
+                Row::InfiniteStamina => {
+                    self.inf_stamina = !self.inf_stamina;
+                    self.send(Cheat::InfiniteStamina(self.inf_stamina), note);
+                }
+                Row::InfiniteAmmo => {
+                    self.inf_ammo = !self.inf_ammo;
+                    self.send(Cheat::InfiniteAmmo(self.inf_ammo), note);
+                }
+                Row::SuperJump => {
+                    self.super_jump = (self.super_jump + 1) % 4;
+                    self.send(Cheat::SuperJump(self.super_jump), note);
+                }
+                Row::AddCash => self.send(Cheat::AddCash, note),
+                Row::ClearWanted => self.send(Cheat::ClearWanted, note),
+                Row::NeverWanted => {
+                    self.never_wanted = !self.never_wanted;
+                    self.send(Cheat::NeverWanted(self.never_wanted), note);
+                }
+                Row::WantedUp => self.send(Cheat::WantedUp, note),
+                Row::WantedDown => self.send(Cheat::WantedDown, note),
+                Row::UnlockSixStar => {
+                    self.six_star = !self.six_star;
+                    self.send(Cheat::UnlockSixStar(self.six_star), note);
+                }
+                Row::RepairVehicle => self.send(Cheat::RepairVehicle, note),
+                Row::VehicleGodMode => {
+                    self.veh_god = !self.veh_god;
+                    self.send(Cheat::VehicleGodMode(self.veh_god), note);
+                }
+                Row::NoVehicleTracker => {
+                    self.no_tracker = !self.no_tracker;
+                    self.send(Cheat::NoVehicleTracker(self.no_tracker), note);
+                }
+                Row::VehicleBoost => self.send(Cheat::VehicleBoost, note),
+                Row::VehicleJump => self.send(Cheat::VehicleJump, note),
+                Row::FlipVehicle => self.send(Cheat::FlipVehicle, note),
+                Row::DeleteVehicle => self.send(Cheat::DeleteVehicle, note),
+                Row::SpawnVehicle => {
+                    let list = cheats_feed::vehicles();
+                    if let Some(v) = list.get(self.veh_idx) {
+                        self.send(
+                            Cheat::SpawnVehicle {
+                                hash: v.hash,
+                                warp_in: true,
+                            },
+                            note,
+                        );
+                    } else {
+                        *note = "LOAD INTO WORLD OR PRESS REFRESH CATALOGS".to_owned();
+                    }
+                }
+                Row::GiveWeapon => {
+                    let list = cheats_feed::weapons();
+                    if let Some(w) = list.get(self.weap_idx) {
+                        self.send(
+                            Cheat::GiveWeapon {
+                                hash: w.hash,
+                                equip: true,
+                            },
+                            note,
+                        );
+                    } else {
+                        *note = "LOAD INTO WORLD OR PRESS REFRESH CATALOGS".to_owned();
+                    }
+                }
+                Row::NextWeather => self.send(Cheat::NextWeather, note),
+                Row::SetWeather => {
+                    let cat = cheats_feed::weathers();
+                    if let Some(w) = cat.entries.get(self.weather_idx) {
+                        self.send(
+                            Cheat::SetWeather {
+                                index: w.index,
+                                lock: false,
+                            },
+                            note,
+                        );
+                    } else {
+                        *note = "WEATHER CATALOG EMPTY - REFRESH IN WORLD".to_owned();
+                    }
+                }
+                Row::SnowMode => {
+                    self.snow = (self.snow + 1) % 4;
+                    self.send(Cheat::SetSnow(self.snow), note);
+                }
+                Row::CityBlackout => {
+                    self.blackout = !self.blackout;
+                    self.send(Cheat::CityBlackout(self.blackout), note);
+                }
+                Row::FreezeTime => {
+                    self.freeze_time = !self.freeze_time;
+                    self.send(Cheat::FreezeTime(self.freeze_time), note);
+                }
+                Row::SetHour => self.send(Cheat::SetHour(self.hour), note),
+                Row::TimeScale => {
+                    self.time_scale_idx = (self.time_scale_idx + 1) % TIME_SCALES.len();
+                    self.send(
+                        Cheat::SetTimeScale(TIME_SCALES[self.time_scale_idx].1.to_bits()),
+                        note,
+                    );
+                }
+                Row::Gravity => {
+                    self.gravity_idx = (self.gravity_idx + 1) % GRAVITIES.len();
+                    self.send(
+                        Cheat::SetGravity(GRAVITIES[self.gravity_idx].1.to_bits()),
+                        note,
+                    );
+                }
+                Row::RevealMap => {
+                    self.reveal_map = !self.reveal_map;
+                    self.send(Cheat::RevealMap(self.reveal_map), note);
+                }
+                Row::TeleportWaypoint => self.send(Cheat::TeleportWaypoint, note),
+                Row::FreeCam => {
+                    self.free_cam = !self.free_cam;
+                    self.send(Cheat::FreeCam(self.free_cam), note);
+                }
+                Row::TeleportFreeCam => self.send(Cheat::TeleportToFreeCam, note),
+                Row::CameraFov => {
+                    self.fov_idx = (self.fov_idx + 1) % FOVS.len();
+                    let fov = FOVS[self.fov_idx];
+                    cheats_feed::set_camera_fov_override(fov);
+                    *note = if fov <= 0.0 {
+                        "CAMERA FOV: NATIVE".to_owned()
+                    } else {
+                        format!("CAMERA FOV: {fov:.0} DEG")
+                    };
+                }
+                Row::RefreshCatalogs => self.send(Cheat::RefreshCatalogs, note),
+                Row::Back => return true,
+            }
+            false
+        }
+
+        fn row_label_value(&self, row: Row) -> (&'static str, String, bool) {
+            let on_off = |b: bool| (if b { "ON" } else { "OFF" }.to_owned(), b);
+            match row {
+                Row::GodMode => {
+                    let (v, on) = on_off(self.god_mode);
+                    ("PLAYER: GOD MODE", v, on)
+                }
+                Row::Heal => ("PLAYER: HEAL TO FULL", "[ENTER]".to_owned(), false),
+                Row::FortifiedHealth => {
+                    let (v, on) = on_off(self.fortified);
+                    ("PLAYER: FORTIFIED OVERHEALTH", v, on)
+                }
+                Row::Invisible => {
+                    let (v, on) = on_off(self.invisible);
+                    ("PLAYER: INVISIBLE", v, on)
+                }
+                Row::InfiniteStamina => {
+                    let (v, on) = on_off(self.inf_stamina);
+                    ("PLAYER: INFINITE STAMINA", v, on)
+                }
+                Row::InfiniteAmmo => {
+                    let (v, on) = on_off(self.inf_ammo);
+                    ("PLAYER: INFINITE AMMO", v, on)
+                }
+                Row::SuperJump => (
+                    "PLAYER: SUPER JUMP",
+                    SUPER_JUMP_NAMES[self.super_jump as usize].to_owned(),
+                    self.super_jump != 0,
+                ),
+                Row::AddCash => ("PLAYER: ADD CASH", "[ENTER]".to_owned(), false),
+                Row::ClearWanted => ("WANTED: CLEAR WANTED", "[ENTER]".to_owned(), false),
+                Row::NeverWanted => {
+                    let (v, on) = on_off(self.never_wanted);
+                    ("WANTED: NEVER WANTED", v, on)
+                }
+                Row::WantedUp => ("WANTED: ADD +1 STAR", "[ENTER]".to_owned(), false),
+                Row::WantedDown => ("WANTED: REMOVE -1 STAR", "[ENTER]".to_owned(), false),
+                Row::UnlockSixStar => {
+                    let (v, on) = on_off(self.six_star);
+                    ("WANTED: UNLOCK 6-STAR MAX", v, on)
+                }
+                Row::RepairVehicle => ("VEHICLE: REPAIR", "[ENTER]".to_owned(), false),
+                Row::VehicleGodMode => {
+                    let (v, on) = on_off(self.veh_god);
+                    ("VEHICLE: GOD MODE", v, on)
+                }
+                Row::NoVehicleTracker => {
+                    let (v, on) = on_off(self.no_tracker);
+                    ("VEHICLE: NO GPS TRACKER", v, on)
+                }
+                Row::VehicleBoost => ("VEHICLE: ROCKET BOOST", "[ENTER]".to_owned(), false),
+                Row::VehicleJump => ("VEHICLE: HOP / JUMP", "[ENTER]".to_owned(), false),
+                Row::FlipVehicle => ("VEHICLE: FLIP UPRIGHT", "[ENTER]".to_owned(), false),
+                Row::DeleteVehicle => ("VEHICLE: DELETE", "[ENTER]".to_owned(), false),
+                Row::SpawnVehicle => {
+                    let list = cheats_feed::vehicles();
+                    let v = list
+                        .get(self.veh_idx)
+                        .map(|e| {
+                            let label: String = e.display_label().chars().take(20).collect();
+                            format!("< {label} >")
+                        })
+                        .unwrap_or_else(|| "(ENTER WORLD)".to_owned());
+                    ("SPAWN VEHICLE (WARP IN)", v, !list.is_empty())
+                }
+                Row::GiveWeapon => {
+                    let list = cheats_feed::weapons();
+                    let v = list
+                        .get(self.weap_idx)
+                        .map(|e| {
+                            let label: String = e.name.chars().take(20).collect();
+                            format!("< {label} >")
+                        })
+                        .unwrap_or_else(|| "(ENTER WORLD)".to_owned());
+                    ("GIVE WEAPON (EQUIP)", v, !list.is_empty())
+                }
+                Row::NextWeather => ("WORLD: NEXT WEATHER", "[ENTER]".to_owned(), false),
+                Row::SetWeather => {
+                    let cat = cheats_feed::weathers();
+                    let v = cat
+                        .entries
+                        .get(self.weather_idx)
+                        .map(|e| {
+                            let label: String = e.name.chars().take(18).collect();
+                            format!("< {label} >")
+                        })
+                        .unwrap_or_else(|| "(ENTER WORLD)".to_owned());
+                    ("WORLD: SET WEATHER", v, !cat.entries.is_empty())
+                }
+                Row::SnowMode => (
+                    "WORLD: SNOW MODE",
+                    SNOW_NAMES[self.snow as usize].to_owned(),
+                    self.snow != 0,
+                ),
+                Row::CityBlackout => {
+                    let (v, on) = on_off(self.blackout);
+                    ("WORLD: CITY BLACKOUT", v, on)
+                }
+                Row::FreezeTime => {
+                    let (v, on) = on_off(self.freeze_time);
+                    ("WORLD: FREEZE CLOCK", v, on)
+                }
+                Row::SetHour => (
+                    "WORLD: SET CLOCK HOUR",
+                    format!("< {:02}:00 >", self.hour),
+                    false,
+                ),
+                Row::TimeScale => (
+                    "WORLD: TIME SCALE",
+                    TIME_SCALES[self.time_scale_idx].0.to_owned(),
+                    self.time_scale_idx != 0,
+                ),
+                Row::Gravity => (
+                    "WORLD: GRAVITY",
+                    GRAVITIES[self.gravity_idx].0.to_owned(),
+                    self.gravity_idx != 0,
+                ),
+                Row::RevealMap => {
+                    let (v, on) = on_off(self.reveal_map);
+                    ("WORLD: REVEAL FULL MAP", v, on)
+                }
+                Row::TeleportWaypoint => ("TELEPORT: TO WAYPOINT", "[ENTER]".to_owned(), false),
+                Row::FreeCam => {
+                    let (v, on) = on_off(self.free_cam);
+                    ("CAMERA: FREE-CAM", v, on)
+                }
+                Row::TeleportFreeCam => ("CAMERA: TELEPORT TO CAM", "[ENTER]".to_owned(), false),
+                Row::CameraFov => {
+                    let fov = FOVS[self.fov_idx];
+                    let v = if fov <= 0.0 {
+                        "NATIVE".to_owned()
+                    } else {
+                        format!("{fov:.0} DEG")
+                    };
+                    ("CAMERA: LIVE FOV", v, fov > 0.0)
+                }
+                Row::RefreshCatalogs => ("CATALOGS: REFRESH LISTS", "[ENTER]".to_owned(), false),
+                Row::Back => ("BACK TO SETTINGS  [F1]", String::new(), false),
+            }
+        }
+
+        #[allow(clippy::too_many_arguments)]
+        pub(super) fn render(
+            &self,
+            c: &mut Canvas,
+            width: u32,
+            height: u32,
+            pct: u32,
+            border: u32,
+            _bar_h: u32,
+            pad_x: i32,
+            shadow: i32,
+            hdr_y: i32,
+            div1_y: u32,
+            row_h: i32,
+            f_row: i32,
+            footer_y: u32,
+            f_foot: i32,
+            note: &str,
+            format: DXGI_FORMAT,
+            pitch: usize,
+        ) -> Option<Vec<u8>> {
+            c.text(
+                pad_x,
+                hdr_y,
+                "DEKUBI X  MOD MENU / CHEATS",
+                "Segoe UI",
+                s(17, pct) as i32,
+                true,
+                theme::CYAN,
+                shadow,
+            );
+            c.text_right(
+                width as i32 - pad_x,
+                hdr_y + s(3, pct) as i32,
+                "F5: CLOSE  F1: SETTINGS",
+                "Consolas",
+                s(11, pct) as i32,
+                false,
+                theme::MUTED,
+                shadow,
+            );
+            c.text(
+                pad_x,
+                hdr_y + s(23, pct) as i32,
+                "UP/DOWN PICK   LEFT/RIGHT CYCLE   ENTER APPLY   ESC CLOSE",
+                "Consolas",
+                s(11, pct) as i32,
+                false,
+                theme::MUTED,
+                shadow,
+            );
+            c.fill_rect(
+                pad_x as u32,
+                div1_y,
+                width.saturating_sub(pad_x as u32),
+                div1_y + border,
+                theme::DIVIDER,
+            );
+
+            let total = ALL_ROWS.len();
+            let first = self
+                .at
+                .saturating_sub(ROWS / 2)
+                .min(total.saturating_sub(ROWS));
+            let mut y = (div1_y + s(8, pct)) as i32;
+            for idx in first..(first + ROWS).min(total) {
+                let row = ALL_ROWS[idx];
+                let selected = idx == self.at;
+                if selected {
+                    let ry0 = (y - s(2, pct) as i32).max(0) as u32;
+                    let ry1 = (y + row_h - s(3, pct) as i32).max(0) as u32;
+                    c.fill_rect(
+                        s(10, pct),
+                        ry0,
+                        width.saturating_sub(s(10, pct)),
+                        ry1,
+                        theme::ROW_HI,
+                    );
+                    c.fill_rect(s(10, pct), ry0, s(13, pct), ry1, theme::CYAN);
+                }
+                let (label, val, active) = self.row_label_value(row);
+                let label_col = if matches!(row, Row::Back) {
+                    theme::PINK
+                } else if selected {
+                    theme::TEXT
+                } else {
+                    theme::LABEL
+                };
+                c.text(
+                    s(22, pct) as i32,
+                    y,
+                    label,
+                    "Consolas",
+                    f_row,
+                    selected,
+                    label_col,
+                    shadow,
+                );
+                if !val.is_empty() {
+                    let val_col = if active {
+                        theme::CYAN
+                    } else if selected {
+                        theme::TEXT
+                    } else {
+                        theme::MUTED
+                    };
+                    c.text_right(
+                        width as i32 - pad_x,
+                        y,
+                        &val,
+                        "Consolas",
+                        f_row,
+                        active || selected,
+                        val_col,
+                        shadow,
+                    );
+                }
+                y += row_h;
+            }
+
+            c.fill_rect(
+                pad_x as u32,
+                footer_y,
+                width.saturating_sub(pad_x as u32),
+                footer_y + border,
+                theme::DIVIDER,
+            );
+            let mut fy = (footer_y + s(7, pct)) as i32;
+            let live_status = self
+                .last_cheat
+                .and_then(cheats_feed::last_cheat_outcome)
+                .map(|(o, m)| {
+                    let tag = match o {
+                        Outcome::Applied => "APPLIED",
+                        Outcome::Waiting => "WAITING",
+                        Outcome::Refused => "REFUSED",
+                    };
+                    format!("{tag}: {}", m.to_ascii_uppercase())
+                });
+            let fallback = if note.is_empty() {
+                "READY: STORY-MODE CHEATS RUN NATIVELY ON THE GAME THREAD."
+            } else {
+                note
+            };
+            let status_line = live_status
+                .as_deref()
+                .filter(|s| !s.is_empty())
+                .unwrap_or(fallback);
+            let status_col = if status_line.starts_with("REFUSED") {
+                theme::AMBER
+            } else {
+                theme::CYAN
+            };
+            let trimmed: String = status_line.chars().take(62).collect();
+            c.text(
+                pad_x, fy, &trimmed, "Consolas", f_foot, false, status_col, shadow,
+            );
+            fy += s(15, pct) as i32;
+            let veh_n = cheats_feed::vehicles().len();
+            let weap_n = cheats_feed::weapons().len();
+            let cam = if cheats_feed::camera_hooked() {
+                "CAM HOOK: ON"
+            } else {
+                "CAM HOOK: OFF"
+            };
+            let counts = format!("CATALOGS: {veh_n} VEHICLES  {weap_n} WEAPONS   {cam}");
+            c.text(
+                pad_x,
+                fy,
+                &counts,
+                "Consolas",
+                f_foot,
+                false,
+                theme::MUTED,
+                shadow,
+            );
+            let _ = height;
+            c.pack(format, pitch)
         }
     }
 }

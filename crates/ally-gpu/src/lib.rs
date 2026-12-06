@@ -31,6 +31,7 @@ mod capture;
 mod cardmem;
 #[cfg(windows)]
 mod cardmeter;
+pub mod cheats_feed;
 #[cfg(windows)]
 mod compose;
 pub mod console;

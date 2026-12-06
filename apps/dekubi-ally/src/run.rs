@@ -968,6 +968,16 @@ pub fn run(
                 ally_recomp::mem::Callbacks::default(),
             )
         };
+        // Native Cheats / Mod Menu task-queue & camera hooks
+        // (`DEKUBI_TITLE_QUEUE_HOOK`, `DEKUBI_CAMERA_HOOK`, on unless `0`;
+        // ported from ReVIctory, GPL-3.0-or-later).
+        let q_hook: extern "system" fn(i32, usize) = ally_hle::title_queue_hook;
+        // SAFETY: the image stays mapped and nothing of it has run yet; hook does not unwind.
+        unsafe { ally_loader::queue_hook::apply_asked(image.base(), size, q_hook as usize) };
+        let c_hook: extern "system" fn(*mut u8, usize, usize) = ally_hle::title_camera_hook;
+        // SAFETY: same as above; per-frame camera viewport hook for live FOV & Free-Cam.
+        unsafe { ally_loader::camera_hook::apply_asked(image.base(), size, c_hook as usize) };
+        ally_hle::sync_camera_hook_state();
     }
     if !execute {
         println!("not executing (pass --execute to start the title)");

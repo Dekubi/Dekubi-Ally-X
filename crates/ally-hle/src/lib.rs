@@ -32,6 +32,36 @@ macro_rules! assert_layout {
 
 mod host;
 mod image_watch;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod title_cheats;
+
+/// What the title's task-queue function calls first (`ally_loader::queue_hook`).
+/// Must not unwind.
+#[cfg(windows)]
+pub extern "system" fn title_queue_hook(phase: i32, closure: usize) {
+    #[cfg(target_arch = "x86_64")]
+    title_cheats::queue_point(phase, closure);
+    #[cfg(not(target_arch = "x86_64"))]
+    let _ = (phase, closure);
+}
+
+/// What the title's per-frame camera viewport builder calls first
+/// (`ally_loader::camera_hook`): live FOV override and Free-Cam. Must not unwind.
+#[cfg(windows)]
+pub extern "system" fn title_camera_hook(cam_frame: *mut u8, cam_mgr: usize, viewport: usize) {
+    #[cfg(target_arch = "x86_64")]
+    title_cheats::camera_point(cam_frame, cam_mgr, viewport);
+    #[cfg(not(target_arch = "x86_64"))]
+    let _ = (cam_frame, cam_mgr, viewport);
+}
+
+/// Publishes the live camera hook install status to the overlay feed after
+/// `ally_loader::camera_hook::apply_asked` runs.
+#[cfg(windows)]
+pub fn sync_camera_hook_state() {
+    #[cfg(target_arch = "x86_64")]
+    title_cheats::sync_camera_hook_state();
+}
 #[cfg(windows)]
 pub use ally_gpu::cpu_mirror_files;
 #[cfg(windows)]
