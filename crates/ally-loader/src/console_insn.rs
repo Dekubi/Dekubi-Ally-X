@@ -83,7 +83,7 @@ fn patches_clzero() -> bool {
 }
 
 /// `jmp rel32` at `at` to `to`, if it reaches.
-pub(crate) fn jump(at: usize, to: usize) -> Option<[u8; 5]> {
+pub fn jump(at: usize, to: usize) -> Option<[u8; 5]> {
     let rel = i32::try_from(to as i64 - (at as i64 + 5)).ok()?;
     let [a, b, c, d] = rel.to_le_bytes();
     Some([0xe9, a, b, c, d])
@@ -257,7 +257,7 @@ unsafe fn patch_sse4a(at: usize, code: &[u8], what: ConsoleOnly) -> bool {
 /// suite exposed this: a test that patched one page first left the one region too far away from
 /// another test's page, so its loop was emulated but never replaced (`a jump` saw 0x0f).
 static STUBS: std::sync::Mutex<Vec<(usize, usize)>> = std::sync::Mutex::new(Vec::new());
-pub(crate) const STUBS_LEN: usize = 64 << 10;
+pub const STUBS_LEN: usize = 64 << 10;
 
 /// Writes the stub `body` builds for its address into a [`STUBS`] region within reach of a
 /// `jmp rel32` at `at` (a new region when none is): where it is. (Used for [`sse4a_stub`]s;
@@ -291,7 +291,7 @@ fn put_stub(at: usize, body: impl FnOnce(usize) -> Option<Vec<u8>>) -> Option<us
 }
 
 /// Memory for code within reach of a `jmp rel32` at `at`.
-pub(crate) fn near(at: usize) -> Option<usize> {
+pub fn near(at: usize) -> Option<usize> {
     use windows_sys::Win32::System::Memory::{
         MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READWRITE, VirtualAlloc,
     };

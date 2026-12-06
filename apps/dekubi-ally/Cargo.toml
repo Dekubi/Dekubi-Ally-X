@@ -19,6 +19,7 @@ ally-hle.workspace = true
 ally-gpu.workspace = true
 ally-shader = { workspace = true, features = ["host"] }
 ally-game.workspace = true
+ally-recomp.workspace = true
 ally-formats.workspace = true
 anyhow.workspace = true
 blake3.workspace = true

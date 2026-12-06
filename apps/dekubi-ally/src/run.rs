@@ -956,6 +956,18 @@ pub fn run(
         let size = image.info().size_of_image as usize;
         // SAFETY: the image stays mapped and nothing of it has run yet.
         unsafe { ally_loader::range_allocator::apply(image.base(), size) };
+        // Surgical Rust recomps of hot title functions (`DEKUBI_RECOMP=1`,
+        // ported from ReVIctory 52ed5a1 + 22c60db, GPL-3.0-or-later).
+        // SAFETY: the image stays mapped and nothing of it has run yet.
+        let _ = unsafe {
+            ally_recomp::apply_asked(
+                image.base(),
+                size,
+                0,
+                0,
+                ally_recomp::mem::Callbacks::default(),
+            )
+        };
     }
     if !execute {
         println!("not executing (pass --execute to start the title)");
@@ -1018,6 +1030,8 @@ pub fn run(
         .join()
         .map_err(|_| anyhow::anyhow!("title main thread panicked"))??;
     println!("title exited with {code}");
+    #[cfg(windows)]
+    ally_recomp::log_summary();
     #[cfg(windows)]
     ally_hle::heap_hooks::write_trace();
     Ok(())

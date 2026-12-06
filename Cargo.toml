@@ -22,6 +22,7 @@ ally-shader = { path = "crates/ally-shader" }
 ally-formats = { path = "crates/ally-formats" }
 ally-pipeline = { path = "crates/ally-pipeline" }
 ally-game = { path = "crates/ally-game" }
+ally-recomp = { path = "crates/ally-recomp" }
 
 # External crates
 anyhow = "1.0.104"

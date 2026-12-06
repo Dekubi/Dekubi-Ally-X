@@ -112,6 +112,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ally-recomp"
+version = "0.1.41"
+dependencies = [
+ "ally-loader",
+ "tracing",
+ "windows-sys",
+]
+
+[[package]]
 name = "ally-shader"
 version = "0.1.41"
 dependencies = [
@@ -297,6 +306,7 @@ dependencies = [
  "ally-hle",
  "ally-loader",
  "ally-pe",
+ "ally-recomp",
  "ally-shader",
  "anyhow",
  "blake3",

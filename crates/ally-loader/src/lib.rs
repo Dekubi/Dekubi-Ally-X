@@ -24,7 +24,7 @@
 #[cfg(windows)]
 pub mod callhook;
 #[cfg(windows)]
-mod console_insn;
+pub mod console_insn;
 #[cfg(windows)]
 mod crash;
 #[cfg(windows)]
@@ -48,7 +48,7 @@ mod threads;
 #[cfg(windows)]
 mod thunks;
 #[cfg(windows)]
-mod tls;
+pub mod tls;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
