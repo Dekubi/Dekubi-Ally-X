@@ -19388,7 +19388,10 @@ impl Host {
         // if there is one (both must be views a shader can read).
         let planes = match (base_view, over) {
             (Some(base_fmt), Some(over)) => Some((base_fmt, Some(over))),
-            (Some(base_fmt), None) if !placement[0].is_whole(desc.Width, desc.Height) => {
+            (Some(base_fmt), None)
+                if !placement[0].is_whole(desc.Width, desc.Height)
+                    || crate::compose::renodx_active() =>
+            {
                 Some((base_fmt, None))
             }
             _ => None,

@@ -237,6 +237,11 @@ fn adapters() -> &'static [(&'static str, &'static str)] {
 const ON_UNSET: &[(&str, &str)] = &[("1", "ON"), ("", "OFF")];
 const UNSET_ON: &[(&str, &str)] = &[("", "OFF"), ("1", "ON")];
 const STAGES: &[(&str, &str)] = &[("2", "2"), ("1", "1"), ("0", "0 OFF")];
+const ABOUT_RENODX: [&str; 3] = [
+    "NATIVE RENODX HDR/SDR TONEMAPPING IN THE PRESENT PASS.",
+    "RUNS BEFORE UI BLENDING: ZERO RESHADE OR FG CONFLICT.",
+    "APPLIES LIVE AND SAVES WITHOUT RESTARTING.",
+];
 const ABOUT_SHADOW_LIFT: [&str; 3] = [
     "BRIGHTENS DARK SCENE PIXELS BEFORE THE INTERFACE.",
     "0% IS OFF, 100% IS THE MAXIMUM GRAY LIFT.",
@@ -276,6 +281,12 @@ const ITEMS: &[Item] = &[
     Item { var: "DEKUBI_DLSS_PRESET", label: "DLSS MODEL", values: &[("", "DEFAULT"), ("auto", "AUTO (BY MODE)"), ("k", "K"), ("j", "J"), ("m", "M"), ("l", "L")], live: false },
     Item { var: "DEKUBI_AMBIENT", label: "LIGHT ESTIMATE", values: &[("0.8", "0.8"), ("1", "1"), ("0.5", "0.5"), ("", "OFF")], live: false },
     Item { var: "DEKUBI_SHADOW_LIFT", label: "GRAY SHADOW LIFT", values: &[("0", "0% (OFF)"), ("0.03", "10%"), ("0.06", "20%"), ("0.09", "30%"), ("0.12", "40%"), ("0.15", "50%"), ("0.18", "60%"), ("0.21", "70%"), ("0.24", "80%"), ("0.27", "90%"), ("0.3", "100% (MAX)")], live: true },
+    Item { var: "DEKUBI_RENODX", label: "RENODX TONEMAPPING", values: &[("0", "OFF"), ("1", "RENODRT"), ("2", "GRADE ONLY")], live: true },
+    Item { var: "DEKUBI_RENODX_EXPOSURE", label: "RENODX EXPOSURE", values: &[("-0.4", "-0.4 EV"), ("-0.2", "-0.2 EV"), ("0", "0.0 EV"), ("0.2", "+0.2 EV"), ("0.4", "+0.4 EV")], live: true },
+    Item { var: "DEKUBI_RENODX_CONTRAST", label: "RENODX CONTRAST", values: &[("0.85", "85%"), ("0.95", "95%"), ("1", "100%"), ("1.1", "110%"), ("1.2", "120%")], live: true },
+    Item { var: "DEKUBI_RENODX_SATURATION", label: "RENODX SATURATION", values: &[("0.8", "80%"), ("0.9", "90%"), ("1", "100%"), ("1.1", "110%"), ("1.2", "120%"), ("1.3", "130%")], live: true },
+    Item { var: "DEKUBI_RENODX_GAMMA", label: "RENODX GAMMA", values: &[("2.2", "2.2 (RECOMMENDED)"), ("srgb", "SRGB")], live: true },
+    Item { var: "DEKUBI_RENODX_PEAK_NITS", label: "RENODX PEAK NITS", values: &[("203", "SDR (203)"), ("400", "400 NITS"), ("600", "600 NITS"), ("800", "800 NITS"), ("1000", "1000 NITS")], live: true },
     Item { var: "DEKUBI_PROBE_NEUTRAL", label: "NEUTRAL PROBE LIGHT", values: &[("0.3", "ON"), ("0", "OFF")], live: false },
     Item { var: "DEKUBI_AMBIENT_SPECULAR", label: "REFLECTION ESTIMATE", values: ON_UNSET, live: false },
     Item { var: "DEKUBI_AMBIENT_AIR", label: "FOG CAP", values: &[("1", "1"), ("1.5", "1.5"), ("2", "2"), ("", "NONE")], live: false },
@@ -523,6 +534,7 @@ fn about_item(var: &str) -> [&'static str; 3] {
         FORCE_MFG => ABOUT_FORCE_MFG,
         "DEKUBI_REFLEX" => ABOUT_REFLEX,
         "DEKUBI_SHADOW_LIFT" => ABOUT_SHADOW_LIFT,
+        v if v.starts_with("DEKUBI_RENODX") => ABOUT_RENODX,
         _ => [""; 3],
     }
 }
@@ -690,8 +702,17 @@ fn fps_line() -> Option<String> {
 }
 
 fn index_of(item: &Item, value: &str) -> Option<usize> {
-    if item.var == "DEKUBI_SHADOW_LIFT" && value.is_empty() {
-        return Some(0);
+    if value.is_empty() {
+        return match item.var {
+            "DEKUBI_SHADOW_LIFT"
+            | "DEKUBI_RENODX"
+            | "DEKUBI_RENODX_GAMMA"
+            | "DEKUBI_RENODX_PEAK_NITS" => Some(0),
+            "DEKUBI_RENODX_EXPOSURE" | "DEKUBI_RENODX_CONTRAST" | "DEKUBI_RENODX_SATURATION" => {
+                Some(2)
+            }
+            _ => item.values().iter().position(|(v, _)| *v == value),
+        };
     }
     item.values().iter().position(|(v, _)| *v == value)
 }
@@ -1397,7 +1418,8 @@ impl Menu {
                 );
 
                 let val_col = match shown.as_str() {
-                    "ON" | "ON + BOOST" | "2X" | "3X" | "4X" | "5X" | "6X (MOST)" => theme::MINT,
+                    "ON" | "ON + BOOST" | "RENODRT" | "GRADE ONLY" | "2X" | "3X" | "4X" | "5X"
+                    | "6X (MOST)" => theme::MINT,
                     "OFF" | "0% (OFF)" | "NOT SET" => theme::MUTED,
                     "DLSS"
                     | "QUALITY"
@@ -1692,6 +1714,7 @@ impl Menu {
         match var {
             "DEKUBI_MENU_FRAMEGEN" => crate::streamline::set_framegen(value.parse().unwrap_or(0)),
             "DEKUBI_REFLEX" => crate::streamline::set_reflex_mode(value),
+            v if v.starts_with("DEKUBI_RENODX") => crate::compose::refresh_renodx(),
             "DEKUBI_FPS_LINE" => fps_line_on().store(value != "0", Ordering::Relaxed),
             "DEKUBI_PANEL" => super::panel::shown().store(value == "1", Ordering::Relaxed),
             "DEKUBI_ADVISOR" => {

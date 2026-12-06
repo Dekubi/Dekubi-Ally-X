@@ -57,12 +57,112 @@ impl Placement {
     }
 }
 
+/// Native RenoDX HDR/SDR tonemapping & color-grading parameters (MIT math
+/// ported from `clshortfuse/renodx`, applied in the D3D12 present pass before
+/// UI blending — zero ReShade hooks, zero Streamline FG conflict).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct RenoDxConfig {
+    /// 0 = off (bit-identical pass-through), 1 = RenoDRT, 2 = Grade only.
+    pub mode: u32,
+    /// Exposure in EV (`-1.0..=1.0`, default `0.0`).
+    pub exposure: f32,
+    /// Weber-Fechner luminance contrast (`0.5..=1.5`, default `1.0`).
+    pub contrast: f32,
+    /// Saturation (`0.0..=2.0`, default `1.0`).
+    pub saturation: f32,
+    /// Highlights shaping (`0.5..=1.5`, default `1.0`).
+    pub highlights: f32,
+    /// Shadows shaping (`0.5..=1.5`, default `1.0`).
+    pub shadows: f32,
+    /// Peak-to-paper-white ratio (`peak_nits / 203.0`, clamped `0.5..=10.0`).
+    pub peak_ratio: f32,
+    /// 1 = 2.2 display gamma decode (corrects sRGB-encoded gamma mismatch), 0 = sRGB.
+    pub gamma_22: u32,
+}
+
+impl Default for RenoDxConfig {
+    fn default() -> Self {
+        Self {
+            mode: 0,
+            exposure: 0.0,
+            contrast: 1.0,
+            saturation: 1.0,
+            highlights: 1.0,
+            shadows: 1.0,
+            peak_ratio: 1.0,
+            gamma_22: 1,
+        }
+    }
+}
+
+impl RenoDxConfig {
+    fn parse_f32(name: &str, default: f32, min: f32, max: f32) -> f32 {
+        std::env::var(name)
+            .ok()
+            .and_then(|s| s.trim().parse::<f32>().ok())
+            .filter(|v| v.is_finite())
+            .unwrap_or(default)
+            .clamp(min, max)
+    }
+
+    pub(crate) fn from_env() -> Self {
+        let mode = match std::env::var("DEKUBI_RENODX")
+            .ok()
+            .map(|s| s.trim().to_ascii_lowercase())
+            .as_deref()
+        {
+            Some("1" | "renodrt" | "on") => 1,
+            Some("2" | "grade") => 2,
+            _ => 0,
+        };
+        let peak_nits = Self::parse_f32("DEKUBI_RENODX_PEAK_NITS", 203.0, 100.0, 2000.0);
+        let gamma_22 = match std::env::var("DEKUBI_RENODX_GAMMA")
+            .ok()
+            .map(|s| s.trim().to_ascii_lowercase())
+            .as_deref()
+        {
+            Some("srgb" | "0") => 0,
+            _ => 1,
+        };
+        Self {
+            mode,
+            exposure: Self::parse_f32("DEKUBI_RENODX_EXPOSURE", 0.0, -1.0, 1.0),
+            contrast: Self::parse_f32("DEKUBI_RENODX_CONTRAST", 1.0, 0.5, 1.5),
+            saturation: Self::parse_f32("DEKUBI_RENODX_SATURATION", 1.0, 0.0, 2.0),
+            highlights: Self::parse_f32("DEKUBI_RENODX_HIGHLIGHTS", 1.0, 0.5, 1.5),
+            shadows: Self::parse_f32("DEKUBI_RENODX_SHADOWS", 1.0, 0.5, 1.5),
+            peak_ratio: (peak_nits / 203.0).clamp(0.5, 10.0),
+            gamma_22,
+        }
+    }
+}
+
+static RENODX_CACHE: std::sync::Mutex<Option<RenoDxConfig>> = std::sync::Mutex::new(None);
+
+/// Cached RenoDX config (no per-frame env allocations; refreshed live when F1
+/// edits any `DEKUBI_RENODX*` setting).
+pub(crate) fn renodx_config() -> RenoDxConfig {
+    let mut guard = RENODX_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    *guard.get_or_insert_with(RenoDxConfig::from_env)
+}
+
+/// Whether native RenoDX tonemapping/grading is active in the present pass.
+pub(crate) fn renodx_active() -> bool {
+    renodx_config().mode != 0
+}
+
+/// Reloads the cached RenoDX config after a live F1 menu edit.
+pub(crate) fn refresh_renodx() {
+    let cfg = RenoDxConfig::from_env();
+    *RENODX_CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some(cfg);
+}
+
 /// Root constants: each plane's source and place (8 each), whether there
-/// is a second plane, then the shadow lift.
-const CONSTANTS: u32 = 18;
+/// is a second plane, shadow lift, and 8 RenoDX tonemapping/grading dwords.
+const CONSTANTS: u32 = 26;
 
 const SOURCE: &str = r#"
-#define RS "RootConstants(num32BitConstants=18, b0, visibility=SHADER_VISIBILITY_PIXEL), DescriptorTable(SRV(t0, numDescriptors=2), visibility=SHADER_VISIBILITY_PIXEL), StaticSampler(s0, filter=FILTER_MIN_MAG_MIP_LINEAR, addressU=TEXTURE_ADDRESS_CLAMP, addressV=TEXTURE_ADDRESS_CLAMP)"
+#define RS "RootConstants(num32BitConstants=26, b0, visibility=SHADER_VISIBILITY_PIXEL), DescriptorTable(SRV(t0, numDescriptors=2), visibility=SHADER_VISIBILITY_PIXEL), StaticSampler(s0, filter=FILTER_MIN_MAG_MIP_LINEAR, addressU=TEXTURE_ADDRESS_CLAMP, addressV=TEXTURE_ADDRESS_CLAMP)"
 Texture2D<float4> scene : register(t0);
 Texture2D<float4> over : register(t1);
 SamplerState smooth_ : register(s0);
@@ -70,6 +170,10 @@ cbuffer Planes : register(b0) {
     float4 scene_source; float4 scene_place;
     float4 over_source; float4 over_place;
     uint has_over; float shadow_lift;
+    uint renodx_mode; float renodx_exposure;
+    float renodx_contrast; float renodx_saturation;
+    float renodx_highlights; float renodx_shadows;
+    float renodx_peak_ratio; uint renodx_gamma_22;
 };
 struct V { float4 at : SV_Position; float2 uv : TEXCOORD0; };
 [RootSignature(RS)]
@@ -108,8 +212,47 @@ float clean1(float x) {
 float3 clean(float3 x) {
     return float3(clean1(x.r), clean1(x.g), clean1(x.b));
 }
+float3 srgb_to_linear(float3 c) {
+    float3 a = max(c, 0.0);
+    return (a <= 0.04045) ? (a / 12.92) : pow((a + 0.055) / 1.055, 2.4);
+}
+float3 linear_to_srgb(float3 c) {
+    float3 a = max(c, 0.0);
+    return (a <= 0.0031308) ? (a * 12.92) : (1.055 * pow(a, 1.0 / 2.4) - 0.055);
+}
+// Native RenoDX linear color-grading + RenoDRT highlight roll-off (MIT,
+// clshortfuse/renodx). Runs in linear BT.709 before HUD blending.
+float3 renodx_apply(float3 display_rgb) {
+    float3 c = renodx_gamma_22 != 0u ? pow(max(display_rgb, 0.0), 2.2) : srgb_to_linear(display_rgb);
+    c *= exp2(renodx_exposure);
+    const float3 luma_w = float3(0.2126, 0.7152, 0.0722);
+    float y = max(dot(c, luma_w), 1e-6);
+    // Weber-Fechner luminance contrast around 0.18 mid-gray.
+    float y_c = pow(y / 0.18, renodx_contrast) * 0.18;
+    // Highlights (> 0.18) and shadows (< 0.18) luminance shaping.
+    float y_h = (y_c > 0.18) ? (0.18 + (y_c - 0.18) * renodx_highlights) : y_c;
+    float y_s = (y_h < 0.18) ? (0.18 * pow(max(y_h / 0.18, 0.0), 2.0 - renodx_shadows)) : y_h;
+    c *= (y_s / y);
+    float y_sat = dot(c, luma_w);
+    c = max(lerp(y_sat.xxx, c, renodx_saturation), 0.0);
+    if (renodx_mode == 1u) {
+        // RenoDRT smooth Reinhard highlight compression with peak headroom.
+        float peak = max(renodx_peak_ratio, 0.5);
+        float y_in = max(dot(c, luma_w), 1e-6);
+        float y_tm = (y_in * (1.0 + y_in / (peak * peak * 16.0))) / (1.0 + y_in / peak);
+        float scale = y_tm / y_in;
+        float3 tm = c * scale;
+        // Subtle highlight desaturation (RenoDRT blowout protection).
+        float dechroma = saturate(y_in / (peak * 2.5)) * 0.25;
+        c = lerp(tm, y_tm.xxx, dechroma);
+    }
+    return linear_to_srgb(c);
+}
 float4 ps(V v) : SV_Target {
     float4 s = plane(scene, scene_source, scene_place, v.uv);
+    if (renodx_mode != 0u) {
+        s.rgb = renodx_apply(s.rgb);
+    }
     // Preserve bright and saturated highlights. The overlay is blended only
     // afterwards, so opaque phone/interface pixels retain their own colour.
     float dark = saturate(1.0 - 2.0 * max(s.r, max(s.g, s.b)));
@@ -265,6 +408,15 @@ impl Composer {
         }
         constants[16] = u32::from(overlay.is_some());
         constants[17] = shadow_lift().to_bits();
+        let rdx = renodx_config();
+        constants[18] = rdx.mode;
+        constants[19] = rdx.exposure.to_bits();
+        constants[20] = rdx.contrast.to_bits();
+        constants[21] = rdx.saturation.to_bits();
+        constants[22] = rdx.highlights.to_bits();
+        constants[23] = rdx.shadows.to_bits();
+        constants[24] = rdx.peak_ratio.to_bits();
+        constants[25] = rdx.gamma_22;
         while self.views.len() <= slot {
             let heap = unsafe {
                 host.device
@@ -911,5 +1063,16 @@ mod placement_tests {
             dest: Some([0.25, 0.0, 0.75, 1.0]),
         };
         assert_eq!(placed.uv(8, 8), [0.0, 0.0, 1.0, 1.0, 0.25, 0.0, 0.75, 1.0]);
+    }
+
+    #[test]
+    fn renodx_default_is_off_and_neutral() {
+        let cfg = super::RenoDxConfig::default();
+        assert_eq!(cfg.mode, 0);
+        assert_eq!(cfg.exposure, 0.0);
+        assert_eq!(cfg.contrast, 1.0);
+        assert_eq!(cfg.saturation, 1.0);
+        assert_eq!(cfg.peak_ratio, 1.0);
+        assert_eq!(cfg.gamma_22, 1);
     }
 }
