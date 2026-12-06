@@ -7,18 +7,19 @@
 # licence (saved beside it: read it); this repository does not carry it. The package and the DLL are checked
 # against the SHA-256 of the copies this fork was tested with, and the DLL against Microsoft's signature.
 param(
-    [string]$Version = '1.614.1',
+    [string]$Version = '1.620.2',
     [string]$To = ''
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 $dir = if ($To) { $To } else { Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..')).Path 'target\release\D3D12' }
-# The SHA-256 of the copies tested: D3D12Core.dll 1.614.1.0 first, since launchers take the first hash after
+# The SHA-256 of the copies tested: D3D12Core.dll 1.620.2.0 first, since launchers take the first hash after
 # that name as the DLL's (VILauncher's "Fix and verify" took the package's and then refused every package).
-$core = '8A23D826B25B4329522FF451CB52B7F2B34D7F2913CFEB878371CE8BD765FE2D'
-# The package it comes in, Microsoft.Direct3D.D3D12 1.614.1.
-$package = '9880AA91602DD51DD6CF7911A2BCA7A2323513B15338573CDE014B3356EEAFF2'
+# Agility SDK 1.620.2 enables D3D12 tight texture alignment tier=1 (SM 6.9) automatically.
+$core = '70A6D47D335B4A15180544C01A35B84474522A369DC582D85FE057313A3AEAA0'
+# The package it comes in, Microsoft.Direct3D.D3D12 1.620.2.
+$package = '70489669C2BBEAF318B62D72B0AC3E753D521387BFC848C9763791C4E920BFCC'
 $url = "https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.d3d12/$Version/microsoft.direct3d.d3d12.$Version.nupkg"
 
 $target = Join-Path $dir 'D3D12Core.dll'

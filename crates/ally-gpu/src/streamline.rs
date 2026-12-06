@@ -3301,9 +3301,25 @@ pub(crate) fn present_begins(frame: u64, planes: Planes<'_>, video: bool) -> Opt
         // past its budget. Taken as set: asked again at every present (1,828 times in one
         // run, after the menu's 3X on a full 12 GB card) it showed no generated frame at all.
         if on && code == abi::RESULT_WARN_OUT_OF_VRAM {
+            let mem = crate::host::host().and_then(|h| h.video_memory());
+            let (budget_mb, used_mb) = mem.map_or((0, 0), |[b, u, ..]| (b >> 20, u >> 20));
             tracing::warn!(
                 times = generated + 1,
-                "DLSS Frame Generation is on with the card's memory past its budget: frames may come unevenly (the launcher leaves it room when it is on from the start)"
+                vram_used_mb = used_mb,
+                vram_budget_mb = budget_mb,
+                "DLSS Frame Generation is on with the card's memory past its budget: frames may come unevenly (the launcher leaves it room when it is on from the start; 4x+ on <=8 GB cards may freeze)"
+            );
+        } else if on
+            && generated >= 3
+            && let Some([budget, used, ..]) = crate::host::host().and_then(|h| h.video_memory())
+            && budget <= 8 << 30
+        {
+            tracing::warn!(
+                times = generated + 1,
+                vram_used_mb = used >> 20,
+                vram_budget_mb = budget >> 20,
+                "DLSS Frame Generation {}x on a <=8 GB VRAM budget may exceed VRAM and freeze (2x/3x or Off recommended)",
+                generated + 1
             );
         }
         if code == abi::RESULT_OK || code == abi::RESULT_WARN_OUT_OF_VRAM {

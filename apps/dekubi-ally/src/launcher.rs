@@ -30,10 +30,10 @@ use windows_sys::Win32::UI::Controls::{
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AdjustWindowRect, BM_GETCHECK, BM_SETCHECK, BN_CLICKED, BS_AUTOCHECKBOX, BS_DEFPUSHBUTTON, BS_PUSHBUTTON,
-    CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, CBS_DROPDOWNLIST, CreateWindowExW, DefWindowProcW,
-    DestroyWindow, DispatchMessageW, GetMessageW, IDC_ARROW, IsDialogMessageW, LoadCursorW,
-    LoadIconW, MB_ICONERROR, MB_OK, MSG, MessageBoxW, PostMessageW, PostQuitMessage,
+    AdjustWindowRect, BM_GETCHECK, BM_SETCHECK, BN_CLICKED, BS_AUTOCHECKBOX, BS_DEFPUSHBUTTON,
+    BS_PUSHBUTTON, CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, CBS_DROPDOWNLIST, CreateWindowExW,
+    DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, IDC_ARROW, IsDialogMessageW,
+    LoadCursorW, LoadIconW, MB_ICONERROR, MB_OK, MSG, MessageBoxW, PostMessageW, PostQuitMessage,
     RegisterClassW, SW_SHOW, SendMessageW, SetWindowTextW, ShowWindow, TranslateMessage, WM_APP,
     WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC,
     WM_DESTROY, WM_SETFONT, WNDCLASSW, WS_CAPTION, WS_CHILD, WS_MINIMIZEBOX, WS_OVERLAPPED,
@@ -504,7 +504,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
         }
         ui.status = make(
             label.as_ptr(),
-            &ready_text(commit_limit_gb()),
+            &status_for_choice(choice, commit_limit_gb(), gpu_vram_bytes()),
             SS_LEFT,
             0,
             20,
@@ -692,6 +692,82 @@ fn commit_limit_gb() -> Option<u64> {
 /// memory and what they draw is skipped (black or missing objects) until made.
 const COMMIT_WANTED_GB: u64 = 64;
 
+/// Cards with at most 8 GiB of dedicated VRAM warn on 4x+ DLSS Frame Generation
+/// (`mandy a45f8d299`).
+const FG_WARN_MAX_VRAM_BYTES: u64 = 8 << 30;
+
+/// Largest dedicated GPU video memory reported in Windows' Display adapter class
+/// registry keys (`HardwareInformation.qwMemorySize`), in bytes.
+fn gpu_vram_bytes() -> Option<u64> {
+    use windows_sys::Win32::System::Registry::{
+        HKEY, HKEY_LOCAL_MACHINE, KEY_READ, REG_BINARY, REG_DWORD, REG_QWORD, RegCloseKey,
+        RegOpenKeyExW, RegQueryValueExW,
+    };
+    let mut best: Option<u64> = None;
+    let value_name = wide("HardwareInformation.qwMemorySize");
+    for idx in 0..16u32 {
+        let subkey = wide(&format!(
+            "SYSTEM\\CurrentControlSet\\Control\\Class\\{{4d36e968-e325-11ce-bfc1-08002be10318}}\\{idx:04}"
+        ));
+        let mut hkey: HKEY = std::ptr::null_mut();
+        // SAFETY: NUL-terminated UTF-16 subkey path, read-only handle closed below.
+        let opened =
+            unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, subkey.as_ptr(), 0, KEY_READ, &mut hkey) };
+        if opened != 0 {
+            continue;
+        }
+        let mut kind: u32 = 0;
+        let mut buf = [0u8; 8];
+        let mut len = buf.len() as u32;
+        // SAFETY: valid open registry key and 8-byte output buffer.
+        let queried = unsafe {
+            RegQueryValueExW(
+                hkey,
+                value_name.as_ptr(),
+                std::ptr::null(),
+                &mut kind,
+                buf.as_mut_ptr(),
+                &mut len,
+            )
+        };
+        // SAFETY: closing the handle opened above.
+        unsafe { RegCloseKey(hkey) };
+        if queried != 0 {
+            continue;
+        }
+        let bytes = match (kind, len) {
+            (REG_QWORD | REG_BINARY, 8) => Some(u64::from_le_bytes(buf)),
+            (REG_DWORD | REG_BINARY, 4) => Some(u64::from(u32::from_le_bytes([
+                buf[0], buf[1], buf[2], buf[3],
+            ]))),
+            _ => None,
+        };
+        if let Some(v) = bytes.filter(|&v| v > 0) {
+            best = Some(best.map_or(v, |cur| cur.max(v)));
+        }
+    }
+    best
+}
+
+/// Warning shown when 4x or higher DLSS Frame Generation is picked on a card
+/// with 8 GB or less of video memory (`mandy a45f8d299`). Unknown VRAM, Off,
+/// 2x, and 3x never warn; the choice is not blocked.
+fn fg_vram_warning(framegen_value: &str, vram_bytes: Option<u64>) -> Option<String> {
+    let vram = vram_bytes?;
+    if vram > FG_WARN_MAX_VRAM_BYTES {
+        return None;
+    }
+    let mult: u32 = framegen_value.parse().ok()?;
+    if mult >= 4 {
+        let gb = (vram + (1 << 29)) >> 30;
+        Some(format!(
+            "Warning: {mult}x Frame Gen on {gb} GB VRAM may freeze (use 2x/3x or Off)"
+        ))
+    } else {
+        None
+    }
+}
+
 /// The status line the window opens with: a page-file warning under `COMMIT_WANTED_GB`.
 fn ready_text(limit_gb: Option<u64>) -> String {
     match limit_gb {
@@ -700,6 +776,13 @@ fn ready_text(limit_gb: Option<u64>) -> String {
         }
         _ => "Ready.".to_owned(),
     }
+}
+
+/// Status line for the current launcher selection: prioritizes the 8 GB 4x+ FG
+/// warning, then falls back to `ready_text`.
+fn status_for_choice(choice: &Choice, limit_gb: Option<u64>, vram_bytes: Option<u64>) -> String {
+    let fg = FRAMEGEN.get(choice.combos[3]).map_or("0", |&(v, _)| v);
+    fg_vram_warning(fg, vram_bytes).unwrap_or_else(|| ready_text(limit_gb))
 }
 
 fn pick_game(owner: HWND) -> Option<PathBuf> {
@@ -1085,7 +1168,16 @@ fn on_more(owner: HWND) {
         for (i, item) in items.iter().enumerate() {
             let (col, row) = (i as i32 / rows, i as i32 % rows);
             let (x, y) = (20 + COL_W * col, 20 + ROW_H * row);
-            make("STATIC", &sentence(item.label), SS_LEFT, 0, x, y + 3, 270, 22);
+            make(
+                "STATIC",
+                &sentence(item.label),
+                SS_LEFT,
+                0,
+                x,
+                y + 3,
+                270,
+                22,
+            );
             let c = make(
                 "COMBOBOX",
                 "",
@@ -1097,7 +1189,12 @@ fn on_more(owner: HWND) {
                 280,
             );
             for (_, shown) in item.values {
-                SendMessageW(c, CB_ADDSTRING, 0, wide(&sentence(shown)).as_ptr() as LPARAM);
+                SendMessageW(
+                    c,
+                    CB_ADDSTRING,
+                    0,
+                    wide(&sentence(shown)).as_ptr() as LPARAM,
+                );
             }
             SendMessageW(c, CB_SETCURSEL, start[i], 0);
             combos.push(c);
@@ -1280,6 +1377,19 @@ unsafe extern "system" fn more_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
+        WM_COMMAND if (wp >> 16) as u32 == CBN_SELCHANGE => {
+            if (wp & 0xffff) as i32 == ID_COMBO + 3
+                && RUN.with_borrow(|r| r.child.is_none())
+                && let Some(ui) = UI.get()
+            {
+                let choice = read_choice(&ui);
+                set_text(
+                    ui.status,
+                    &status_for_choice(&choice, commit_limit_gb(), gpu_vram_bytes()),
+                );
+            }
+            0
+        }
         WM_COMMAND if (wp >> 16) as u32 == BN_CLICKED => {
             match (wp & 0xffff) as i32 {
                 ID_PLAY => on_press(hwnd, true),
@@ -1411,7 +1521,11 @@ mod tests {
         let mut now = start.clone();
         assert!(more_updates(&rows, &start, &now).is_empty());
         let i = rows.iter().position(|r| r.var == "DEKUBI_AMBIENT").unwrap();
-        now[i] = rows[i].values.iter().position(|(v, _)| v.is_empty()).unwrap();
+        now[i] = rows[i]
+            .values
+            .iter()
+            .position(|(v, _)| v.is_empty())
+            .unwrap();
         let ups = more_updates(&rows, &start, &now);
         assert_eq!(ups, [("DEKUBI_AMBIENT", String::new())]);
         let text = merge("# n\r\nDEKUBI_AMBIENT=0.8\r\nDEKUBI_X=1\r\n", &ups);
@@ -1444,6 +1558,19 @@ mod tests {
         assert!(ready_text(Some(59)).contains("Page file low (59 GB)"));
         assert_eq!(ready_text(Some(96)), "Ready.");
         assert_eq!(ready_text(None), "Ready.");
+    }
+
+    #[test]
+    fn fg_vram_warning_flags_4x_and_up_on_8gb_or_less() {
+        const GIB: u64 = 1 << 30;
+        assert!(fg_vram_warning("4", Some(8 * GIB)).is_some());
+        assert!(fg_vram_warning("5", Some(8 * GIB)).is_some());
+        assert!(fg_vram_warning("6", Some(6 * GIB)).is_some());
+        assert!(fg_vram_warning("3", Some(8 * GIB)).is_none());
+        assert!(fg_vram_warning("2", Some(8 * GIB)).is_none());
+        assert!(fg_vram_warning("0", Some(8 * GIB)).is_none());
+        assert!(fg_vram_warning("4", Some(12 * GIB)).is_none());
+        assert!(fg_vram_warning("4", None).is_none());
     }
 
     #[test]

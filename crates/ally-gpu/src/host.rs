@@ -18869,6 +18869,10 @@ impl Meter {
                         );
                     }
                 }
+                // What went as superseded (`DEKUBI_TEXTURE_SUPERSEDED`).
+                if let Some(line) = crate::resource::superseded_line() {
+                    tracing::info!("{line}");
+                }
                 if crate::resource::held_only() {
                     let [copies, bytes, grown, whole] =
                         [0, 1, 2, 3].map(|i| crate::resource::HELD[i].load(Ordering::Relaxed));
