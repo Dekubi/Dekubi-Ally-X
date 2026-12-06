@@ -83,6 +83,10 @@ pub(crate) struct Pending {
     screen_dropped: AtomicU64,
     /// Draws dropped while it was not made yet ([`most_dropped`]).
     dropped_draws: AtomicU64,
+    /// A budgeted wait already dropped a draw or dispatch with this pipeline:
+    /// promote it to `screen_budget` on the next ask so an unknown one-time
+    /// LUT/decoration pass can only be lost once, never forever (larp c048b3a).
+    dropped_once: AtomicBool,
     /// A pass over the screen whose wait ran out ([`screen_wait_once`]).
     ran_out: AtomicBool,
 }
@@ -384,6 +388,7 @@ impl Pending {
             asked_frame: AtomicU64::new(0),
             screen_dropped: AtomicU64::new(u64::MAX),
             dropped_draws: AtomicU64::new(0),
+            dropped_once: AtomicBool::new(false),
             ran_out: AtomicBool::new(false),
             made: OnceLock::new(),
             key: key.finalize().to_hex()[..32].to_owned(),
@@ -403,7 +408,10 @@ impl Pending {
     /// Whether it goes to the screen list and waits up to the screen's
     /// budget.
     fn waits_as_screen(&self) -> bool {
-        (self.screen || self.character || (self.graphics.is_some() && wait_all()))
+        (self.screen
+            || self.character
+            || self.dropped_once.load(Ordering::Relaxed)
+            || (self.graphics.is_some() && wait_all()))
             && screens_first()
     }
 
@@ -697,10 +705,13 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
             } else {
                 let frame = crate::frame::current();
                 wait(p, frame);
-                if p.graphics.is_some() && p.made.get().is_none() {
-                    p.dropped_draws.fetch_add(1, Ordering::Relaxed);
-                }
                 if p.made.get().is_none() {
+                    if p.graphics.is_some() {
+                        p.dropped_draws.fetch_add(1, Ordering::Relaxed);
+                    }
+                    if !p.waits_as_screen() {
+                        p.dropped_once.store(true, Ordering::Relaxed);
+                    }
                     dropped(p, frame);
                 }
             }

@@ -36,7 +36,7 @@
 
 use std::collections::HashMap;
 use std::ffi::OsStr;
-use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use ally_loader::{ImportResolver, Provenance, Resolution};
@@ -50,7 +50,15 @@ enum Mode {
     /// Movies that play once.
     NotLooping,
     All,
+    /// Only the intro (`DEKUBI_SKIP_INTRO=1`, larp eaf0d1c / VIctory-xmem).
+    Intro,
 }
+
+/// The intro's width, height and frame count; the title's other movies are
+/// 1920x1080.
+const INTRO: (u32, u32, u32) = (3840, 2160, 450);
+/// Whether the first movie has been looked at ([`Mode::Intro`]).
+static FIRST_SEEN: AtomicBool = AtomicBool::new(false);
 
 fn parse_mode(value: Option<&OsStr>) -> Mode {
     let Some(value) = value.and_then(OsStr::to_str) else {
@@ -139,7 +147,10 @@ static MOVIES: Mutex<Option<HashMap<usize, bool>>> = Mutex::new(None);
 pub fn wrap(dll: &str, name: &str, address: usize) -> usize {
     static FROM_ENV: OnceLock<Mode> = OnceLock::new();
     let mode = *FROM_ENV.get_or_init(|| {
-        let mode = parse_mode(std::env::var_os("DEKUBI_SKIP_BINK").as_deref());
+        let mut mode = parse_mode(std::env::var_os("DEKUBI_SKIP_BINK").as_deref());
+        if mode == Mode::Off && std::env::var("DEKUBI_SKIP_INTRO").is_ok_and(|v| v.trim() == "1") {
+            mode = Mode::Intro;
+        }
         if mode != Mode::Off {
             tracing::info!(?mode, "Bink movies are skipped");
         }
@@ -226,7 +237,13 @@ fn skipped(movie: *mut Movie) -> bool {
                 );
                 return false;
             }
-            let skip = mode != Mode::Off as u8 && (!looping || mode == Mode::All as u8);
+            let wanted = if mode == Mode::Intro as u8 {
+                let first = !FIRST_SEEN.swap(true, Ordering::Relaxed);
+                first && (m.width, m.height, m.frames) == INTRO
+            } else {
+                mode != Mode::Off as u8 && (!looping || mode == Mode::All as u8)
+            };
+            let skip = m.frames > 0 && wanted;
             tracing::info!(width = m.width, height = m.height, frames = m.frames, looping, skip, "Bink movie");
             first = skip;
             skip
@@ -537,6 +554,29 @@ mod tests {
         assert_eq!(COPIED.load(Ordering::Relaxed), 1);
         close(&mut *intro, 0, 0, 0);
         close(&mut *menu, 0, 0, 0);
+
+        // The intro only (`DEKUBI_SKIP_INTRO=1`): the first movie, when it is
+        // the 4K one of 450 frames; not another movie, nor a later one like it.
+        FIRST_SEEN.store(false, Ordering::Relaxed);
+        let wait_intro = bind(Mode::Intro, dll, "BinkWait", dll_wait);
+        let intro_movie = || {
+            let mut m = movie(450, 0);
+            (m.width, m.height) = (3840, 2160);
+            m
+        };
+        let mut first = intro_movie();
+        let first_ptr: *mut Movie = &mut *first;
+        let mut again = intro_movie();
+        let again_ptr: *mut Movie = &mut *again;
+        let mut other = movie(450, 0);
+        let other_ptr: *mut Movie = &mut *other;
+        assert_eq!(wait_intro(first_ptr, 0, 0, 0), 0);
+        assert_eq!(first.frame_num, 450);
+        assert_eq!(wait_intro(again_ptr, 0, 0, 0), 7);
+        assert_eq!(wait_intro(other_ptr, 0, 0, 0), 7);
+        for m in [first_ptr, again_ptr, other_ptr] {
+            close(m, 0, 0, 0);
+        }
     }
 
     static COPIED: AtomicUsize = AtomicUsize::new(0);

@@ -278,6 +278,9 @@ pub(crate) struct HostHeap {
     /// its GPU address and its mapping.
     strides: Option<(ID3D12Resource, u64, usize)>,
     strides_wb: bool,
+    /// RAM shadow of `strides` dwords so no-op writes skip touching
+    /// write-combined GPU memory (larp PR #185, deb2a0d).
+    strides_held: Box<[std::sync::atomic::AtomicU32]>,
     /// Title slots with a nonzero guest address, including views whose
     /// physical host descriptor is deferred. Used to clear overwritten slots.
     addressed: Slots,
@@ -3829,6 +3832,13 @@ impl HostHeap {
             kept: (0..count + extra).map(|_| Mutex::new(None)).collect(),
             next: Mutex::new(DynamicSlots::new(extra)),
             free: std::sync::atomic::AtomicU32::new(extra),
+            strides_held: (0..if strides.is_some() {
+                ally_shader::emit::SLOT_STRIDES_COUNT as usize
+            } else {
+                0
+            })
+                .map(|_| std::sync::atomic::AtomicU32::new(0))
+                .collect(),
             strides,
             strides_wb,
             addressed: Slots::new(if sampler { 0 } else { count as usize }),
@@ -5844,6 +5854,11 @@ impl HostHeap {
         if let Some((_, _, data)) = &self.strides
             && index < ally_shader::emit::SLOT_STRIDES_COUNT
         {
+            if let Some(held) = self.strides_held.get(index as usize)
+                && held.swap(word, Ordering::Relaxed) == word
+            {
+                return;
+            }
             // SAFETY: inside the mapping; shaders read it while we write (a
             // single aligned dword: either value is one the slot had, and
             // dynamic slots are exclusively owned until submission finishes).

@@ -1569,7 +1569,11 @@ pub(crate) fn stale_pages(
         let Some((_, written)) = crate::watch::writes(start, end, true) else {
             continue;
         };
-        let written: std::collections::HashMap<usize, u64> = written.into_iter().collect();
+        let written: std::collections::HashMap<
+            usize,
+            u64,
+            std::hash::BuildHasherDefault<crate::host::AddressHash>,
+        > = written.into_iter().collect();
         let copied: Vec<u64> = shadow
             .copied
             .iter()
@@ -2203,7 +2207,13 @@ pub(crate) fn relay_fetched(number: u64) {
 /// writing: the next refresh would have put title bytes over what the
 /// second flight's shaders were writing.
 #[derive(Default)]
-struct Flights(std::collections::HashMap<(usize, usize), (u32, u64)>);
+struct Flights(
+    std::collections::HashMap<
+        (usize, usize),
+        (u32, u64),
+        std::hash::BuildHasherDefault<crate::host::AddressHash>,
+    >,
+);
 
 impl Flights {
     /// Submission `number` declares `range`: counted once for it, however
