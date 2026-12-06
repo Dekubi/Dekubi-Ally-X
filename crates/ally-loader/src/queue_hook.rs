@@ -148,9 +148,14 @@ pub unsafe fn apply(base: usize, size: usize, at: usize, callback: usize) -> Pat
     Patched::Done
 }
 
-/// Whether it is asked for (`DEKUBI_TITLE_QUEUE_HOOK`, on unless `0`).
+/// Whether it is asked for (`DEKUBI_TITLE_QUEUE_HOOK`, on unless `0` — or
+/// off by default when an external `DEKUBI_MOD_DLL` such as SunshineMenu is
+/// configured, so its ped-spawner byte-checks see untouched retail bytes).
 pub fn asked() -> bool {
-    std::env::var_os("DEKUBI_TITLE_QUEUE_HOOK").is_none_or(|v| v != "0")
+    match std::env::var_os("DEKUBI_TITLE_QUEUE_HOOK") {
+        Some(v) => v != "0",
+        None => std::env::var_os("DEKUBI_MOD_DLL").is_none_or(|v| v.is_empty()),
+    }
 }
 
 static STATE: OnceLock<Result<(), &'static str>> = OnceLock::new();
