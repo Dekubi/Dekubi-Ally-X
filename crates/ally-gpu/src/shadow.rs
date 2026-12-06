@@ -1376,6 +1376,9 @@ fn card_late_windows() {
                 unused.push(shadow);
             }
         }
+        if !moved.is_empty() {
+            LOOSE_CHANGED.fetch_add(1, Ordering::SeqCst);
+        }
     }
     drop(unused);
     for old in moved {
@@ -6710,9 +6713,15 @@ pub(crate) fn let_go_idle() {
             })
             .map(|(key, _)| *key)
             .collect();
-        idle.into_iter()
+        let gone: Vec<Arc<Shadow>> = idle
+            .into_iter()
             .filter_map(|key| map.remove(&key))
-            .collect()
+            .collect();
+        if !gone.is_empty() {
+            // (None of them is remembered by a list, which would hold it; counted all the same.)
+            LOOSE_CHANGED.fetch_add(1, Ordering::SeqCst);
+        }
+        gone
     };
     card_late_windows();
     if !gone.is_empty() {
@@ -10382,6 +10391,7 @@ pub(crate) fn in_place_let_go(at: u64, len: u64) -> u64 {
     // under another key is removed by identity.
     {
         let mut map = LOOSE.write().unwrap_or_else(|e| e.into_inner());
+        let before = map.len();
         for shadow in &gone {
             let key = (shadow.start, shadow.len);
             if map.get(&key).is_some_and(|s| Arc::ptr_eq(s, shadow)) {
@@ -10389,6 +10399,10 @@ pub(crate) fn in_place_let_go(at: u64, len: u64) -> u64 {
             } else {
                 map.retain(|_, s| !Arc::ptr_eq(s, shadow));
             }
+        }
+        if map.len() != before {
+            // Taken out whoever holds them: what threads remember is of before.
+            LOOSE_CHANGED.fetch_add(1, Ordering::SeqCst);
         }
     }
     {
@@ -11299,6 +11313,23 @@ pub(crate) fn by_address(start: u64, len: u64) -> Option<Arc<Shadow>> {
 static LOOSE: std::sync::RwLock<BTreeMap<(u64, u64), Arc<Shadow>>> =
     std::sync::RwLock::new(BTreeMap::new());
 
+/// How often [`LOOSE`] got a window or lost one (ported from longroad `47fd65e`,
+/// GPL-3.0): with [`BUFFERS_CHANGED`], whether an answer a list remembers is
+/// still the one the tables give ([`tables_changed`]).
+static LOOSE_CHANGED: AtomicU64 = AtomicU64::new(1);
+
+/// The counts of changes to the tables of title buffers and of windows: an
+/// answer of [`find`] or [`exact`] given while both stood where they stand now
+/// is still the one they give, as long as the asker holds the copy (a copy held
+/// by any but its table is not let go; in-place / takeover removals count as a
+/// change).
+pub(crate) fn tables_changed() -> (u64, u64) {
+    (
+        BUFFERS_CHANGED.load(Ordering::SeqCst),
+        LOOSE_CHANGED.load(Ordering::SeqCst),
+    )
+}
+
 /// A window the pass over the heap brought up to date for slots that shaders
 /// pick by index (`draw.rs`, `heap_buffer_pass`) counts as asked for in this
 /// frame, as one a draw names does ([`loose`]'s note). The pass keeps the
@@ -11392,6 +11423,7 @@ fn loose(address: u64, end: u64, unsized_ask: bool, any: bool) -> Option<Arc<Sha
     let shadow = made_window(start, len)?;
     note(&shadow);
     map.insert((start, len), shadow.clone());
+    LOOSE_CHANGED.fetch_add(1, Ordering::SeqCst);
     Some(shadow)
 }
 
@@ -11600,6 +11632,7 @@ fn grown(address: u64, end: u64, unsized_ask: bool, note: &dyn Fn(&Shadow)) -> O
     }
     note(&shadow);
     map.insert((from, to - from), shadow.clone());
+    LOOSE_CHANGED.fetch_add(1, Ordering::SeqCst);
     Some(shadow)
 }
 

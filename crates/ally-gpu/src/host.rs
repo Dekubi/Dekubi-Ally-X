@@ -1119,6 +1119,39 @@ pub(crate) fn submissions() -> (u64, u64) {
     )
 }
 
+/// Adds 1 to [`RETIREMENTS`]`[1]` in per-thread batches of 64 (ported from
+/// longroad `afc97b9`, GPL-3.0): one global atomic counter written by every
+/// list-translating thread for each descriptor slot retired was a hot cache
+/// line (~100 ms/s per thread).
+fn count_retired_later() {
+    const BATCH: u64 = 64;
+    struct Local(u64);
+    impl Drop for Local {
+        fn drop(&mut self) {
+            if self.0 > 0 {
+                RETIREMENTS[1].fetch_add(self.0, Ordering::Relaxed);
+                self.0 = 0;
+            }
+        }
+    }
+    thread_local! {
+        static LOCAL: std::cell::RefCell<Local> = const { std::cell::RefCell::new(Local(0)) };
+    }
+    if LOCAL
+        .try_with(|c| {
+            let mut c = c.borrow_mut();
+            c.0 += 1;
+            if c.0 >= BATCH {
+                RETIREMENTS[1].fetch_add(c.0, Ordering::Relaxed);
+                c.0 = 0;
+            }
+        })
+        .is_err()
+    {
+        RETIREMENTS[1].fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 /// Drops `object` once every submission running now has finished: at once
 /// if none is.
 pub(crate) fn retire<T: 'static>(object: T) {
@@ -1130,7 +1163,7 @@ pub(crate) fn retire<T: 'static>(object: T) {
         drop(object);
         return;
     }
-    RETIREMENTS[1].fetch_add(1, Ordering::Relaxed);
+    count_retired_later();
     retired_shard()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -1146,7 +1179,7 @@ pub(crate) fn retire_resource(object: ID3D12Resource) {
         drop(object);
         return;
     }
-    RETIREMENTS[1].fetch_add(1, Ordering::Relaxed);
+    count_retired_later();
     retired_shard()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -2028,28 +2061,23 @@ fn create() -> anyhow::Result<Host> {
         // run drew a white-painted material black with the pipelines `victory
         // warm` had compiled (launcher run rel4, 2026-11-27).
         crate::pipeline::samplers::prime(&device);
-        // `DEKUBI_D3D12_BACKGROUND=0`: the runtime's background work (the
-        // driver compiling shaders again on the "D3D Background Thread"s,
-        // for minutes after pipelines were made or loaded) is switched off.
-        // An experiment: while those threads ran, the same shot took
-        // 1,000-1,200 ms a frame, and 830-950 ms from the moment they
-        // stopped (run 54, 08:32:01 to 08:32:06). Left as it is by default:
-        // whether the card is slower with the shaders it then keeps is not
-        // known.
-        if std::env::var_os("DEKUBI_D3D12_BACKGROUND").is_some_and(|v| v == "0")
-            && let Ok(device6) = device.cast::<ID3D12Device6>()
-        {
-            let set = device6.SetBackgroundProcessingMode(
+        // `DEKUBI_D3D12_BACKGROUND` (ported from mandy `1fb06fd4b` + `d96dbaaa9`,
+        // GPL-3.0): off by default on NVIDIA cards when Windows Developer Mode is
+        // already on, `0` switches it off on any card, `1` keeps it.
+        let vendor = crate::indirect::vendor(&device);
+        let work = background_work(
+            std::env::var_os("DEKUBI_D3D12_BACKGROUND").as_deref(),
+            vendor,
+            developer_mode,
+        );
+        apply_background_processing(work, || {
+            device.cast::<ID3D12Device6>()?.SetBackgroundProcessingMode(
                 D3D12_BACKGROUND_PROCESSING_MODE_DISABLE_BACKGROUND_WORK,
                 D3D12_MEASUREMENTS_ACTION_KEEP_ALL,
                 None,
                 None,
-            );
-            tracing::info!(
-                ok = set.is_ok(),
-                "the host's background shader work is switched off (DEKUBI_D3D12_BACKGROUND=0)"
-            );
-        }
+            )
+        });
         // `DEKUBI_DRIVER_CACHE=0`: the driver's own shader cache (and the
         // runtime's, for a driver without one) is not used by this run, so a
         // run with an empty `DEKUBI_LIBRARY_DIR` makes its pipelines really
@@ -2214,8 +2242,166 @@ pub(crate) fn warp_adapter() -> windows::core::Result<IDXGIAdapter> {
     }
 }
 
+/// PCI vendor ID of NVIDIA's cards.
+const NVIDIA_VENDOR: u32 = 0x10DE;
+
+/// What becomes of the host's background shader work, and why
+/// (ported from mandy `1fb06fd4b` + `d96dbaaa9`, GPL-3.0).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BackgroundWork {
+    /// Left as the runtime has it.
+    Keep,
+    /// Left on although the default would switch it off: an NVIDIA card on a
+    /// PC without Windows Developer Mode, where the runtime refuses the call.
+    KeptWithoutDeveloperMode,
+    /// Switched off because the variable is `0`.
+    DisableAsked,
+    /// Switched off by default: an NVIDIA card with Developer Mode on.
+    DisableByDefault,
+}
+
+/// `DEKUBI_D3D12_BACKGROUND`: the driver's background shader work is off by
+/// default on NVIDIA cards when Windows Developer Mode is already on, `0`
+/// switches it off on any card, `1` keeps it (another value counts as unset).
+fn background_work(
+    setting: Option<&std::ffi::OsStr>,
+    vendor: Option<u32>,
+    developer_mode: impl FnOnce() -> bool,
+) -> BackgroundWork {
+    if setting.is_some_and(|v| v == "0") {
+        BackgroundWork::DisableAsked
+    } else if setting.is_some_and(|v| v == "1") || vendor != Some(NVIDIA_VENDOR) {
+        BackgroundWork::Keep
+    } else if developer_mode() {
+        BackgroundWork::DisableByDefault
+    } else {
+        BackgroundWork::KeptWithoutDeveloperMode
+    }
+}
+
+/// Windows Developer Mode, read only: the Settings switch, or the same
+/// setting forced by a group policy (`...\Policies\...\Appx`).
+fn developer_mode() -> bool {
+    [
+        r"SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock",
+        r"SOFTWARE\Policies\Microsoft\Windows\Appx",
+    ]
+    .iter()
+    .any(|key| crate::tdr::machine_dword(key, "AllowDevelopmentWithoutDevLicense") == Some(1))
+}
+
+fn apply_background_processing(
+    work: BackgroundWork,
+    disable: impl FnOnce() -> windows::core::Result<()>,
+) {
+    let why = match work {
+        BackgroundWork::Keep => return,
+        BackgroundWork::KeptWithoutDeveloperMode => {
+            tracing::info!(
+                "the host's background shader work stays on: on NVIDIA cards Dekubi X switches it off \
+                 (stops driver background shader recompiles and 0x887A0005 device losses), which Windows \
+                 allows only with Developer Mode on; turning on Settings > System > For developers > \
+                 Developer Mode enables this (DEKUBI_D3D12_BACKGROUND=1 silences this)"
+            );
+            return;
+        }
+        BackgroundWork::DisableAsked => "DEKUBI_D3D12_BACKGROUND=0",
+        BackgroundWork::DisableByDefault => "default on NVIDIA with Developer Mode on",
+    };
+    match disable() {
+        Ok(()) => tracing::info!(
+            ok = true,
+            "the host's background shader work is switched off ({why})"
+        ),
+        Err(error) => tracing::warn!(
+            ok = false,
+            hresult = %error.code(),
+            "the host's background shader work could not be disabled ({why})"
+        ),
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    /// Eight bytes a round: keys of three words still differ, and so do byte
+    /// strings that differ only by a zero byte at the end.
+    #[test]
+    fn address_hash_tells_word_keys_and_lengths_apart() {
+        use std::hash::{BuildHasher, Hasher};
+        let made = std::hash::BuildHasherDefault::<super::AddressHash>::default();
+        let keys = [
+            [1u32, 2, 3],
+            [1, 2, 4],
+            [2, 1, 3],
+            [0, 0, 0],
+            [0, 0, 1],
+            [3, 2, 1],
+        ];
+        let hashes: std::collections::HashSet<u64> =
+            keys.iter().map(|k| made.hash_one(k)).collect();
+        assert_eq!(hashes.len(), keys.len());
+        let (mut x, mut y) = (super::AddressHash::default(), super::AddressHash::default());
+        x.write(b"ab");
+        y.write(&[b'a', b'b', 0]);
+        assert_ne!(x.finish(), y.finish());
+    }
+
+    /// `DEKUBI_D3D12_BACKGROUND` × vendor × Developer Mode: off by default on
+    /// NVIDIA with Developer Mode on, `0` off on any card, `1` kept everywhere.
+    #[test]
+    fn background_work_is_off_by_default_on_nvidia_with_developer_mode() {
+        use super::{BackgroundWork::*, NVIDIA_VENDOR, background_work};
+        use std::ffi::OsStr;
+
+        const AMD: u32 = 0x1002;
+        const INTEL: u32 = 0x8086;
+        const WARP: u32 = 0x1414;
+        let unset = None;
+        let zero = Some(OsStr::new("0"));
+        let one = Some(OsStr::new("1"));
+        let other = Some(OsStr::new("yes"));
+        for dev in [false, true] {
+            for vendor in [
+                Some(NVIDIA_VENDOR),
+                Some(AMD),
+                Some(INTEL),
+                Some(WARP),
+                None,
+            ] {
+                assert_eq!(
+                    background_work(zero, vendor, || panic!("0 must not read Developer Mode")),
+                    DisableAsked
+                );
+                assert_eq!(
+                    background_work(one, vendor, || panic!("1 must not read Developer Mode")),
+                    Keep
+                );
+            }
+            for vendor in [Some(AMD), Some(INTEL), Some(WARP), None] {
+                assert_eq!(
+                    background_work(unset, vendor, || panic!("only NVIDIA reads Developer Mode")),
+                    Keep
+                );
+                assert_eq!(background_work(other, vendor, || dev), Keep);
+            }
+            let nvidia = if dev {
+                DisableByDefault
+            } else {
+                KeptWithoutDeveloperMode
+            };
+            assert_eq!(
+                background_work(unset, Some(NVIDIA_VENDOR), || dev),
+                nvidia,
+                "developer mode {dev}"
+            );
+            assert_eq!(
+                background_work(other, Some(NVIDIA_VENDOR), || dev),
+                nvidia,
+                "developer mode {dev}"
+            );
+        }
+    }
+
     #[test]
     fn mapped_barrier_coalesces_concurrent_waiters() {
         use std::sync::{
@@ -14903,9 +15089,20 @@ impl std::hash::Hasher for AddressHash {
     fn finish(&self) -> u64 {
         self.0
     }
+    /// Eight bytes a round (ported from longroad `afc97b9`, GPL-3.0): a
+    /// `[u32; 3]` key (`ListViews`, asked for every slot of a table made from
+    /// a record) went in as its 12 bytes one round each (~22 ms/s per thread).
     fn write(&mut self, bytes: &[u8]) {
-        for &b in bytes {
-            self.write_usize(usize::from(b));
+        let mut words = bytes.chunks_exact(8);
+        for w in &mut words {
+            self.write_u64(u64::from_le_bytes(w.try_into().expect("eight bytes")));
+        }
+        let rest = words.remainder();
+        if !rest.is_empty() {
+            let mut w = [0u8; 8];
+            w[..rest.len()].copy_from_slice(rest);
+            // (The length apart from the bytes: two bytes, and the same two and a zero byte, differ.)
+            self.write_u64(u64::from_le_bytes(w) ^ ((rest.len() as u64) << 61));
         }
     }
     fn write_usize(&mut self, n: usize) {
@@ -18458,6 +18655,7 @@ impl Meter {
             crate::indirect::merge::line(frames);
             upq::line(frames);
             crate::shadow::exact_line(frames);
+            crate::descriptor::host::copy_memo_line(frames);
             crate::shadow::class_line(frames);
             crate::descriptor::sync_line(frames);
             late_line(frames);

@@ -746,6 +746,10 @@ pub(crate) struct State {
     /// ([`SharedTables`]): title heap, host heap id, first dynamic slot; let
     /// go when the dynamic slots are given back.
     shared: Vec<(usize, u64, u32)>,
+    /// What is left of the run of dynamic slots this list took ahead last
+    /// ([`State::take_dynamic`]), one of [`State::dynamic`]'s: title heap, host
+    /// heap id, next slot, end.
+    ahead: Option<(usize, u64, u32, u32)>,
     /// Root views the list bound at a 256-aligned address (root SRVs, CBVs
     /// not copied to scratch): (address, SRV) → list epoch, count of buffer
     /// changes, GPU address, bytes. The same view again before either
@@ -800,6 +804,7 @@ impl State {
         for (heap, id, first, n) in self.dynamic.drain(..) {
             crate::descriptor::release_dynamic(heap, id, first, n, true);
         }
+        self.ahead = None;
     }
 
     /// The list's submission has run (submissions are waited for): the
@@ -821,6 +826,8 @@ impl State {
         }
         crate::descriptor::release_dynamic_batch(&self.dynamic, retire_resources);
         self.dynamic.clear();
+        // (Given back with the rest.)
+        self.ahead = None;
         for (heap, id, first) in self.shared.drain(..) {
             SharedTables::let_go(heap, id, first, retire_resources);
         }
@@ -832,6 +839,66 @@ impl State {
         self.root_tails.clear();
         self.tables_gone = true;
     }
+
+    /// `n` consecutive dynamic slots of `host` (of the title heap `heap`) for
+    /// a table of this list, held with the list's others ([`State::dynamic`])
+    /// until it has run: the first's index. From what is left of the run the
+    /// list took ahead last, else from a new run of [`dynamic_ahead`] slots,
+    /// else alone (ported from longroad `afc97b9`, GPL-3.0).
+    /// `DEKUBI_DYNAMIC_AHEAD=0` (or 1): every table alone.
+    fn take_dynamic(
+        &mut self,
+        heap: usize,
+        host: &crate::descriptor::host::HostHeap,
+        n: u32,
+    ) -> Option<u32> {
+        if n == 0 {
+            return None;
+        }
+        let id = host.id();
+        if let Some((h, i, next, end)) = &mut self.ahead
+            && *h == heap
+            && *i == id
+            && *end - *next >= n
+        {
+            let first = *next;
+            *next += n;
+            return Some(first);
+        }
+        let run = dynamic_ahead();
+        if run > n {
+            let (free, all) = host.dynamic_room();
+            if free >= all / 4
+                && let Some(first) = host.dynamic_ahead(run)
+            {
+                self.dynamic.push((heap, id, first, run));
+                self.ahead = Some((heap, id, first + n, first + run));
+                return Some(first);
+            }
+        }
+        let first = host
+            .dynamic(n)
+            .or_else(|| unparked_room(heap, host, n))
+            .or_else(|| {
+                crate::host::settle_for_fence();
+                host.dynamic(n)
+            })?;
+        self.dynamic.push((heap, id, first, n));
+        Some(first)
+    }
+}
+
+/// How many dynamic slots a list takes at once for its tables
+/// ([`State::take_dynamic`]): `DEKUBI_DYNAMIC_AHEAD`, 64 unless set.
+fn dynamic_ahead() -> u32 {
+    static RUN: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *RUN.get_or_init(|| {
+        std::env::var("DEKUBI_DYNAMIC_AHEAD")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(64)
+            .min(4096)
+    })
 }
 
 /// An experiment on the title's scissor rectangles (`DEKUBI_SCISSOR_TEST=full`):
@@ -2669,11 +2736,13 @@ impl State {
             // (`root_uav`, `root_srv_table`).
             // shortcut: found again here, not taken from the list's slot.
             return match self.roots_ref(compute).get(usize::from(slot)) {
-                Some(&Root::View(address)) => crate::shadow::find(address, 1).map_or(0, |s| {
-                    // SAFETY: a live buffer.
-                    let base = unsafe { s.buffer.GetGPUVirtualAddress() };
-                    ((s.gpu(address) - base) & 15) as u32
-                }),
+                Some(&Root::View(address)) => {
+                    crate::descriptor::host::find_in_list(address, 1).map_or(0, |s| {
+                        // SAFETY: a live buffer.
+                        let base = unsafe { s.buffer.GetGPUVirtualAddress() };
+                        ((s.gpu(address) - base) & 15) as u32
+                    })
+                }
                 _ => 0,
             };
         }
@@ -2992,6 +3061,9 @@ impl State {
     /// False if the draw or dispatch must not run: a root SRV it reads
     /// could not be given a view.
     pub(crate) fn bind(&mut self, list: &HostList, p: &HostPipeline, compute: bool) -> bool {
+        // The copies found for this draw's views are this list's
+        // (`descriptor::host::find_in_list`).
+        let _memo = crate::descriptor::host::memo_scope(std::ptr::from_ref(list) as usize);
         #[cfg(feature = "diagnostics")]
         let _face = crate::facewatch::binding(p);
         #[cfg(feature = "diagnostics")]
@@ -3471,7 +3543,7 @@ impl State {
                 .map_or(u64::MAX, |mb| mb << 20)
         });
         let find = |a: u64| {
-            let s = crate::shadow::find(a, 1)?;
+            let s = crate::descriptor::host::find_in_list(a, 1)?;
             // SAFETY: a live buffer.
             let flags = unsafe { s.buffer.GetDesc() }.Flags;
             if flags.0 & UNORDERED == 0 {
@@ -3524,17 +3596,9 @@ impl State {
             index
         } else {
             let shadow = address.and_then(|a| find(a).map(|s| (a, s)));
-            let Some(index) = host
-                .dynamic(1)
-                .or_else(|| unparked_room(key.0, host, 1))
-                .or_else(|| {
-                    crate::host::settle_for_fence();
-                    host.dynamic(1)
-                })
-            else {
+            let Some(index) = self.take_dynamic(key.0, host, 1) else {
                 return false;
             };
-            self.dynamic.push((key.0, host.id(), index, 1));
             if let Some((a, s)) = &shadow {
                 // SAFETY: a live buffer.
                 let base = unsafe { s.buffer.GetGPUVirtualAddress() };
@@ -3611,17 +3675,9 @@ impl State {
             index
         } else {
             let shadow = address.and_then(|a| crate::shadow::find_stream(a).map(|s| (a, s)));
-            let Some(index) = host
-                .dynamic(1)
-                .or_else(|| unparked_room(key.0, host, 1))
-                .or_else(|| {
-                    crate::host::settle_for_fence();
-                    host.dynamic(1)
-                })
-            else {
+            let Some(index) = self.take_dynamic(key.0, host, 1) else {
                 return false;
             };
-            self.dynamic.push((key.0, host.id(), index, 1));
             match &shadow {
                 Some((a, s)) => {
                     // SAFETY: a live buffer.
@@ -6756,14 +6812,21 @@ impl State {
                 made.push((slot, first * 32));
                 continue;
             }
-            let Some(first) = host
-                .dynamic(n)
-                .or_else(|| unparked_room(heap_key.0, host, n))
-                .or_else(|| {
-                    crate::host::settle_for_fence();
-                    host.dynamic(n)
-                })
-            else {
+            // When `shared_tables()` is on, `SharedTables` may take ownership
+            // of `(first, n)` and release it independently of this list's
+            // `self.dynamic`, so only batch into `self.ahead` when tables are
+            // list-private.
+            let share_on = shared_tables();
+            let Some(first) = (if share_on {
+                host.dynamic(n)
+                    .or_else(|| unparked_room(heap_key.0, host, n))
+                    .or_else(|| {
+                        crate::host::settle_for_fence();
+                        host.dynamic(n)
+                    })
+            } else {
+                self.take_dynamic(heap_key.0, host, n)
+            }) else {
                 // No room, but another list made a table of the same
                 // records this frame at another table: the draw reads that
                 // run, and this table's title slots are marked a table's as
@@ -6991,10 +7054,10 @@ impl State {
                     }
                 }
             }
-            if shared_tables() && !constants {
+            if share_on && !constants {
                 SharedTables::add(heap_key, host.id(), first, n);
                 self.shared.push((heap_key.0, host.id(), first));
-            } else {
+            } else if share_on {
                 self.dynamic.push((heap_key.0, host.id(), first, n));
             }
             #[cfg(feature = "diagnostics")]
@@ -8595,7 +8658,9 @@ fn readable(list: &HostList, kind: ResourceType, view: &View) {
     let view = placed.as_ref().unwrap_or(view);
     // Buffer views read title memory: their range is copied at submission;
     // what shaders write through unordered access goes back to it after.
-    if let Some((shadow, address, len)) = crate::descriptor::host::buffer_copy(view) {
+    if let Some((shadow, address, len)) =
+        crate::descriptor::host::buffer_copy_for(std::ptr::from_ref(list) as usize, view)
+    {
         shadow.refresh(list, address, len);
         if kind == ResourceType::Uav {
             // A shader that cannot store to buffers leaves the range as
@@ -9077,6 +9142,35 @@ fn staging_budget_per_frame(vram_budget: Option<u64>) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::{SharedTables, staging_budget_per_frame};
+
+    /// A list's tables lie one after the other in the run it took ahead; a
+    /// table longer than the run is taken alone; the run is let go with the
+    /// list's other slots.
+    #[test]
+    fn a_lists_tables_share_the_run_it_took_ahead() {
+        let Some(host) = crate::descriptor::host::HostHeap::new(false, 4) else {
+            return; // no host GPU
+        };
+        let run = super::dynamic_ahead();
+        if run < 16 {
+            return; // DEKUBI_DYNAMIC_AHEAD set low
+        }
+        let free = host.dynamic_room().0;
+        let mut state = super::State::default();
+        let a = state.take_dynamic(1, &host, 3).unwrap();
+        let b = state.take_dynamic(1, &host, 5).unwrap();
+        assert_eq!(b, a + 3);
+        assert_eq!(host.dynamic_room().0, free - run);
+        let c = state.take_dynamic(1, &host, run + 1).unwrap();
+        assert!(c >= a + run);
+        assert_eq!(host.dynamic_room().0, free - 2 * run - 1);
+        // Another heap: a run of its own.
+        let d = state.take_dynamic(2, &host, 1).unwrap();
+        assert!(d > c + run);
+        assert_eq!(state.dynamic.len(), 3);
+        state.tables_done(false);
+        assert!(state.ahead.is_none() && state.dynamic.is_empty());
+    }
 
     #[test]
     fn shared_tables_go_back_with_the_last_list() {

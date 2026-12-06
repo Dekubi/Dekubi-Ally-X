@@ -3310,7 +3310,18 @@ fn view_home(
     shadow: std::sync::Arc<crate::shadow::Shadow>,
     start: u64,
     len: u64,
+    elements: (u32, bool, u32),
+) -> std::sync::Arc<crate::shadow::Shadow> {
+    view_home_with(shadow, start, len, elements, crate::shadow::exact)
+}
+
+/// [`view_home`], with `exact` asked for a copy of the view's own bytes.
+fn view_home_with(
+    shadow: std::sync::Arc<crate::shadow::Shadow>,
+    start: u64,
+    len: u64,
     (stride, raw, format): (u32, bool, u32),
+    exact: impl FnOnce(u64, u64) -> Option<std::sync::Arc<crate::shadow::Shadow>>,
 ) -> std::sync::Arc<crate::shadow::Shadow> {
     let Some(offset) = shadow.offset_in(start).map(|_| shadow.offset(start)) else {
         return shadow;
@@ -3322,7 +3333,7 @@ fn view_home(
     if !off_elements(offset, stride, raw, element) {
         return shadow;
     }
-    crate::shadow::exact(start, len).unwrap_or(shadow)
+    exact(start, len).unwrap_or(shadow)
 }
 
 /// For device-removed reports: what the slots of the title's view heap that
@@ -4013,6 +4024,25 @@ impl HostHeap {
     /// `n` consecutive free dynamic slots (view heaps only), taken until
     /// [`HostHeap::release`]: the first's index.
     pub(crate) fn dynamic(&self, n: u32) -> Option<u32> {
+        self.take_run(n, true)
+    }
+
+    /// [`HostHeap::dynamic`] for a run a list takes ahead for its next tables
+    /// (`crate::draw::State::take_dynamic`): none free is not logged, the list
+    /// asks for the table alone.
+    pub(crate) fn dynamic_ahead(&self, n: u32) -> Option<u32> {
+        self.take_run(n, false)
+    }
+
+    /// Dynamic slots free now, and in all.
+    pub(crate) fn dynamic_room(&self) -> (u32, u32) {
+        (
+            self.free.load(std::sync::atomic::Ordering::Relaxed),
+            self.dynamic,
+        )
+    }
+
+    fn take_run(&self, n: u32, say: bool) -> Option<u32> {
         if self.sampler || n == 0 || n > self.dynamic {
             return None;
         }
@@ -4023,6 +4053,9 @@ impl HostHeap {
         let mut slots = self.next.lock().unwrap_or_else(|e| e.into_inner());
         let Some(first) = slots.alloc(n) else {
             drop(slots);
+            if !say {
+                return None;
+            }
             static ONCE: std::sync::Once = std::sync::Once::new();
             ONCE.call_once(|| {
                 tracing::warn!(n, "no free dynamic descriptor slots: a table is not made")
@@ -6091,53 +6124,54 @@ impl HostHeap {
                 views.made.clear();
             }
             let twins = self.twins.get(index as usize).is_some();
-            let emit = |made: &ListView, views: &ListViews| -> Listed {
-                self.copy_from(index, views.slot(made.at));
-                if made.twin && twins {
-                    self.copy_from(self.raw + index, views.slot(made.at + 1));
-                    self.twins[index as usize].store(true, std::sync::atomic::Ordering::Relaxed);
-                } else {
-                    self.clear_twin(index);
+            // One look-up of the record, not two (`get`, then `insert`): every
+            // slot of a table made from records asks (ported from longroad `afc97b9`, GPL-3.0).
+            let (start, step, len) = (views.start, views.step, views.made.len());
+            let slot = |i: u32| ListViews::slot_at(start, step, i);
+            let made = match views.made.entry(words) {
+                std::collections::hash_map::Entry::Occupied(known) => known.into_mut(),
+                std::collections::hash_map::Entry::Vacant(new) => {
+                    let view = super::view_at(words[1], words[2])?;
+                    let at = 2 * len as u32;
+                    // (A constant buffer's bytes are copied for each draw; the host
+                    // structure of a ray-tracing structure's view may change with a
+                    // build in the same list.)
+                    if at >= ListViews::SLOTS
+                        || matches!(view, View::Constant(..))
+                        || tlas_view_va(&view).is_some()
+                    {
+                        return None;
+                    }
+                    let twin_slot = stage_raw_twins.then(|| slot(at + 1));
+                    let twin = twin_slot.is_some() && twinned(&view);
+                    let kept = make_twinned(&view, slot(at), twin_slot)?;
+                    let stride_word = view_stride_word(&view);
+                    let listed = Listed {
+                        kind: crate::draw::view_kind(&view),
+                        texture: is_texture_view(&view),
+                        ready: (0, 0, false),
+                        tabled: None,
+                    };
+                    new.insert(ListView {
+                        view,
+                        at,
+                        twin,
+                        stride_word,
+                        kept,
+                        listed,
+                    })
                 }
-                self.write_stride(index, made.stride_word);
-                self.keep_ref(index, made.kept.as_ref());
-                made.listed
             };
-            if let Some(made) = views.made.get(&words) {
-                return Some(emit(made, views));
+            self.copy_from(index, slot(made.at));
+            if made.twin && twins {
+                self.copy_from(self.raw + index, slot(made.at + 1));
+                self.twins[index as usize].store(true, std::sync::atomic::Ordering::Relaxed);
+            } else {
+                self.clear_twin(index);
             }
-            let view = super::view_at(words[1], words[2])?;
-            let at = 2 * views.made.len() as u32;
-            // (A constant buffer's bytes are copied for each draw; the host
-            // structure of a ray-tracing structure's view may change with a
-            // build in the same list.)
-            if at >= ListViews::SLOTS
-                || matches!(view, View::Constant(..))
-                || tlas_view_va(&view).is_some()
-            {
-                return None;
-            }
-            let twin_slot = stage_raw_twins.then(|| views.slot(at + 1));
-            let twin = twin_slot.is_some() && twinned(&view);
-            let kept = make_twinned(&view, views.slot(at), twin_slot)?;
-            let stride_word = view_stride_word(&view);
-            let listed = Listed {
-                kind: crate::draw::view_kind(&view),
-                texture: is_texture_view(&view),
-                ready: (0, 0, false),
-                tabled: None,
-            };
-            let entry = ListView {
-                view,
-                at,
-                twin,
-                stride_word,
-                kept,
-                listed,
-            };
-            let result = emit(&entry, views);
-            views.made.insert(words, entry);
-            Some(result)
+            self.write_stride(index, made.stride_word);
+            self.keep_ref(index, made.kept.as_ref());
+            Some(made.listed)
         })
     }
 
@@ -6194,9 +6228,12 @@ impl HostHeap {
         }
     }
 
-    /// The raw twin of slot `index` is a null view again.
+    /// The raw twin of slot `index` is a null view again. (Looked at before it
+    /// is written: most are null already, and a swap takes the cache line
+    /// dirty; ported from longroad `afc97b9`, GPL-3.0.)
     fn clear_twin(&self, index: u32) {
         if let Some(made) = self.twins.get(index as usize)
+            && made.load(std::sync::atomic::Ordering::Relaxed)
             && made.swap(false, std::sync::atomic::Ordering::Relaxed)
         {
             null_buffer_view(self.at(self.raw + index));
@@ -7318,6 +7355,204 @@ pub(crate) fn buffer_copy(
     ))
 }
 
+/// As [`buffer_copy`], for a draw of list `list` (its address) translated on
+/// this thread: the copies found are remembered for the list ([`CopyMemo`];
+/// ported from longroad `47fd65e` + `c6d27fa`, GPL-3.0). `DEKUBI_COPY_MEMO=0`:
+/// asked anew each time, as before.
+pub(crate) fn buffer_copy_for(
+    list: usize,
+    view: &View,
+) -> Option<(std::sync::Arc<crate::shadow::Shadow>, u64, u64)> {
+    if !copy_memo() {
+        return buffer_copy(view);
+    }
+    let (address, len) = buffer_range(view)?;
+    if len == 0 {
+        return None;
+    }
+    let find = |a: u64, l: u64| remembered(list, false, a, l, crate::shadow::find);
+    let exact = |a: u64, l: u64| remembered(list, true, a, l, crate::shadow::exact);
+    if view_extent()
+        && let Some((base, width)) = buffer_extent(view)
+        // (The console is lax: a view may begin past its buffer's end.)
+        && address >= base
+        && address - base < width.max(1)
+        && let Some(shadow) = find(base, width)
+    {
+        return Some((
+            view_home_with(shadow, address, len, view_elements(view)?, exact),
+            address,
+            len,
+        ));
+    }
+    let shadow = find(address, len)?;
+    Some((
+        view_home_with(shadow, address, len, view_elements(view)?, exact),
+        address,
+        len,
+    ))
+}
+
+/// Whether [`buffer_copy_for`], [`find_in_list`] and [`exact_in_list`]
+/// remember per-list copies (`DEKUBI_COPY_MEMO=0`: not).
+pub(crate) fn copy_memo() -> bool {
+    crate::toggled!("DEKUBI_COPY_MEMO")
+}
+
+thread_local! {
+    /// The list whose draw this thread binds now (`draw::State::bind`), 0
+    /// outside: the list [`find_in_list`] remembers for.
+    static MEMO_LIST: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// While it lives, this thread binds a draw of list `list` ([`memo_scope`]).
+pub(crate) struct MemoScope(usize);
+
+impl Drop for MemoScope {
+    fn drop(&mut self) {
+        MEMO_LIST.set(self.0);
+    }
+}
+
+/// This thread binds a draw of list `list` (its address) until the scope
+/// returned is dropped.
+pub(crate) fn memo_scope(list: usize) -> MemoScope {
+    MemoScope(MEMO_LIST.replace(list))
+}
+
+/// [`crate::shadow::find`], from this thread's [`CopyMemo`] while it binds a
+/// draw of a list ([`memo_scope`]); as before elsewhere and with
+/// `DEKUBI_COPY_MEMO=0`.
+pub(crate) fn find_in_list(
+    address: u64,
+    len: u64,
+) -> Option<std::sync::Arc<crate::shadow::Shadow>> {
+    let list = MEMO_LIST.get();
+    if list == 0 || !copy_memo() {
+        return crate::shadow::find(address, len);
+    }
+    remembered(list, false, address, len, crate::shadow::find)
+}
+
+/// [`crate::shadow::exact`] as [`find_in_list`] finds.
+fn exact_in_list(address: u64, len: u64) -> Option<std::sync::Arc<crate::shadow::Shadow>> {
+    let list = MEMO_LIST.get();
+    if list == 0 || !copy_memo() {
+        return crate::shadow::exact(address, len);
+    }
+    remembered(list, true, address, len, crate::shadow::exact)
+}
+
+/// A list-translating thread's answers of [`crate::shadow::find`] and
+/// [`crate::shadow::exact`] for the list it translates (ported from longroad
+/// `47fd65e`, GPL-3.0). Kept while the list is the same and neither table
+/// changed ([`crate::shadow::tables_changed`]).
+struct CopyMemo {
+    list: usize,
+    changed: (u64, u64),
+    /// By (address, bytes, whether the copy is of the view's own bytes).
+    found: std::collections::HashMap<
+        (u64, u64, bool),
+        std::sync::Arc<crate::shadow::Shadow>,
+        std::hash::BuildHasherDefault<crate::host::AddressHash>,
+    >,
+}
+
+thread_local! {
+    static COPY_MEMO: std::cell::RefCell<CopyMemo> = std::cell::RefCell::new(CopyMemo {
+        list: 0,
+        changed: (0, 0),
+        found: Default::default(),
+    });
+}
+
+/// Since the last frame line: asks answered from [`CopyMemo`], asked of the
+/// tables, and the times a thread's memo was emptied with answers in it.
+static COPY_MEMO_COUNTS: [std::sync::atomic::AtomicU64; 3] =
+    [const { std::sync::atomic::AtomicU64::new(0) }; 3];
+
+thread_local! {
+    /// This thread's [`COPY_MEMO_COUNTS`] not added yet (added every 256 asks).
+    static COPY_MEMO_MINE: std::cell::Cell<[u64; 3]> = const { std::cell::Cell::new([0; 3]) };
+}
+
+fn copy_memo_count(i: usize) {
+    COPY_MEMO_MINE.with(|c| {
+        let mut n = c.get();
+        n[i] += 1;
+        if n[0] + n[1] >= 256 || i == 2 {
+            for (k, v) in n.iter().enumerate() {
+                if *v > 0 {
+                    COPY_MEMO_COUNTS[k].fetch_add(*v, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
+            n = [0; 3];
+        }
+        c.set(n);
+    });
+}
+
+/// `ask(address, len)` for list `list`, from this thread's [`CopyMemo`] when
+/// it has the answer.
+fn remembered(
+    list: usize,
+    exact: bool,
+    address: u64,
+    len: u64,
+    ask: fn(u64, u64) -> Option<std::sync::Arc<crate::shadow::Shadow>>,
+) -> Option<std::sync::Arc<crate::shadow::Shadow>> {
+    const MOST: usize = 1024;
+    let changed = crate::shadow::tables_changed();
+    let (hit, old) = COPY_MEMO.with(|m| {
+        let mut m = m.borrow_mut();
+        let mut old = None;
+        if m.list != list || m.changed != changed || m.found.len() >= MOST {
+            if !m.found.is_empty() {
+                old = Some(std::mem::take(&mut m.found));
+            }
+            m.list = list;
+            m.changed = changed;
+        }
+        (m.found.get(&(address, len, exact)).cloned(), old)
+    });
+    if let Some(old) = old {
+        drop(old);
+        copy_memo_count(2);
+    }
+    if hit.is_some() {
+        copy_memo_count(0);
+        return hit;
+    }
+    copy_memo_count(1);
+    let shadow = ask(address, len)?;
+    if crate::shadow::tables_changed() == changed {
+        COPY_MEMO.with(|m| {
+            let mut m = m.borrow_mut();
+            if m.list == list && m.changed == changed {
+                m.found.insert((address, len, exact), shadow.clone());
+            }
+        });
+    }
+    Some(shadow)
+}
+
+/// With the frame line: how [`CopyMemo`] did since the last one. Nothing
+/// while it is off.
+pub(crate) fn copy_memo_line(frames: f64) {
+    let [hit, asked, emptied] =
+        [0, 1, 2].map(|i| COPY_MEMO_COUNTS[i].swap(0, std::sync::atomic::Ordering::Relaxed));
+    if hit + asked == 0 {
+        return;
+    }
+    tracing::info!(
+        "buffer views' copies remembered by list (DEKUBI_COPY_MEMO=0: not): {:.0} answered from memory per frame, {:.0} asked of the tables, {:.1} times emptied ({:.1} % remembered)",
+        hit as f64 / frames,
+        asked as f64 / frames,
+        emptied as f64 / frames,
+        100.0 * hit as f64 / (hit + asked) as f64
+    );
+}
+
 /// Whether buffer view `view` begins outside the buffer it is of: [`make`]
 /// and [`buffer_copy`] then look the copy up differently (diagnostics).
 #[cfg(feature = "diagnostics")]
@@ -7566,7 +7801,7 @@ fn buffer_srv(
     at: D3D12_CPU_DESCRIPTOR_HANDLE,
     twin: Option<D3D12_CPU_DESCRIPTOR_HANDLE>,
 ) -> Option<Kept> {
-    let mut shadow = crate::shadow::find(address, len)?;
+    let mut shadow = find_in_list(address, len)?;
     let mut offset = shadow.offset(address);
     let unit = element_size(&desc);
     // SAFETY: a buffer view's union member.
@@ -7577,11 +7812,12 @@ fn buffer_srv(
         own.Flags.0 & D3D12_BUFFER_SRV_FLAG_RAW.0 != 0,
         desc.Format.0 as u32,
     );
-    let home = view_home(
+    let home = view_home_with(
         shadow.clone(),
         start,
         u64::from(own.NumElements) * unit,
         kind,
+        exact_in_list,
     );
     if !std::sync::Arc::ptr_eq(&home, &shadow) {
         // Its own bytes: it begins where they do.
@@ -7693,7 +7929,7 @@ fn buffer_uav(
     at: D3D12_CPU_DESCRIPTOR_HANDLE,
     twin: Option<D3D12_CPU_DESCRIPTOR_HANDLE>,
 ) -> Option<Kept> {
-    let mut shadow = crate::shadow::find(address, len)?;
+    let mut shadow = find_in_list(address, len)?;
     let unit = {
         // SAFETY: a buffer view's union member.
         let b = unsafe { desc.Anonymous.Buffer };
@@ -7713,11 +7949,12 @@ fn buffer_uav(
         own.Flags.0 & D3D12_BUFFER_UAV_FLAG_RAW.0 != 0,
         desc.Format.0 as u32,
     );
-    let home = view_home(
+    let home = view_home_with(
         shadow.clone(),
         start,
         u64::from(own.NumElements) * unit,
         kind,
+        exact_in_list,
     );
     let mut address = address;
     if !std::sync::Arc::ptr_eq(&home, &shadow) {
@@ -8078,7 +8315,7 @@ fn make_twinned(
     let device = &host.device;
     match view {
         &View::Constant(address, size) => {
-            let shadow = crate::shadow::find(address, u64::from(size))?;
+            let shadow = find_in_list(address, u64::from(size))?;
             let gpu = shadow.gpu(address);
             if let Some(twin) = twin.filter(|_| crate::port_cbv::on()) {
                 // Renderer port 5: shaders read constant buffers as raw bytes
@@ -13023,7 +13260,8 @@ struct ListView {
 /// copies its descriptor.
 struct ListViews {
     recording: u64,
-    heap: ID3D12DescriptorHeap,
+    /// Held: the slots are its.
+    _heap: ID3D12DescriptorHeap,
     step: usize,
     start: usize,
     made: std::collections::HashMap<
@@ -13056,7 +13294,7 @@ impl ListViews {
             LIST_VIEW_SLOTS.with(|range| range.set((start, start + Self::SLOTS as usize * step)));
             Some(ListViews {
                 recording: 0,
-                heap,
+                _heap: heap,
                 step,
                 start,
                 made: Default::default(),
@@ -13064,11 +13302,18 @@ impl ListViews {
         }
     }
 
-    fn slot(&self, i: u32) -> D3D12_CPU_DESCRIPTOR_HANDLE {
-        debug_assert!(i < Self::SLOTS && !windows::core::Interface::as_raw(&self.heap).is_null());
+    /// Slot `i` of the heap that starts at `start`, `step` bytes a slot (the
+    /// fields, apart from the map that [`HostHeap::make_listed`] holds).
+    fn slot_at(start: usize, step: usize, i: u32) -> D3D12_CPU_DESCRIPTOR_HANDLE {
+        debug_assert!(i < Self::SLOTS && start != 0);
         D3D12_CPU_DESCRIPTOR_HANDLE {
-            ptr: self.start + i as usize * self.step,
+            ptr: start + i as usize * step,
         }
+    }
+
+    #[cfg(test)]
+    fn slot(&self, i: u32) -> D3D12_CPU_DESCRIPTOR_HANDLE {
+        Self::slot_at(self.start, self.step, i)
     }
 }
 
