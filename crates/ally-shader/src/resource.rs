@@ -392,6 +392,42 @@ pub fn track(
             out.waterfall.loads.extend(loads);
         }
     }
+    // Waterfall loops over an M0 register index (longroad ea1d83a / Darner de329bf):
+    // proven as a descriptor's loop is, one pass serves every lane instead of one
+    // pass per distinct index (e.g. CS_ShadowTileBalanceRTCost: 7 loops over 87 VGPRs).
+    if movrel_waterfalls() {
+        let mut movrel_at = std::collections::BTreeMap::<usize, (Vec<usize>, Vec<Value>)>::new();
+        for (b, block) in p.blocks.iter().enumerate() {
+            for (i, inst) in block.insts.iter().enumerate() {
+                if !inst.name().starts_with("v_movrel") {
+                    continue;
+                }
+                let Some(m0) = inst.read(Reg::S(crate::ir::M0)) else {
+                    continue;
+                };
+                let Term::Value(x) = t.origin(m0) else {
+                    continue;
+                };
+                if t.first_lane_source(x).is_none()
+                    || t.defs[x.0 as usize].is_none_or(|at| at.0 != b)
+                {
+                    continue;
+                }
+                let (accesses, reads) = movrel_at.entry(b).or_default();
+                accesses.push(i);
+                if !reads.contains(&x) {
+                    reads.push(x);
+                }
+            }
+        }
+        for (block, (accesses, mut reads)) in movrel_at {
+            reads.sort_unstable();
+            if let Ok(proof) = t.waterfall(block, &accesses, &reads) {
+                out.waterfall.compares.extend(proof.compares);
+                out.waterfall.reads.extend(proof.reads);
+            }
+        }
+    }
     out.lane_copied = t.lane_copied.take();
     out.lane_copied.sort_unstable();
     out.lane_copied.dedup();
@@ -401,6 +437,14 @@ pub fn track(
         .filter_map(|d| t.root_indexed_view(d, &out.scalar))
         .collect();
     Ok(out)
+}
+
+/// `DEKUBI_MOVREL_WATERFALL=0` disables proving M0-indexed waterfall loops
+/// (`v_readfirstlane_b32` -> `s_mov m0` -> `v_movrel*`) so one pass serves
+/// every lane (default: on; ported from longroad `ea1d83a` / Darner `de329bf`).
+fn movrel_waterfalls() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("DEKUBI_MOVREL_WATERFALL").is_none_or(|v| v != "0"))
 }
 
 /// A dword after copy propagation.

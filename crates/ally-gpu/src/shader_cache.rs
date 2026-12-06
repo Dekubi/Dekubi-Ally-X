@@ -73,7 +73,7 @@ pub(crate) fn counts() -> (u64, u64) {
 /// `DEKUBI_HDR_CLAMP=0`, `DEKUBI_SAMPLED_MARKS=1` or `DEKUBI_DEFRAG=0` still
 /// were. The other switches the translator reads are in the key another way or
 /// change no translation: the tests check each of them.
-const KEYED: [&str; 51] = [
+const KEYED: [&str; 53] = [
     "DEKUBI_WAVE_WIDE",
     // foxhound 9b11fac and 84c5514 (2026-12-02).
     "DEKUBI_HOST_FLOAT",
@@ -126,6 +126,8 @@ const KEYED: [&str; 51] = [
     "DEKUBI_MINMAX_NONZERO",
     "DEKUBI_MED3_CLAMP",
     "DEKUBI_VMEM_ALIGN4",
+    "DEKUBI_MOVREL_WATERFALL",
+    "DEKUBI_MESH_COUNTS",
 ];
 
 /// What identifies a translation beside its container: the translator

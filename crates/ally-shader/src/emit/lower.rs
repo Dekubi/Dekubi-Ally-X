@@ -255,6 +255,22 @@ fn lower_with(
 const TWO_PI: f32 = std::f32::consts::TAU;
 /// `s_sendmsg` id of a mesh or NGG stage's output allocation request.
 const GS_ALLOC_REQ: u16 = 9;
+
+/// `DEKUBI_MESH_COUNTS=exact` (off by default, ported from Darner `d76eced`):
+/// a mesh program whose thread 0 requests the group's outputs (`s_sendmsg`
+/// `GS_ALLOC_REQ`) ahead of a barrier every thread passes once declares the
+/// counts it requested there ([`Lower::mesh_counts_now`]), not the declared
+/// maxima at its start. Fixes Intel Arc A770 device losses in
+/// `MS_VS_LinearDepthPreSkin`.
+fn mesh_counts_exact() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("DEKUBI_MESH_COUNTS").is_ok_and(|v| v.trim().eq_ignore_ascii_case("exact"))
+    })
+}
+
+/// A mesh group's shared memory, its outputs' included (D3D12: 28 KiB).
+const MESH_GROUP_DWORDS: u32 = 28 * 1024 / 4;
 /// `s_sendmsg` id that ends a pixel wave's ordered section.
 const ORDERED_PS_DONE: u16 = 7;
 /// Hardware register (of `s_setreg_b32`) a pixel wave names its packer in
@@ -510,6 +526,14 @@ struct Lower<'a> {
     flat: Option<V>,
     /// Mesh: IR blocks whose `s_barrier` is left out.
     no_barrier: HashSet<usize>,
+    /// Mesh with `DEKUBI_MESH_COUNTS=exact` ([`mesh_counts_exact`]): the IR block
+    /// whose first `s_barrier` is followed by the output counts, and the
+    /// shared-memory dword the request is kept in (next dword: whether the
+    /// request's own path exported a primitive).
+    mesh_counts: Option<(usize, u32)>,
+    /// With [`Lower::mesh_counts`]: the IR blocks the allocation request
+    /// dominates, which the requesting thread alone runs; their exports are left out.
+    alloc_region: HashSet<usize>,
     /// IR blocks whose `s_barrier` not every lane is sure to reach (a lane
     /// branch lies between the entry and the block, or the program has a
     /// loop a lane can be cut out of): the barrier there keeps its fences
@@ -1744,6 +1768,7 @@ impl<'a> Lower<'a> {
             _ => UavOrder::default(),
         };
         let mut no_barrier = HashSet::new();
+        let (mut mesh_counts, mut alloc_region) = (None, HashSet::new());
         if let StageIo::Ms(ms) = &x.native.io {
             s.prims = x.prims.clone();
             // The group in whole console waves: a wave64 program sets all
@@ -1792,6 +1817,60 @@ impl<'a> Lower<'a> {
                 if ms.lds_bytes == 0 || dominated {
                     no_barrier.insert(b);
                 }
+                if dominated {
+                    alloc_region.insert(b);
+                }
+            }
+            // `DEKUBI_MESH_COUNTS=exact`: the first block after the request that every
+            // thread passes once, with a barrier ahead of every export the request does
+            // not dominate (Darner d76eced).
+            if mesh_counts_exact()
+                && let [a] = alloc[..]
+                && s.lds_dwords + 2 <= MESH_GROUP_DWORDS
+                && let Some((all, once)) = every_thread_blocks(x.st).zip(once_per_thread(x.st))
+            {
+                let dominates = |c: usize, mut b: usize| loop {
+                    if b == c {
+                        break true;
+                    }
+                    if idom[b] == b || idom[b] == usize::MAX {
+                        break false;
+                    }
+                    b = idom[b];
+                };
+                let first =
+                    |b: usize, name: &str| p.blocks[b].insts.iter().position(|i| i.name() == name);
+                let request = first(a, "s_sendmsg").unwrap_or(usize::MAX);
+                let site = order
+                    .iter()
+                    .copied()
+                    .filter(|&b| index[b] > index[a] && !alloc_region.contains(&b))
+                    .filter(|&b| {
+                        all.get(b).copied().unwrap_or(false)
+                            && once.get(b).copied().unwrap_or(false)
+                    })
+                    .find_map(|c| first(c, "s_barrier").map(|at| (c, at)));
+                let fits = site.is_some_and(|(c, at)| {
+                    (0..p.blocks.len()).all(|b| {
+                        p.blocks[b].insts.iter().enumerate().all(|(k, i)| {
+                            !matches!(i.fields, Fields::Exp { .. })
+                                || if alloc_region.contains(&b) {
+                                    b != a || k > request
+                                } else {
+                                    dominates(c, b) && (b != c || k > at)
+                                }
+                        })
+                    })
+                });
+                if let (true, Some((c, _))) = (fits, site) {
+                    mesh_counts = Some((c, s.lds_dwords));
+                    s.lds_dwords += 2;
+                } else {
+                    alloc_region.clear();
+                }
+            }
+            if mesh_counts.is_none() {
+                alloc_region.clear();
             }
         }
         Lower {
@@ -1917,6 +1996,8 @@ impl<'a> Lower<'a> {
             pair_safe: true,
             flat: None,
             no_barrier,
+            mesh_counts,
+            alloc_region,
             fence_only,
             half_outputs: half_outputs(&x.native.io, &x.outputs),
             mask_data: match x.native.stage {
@@ -4340,6 +4421,67 @@ impl<'a> Lower<'a> {
         Ok(if high { y } else { x })
     }
 
+    /// The mask `op` reads, if the program is wave32 and takes it as a ballot
+    /// of the host's wave ([`MaskData::Host`], VIctory-xmem `e5243e4`): lanes
+    /// 32 and up of a host wave of 64 live in a dword the console's mask does
+    /// not have ([`Self::upper_lanes`]).
+    fn wide_ballot(&self, inst: &Inst, op: &Operand) -> Option<Value> {
+        let &Operand::Scalar { code, .. } = op else {
+            return None;
+        };
+        if self.mask_data != MaskData::Host || self.x.native.wave64 || !self.mask_ok {
+            return None;
+        }
+        let v = inst.read(Reg::S(code))?;
+        let number = matches!(self.vals.get(&v), Some(Val::I32(_) | Val::Bit(_)));
+        (self.x.st.masks.contains_key(&v) && !number).then_some(v)
+    }
+
+    /// Lanes 32 and up of a ballot ([`Self::wide_ballot`]); none where the
+    /// host's waves have 32.
+    fn upper_lanes(&mut self, mask: Value) -> Result<V, Why> {
+        self.mask_dword(mask)?;
+        Ok(self.ballots[&mask].1)
+    }
+
+    /// What lanes 32 and up of a ballot are compared with (VIctory-xmem `e5243e4`).
+    fn upper_compared(
+        &mut self,
+        inst: &Inst,
+        op: &Operand,
+        against: Option<&Operand>,
+    ) -> Result<V, Why> {
+        if let Some(mask) = self.wide_ballot(inst, op) {
+            return self.upper_lanes(mask);
+        }
+        let x = self.operand(inst, op)?;
+        let z = self.s.m.i32(0);
+        if x == z {
+            return Ok(z);
+        }
+        let ones = self.s.m.i32(u32::MAX);
+        let mut whole = x;
+        if x != ones {
+            let other = against
+                .and_then(|op| self.wide_ballot(inst, op))
+                .ok_or(LANE_MASK)?;
+            let upper = self.upper_lanes(other)?;
+            let c = self.cur;
+            let none = self.s.m.cmp(c, pred::EQ, x, z);
+            let every = self.s.m.cmp(c, pred::EQ, x, ones);
+            let rest = self.s.m.select(c, every, x, upper);
+            whole = self.s.m.select(c, none, x, rest);
+        }
+        let (c, i32t) = (self.cur, self.s.t.i32);
+        let lanes = self
+            .s
+            .op(c, "waveGetLaneCount", Attr::ReadNone, i32t, 112, &[]);
+        self.s.flags |= flags::WAVE_OPS;
+        let k32 = self.s.m.i32(32);
+        let two = self.s.m.cmp(c, pred::IUGT, lanes, k32);
+        Ok(self.s.m.select(c, two, whole, z))
+    }
+
     // ---- operands ----
 
     fn operand(&mut self, inst: &Inst, op: &Operand) -> Result<V, Why> {
@@ -6061,6 +6203,10 @@ impl<'a> Lower<'a> {
             }
             self.s.mesh = Some(mesh);
         }
+        if self.mesh_counts.is_some() {
+            // (both after the barrier that follows the request: `mesh_counts_now`)
+            return Ok(());
+        }
         let e = self.s.entry;
         let void = self.s.t.void;
         let (v, p) = (
@@ -6098,6 +6244,79 @@ impl<'a> Lower<'a> {
             self.end_guarded(at, &[]);
         }
         Ok(())
+    }
+
+    /// `DEKUBI_MESH_COUNTS=exact`: the requesting thread keeps its request
+    /// (m0: vertices in bits 0-11, primitives from bit 12) and, as yet, no
+    /// export of its own path (Darner `d76eced`).
+    fn mesh_request(&mut self, inst: &Inst) -> Result<(), Why> {
+        let Some((_, base)) = self.mesh_counts else {
+            return Ok(());
+        };
+        let m0 = self.i32_of(inst.read(Reg::S(crate::ir::M0)).ok_or("M0")?)?;
+        let lds = self.s.lds();
+        let c = self.cur;
+        let (at, flag, z) = (self.s.m.i32(base), self.s.m.i32(base + 1), self.s.m.i32(0));
+        let at = self.s.m.element(c, lds, at);
+        self.s.m.store(c, at, m0);
+        let flag = self.s.m.element(c, lds, flag);
+        self.s.m.store(c, flag, z);
+        Ok(())
+    }
+
+    /// `DEKUBI_MESH_COUNTS=exact`, after the group barrier past the request:
+    /// the requested counts (within the declared maxima), and where the
+    /// request's own path exported, every primitive culled first.
+    fn mesh_counts_now(&mut self) {
+        let (Some((_, base)), Some(mesh)) = (self.mesh_counts, self.s.mesh) else {
+            return;
+        };
+        let threads = self.s.threads.expect("mesh")[0];
+        let lds = self.s.lds();
+        let c = self.cur;
+        let at = self.s.m.i32(base);
+        let at = self.s.m.element(c, lds, at);
+        let word = self.s.m.load(c, at);
+        let (mask, twelve) = (self.s.m.i32(0xFFF), self.s.m.i32(12));
+        let v = self.s.m.bin(c, Bin::And, word, mask);
+        let p = self.s.m.bin(c, Bin::LShr, word, twelve);
+        let p = self.s.m.bin(c, Bin::And, p, mask);
+        let mut within = |x: V, max: u32| {
+            let max = self.s.m.i32(max);
+            let below = self.s.m.cmp(c, pred::IULT, x, max);
+            self.s.m.select(c, below, x, max)
+        };
+        let (v, p) = (within(v, mesh.max_vertices), within(p, mesh.max_primitives));
+        let void = self.s.t.void;
+        self.s
+            .op(c, "setMeshOutputCounts", Attr::NoUnwind, void, 168, &[v, p]);
+        let flag = self.s.m.i32(base + 1);
+        let flag = self.s.m.element(c, lds, flag);
+        let flag = self.s.m.load(c, flag);
+        let z = self.s.m.i32(0);
+        let exported = self.s.m.cmp(c, pred::NE, flag, z);
+        let flat = self.mesh_thread();
+        for pass in 0..mesh.max_primitives.div_ceil(threads.max(1)) {
+            let c = self.cur;
+            let index = if pass == 0 {
+                flat
+            } else {
+                let past = self.s.m.i32(pass * threads);
+                self.s.m.bin(c, Bin::Add, flat, past)
+            };
+            let inside = self.s.m.cmp(c, pred::IULT, index, p);
+            let guard = self.s.m.bin(c, Bin::And, exported, inside);
+            let at = self.begin_guarded(Some(guard));
+            self.s.op(
+                self.cur,
+                "emitIndices",
+                Attr::NoUnwind,
+                void,
+                169,
+                &[index, z, z, z],
+            );
+            self.end_guarded(at, &[]);
+        }
     }
 
     /// Mesh: the thread's index in the group, which is its vertex and
@@ -7280,8 +7499,19 @@ impl<'a> Lower<'a> {
         if ordered && !uav_barrier_emitted {
             self.memory_fence();
         }
+        // (`DEKUBI_MESH_COUNTS=exact`: the output counts follow the block's first barrier)
+        let counts_here = name == "s_barrier"
+            && matches!(self.mesh_counts, Some((at, _)) if at == b)
+            && self.x.p.blocks[b]
+                .insts
+                .iter()
+                .position(|i| i.name() == "s_barrier")
+                == Some(i);
         let r = match &inst.fields {
             Fields::Sop { .. } => self.sop(inst),
+            Fields::Sopp { imm } if name == "s_sendmsg" && *imm & 0xF == GS_ALLOC_REQ => {
+                self.mesh_request(inst)
+            }
             Fields::Sopp { .. } if name == "s_barrier" && self.no_barrier.contains(&b) => Ok(()),
             Fields::Sopp { .. } if name == "s_barrier" => {
                 // Thread-group sync with a shared-memory fence, and a UAV
@@ -7346,6 +7576,12 @@ impl<'a> Lower<'a> {
         };
         if ordered && r.is_ok() {
             self.memory_fence();
+        }
+        if counts_here && r.is_ok() {
+            let (mode, void) = (self.s.m.i32(1 | 8), self.s.t.void);
+            self.s
+                .op(self.cur, "barrier", Attr::NoDuplicate, void, 80, &[mode]);
+            self.mesh_counts_now();
         }
         match r {
             Ok(()) => Ok(()),
@@ -7492,7 +7728,17 @@ impl<'a> Lower<'a> {
         let Fields::Sop { dst, src, imm } = &inst.fields else {
             unreachable!()
         };
-        let name = inst.name();
+        // A ballot of the host's wave takes the 64-bit form of what reads it
+        // (VIctory-xmem e5243e4).
+        let wide_form = match inst.name() {
+            "s_bcnt1_i32_b32" => Some("s_bcnt1_i32_b64"),
+            "s_ff1_i32_b32" => Some("s_ff1_i32_b64"),
+            "s_cmp_eq_u32" => Some("s_cmp_eq_u64"),
+            "s_cmp_lg_u32" => Some("s_cmp_lg_u64"),
+            _ => None,
+        }
+        .filter(|_| src.iter().any(|op| self.wide_ballot(inst, op).is_some()));
+        let name = wide_form.unwrap_or(inst.name());
         let scc = inst.write(Reg::Scc);
         let dst_code = match dst {
             Some(Operand::Scalar { code, .. }) => Some(*code),
@@ -7538,6 +7784,9 @@ impl<'a> Lower<'a> {
         // Dword `h` of 64-bit source `k` (inline constants sign-extend).
         let half = |l: &mut Self, k: usize, h: u8| -> Result<V, Why> {
             match src.get(k) {
+                Some(op) if h == 1 && wide_form.is_some() => {
+                    l.upper_compared(inst, op, src.get(k ^ 1))
+                }
                 Some(&Operand::Scalar { code, .. }) if code != NULL => {
                     let v = inst.read(Reg::S(code + h)).ok_or("an unread operand")?;
                     l.i32_of(v)
@@ -12381,51 +12630,75 @@ impl<'a> Lower<'a> {
             }
             "v_mbcnt_lo_u32_b32" | "v_mbcnt_hi_u32_b32" => {
                 // Bits of the mask's low (high) half below this lane, plus src1:
-                // with an all-ones mask, the lane index.
+                // with an all-ones mask, the lane index. A wave32 program's
+                // lanes are all in the low half, whatever its stage: the high
+                // one adds nothing (VIctory-xmem e5243e4).
                 let (a, b) = (s(self, 0)?, s(self, 1)?);
+                let wave64 = self.x.native.wave64;
+                if name == "v_mbcnt_hi_u32_b32" && !wave64 {
+                    return Ok(b);
+                }
                 // Mesh lanes are the console's by construction; pixel and
                 // vertex lanes are the host's, as their masks are.
-                if self.mask_data == MaskData::Host {
+                let host = self.mask_data == MaskData::Host;
+                let mut ballot = None;
+                if host {
                     // Host lanes: the mask must be one (a ballot) or all lanes.
                     let Fields::Valu(v) = &inst.fields else {
                         unreachable!()
                     };
-                    let host = match v.src.first() {
+                    let known = match v.src.first() {
                         Some(&Operand::Const(193)) => true,
-                        Some(&Operand::Scalar { code, .. }) => {
+                        Some(op @ &Operand::Scalar { code, .. }) => {
+                            ballot = self.wide_ballot(inst, op);
                             inst.read(Reg::S(code)).is_some_and(|m| {
                                 self.x.st.masks.contains_key(&m) || self.x.st.highs.contains_key(&m)
                             })
                         }
                         _ => false,
                     };
-                    if !host {
+                    if !known {
                         return Err("v_mbcnt of a mask that is no ballot (console lane layout)");
                     }
                     self.s.flags |= flags::WAVE_OPS;
                 } else if self.s.mesh.is_none() {
                     self.cross_lane(false)?;
                 }
-                let lane = self.console_lane();
+                let mut lane = self.console_lane();
+                if host && !wave64 && ballot.is_none() {
+                    // The lane's own number is 0 to 31 in a wave32 program, and a
+                    // host wave of 64 is two of its waves (fixes blinking dark bands
+                    // on window glass on AMD RADV/RDNA).
+                    lane = m31(self, lane);
+                }
+                let count = |l: &mut Self, word: V, below: V| {
+                    let (one, k32, ones) = (k(l, 1), k(l, 32), k(l, u32::MAX));
+                    let sh = m31(l, below);
+                    let m = l.s.m.bin(c, Bin::Shl, one, sh);
+                    let m = l.s.m.bin(c, Bin::Sub, m, one);
+                    let full = l.s.m.cmp(c, pred::IUGE, below, k32);
+                    let m = l.s.m.select(c, full, ones, m);
+                    let x = l.s.m.bin(c, Bin::And, word, m);
+                    l.s.op(c, "unaryBits.i32", Attr::ReadNone, l.s.t.i32, 31, &[x])
+                };
+                let past_low = |l: &mut Self| {
+                    let (k32, z) = (k(l, 32), k(l, 0));
+                    let t = l.s.m.bin(c, Bin::Sub, lane, k32);
+                    let low = l.s.m.cmp(c, pred::IULT, lane, k32);
+                    l.s.m.select(c, low, z, t)
+                };
                 let below = if name == "v_mbcnt_lo_u32_b32" {
                     lane
                 } else {
-                    let (k32, z) = (k(self, 32), k(self, 0));
-                    let t = self.s.m.bin(c, Bin::Sub, lane, k32);
-                    let low = self.s.m.cmp(c, pred::IULT, lane, k32);
-                    self.s.m.select(c, low, z, t)
+                    past_low(self)
                 };
-                // (1 << below) - 1, all ones from 32 on.
-                let (one, k32, ones) = (k(self, 1), k(self, 32), k(self, u32::MAX));
-                let sh = m31(self, below);
-                let m = self.s.m.bin(c, Bin::Shl, one, sh);
-                let m = self.s.m.bin(c, Bin::Sub, m, one);
-                let full = self.s.m.cmp(c, pred::IUGE, below, k32);
-                let m = self.s.m.select(c, full, ones, m);
-                let x = self.s.m.bin(c, Bin::And, a, m);
-                let n = self
-                    .s
-                    .op(c, "unaryBits.i32", Attr::ReadNone, self.s.t.i32, 31, &[x]);
+                let mut n = count(self, a, below);
+                if let Some(mask) = ballot {
+                    let upper = self.upper_lanes(mask)?;
+                    let below = past_low(self);
+                    let m = count(self, upper, below);
+                    n = self.s.m.bin(c, Bin::Add, n, m);
+                }
                 self.s.m.bin(c, Bin::Add, n, b)
             }
             _ => return Err(name),
@@ -14705,6 +14978,19 @@ impl<'a> Lower<'a> {
             .ok_or("an export I/O raising did not see")?;
         if e.compressed {
             return Err("a compressed export");
+        }
+        if self.alloc_region.contains(&b) {
+            // `DEKUBI_MESH_COUNTS=exact`: the request's own path, ahead of the counts;
+            // its primitive is culled with the rest after them (`mesh_counts_now`).
+            if e.target == Target::Primitive
+                && let Some((_, base)) = self.mesh_counts
+            {
+                let lds = self.s.lds();
+                let (c, one, flag) = (self.cur, self.s.m.i32(1), self.s.m.i32(base + 1));
+                let flag = self.s.m.element(c, lds, flag);
+                self.s.m.store(c, flag, one);
+            }
+            return Ok(());
         }
         let guard = self.guard(b, i)?;
         let mesh = self.s.mesh.is_some();
