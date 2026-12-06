@@ -224,7 +224,7 @@ fn stale_switch(name: &str) -> bool {
         && !KEPT.iter().any(|kept| name.eq_ignore_ascii_case(kept))
 }
 
-const FG_TYPES: [&str; 6] = ["auto", "dlss", "fsr", "fsr4", "anr", "lsfg"];
+const FG_TYPES: [&str; 7] = ["auto", "dlss", "fsr", "fsr4", "xess", "anr", "lsfg"];
 /// Not a switch: what `settings` turned off for want of DLSS, for `prepare` to say and take out.
 const NO_DLSS_NOTE: &str = "DEKUBI_MENU_NO_DLSS_NOTE";
 /// The default mouse and keyboard bindings, written beside the settings on first use.
@@ -792,7 +792,14 @@ fn settings(
     // title's FidelityFX then left with AMD's files) the title stopped during the boot screens
     // (0x80000003 at +0x2219650, or exit code 3; #331, #459: --no-framegen-ready avoided it).
     let wants_fg = framegen || o.framegen_ready && !o.no_framegen_ready;
-    if matches!(fg_type, "anr" | "lsfg") {
+    if fg_type == "xess" {
+        s.remove("DEKUBI_FRAMEGEN");
+        s.remove("DEKUBI_FSR_FRAMEGEN");
+        if framegen {
+            s.insert("DEKUBI_XESS_FG".to_owned(), "1".to_owned());
+            s.insert("DEKUBI_XESS_FG_X".to_owned(), times.clamp(2, 4).to_string());
+        }
+    } else if matches!(fg_type, "anr" | "lsfg") {
         s.remove("DEKUBI_FRAMEGEN");
         s.remove("DEKUBI_FSR_FRAMEGEN");
         if framegen {

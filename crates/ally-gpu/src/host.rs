@@ -19885,9 +19885,19 @@ impl Host {
                     video,
                 );
                 let called = crate::streamline::present_called(&presenting);
+                let skip_gen = video || crate::SETTINGS_MENU_OPEN.load(Ordering::Relaxed);
+                crate::xess_fg::before_present(frame, skip_gen);
+                let anr_cfg = crate::anr_fg::active_config().or_else(|| {
+                    crate::xess_fg::fell_back_to_anr()
+                        .then(|| {
+                            crate::xess_fg::active_config().map(|m| (crate::anr_fg::Mode::Anr, m))
+                        })
+                        .flatten()
+                });
                 if p.own.is_none()
                     && !present_aside::on()
-                    && let Some((mode, mult)) = crate::anr_fg::active_config()
+                    && !crate::xess_fg::is_active()
+                    && let Some((mode, mult)) = anr_cfg
                 {
                     if p.anr_fg.as_ref().is_none_or(|fg| fg.format() != format) {
                         match crate::anr_fg::AnrFg::new(self, format, mode, mult) {
@@ -19898,7 +19908,6 @@ impl Host {
                         }
                     }
                     if let Some(fg) = p.anr_fg.as_mut() {
-                        let skip_gen = video || crate::SETTINGS_MENU_OPEN.load(Ordering::Relaxed);
                         fg.present_generated(
                             self,
                             &p.swap_chain,
@@ -20142,6 +20151,11 @@ impl Host {
                         }
                     }
                 }
+            };
+            let swap_chain = if let Some(mult) = crate::xess_fg::active_config() {
+                crate::xess_fg::wrap_swap_chain(&self.device, &self.queue, swap_chain, mult)
+            } else {
+                swap_chain
             };
             no_alt_enter(&swap_chain, hwnd);
             let copy = self.new_list()?;

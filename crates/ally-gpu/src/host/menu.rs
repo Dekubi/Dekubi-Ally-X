@@ -261,7 +261,7 @@ const ITEMS: &[Item] = &[
     Item { var: "DEKUBI_MENU_DLSS", label: "DLSS", values: &[("quality", "QUALITY"), ("balanced", "BALANCED"), ("performance", "PERFORMANCE"), ("ultraperformance", "ULTRA PERFORMANCE"), ("dlaa", "DLAA (NATIVE)"), ("off", "OFF")], live: false },
     Item { var: "DEKUBI_MENU_FRAMEGEN", label: "FRAME GENERATION", values: &[("0", "OFF"), ("2", "2X"), ("3", "3X"), ("4", "4X"), ("5", "5X"), ("6", "6X (MOST)")], live: false },
     Item { var: "DEKUBI_REFLEX", label: "NVIDIA REFLEX", values: &[("off", "OFF"), ("on", "ON"), ("boost", "ON + BOOST")], live: false },
-    Item { var: "DEKUBI_MENU_FG_TYPE", label: "FRAME GEN TYPE", values: &[("auto", "AUTO"), ("dlss", "DLSS"), ("fsr", "FSR 3 (OLDER CARDS)"), ("fsr4", "FSR 4 (EXPERIMENTAL)"), ("anr", "ANR-FG (ANY GPU)"), ("lsfg", "LSFG (ANY GPU)")], live: false },
+    Item { var: "DEKUBI_MENU_FG_TYPE", label: "FRAME GEN TYPE", values: &[("auto", "AUTO"), ("dlss", "DLSS"), ("fsr", "FSR 3 (OLDER CARDS)"), ("fsr4", "FSR 4 (EXPERIMENTAL)"), ("xess", "XESS-FG (INTEL)"), ("anr", "ANR-FG (ANY GPU)"), ("lsfg", "LSFG (ANY GPU)")], live: false },
     Item { var: "DEKUBI_MOVIE_GATE", label: "FRAME GEN PAUSED IN MOVIES", values: UNSET_ON, live: false },
     Item { var: MFG, label: "MFG UNLOCKER (MOD, RTX 20/30)", values: UNSET_ON, live: false },
     Item { var: FORCE_MFG, label: "FORCE 3X ON RTX 40 (MOD)", values: UNSET_ON, live: false },

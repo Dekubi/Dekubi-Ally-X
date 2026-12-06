@@ -93,11 +93,12 @@ const FRAMEGEN: [(&str, &str); 6] = [
     ("5", "5x"),
     ("6", "6x"),
 ];
-const FG_TYPES: [(&str, &str); 6] = [
+const FG_TYPES: [(&str, &str); 7] = [
     ("auto", "Auto"),
     ("dlss", "DLSS"),
     ("fsr", "FSR 3"),
     ("fsr4", "FSR 4 (Experimental)"),
+    ("xess", "XeSS-FG (Intel)"),
     ("anr", "ANR-FG (Any GPU)"),
     ("lsfg", "LSFG (Any GPU)"),
 ];

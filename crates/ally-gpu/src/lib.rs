@@ -46,6 +46,8 @@ mod pagebuf;
 mod poolheap;
 #[cfg(windows)]
 pub mod screenshot;
+#[cfg(windows)]
+pub mod xess_fg;
 
 /// mimalloc instead of the Windows heap: our threads make and free many
 /// small blocks a frame (lists, steps, tables). Diagnostics builds count
