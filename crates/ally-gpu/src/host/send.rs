@@ -172,14 +172,59 @@ impl Drop for Memory {
         if let Some(need) = self.lent {
             IN_USE.back(self.size, need);
         }
+        COUNTS[ALIVE].fetch_sub(1, Ordering::Relaxed);
+        COUNTS[ALIVE_BYTES].fetch_sub(self.size, Ordering::Relaxed);
     }
+}
+
+/// Live/spare/in-flight send-buffer counters for [`report`] (ported from
+/// VIctory-xmem 44c4a5e, PR #458, GPL-3.0+).
+static COUNTS: [std::sync::atomic::AtomicU64; 9] =
+    [const { std::sync::atomic::AtomicU64::new(0) }; 9];
+const ALIVE: usize = 0;
+const ALIVE_BYTES: usize = 1;
+const SPARE_NOW: usize = 2;
+const SPARE_BYTES: usize = 3;
+const LARGEST: usize = 4;
+const MOST_FLYING: usize = 5;
+const MADE: usize = 6;
+const TRIMMED: usize = 7;
+const OVER: usize = 8;
+
+/// Summary line of submission send-buffer pool state.
+pub(crate) fn report() -> String {
+    let c = COUNTS.each_ref().map(|c| c.load(Ordering::Relaxed));
+    let mb = |bytes: u64| bytes as f64 / f64::from(1u32 << 20);
+    format!(
+        "bytes submissions send up: {} buffers alive ({:.1} MB), {} in flight, {} spare ({:.1} MB), \
+         largest asked {} KB, most in flight at once {}, made {}, let go by the trim {}, \
+         let go over the {} MB kept {}",
+        c[ALIVE],
+        mb(c[ALIVE_BYTES]),
+        c[ALIVE].saturating_sub(c[SPARE_NOW]),
+        c[SPARE_NOW],
+        mb(c[SPARE_BYTES]),
+        c[LARGEST].div_ceil(1 << 10),
+        c[MOST_FLYING],
+        c[MADE],
+        c[TRIMMED],
+        kept() >> 20,
+        c[OVER],
+    )
+}
+
+fn note_spare(spare: &[Memory]) {
+    COUNTS[SPARE_NOW].store(spare.len() as u64, Ordering::Relaxed);
+    COUNTS[SPARE_BYTES].store(spare.iter().map(|m| m.size).sum(), Ordering::Relaxed);
 }
 
 /// What submissions that have run gave back.
 static SPARE: Mutex<Vec<Memory>> = Mutex::new(Vec::new());
 
-/// The least send memory made ([`made_for`]).
-const LEAST: u64 = 8 << 20;
+/// The least send memory made ([`made_for`]). Lowered from 8 MiB to 64 KiB
+/// (VIctory-xmem 44c4a5e): small submissions cut from upload buffer blocks
+/// instead of keeping 8 MiB per submission in flight.
+const LEAST: u64 = 64 << 10;
 
 /// Send memory is made by doubles from [`LEAST`] up to this, and past it in
 /// steps of it up to [`BIG`] ([`made_for`]).
@@ -192,9 +237,9 @@ const STEP: u64 = 64 << 20;
 /// walk made 640 MiB at once in two buffers, which then stayed).
 const BIG: u64 = 256 << 20;
 
-/// Size classes of send memory, by doubles from [`LEAST`]: 8 MiB up to
+/// Size classes of send memory, by doubles from [`LEAST`]: 64 KiB up to
 /// 2 GiB, and the last for every one larger.
-const CLASSES: usize = 10;
+const CLASSES: usize = 17;
 
 /// The class of `size` bytes of send memory: one not a double (made in
 /// [`STEP`]s, or at its own size) is of the double below it.
@@ -299,15 +344,41 @@ static CHURN: [std::sync::atomic::AtomicU64; 4] =
     [const { std::sync::atomic::AtomicU64::new(0) }; 4];
 
 /// Once a sweep, under pressure or not: what submissions had in use at once
-/// since the sweep before is remembered for [`trim`]; what was made and let
-/// go meanwhile is said.
+/// since the sweep before is remembered for [`trim`]; every 10 sweeps idle
+/// spares that no submission needed during the full window are released
+/// (ported from VIctory-xmem 44c4a5e, PR #458, GPL-3.0+); what was made and
+/// let go meanwhile is said.
 pub(super) fn tick() {
     let sweep = IN_USE.roll();
-    remember(
-        &mut SEEN.lock().unwrap_or_else(|e| e.into_inner()),
-        sweep,
-        keep_sweeps(),
-    );
+    let trim_idle = {
+        let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+        let window = keep_sweeps();
+        remember(&mut seen, sweep, window);
+        static TICKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let tick = TICKS.fetch_add(1, Ordering::Relaxed) + 1;
+        if window > 0 && seen.len() >= window && tick.is_multiple_of(10) {
+            Some(trim_line(false, &seen, 0, kept()))
+        } else {
+            None
+        }
+    };
+    if let Some(line) = trim_idle {
+        let going: Vec<Memory> = {
+            let mut spare = SPARE.lock().unwrap_or_else(|e| e.into_inner());
+            let sizes: Vec<u64> = spare.iter().map(|m| m.size).collect();
+            let (stay, going): (Vec<_>, Vec<_>) = std::mem::take(&mut *spare)
+                .into_iter()
+                .zip(staying(&sizes, &line))
+                .partition(|(_, stays)| *stays);
+            *spare = stay.into_iter().map(|(m, _)| m).collect();
+            note_spare(&spare);
+            going.into_iter().map(|(m, _)| m).collect()
+        };
+        if !going.is_empty() {
+            COUNTS[TRIMMED].fetch_add(going.len() as u64, Ordering::Relaxed);
+            let_go(going);
+        }
+    }
     let [made, made_bytes, gone, gone_bytes] =
         std::array::from_fn(|i| CHURN[i].swap(0, Ordering::Relaxed));
     if made + gone > 0 {
@@ -412,8 +483,10 @@ pub(super) fn trim() {
             .zip(staying(&sizes, &line))
             .partition(|(_, stays)| *stays);
         *spare = stay.into_iter().map(|(m, _)| m).collect();
+        note_spare(&spare);
         going.into_iter().map(|(m, _)| m).collect()
     };
+    COUNTS[TRIMMED].fetch_add(going.len() as u64, Ordering::Relaxed);
     let_go(going);
     if critical {
         SPARE_PLANS
@@ -604,10 +677,13 @@ fn made_for(size: u64) -> u64 {
 }
 
 fn memory(host: &Host, size: u64) -> Option<Memory> {
+    COUNTS[LARGEST].fetch_max(size, Ordering::Relaxed);
     let need = made_for(size);
     let taken = {
         let mut spare = SPARE.lock().unwrap_or_else(|e| e.into_inner());
-        fit(spare.iter().map(|m| m.size), size).map(|i| spare.swap_remove(i))
+        let found = fit(spare.iter().map(|m| m.size), size).map(|i| spare.swap_remove(i));
+        note_spare(&spare);
+        found
     };
     let mut memory = match taken {
         Some(memory) => memory,
@@ -626,6 +702,9 @@ fn memory(host: &Host, size: u64) -> Option<Memory> {
                 }
             };
             name(&buffer, || "bytes a submission sends up".into());
+            COUNTS[ALIVE].fetch_add(1, Ordering::Relaxed);
+            COUNTS[ALIVE_BYTES].fetch_add(size, Ordering::Relaxed);
+            COUNTS[MADE].fetch_add(1, Ordering::Relaxed);
             CHURN[0].fetch_add(1, Ordering::Relaxed);
             CHURN[1].fetch_add(size, Ordering::Relaxed);
             Memory {
@@ -640,6 +719,10 @@ fn memory(host: &Host, size: u64) -> Option<Memory> {
         IN_USE.lend(memory.size, need);
         memory.lent = Some(need);
     }
+    let flying = COUNTS[ALIVE]
+        .load(Ordering::Relaxed)
+        .saturating_sub(COUNTS[SPARE_NOW].load(Ordering::Relaxed));
+    COUNTS[MOST_FLYING].fetch_max(flying, Ordering::Relaxed);
     Some(memory)
 }
 
@@ -649,6 +732,7 @@ pub(super) fn give_back(mut memory: Memory) {
         IN_USE.back(memory.size, need);
     }
     if memory.size > BIG {
+        COUNTS[OVER].fetch_add(1, Ordering::Relaxed);
         let_go(vec![memory]);
         return;
     }
@@ -664,7 +748,9 @@ pub(super) fn give_back(mut memory: Memory) {
             bytes -= gone.size;
             going.push(gone);
         }
+        note_spare(&spare);
     }
+    COUNTS[OVER].fetch_add(going.len() as u64, Ordering::Relaxed);
     let_go(going);
 }
 
@@ -1379,12 +1465,14 @@ mod tests {
     }
 
     #[test]
-    fn send_memory_classes_are_doubles_from_8_mib() {
+    fn send_memory_classes_are_doubles_from_64_kib() {
         assert_eq!(class(0), 0);
         assert_eq!(class(LEAST), 0);
-        assert_eq!(class(16 * MIB - 1), 0);
-        assert_eq!(class(16 * MIB), 1);
-        assert_eq!(class(64 * MIB), 3);
+        assert_eq!(class((128 << 10) - 1), 0);
+        assert_eq!(class(128 << 10), 1);
+        assert_eq!(class(8 * MIB), 7);
+        assert_eq!(class(16 * MIB), 8);
+        assert_eq!(class(64 * MIB), 10);
         // One made in steps is of the double below it.
         assert_eq!(class(192 * MIB), class(128 * MIB));
         assert_eq!(class(2 * GIB), CLASSES - 2);
@@ -1401,6 +1489,10 @@ mod tests {
     #[test]
     fn send_memory_is_made_by_doubles_then_in_steps_then_at_its_own_size() {
         assert_eq!(made_for(1), LEAST);
+        assert_eq!(made_for(4000), 64 << 10);
+        assert_eq!(made_for((64 << 10) + 1), 128 << 10);
+        assert_eq!(made_for(100 << 10), 128 << 10);
+        assert_eq!(made_for(3 * MIB), 4 * MIB);
         assert_eq!(made_for(30 * MIB), 32 * MIB);
         assert_eq!(made_for(STEP), STEP);
         assert_eq!(made_for(STEP + 1), 2 * STEP);
@@ -1459,11 +1551,17 @@ mod tests {
         remember(&mut seen, a, 2);
         remember(&mut seen, b, 2);
         let w = wanted(&seen);
-        assert_eq!((w[0], w[2], w[3]), (3, 1, 2));
+        assert_eq!(
+            (w[class(8 * MIB)], w[class(32 * MIB)], w[class(64 * MIB)]),
+            (3, 1, 2)
+        );
         // The oldest sweep falls out.
         remember(&mut seen, Sweep::default(), 2);
         let w = wanted(&seen);
-        assert_eq!((w[0], w[2], w[3]), (1, 0, 2));
+        assert_eq!(
+            (w[class(8 * MIB)], w[class(32 * MIB)], w[class(64 * MIB)]),
+            (1, 0, 2)
+        );
         // No window (`DEKUBI_SEND_KEEP_SECONDS=0`): nothing is wanted.
         let mut none = VecDeque::new();
         remember(&mut none, a, 0);
@@ -1697,14 +1795,14 @@ mod tests {
     fn under_pressure_that_never_clears_a_steady_frame_makes_nothing_again() {
         assert_eq!(
             walk(10, 1, 16 * GIB, STEADY, &[]),
-            (vec![3, 0, 0, 0, 0, 0, 0], vec![0, 56, 56, 56, 56, 56, 56])
+            (vec![3, 0, 0, 0, 0, 0, 0], vec![0, 52, 52, 52, 52, 52, 52])
         );
         // Two frames in the air: twice as many, then nothing, with RAM free
         // or none.
         for free in [16 * GIB, 0] {
             assert_eq!(
                 walk(10, 2, free, STEADY, &[]),
-                (vec![6, 0, 0, 0, 0, 0, 0], vec![0, 56, 56, 56, 56, 56, 56])
+                (vec![6, 0, 0, 0, 0, 0, 0], vec![0, 52, 52, 52, 52, 52, 52])
             );
         }
         // `DEKUBI_SEND_KEEP_SECONDS=0`, the hot floor alone (158d3177): the
@@ -1725,7 +1823,7 @@ mod tests {
                 walk(10, 3, free, JITTER, &[]),
                 (
                     vec![13, 0, 0, 0, 0, 0, 0],
-                    vec![0, 352, 352, 352, 352, 352, 352]
+                    vec![0, 236, 236, 236, 236, 236, 236]
                 )
             );
         }
@@ -1744,20 +1842,20 @@ mod tests {
             walk(3, 2, 0, STEADY, &burst),
             (
                 vec![6, 2, 0, 0, 0, 0, 0],
-                vec![0, 56, 184, 184, 184, 56, 56]
+                vec![0, 52, 180, 180, 180, 52, 52]
             )
         );
         assert_eq!(
             walk(3, 2, 16 * GIB, STEADY, &burst),
             (
                 vec![6, 2, 0, 0, 0, 0, 0],
-                vec![0, 56, 184, 184, 184, 184, 184]
+                vec![0, 52, 180, 180, 180, 180, 180]
             )
         );
         // A world load's 2112 MiB: made once, never kept.
         assert_eq!(
             walk(3, 2, 0, STEADY, &[2112 * MIB]),
-            (vec![6, 1, 0, 0, 0, 0, 0], vec![0, 56, 56, 56, 56, 56, 56])
+            (vec![6, 1, 0, 0, 0, 0, 0], vec![0, 52, 52, 52, 52, 52, 52])
         );
     }
 

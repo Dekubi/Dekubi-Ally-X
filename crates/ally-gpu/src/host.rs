@@ -8181,6 +8181,7 @@ fn late_line(frames: f64) {
                 t[2],
                 t[3] / 1000.0,
             );
+            tracing::info!("{}", send::report());
         }
         let t: Vec<f64> = torn::STATS
             .iter()
