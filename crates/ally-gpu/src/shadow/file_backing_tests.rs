@@ -95,7 +95,7 @@ fn alias_roundtrips(two_sided: bool) {
         "file import is excluded"
     );
     let (buffer, data, cpu) = if two_sided {
-        super::buffer_sides(BYTES as u64, super::card_for, &super::CARD_BYTES[0])
+        super::buffer_sides(BYTES as u64, super::card_for, &super::CARD_BYTES[0], false)
             .expect("two-sided buffer")
     } else {
         let (buffer, data) = host
@@ -121,6 +121,7 @@ fn alias_roundtrips(two_sided: bool) {
             me: Default::default(),
             size: BYTES as u64,
             arena: super::Arena::No,
+            paged: None,
         });
     }
     let shadow = Arc::new(shadow);

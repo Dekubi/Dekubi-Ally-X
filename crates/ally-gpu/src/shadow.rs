@@ -171,6 +171,14 @@ enum CardCpu {
         _storage: crate::fileback::MappedStorage,
         size: u64,
     },
+    /// `DEKUBI_PAGE_BUFFERS=3`: reserved-only mirror for a direct-mapped
+    /// window (`crate::pagebuf::Paged::write_direct`); pages are committed only
+    /// if a shader write forces [`Shadow::end_direct`].
+    Lazy {
+        address: usize,
+        size: u64,
+        committed: std::sync::atomic::AtomicBool,
+    },
 }
 
 pub(crate) static PRIVATE_CPU_BYTES: AtomicU64 = AtomicU64::new(0);
@@ -254,8 +262,63 @@ impl CardCpu {
     fn shared(&self) -> Option<&ID3D12Resource> {
         match self {
             Self::Shared(buffer) => Some(buffer),
-            Self::Private { .. } | Self::File { .. } => None,
+            Self::Private { .. } | Self::File { .. } | Self::Lazy { .. } => None,
         }
+    }
+
+    /// `DEKUBI_PAGE_BUFFERS=3`: reserves an uncommitted VA range for a
+    /// direct-mapped window's mirror (`CardCpu::Lazy`).
+    fn lazy(size: u64) -> Option<(Self, *mut u8)> {
+        use windows_sys::Win32::System::Memory::{MEM_RESERVE, PAGE_READWRITE, VirtualAlloc};
+        // SAFETY: fresh VA reservation released in `Drop`.
+        let data = unsafe {
+            VirtualAlloc(
+                std::ptr::null(),
+                usize::try_from(size).ok()?,
+                MEM_RESERVE,
+                PAGE_READWRITE,
+            )
+        };
+        if data.is_null() {
+            return None;
+        }
+        Some((
+            Self::Lazy {
+                address: data as usize,
+                size,
+                committed: std::sync::atomic::AtomicBool::new(false),
+            },
+            data.cast(),
+        ))
+    }
+
+    /// Commits a [`CardCpu::Lazy`] mirror on demand when a direct window
+    /// receives a declared GPU/shader write.
+    fn commit(&self) -> bool {
+        use windows_sys::Win32::System::Memory::{MEM_COMMIT, PAGE_READWRITE, VirtualAlloc};
+        let Self::Lazy {
+            address,
+            size,
+            committed,
+        } = self
+        else {
+            return true;
+        };
+        if committed.load(Ordering::Acquire) {
+            return true;
+        }
+        let Ok(bytes) = usize::try_from(*size) else {
+            return false;
+        };
+        // SAFETY: commits this mirror's own reservation.
+        if unsafe { VirtualAlloc(*address as *const _, bytes, MEM_COMMIT, PAGE_READWRITE) }
+            .is_null()
+        {
+            return false;
+        }
+        committed.store(true, Ordering::Release);
+        PRIVATE_CPU_BYTES.fetch_add(*size, Ordering::Relaxed);
+        true
     }
 }
 
@@ -266,26 +329,64 @@ impl Drop for CardCpu {
             // SAFETY: the base of this mirror's VirtualAlloc reservation, released once.
             unsafe { VirtualFree(*address as *mut _, 0, MEM_RELEASE) };
             PRIVATE_CPU_BYTES.fetch_sub(*size, Ordering::Relaxed);
+        } else if let Self::Lazy {
+            address,
+            size,
+            committed,
+        } = self
+        {
+            use windows_sys::Win32::System::Memory::{MEM_RELEASE, VirtualFree};
+            // SAFETY: the base of this lazy mirror's VirtualAlloc reservation, released once.
+            unsafe { VirtualFree(*address as *mut _, 0, MEM_RELEASE) };
+            if *committed.get_mut() {
+                PRIVATE_CPU_BYTES.fetch_sub(*size, Ordering::Relaxed);
+            }
         } else if let Self::File { size, .. } = self {
             FILE_CPU_BYTES.fetch_sub(*size, Ordering::Relaxed);
         }
     }
 }
 
-/// Allocate the GPU side first only for the private-mirror experiment. The
-/// stock path keeps its allocation order and neither path allocates an unused mirror.
+/// Allocate the GPU side first only for the private-mirror experiment or
+/// `DEKUBI_PAGE_BUFFERS=3` direct windows.
 fn buffer_sides(
     size: u64,
     make_card: fn(u64) -> Option<ID3D12Resource>,
     counted: &AtomicU64,
+    direct: bool,
 ) -> Option<(ID3D12Resource, *mut u8, Option<CardCpu>)> {
     let host = host()?;
+    if direct && crate::pagebuf::three() {
+        if let Some(gpu) = make_card(size) {
+            let mirror = if CardCpu::private_enabled() {
+                CardCpu::allocate(size)
+            } else {
+                host.shared_buffer(size)
+                    .map(|(buffer, data)| (CardCpu::Shared(buffer), data))
+            };
+            if let Some((cpu, data)) = mirror {
+                return Some((gpu, data, Some(cpu)));
+            }
+            counted.fetch_sub(size, Ordering::Relaxed);
+            crate::pagebuf::unmade(&gpu);
+            return None;
+        }
+        if let Some(gpu) = crate::pagebuf::make_direct(size) {
+            if let Some((cpu, data)) = CardCpu::lazy(size) {
+                return Some((gpu, data, Some(cpu)));
+            }
+            crate::pagebuf::unmade(&gpu);
+        }
+        let (buffer, data) = host.shared_buffer(size)?;
+        return Some((buffer, data, None));
+    }
     if CardCpu::private_enabled() {
         if let Some(gpu) = make_card(size) {
             if let Some((cpu, data)) = CardCpu::allocate(size) {
                 return Some((gpu, data, Some(cpu)));
             }
             counted.fetch_sub(size, Ordering::Relaxed);
+            crate::pagebuf::unmade(&gpu);
             return None;
         }
         let (buffer, data) = host.shared_buffer(size)?;
@@ -332,6 +433,8 @@ struct Card {
     /// Whether this is [`by_address`]'s copy of an arena, and where its card side lies: the bytes
     /// of those on the card are [`ARENA_CARD_BYTES`], not the windows' [`WINDOW_CARD_BYTES`].
     arena: Arena,
+    /// `DEKUBI_PAGE_BUFFERS`: reserved buffer backed tile-by-tile (`crate::pagebuf`).
+    paged: Option<Arc<crate::pagebuf::Paged>>,
 }
 
 /// What a [`Card`] is of the ray-tracing arenas of title memory by address.
@@ -642,9 +745,21 @@ fn card_for(size: u64) -> Option<ID3D12Resource> {
     if !cards() || !host.card_ready() {
         return None;
     }
+    // `DEKUBI_PAGE_BUFFERS`: reserved buffer backed tile-by-tile instead of a
+    // whole shared buffer.
+    if let Some(buffer) = crate::pagebuf::make(size, crate::pagebuf::Class::Refused) {
+        return Some(buffer);
+    }
     let (buffer, _) = host.shared_buffer(size)?;
     CARD_BYTES[0].fetch_add(size, Ordering::Relaxed);
     Some(buffer)
+}
+
+/// Card memory ceiling up to which title buffer copies and pagebuf card heaps
+/// may allocate.
+pub(crate) fn copy_line(budget: u64) -> u64 {
+    let hundredths = if card_room_kept_on() { 97 } else { 80 };
+    budget / 100 * hundredths
 }
 
 /// Whether every title buffer's copy has two sides, however small
@@ -1231,6 +1346,7 @@ fn card_late_windows() {
             me: std::sync::OnceLock::new(),
             size: len,
             arena: Arena::No,
+            paged: None,
         });
         for (to, from) in [
             (&shadow.used, &old.used),
@@ -1355,8 +1471,14 @@ impl SentRuns {
 /// that send knows the card did not hold these bytes yet
 /// ([`Shadow::card_merge_relay`]). Notes of sends that every fetch still to
 /// be merged came after are dropped.
-pub(crate) fn card_dirty(sent_as: u64) -> Vec<(Arc<Shadow>, DirtyRanges)> {
+pub(crate) fn card_dirty(
+    sent_as: u64,
+) -> (
+    Vec<(Arc<Shadow>, DirtyRanges)>,
+    Vec<(Arc<Shadow>, crate::pagebuf::Plan)>,
+) {
     let mut out: Vec<(Arc<Shadow>, DirtyRanges)> = Vec::new();
+    let mut pages: Vec<(Arc<Shadow>, crate::pagebuf::Plan)> = Vec::new();
     let mut touched = std::mem::take(&mut *TOUCHED.lock().unwrap_or_else(|e| e.into_inner()));
     touched.sort_unstable_by_key(|weak| weak.as_ptr() as usize);
     touched.dedup_by(|a, b| a.ptr_eq(b));
@@ -1365,13 +1487,27 @@ pub(crate) fn card_dirty(sent_as: u64) -> Vec<(Arc<Shadow>, DirtyRanges)> {
         let Some(shadow) = weak.upgrade() else {
             continue;
         };
+        let mut planned = false;
         let ranges = shadow
             .card
             .as_ref()
             .filter(|c| c.touched.swap(false, Ordering::AcqRel))
             .map(|c| {
                 let mut dirty = c.dirty.lock().unwrap_or_else(|e| e.into_inner());
-                let ranges = Arc::new(joined(std::mem::take(&mut *dirty)));
+                let mut ranges = joined(std::mem::take(&mut *dirty));
+                if let Some(paged) = &c.paged {
+                    // SAFETY: `ranges` is empty while direct (`CardCpu::Lazy`), so `data`
+                    // is only read for committed mirrors.
+                    let (kept, mut plan) = unsafe { paged.admit(&ranges, shadow.data) };
+                    ranges = kept;
+                    paged.sent(&ranges);
+                    plan.direct = paged.take_pending();
+                    if !plan.is_empty() {
+                        planned = true;
+                        pages.push((shadow.clone(), plan));
+                    }
+                }
+                let ranges = Arc::new(ranges);
                 if relay() {
                     let mut sent = c.sent.lock().unwrap_or_else(|e| e.into_inner());
                     sent.forget(fetched);
@@ -1380,12 +1516,12 @@ pub(crate) fn card_dirty(sent_as: u64) -> Vec<(Arc<Shadow>, DirtyRanges)> {
                 ranges
             });
         if let Some(ranges) = ranges
-            && !ranges.is_empty()
+            && (!ranges.is_empty() || planned)
         {
             out.push((shadow, ranges));
         }
     }
-    out
+    (out, pages)
 }
 
 /// Diagnostics (`crate::host::upcheck`, nothing in the air): copies whose
@@ -1411,7 +1547,9 @@ pub(crate) fn stale_pages(
             .values()
             .cloned(),
     );
-    all.retain(|s| s.place.is_none() && s.watched.load(Ordering::Relaxed) == 1);
+    all.retain(|s| {
+        s.place.is_none() && s.watched.load(Ordering::Relaxed) == 1 && s.direct_paged().is_none()
+    });
     all.sort_by_key(|s| s.id);
     let next = NEXT.load(Ordering::Relaxed);
     let turn = all.partition_point(|s| s.id < next);
@@ -6012,16 +6150,18 @@ impl Drop for Shadow {
             CARD_BYTES[0].fetch_sub(self.width(), Ordering::Relaxed);
         }
         if let Some(card) = &mut self.card {
-            if card.arena == Arena::OnCard {
-                ARENA_CARD_BYTES.fetch_sub(card.size, Ordering::Relaxed);
-            } else if card.arena == Arena::Spilled {
-                ARENA_SPILLED_BYTES.fetch_sub(card.size, Ordering::Relaxed);
-            } else if window && self.fallback.0 == 0 {
-                // Only a device-local side is charged to the windows' budget: a window whose
-                // second side is system memory is in the placement ledger instead.
-                WINDOW_CARD_BYTES.fetch_sub(card.size, Ordering::Relaxed);
-            } else {
-                CARD_BYTES[0].fetch_sub(card.size, Ordering::Relaxed);
+            if card.paged.is_none() {
+                if card.arena == Arena::OnCard {
+                    ARENA_CARD_BYTES.fetch_sub(card.size, Ordering::Relaxed);
+                } else if card.arena == Arena::Spilled {
+                    ARENA_SPILLED_BYTES.fetch_sub(card.size, Ordering::Relaxed);
+                } else if window && self.fallback.0 == 0 {
+                    // Only a device-local side is charged to the windows' budget: a window whose
+                    // second side is system memory is in the placement ledger instead.
+                    WINDOW_CARD_BYTES.fetch_sub(card.size, Ordering::Relaxed);
+                } else {
+                    CARD_BYTES[0].fetch_sub(card.size, Ordering::Relaxed);
+                }
             }
             if card.before.get_mut().is_some() {
                 CARD_BYTES[1].fetch_sub(card_hash_bytes(card.size), Ordering::Relaxed);
@@ -7090,6 +7230,7 @@ impl Shadow {
             list.defer_gpu_write(self, address as usize, len as usize);
             return;
         }
+        self.pages_declared(address, len);
         // `DEKUBI_UNIFIED_BACK`: the memory class of each piece decides.
         if unified_back().is_some() {
             self.written.store(true, Ordering::Relaxed);
@@ -7158,6 +7299,7 @@ impl Shadow {
             list.note_batch_write(address, len);
             return;
         }
+        self.pages_declared(address, len);
         // `DEKUBI_UNIFIED_BACK`: the memory class of each piece decides.
         if unified_back().is_some() {
             let len = len.min(self.left(address));
@@ -8896,6 +9038,12 @@ impl Shadow {
     /// Copies title memory `[from, to)` (inside the buffer) into the copy;
     /// `known`: the copy held it before ([`send_changed`]).
     fn take(&self, from: usize, to: usize, known: bool) -> usize {
+        if let Some(paged) = self.direct_paged() {
+            let start = self.start as usize;
+            if self.write_direct(paged, from - start, to - start) {
+                return to - from;
+            }
+        }
         thread_local! {
             /// A page of title memory, as read.
             static TITLE: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
@@ -8983,6 +9131,12 @@ impl Shadow {
     fn copy(&self, from: usize, to: usize) -> usize {
         let (start, end) = (self.start as usize, (self.start + self.len) as usize);
         let (from, to) = (from.max(start), to.min(end));
+        if from < to
+            && let Some(paged) = self.direct_paged()
+            && self.write_direct(paged, from - start, to - start)
+        {
+            return to - from;
+        }
         // SAFETY: inside the mapping (`from` and `to` are within the buffer).
         let at = unsafe { self.data.add(from - start) };
         if self.card.is_some() && from < to && crate::host::upcheck::on() {
@@ -9015,6 +9169,7 @@ impl Shadow {
     /// Shaders store in it what is not declared: from here on only the dwords
     /// the title changes go up ([`by_address`]).
     pub(crate) fn keep_stores(&self) {
+        self.end_direct();
         self.changes_only.store(true, Ordering::Relaxed);
     }
 
@@ -9073,6 +9228,7 @@ impl Shadow {
         if from >= to || self.place.is_some() {
             return;
         }
+        self.end_direct();
         let bytes = &bytes[self.start as usize + from - address..][..to - from];
         let _merging = self.merge_write_pages(
             (self.start as usize + from) / PAGE,
@@ -9111,12 +9267,107 @@ impl Shadow {
     /// at offsets `[at, at + len)` (cut to the copy).
     pub(crate) fn card_held(&self, at: usize, len: usize) -> Vec<u8> {
         let to = (at + len).min(self.len as usize);
-        if self.card.is_none() || at >= to {
+        if self.card.is_none() || self.direct_paged().is_some() || at >= to {
             return Vec::new();
         }
         // SAFETY: inside the mapping; the caller holds the submission lock,
         // under which it is written but for what is being landed.
         unsafe { std::slice::from_raw_parts(self.data.add(at).cast_const(), to - at) }.to_vec()
+    }
+
+    /// `DEKUBI_PAGE_BUFFERS`: executes `plan`'s tile mappings on `queue` ahead
+    /// of the send list (`Host::card_record`).
+    pub(crate) fn pages_map(
+        &self,
+        queue: &windows::Win32::Graphics::Direct3D12::ID3D12CommandQueue,
+        device: &windows::Win32::Graphics::Direct3D12::ID3D12Device,
+        plan: &crate::pagebuf::Plan,
+    ) {
+        if let Some(paged) = self.card.as_ref().and_then(|c| c.paged.as_ref()) {
+            paged.map(queue, device, &self.buffer, plan);
+        }
+    }
+
+    fn direct_paged(&self) -> Option<&Arc<crate::pagebuf::Paged>> {
+        self.card
+            .as_ref()
+            .and_then(|c| c.paged.as_ref())
+            .filter(|p| p.is_direct())
+    }
+
+    fn write_direct(&self, paged: &crate::pagebuf::Paged, from: usize, to: usize) -> bool {
+        let Some(host) = host() else {
+            return false;
+        };
+        match paged.write_direct(&host.device, from, to, self.start as usize) {
+            None => false,
+            Some(0) => true,
+            Some(_) => {
+                if let Some(card) = &self.card
+                    && !card.touched.swap(true, Ordering::AcqRel)
+                    && let Some(me) = card.me.get()
+                {
+                    TOUCHED
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push(me.clone());
+                }
+                true
+            }
+        }
+    }
+
+    /// `DEKUBI_PAGE_BUFFERS=3`: leaves direct mode when a shader/GPU write is
+    /// declared, committing the lazy mirror and scheduling a full send.
+    pub(crate) fn end_direct(&self) {
+        let Some(card) = &self.card else {
+            return;
+        };
+        let Some(paged) = card.paged.as_ref().filter(|p| p.is_direct()) else {
+            return;
+        };
+        let _lock = self.copy_lock.lock().unwrap_or_else(|e| e.into_inner());
+        if !paged.is_direct() {
+            return;
+        }
+        if !card.staging.commit() {
+            static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            if !SAID.swap(true, Ordering::Relaxed) {
+                tracing::error!(
+                    len = self.len,
+                    "page buffers: failed to commit lazy mirror on shader write"
+                );
+            }
+            return;
+        }
+        if !paged.end_direct() {
+            return;
+        }
+        let len = self.len as usize;
+        crate::host::copy_mapped(self.data, self.start as *const u8, len, false);
+        self.changed(0, len);
+        self.card_changed(0, len);
+    }
+
+    fn pages_declared(&self, address: u64, len: u64) {
+        let Some(card) = &self.card else {
+            return;
+        };
+        self.end_direct();
+        let Some(paged) = &card.paged else {
+            return;
+        };
+        let Some(from) = address.checked_sub(self.start) else {
+            return;
+        };
+        let len = len.min(self.left(address));
+        if len == 0 {
+            return;
+        }
+        let fresh = paged.declare(from as usize, (from + len) as usize);
+        if !fresh.is_empty() {
+            self.card_changed_runs(fresh.into_iter());
+        }
     }
 
     /// Diagnostics: the offsets whose bytes have not gone to the card's side
@@ -9433,6 +9684,7 @@ impl Shadow {
                 me: std::sync::OnceLock::new(),
                 size: len.next_multiple_of(PIECE as u64),
                 arena: Arena::No,
+                paged: None,
             });
         }
         let shadow = Arc::new(shadow);
@@ -9708,6 +9960,7 @@ mod land_tests {
             me: std::sync::OnceLock::new(),
             size: len as u64,
             arena: super::Arena::No,
+            paged: None,
         });
         Some(shadow)
     }
@@ -10534,9 +10787,10 @@ fn lookup_buffer(address: u64, len: u64) -> BufferHit {
             entry.shadow = Some(shadow);
             return BufferHit::Found(entry.shadow.clone());
         }
-        let Some((buffer, data, cpu)) = buffer_sides(size, card_for, &CARD_BYTES[0]) else {
+        let Some((buffer, data, cpu)) = buffer_sides(size, card_for, &CARD_BYTES[0], false) else {
             return BufferHit::Found(None);
         };
+        let paged = crate::pagebuf::claim(&buffer);
         let card = cpu.map(|staging| {
             crate::host::name(&buffer, || {
                 format!("title buffer {:#x}+{len:#x} on the card", key.0)
@@ -10559,6 +10813,7 @@ fn lookup_buffer(address: u64, len: u64) -> BufferHit {
                 me: std::sync::OnceLock::new(),
                 size,
                 arena: Arena::No,
+                paged,
             }
         });
         if card.is_none() {
@@ -11032,6 +11287,7 @@ pub(crate) fn by_address(start: u64, len: u64) -> Option<Arc<Shadow>> {
         me: std::sync::OnceLock::new(),
         size: len,
         arena,
+        paged: None,
     });
     let shadow = Arc::new(shadow);
     carded(&shadow);
@@ -11186,7 +11442,8 @@ fn made_window(start: u64, len: u64) -> Option<Arc<Shadow>> {
             window_card_for(len)
         }
     };
-    let (buffer, data, cpu) = buffer_sides(len, card_side, &WINDOW_CARD_BYTES)?;
+    let (buffer, data, cpu) = buffer_sides(len, card_side, &WINDOW_CARD_BYTES, true)?;
+    let paged = crate::pagebuf::claim(&buffer);
     let card = cpu.map(|staging| {
         crate::host::name(&buffer, || {
             format!("title memory {start:#x}+{len:#x} on the card")
@@ -11204,6 +11461,7 @@ fn made_window(start: u64, len: u64) -> Option<Arc<Shadow>> {
             me: std::sync::OnceLock::new(),
             size: len,
             arena: Arena::No,
+            paged,
         }
     });
     if card.is_none() {

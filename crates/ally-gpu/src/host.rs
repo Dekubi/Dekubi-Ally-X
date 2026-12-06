@@ -6028,6 +6028,7 @@ struct CardTake<'a> {
         std::sync::Arc<crate::shadow::Shadow>,
         std::sync::Arc<Vec<(usize, usize)>>,
     )>,
+    pages: Vec<(std::sync::Arc<crate::shadow::Shadow>, crate::pagebuf::Plan)>,
     whole: Vec<std::sync::Arc<crate::shadow::Shadow>>,
     own: Option<send::Own>,
 }
@@ -9164,9 +9165,10 @@ impl Host {
             None => 0,
         };
         let gathering = crate::timeline::span("copies in the card's memory: what changed");
-        let mut dirty = crate::shadow::card_dirty(sent_as);
+        let (mut dirty, pages) = crate::shadow::card_dirty(sent_as);
         gathering.end();
-        if declared.is_empty() && dirty.is_empty() && looked.is_empty(&declared) {
+        if declared.is_empty() && dirty.is_empty() && pages.is_empty() && looked.is_empty(&declared)
+        {
             return None;
         }
         // (Not under CARD_WORK's lock, which the thread that sends holds while
@@ -9208,6 +9210,7 @@ impl Host {
             looked,
             sent_as,
             dirty,
+            pages,
             whole,
             own,
         })
@@ -9228,6 +9231,7 @@ impl Host {
             looked,
             sent_as,
             dirty,
+            pages,
             whole,
             own,
         } = take;
@@ -9430,6 +9434,9 @@ impl Host {
                         own.copied();
                     }
                     before_send(&self.queue);
+                    for (shadow, plan) in &pages {
+                        shadow.pages_map(&self.queue, &self.device, plan);
+                    }
                     self.queue.ExecuteCommandLists(&[Some(list.cast()?)]);
                     Ok(())
                 })()
@@ -18879,6 +18886,10 @@ impl Meter {
                 }
                 // Alias-pool shared host heaps (`CNF-Larp` `poolheap`).
                 if let Some(line) = crate::poolheap::line() {
+                    tracing::info!("{line}");
+                }
+                // Page-backed reserved buffers (`Darner` `pagebuf`).
+                if let Some(line) = crate::pagebuf::line() {
                     tracing::info!("{line}");
                 }
                 if crate::resource::held_only() {

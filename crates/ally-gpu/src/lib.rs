@@ -38,6 +38,8 @@ pub mod console;
 mod copystat;
 #[cfg(windows)]
 mod mirror;
+#[cfg(windows)]
+mod pagebuf;
 mod poolheap;
 #[cfg(windows)]
 pub mod screenshot;
