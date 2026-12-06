@@ -314,8 +314,8 @@ struct Calls {
     framegen_on: bool,
     framegen_times: u32,
     simulating: Option<u32>,
-    /// Whether Reflex low latency is on ([`set_reflex`]).
-    reflex_on: bool,
+    /// Reflex mode last given to Streamline (`abi::REFLEX_*`).
+    reflex_mode: u32,
 }
 
 static CALLS: Mutex<Calls> = Mutex::new(Calls {
@@ -324,7 +324,7 @@ static CALLS: Mutex<Calls> = Mutex::new(Calls {
     framegen_on: false,
     framegen_times: 0,
     simulating: None,
-    reflex_on: false,
+    reflex_mode: 0,
 });
 
 fn calls() -> std::sync::MutexGuard<'static, Calls> {
@@ -1465,9 +1465,11 @@ pub(crate) fn device_made(device: &ID3D12Device) -> Option<ID3D12CommandQueue> {
             // Only while frame generation is on: ready but off, Reflex's
             // pacing put our submitting thread to sleep in the present
             // (about a sixth of its time), with the card idle behind it.
-            if framegen_times() != 0 {
-                set_reflex(&functions, true);
-                calls().reflex_on = true;
+            let initial_reflex = effective_reflex_mode(framegen_times(), reflex_wanted());
+            if initial_reflex != abi::REFLEX_OFF {
+                set_reflex(&functions, initial_reflex);
+                calls().reflex_mode = initial_reflex;
+                REFLEX_ACTIVE.store(initial_reflex, Relaxed);
             }
             queue = proxied_queue(sl, device);
         }
@@ -1482,18 +1484,34 @@ pub(crate) fn device_made(device: &ID3D12Device) -> Option<ID3D12CommandQueue> {
     queue
 }
 
-/// Reflex low latency on (frame generation needs it) or off.
-fn set_reflex(functions: &Functions, on: bool) {
+/// Parses `DEKUBI_REFLEX` (`off` / `on` / `boost` or `0` / `1` / `2`).
+fn parse_reflex_mode(value: &str) -> u32 {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "boost" | "2" => abi::REFLEX_LOW_LATENCY_WITH_BOOST,
+        "on" | "1" => abi::REFLEX_LOW_LATENCY,
+        _ => abi::REFLEX_OFF,
+    }
+}
+
+/// Effective Reflex mode: frame generation requires at least `LowLatency`,
+/// while user `Boost` upgrades it; without FG, follows the user setting.
+fn effective_reflex_mode(wanted_fg: u32, user_reflex: u32) -> u32 {
+    if wanted_fg != 0 {
+        user_reflex.max(abi::REFLEX_LOW_LATENCY)
+    } else {
+        user_reflex
+    }
+}
+
+/// Reflex low latency (`off`, `on`, or `boost`; ported from Darner `05ececb`,
+/// GPL-3.0).
+fn set_reflex(functions: &Functions, mode: u32) {
     let Some(reflex) = functions.reflex_set_options else {
         return;
     };
     let options = abi::ReflexOptions {
         base: abi::BaseStructure::new(abi::REFLEX_OPTIONS, 1),
-        mode: if on {
-            abi::REFLEX_LOW_LATENCY
-        } else {
-            abi::REFLEX_OFF
-        },
+        mode,
         frame_limit_us: 0,
         use_markers_to_optimize: false,
         virtual_key: 0,
@@ -1502,10 +1520,10 @@ fn set_reflex(functions: &Functions, on: bool) {
     // SAFETY: filled options.
     let code = unsafe { reflex(&options) };
     tracing::info!(
-        on,
+        mode,
         code,
         result = abi::result_name(code),
-        "Streamline: Reflex low latency (needed by frame generation, only while it is on)"
+        "Streamline: Reflex low latency mode"
     );
 }
 
@@ -3248,9 +3266,11 @@ pub(crate) fn present_begins(frame: u64, planes: Planes<'_>, video: bool) -> Opt
         }
     }
     let wanted = framegen_wanted();
-    if (wanted != 0) != calls.reflex_on {
-        set_reflex(functions, wanted != 0);
-        calls.reflex_on = wanted != 0;
+    let wanted_reflex = effective_reflex_mode(wanted, reflex_wanted());
+    if wanted_reflex != calls.reflex_mode {
+        set_reflex(functions, wanted_reflex);
+        calls.reflex_mode = wanted_reflex;
+        REFLEX_ACTIVE.store(wanted_reflex, Relaxed);
     }
     let on = on && wanted != 0;
     let times = if on { wanted } else { 0 };
@@ -3472,6 +3492,48 @@ pub(crate) fn framegen_kind() -> Option<&'static str> {
         Some(if fsr::ml_active() { "FSR 4" } else { "FSR 3" })
     } else {
         None
+    }
+}
+
+/// What is asked of NVIDIA Reflex now: `0` off, `1` on, `2` boost;
+/// `u32::MAX`: not asked yet (reads `DEKUBI_REFLEX`).
+static REFLEX_WANTED: AtomicU32 = AtomicU32::new(u32::MAX);
+/// Currently active NVIDIA Reflex mode (`0` off, `1` on, `2` boost) for the F3 panel.
+static REFLEX_ACTIVE: AtomicU32 = AtomicU32::new(0);
+
+fn reflex_wanted() -> u32 {
+    match REFLEX_WANTED.load(Relaxed) {
+        u32::MAX => std::env::var("DEKUBI_REFLEX")
+            .ok()
+            .map_or(abi::REFLEX_OFF, |v| parse_reflex_mode(&v)),
+        n => n,
+    }
+}
+
+/// Whether NVIDIA Reflex can be toggled live from the F1 menu.
+pub(crate) fn reflex_live() -> bool {
+    FUNCTIONS
+        .get()
+        .is_some_and(|f| f.reflex_set_options.is_some())
+}
+
+/// Active NVIDIA Reflex mode (`0` off, `1` on, `2` boost) for the F3 panel.
+pub(crate) fn reflex_reading() -> u32 {
+    REFLEX_ACTIVE.load(Relaxed)
+}
+
+/// Sets NVIDIA Reflex mode live (`off`, `on`, `boost`) from the F1 menu.
+pub(crate) fn set_reflex_mode(value: &str) {
+    let mode = parse_reflex_mode(value);
+    REFLEX_WANTED.store(mode, Relaxed);
+    if let Some(functions) = FUNCTIONS.get() {
+        let effective = effective_reflex_mode(framegen_wanted(), mode);
+        let mut c = calls();
+        if effective != c.reflex_mode {
+            set_reflex(functions, effective);
+            c.reflex_mode = effective;
+            REFLEX_ACTIVE.store(effective, Relaxed);
+        }
     }
 }
 

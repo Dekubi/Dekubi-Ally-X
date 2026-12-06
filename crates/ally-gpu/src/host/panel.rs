@@ -99,7 +99,7 @@ enum Kind {
 
 fn box_size(kind: Kind, pct: u32) -> (u32, u32) {
     match kind {
-        Kind::Stats => (s(226, pct).max(170), s(394, pct).max(290)),
+        Kind::Stats => (s(236, pct).max(178), s(434, pct).max(320)),
         Kind::Notice(cols, lines) => {
             let w = s((cols.max(20) * 9 + 28).min(560), pct).max(220);
             let h = s(lines.max(1) * 20 + 20, pct).max(40);
@@ -118,6 +118,9 @@ enum StatRow {
         bold: bool,
         small: bool,
     },
+    /// Memory or CPU pressure warning shown in red on the F3 card (ported from
+    /// ReVIctory `cdb0e9e` / sixmoon, GPL-3.0).
+    Warning(String),
     Divider,
 }
 
@@ -234,6 +237,25 @@ struct Pc {
     commit_left: u64,
 }
 
+/// Warnings shown in red on the F3 card: local VRAM over budget, low free RAM
+/// or commit headroom, and other processes saturating the CPU (ported from
+/// ReVIctory `cdb0e9e` / sixmoon, GPL-3.0).
+fn memory_warnings(used: u64, budget: u64, pc: Pc) -> Vec<String> {
+    let gib = |bytes: u64| bytes as f64 / (1u64 << 30) as f64;
+    let mut out = Vec::new();
+    if budget > 0 && used > budget {
+        out.push(format!("CARD FULL: {:.1} GB TO RAM", gib(used - budget)));
+    }
+    if pc.total > 0 && (gib(pc.free) < 1.5 || (pc.commit_left > 0 && gib(pc.commit_left) < 2.0)) {
+        out.push("RAM ALMOST FULL: PAGING".to_owned());
+    }
+    let others = pc.cpu_pc - pc.cpu_game;
+    if pc.cpu_pc >= 95.0 && others >= 15.0 {
+        out.push(format!("OTHER APPS: {others:.0}% CPU"));
+    }
+    out
+}
+
 fn build_rows(
     c: &[f64; COUNTERS],
     ms: f64,
@@ -276,7 +298,8 @@ fn build_rows(
     } else {
         ("OFF".to_owned(), theme::MUTED, false)
     };
-    let vram_col = if budget > 0 && (used as f64 / budget as f64) > 0.85 {
+    let vram_over = budget > 0 && used > budget;
+    let vram_col = if vram_over || (budget > 0 && (used as f64 / budget as f64) > 0.85) {
         theme::CORAL
     } else {
         theme::TEXT
@@ -286,13 +309,22 @@ fn build_rows(
     } else {
         theme::MINT
     };
-    let free_col = if pc.free < (3u64 << 30) {
+    let free_col = if pc.free < (1_500u64 << 20) {
+        theme::CORAL
+    } else if pc.free < (3u64 << 30) {
         theme::AMBER
     } else {
         theme::TEXT
     };
+    let commit_col = if pc.commit_left > 0 && pc.commit_left < (2u64 << 30) {
+        theme::CORAL
+    } else if pc.commit_left > 0 && pc.commit_left < (4u64 << 30) {
+        theme::AMBER
+    } else {
+        theme::MUTED
+    };
 
-    vec![
+    let mut rows = vec![
         StatRow::Metric {
             label: "FPS",
             value: format!("{fps:.1}"),
@@ -397,7 +429,7 @@ fn build_rows(
             label: "VRAM",
             value: format!("{:.1}/{:.1}G", gb(used), gb(budget)),
             color: vram_col,
-            bold: false,
+            bold: vram_over,
             small: false,
         },
         StatRow::Metric {
@@ -417,7 +449,7 @@ fn build_rows(
         StatRow::Metric {
             label: "COMMIT LEFT",
             value: format!("{:.1} GB", gb(pc.commit_left)),
-            color: theme::MUTED,
+            color: commit_col,
             bold: false,
             small: true,
         },
@@ -428,7 +460,28 @@ fn build_rows(
             bold: false,
             small: true,
         },
-    ]
+    ];
+    let reflex = crate::streamline::reflex_reading();
+    if reflex > 0 {
+        rows.insert(
+            6,
+            StatRow::Metric {
+                label: "REFLEX",
+                value: if reflex >= 2 {
+                    "BOOST".to_owned()
+                } else {
+                    "ON".to_owned()
+                },
+                color: theme::MINT,
+                bold: true,
+                small: false,
+            },
+        );
+    }
+    for warning in memory_warnings(used, budget, pc) {
+        rows.push(StatRow::Warning(warning));
+    }
+    rows
 }
 
 fn render_stats(
@@ -469,6 +522,19 @@ fn render_stats(
                 c.text(pad_x, y, label, "Consolas", fh, false, lcol, shadow);
                 c.text_right(right_x, y, value, "Consolas", fh, *bold, *color, shadow);
                 y += if *small { small_step } else { row_step };
+            }
+            StatRow::Warning(msg) => {
+                c.text(
+                    pad_x,
+                    y,
+                    msg,
+                    "Consolas",
+                    f_small,
+                    true,
+                    theme::CORAL,
+                    shadow,
+                );
+                y += small_step;
             }
             StatRow::Divider => {
                 let dy = (y + s(2, pct) as i32).max(0) as u32;
@@ -1302,5 +1368,63 @@ impl Advisor {
         }
         let at = (width.saturating_sub(buffers.width) / 2, s(10, pct));
         buffers.copy(&list.list, back, at, (width, height));
+    }
+}
+
+#[cfg(test)]
+mod warning_tests {
+    use super::{Pc, memory_warnings};
+
+    #[test]
+    fn the_card_over_its_budget_is_named() {
+        assert_eq!(
+            memory_warnings(10 << 30, 9 << 30, Pc::default()),
+            ["CARD FULL: 1.0 GB TO RAM"]
+        );
+        assert!(memory_warnings(8 << 30, 9 << 30, Pc::default()).is_empty());
+    }
+
+    #[test]
+    fn low_free_ram_or_commit_is_named_once() {
+        let low_free = Pc {
+            total: 32 << 30,
+            free: 1 << 30,
+            commit_left: 8 << 30,
+            ..Pc::default()
+        };
+        assert_eq!(memory_warnings(0, 0, low_free), ["RAM ALMOST FULL: PAGING"]);
+        let low_commit = Pc {
+            total: 32 << 30,
+            free: 8 << 30,
+            commit_left: 1 << 30,
+            ..Pc::default()
+        };
+        assert_eq!(
+            memory_warnings(0, 0, low_commit),
+            ["RAM ALMOST FULL: PAGING"]
+        );
+        let ok = Pc {
+            total: 32 << 30,
+            free: 8 << 30,
+            commit_left: 8 << 30,
+            ..Pc::default()
+        };
+        assert!(memory_warnings(0, 0, ok).is_empty());
+    }
+
+    #[test]
+    fn other_programs_taking_the_processor_are_named() {
+        let busy = Pc {
+            cpu_pc: 99.0,
+            cpu_game: 50.0,
+            ..Pc::default()
+        };
+        assert_eq!(memory_warnings(0, 0, busy), ["OTHER APPS: 49% CPU"]);
+        let game_only = Pc {
+            cpu_pc: 99.0,
+            cpu_game: 95.0,
+            ..Pc::default()
+        };
+        assert!(memory_warnings(0, 0, game_only).is_empty());
     }
 }

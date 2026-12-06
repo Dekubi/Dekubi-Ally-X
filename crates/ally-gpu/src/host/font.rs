@@ -1,6 +1,7 @@
-//! Smooth anti-aliased GDI canvas renderer (Vice City theme) for the F1 settings
-//! menu (`menu.rs`), F2 advisor, and F3 stats panel (`panel.rs`), plus the legacy
-//! 5x7 glyph table kept for compatibility with upstream helpers and tests.
+//! Smooth anti-aliased GDI canvas renderer (Dekubi emerald `#00E676` theme) for
+//! the F1 settings menu (`menu.rs`), F2 advisor, and F3 stats panel (`panel.rs`),
+//! plus the legacy 5x7 glyph table kept for compatibility with upstream helpers
+//! and tests.
 
 use std::ffi::c_void;
 use windows::Win32::Graphics::Dxgi::Common::*;
@@ -8,23 +9,23 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 /// RGB tuple (0..=255).
 pub(super) type Rgb = (u8, u8, u8);
 
-/// Refined Vice City color palette.
+/// Dekubi green emerald color palette (`#00E676` accents on obsidian dark).
 pub(super) mod theme {
     use super::Rgb;
-    pub const BG: Rgb = (17, 13, 28); // #110D1C deep twilight plum
-    pub const BORDER: Rgb = (58, 43, 82); // #3A2B52 subtle card border
-    pub const DIVIDER: Rgb = (42, 32, 61); // #2A203D section divider
-    pub const ROW_HI: Rgb = (35, 26, 56); // #231A38 active row highlight
-    pub const GRAPH_BG: Rgb = (24, 18, 40); // #181228 sparkline track
-    pub const PINK: Rgb = (255, 79, 163); // #FF4FA3 Vice neon pink
-    pub const CYAN: Rgb = (92, 235, 255); // #5CEBFF Vice electric cyan
-    pub const MINT: Rgb = (92, 255, 184); // #5CFFB8 active / ON / FG
-    pub const AMBER: Rgb = (255, 184, 92); // #FFB85C changed (*) / notice
-    pub const CORAL: Rgb = (255, 110, 140); // #FF6E8C warning / dropped > 0
-    pub const TEXT: Rgb = (232, 226, 244); // #E8E2F4 crisp off-white
-    pub const LABEL: Rgb = (198, 190, 218); // #C6BEDA secondary label
-    pub const MUTED: Rgb = (146, 136, 172); // #9288AC hints / OFF / footer
-    pub const SHADOW: Rgb = (5, 3, 10); // #05030A 1px drop shadow
+    pub const BG: Rgb = (10, 20, 16); // #0A1410 deep obsidian emerald
+    pub const BORDER: Rgb = (28, 66, 48); // #1C4230 subtle emerald border
+    pub const DIVIDER: Rgb = (20, 48, 35); // #143023 section divider
+    pub const ROW_HI: Rgb = (18, 46, 33); // #122E21 active row highlight
+    pub const GRAPH_BG: Rgb = (14, 30, 22); // #0E1E16 sparkline track
+    pub const PINK: Rgb = (0, 230, 118); // #00E676 Dekubi emerald primary accent
+    pub const CYAN: Rgb = (105, 240, 174); // #69F0AE bright emerald / FPS / values
+    pub const MINT: Rgb = (0, 230, 118); // #00E676 active / ON / FG
+    pub const AMBER: Rgb = (255, 196, 61); // #FFC43D changed (*) / notice
+    pub const CORAL: Rgb = (255, 82, 82); // #FF5252 warning / pressure / dropped > 0
+    pub const TEXT: Rgb = (230, 245, 236); // #E6F5EC crisp emerald-tinted white
+    pub const LABEL: Rgb = (176, 210, 192); // #B0D2C0 secondary label
+    pub const MUTED: Rgb = (118, 152, 134); // #769886 hints / OFF / footer
+    pub const SHADOW: Rgb = (3, 8, 6); // #030806 1px drop shadow
 }
 
 #[repr(C)]

@@ -272,8 +272,10 @@ fn preload_env(text: &str) -> Vec<(String, Option<String>)> {
 
 // ---- The window ----
 
-const BG: u32 = 0x0024_2020; // 0x00BBGGRR: (32, 32, 36)
-const FG: u32 = 0x00E6_E6E6;
+// Dekubi green emerald dark theme (#00E676 accent on #0A1410 obsidian dark).
+const BG: u32 = 0x0010_140A; // 0x00BBGGRR: #0A1410 deep obsidian emerald
+const FG: u32 = 0x00EC_F5E6; // 0x00BBGGRR: #E6F5EC crisp emerald-tinted white
+const EMERALD: u32 = 0x0076_E600; // 0x00BBGGRR: #00E676 Dekubi emerald accent
 const WM_LINE: u32 = WM_APP + 1; // lparam: a Box<String> of preload's output
 const WM_DONE: u32 = WM_APP + 2; // wparam: 1 if preload ended well
 
@@ -1422,9 +1424,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             0
         }
         WM_CTLCOLORSTATIC | WM_CTLCOLORBTN | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
+            let is_status = UI.get().is_some_and(|ui| lp as HWND == ui.status);
             // SAFETY: `wp` is the control's device context.
             unsafe {
-                SetTextColor(wp as HDC, FG);
+                SetTextColor(wp as HDC, if is_status { EMERALD } else { FG });
                 SetBkColor(wp as HDC, BG);
             }
             BRUSH.get() as LRESULT

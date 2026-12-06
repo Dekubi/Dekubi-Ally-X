@@ -243,11 +243,18 @@ const ABOUT_SHADOW_LIFT: [&str; 3] = [
     "APPLIES LIVE AND SAVES WITHOUT RESTARTING.",
 ];
 
+const ABOUT_REFLEX: [&str; 3] = [
+    "NVIDIA REFLEX LOW LATENCY (REQUIRES STREAMLINE / DLSS).",
+    "ON CUTS RENDER QUEUE LATENCY; BOOST KEEPS GPU CLOCKS HIGH.",
+    "FRAME GENERATION KEEPS REFLEX AT LEAST ON.",
+];
+
 #[rustfmt::skip]
 const ITEMS: &[Item] = &[
     Item { var: "DEKUBI_ADVISOR", label: "WHAT LIMITS FPS (F2)", values: &[("0", "OFF"), ("1", "ON")], live: true },
     Item { var: "DEKUBI_MENU_DLSS", label: "DLSS", values: &[("quality", "QUALITY"), ("balanced", "BALANCED"), ("performance", "PERFORMANCE"), ("ultraperformance", "ULTRA PERFORMANCE"), ("dlaa", "DLAA (NATIVE)"), ("off", "OFF")], live: false },
     Item { var: "DEKUBI_MENU_FRAMEGEN", label: "FRAME GENERATION", values: &[("0", "OFF"), ("2", "2X"), ("3", "3X"), ("4", "4X"), ("5", "5X"), ("6", "6X (MOST)")], live: false },
+    Item { var: "DEKUBI_REFLEX", label: "NVIDIA REFLEX", values: &[("off", "OFF"), ("on", "ON"), ("boost", "ON + BOOST")], live: false },
     Item { var: "DEKUBI_MENU_FG_TYPE", label: "FRAME GEN TYPE", values: &[("auto", "AUTO"), ("dlss", "DLSS"), ("fsr", "FSR 3 (OLDER CARDS)"), ("fsr4", "FSR 4 (EXPERIMENTAL)")], live: false },
     Item { var: "DEKUBI_MOVIE_GATE", label: "FRAME GEN PAUSED IN MOVIES", values: UNSET_ON, live: false },
     Item { var: MFG, label: "MFG UNLOCKER (MOD, RTX 20/30)", values: UNSET_ON, live: false },
@@ -514,6 +521,7 @@ fn about_item(var: &str) -> [&'static str; 3] {
         ],
         MFG => ABOUT_MFG,
         FORCE_MFG => ABOUT_FORCE_MFG,
+        "DEKUBI_REFLEX" => ABOUT_REFLEX,
         "DEKUBI_SHADOW_LIFT" => ABOUT_SHADOW_LIFT,
         _ => [""; 3],
     }
@@ -654,7 +662,9 @@ fn new_console(command_line: &str, cwd: Option<&std::ffi::OsStr>) -> std::io::Re
 }
 
 fn live(item: &Item) -> bool {
-    item.live || (item.var == "DEKUBI_MENU_FRAMEGEN" && crate::streamline::framegen_live())
+    item.live
+        || (item.var == "DEKUBI_MENU_FRAMEGEN" && crate::streamline::framegen_live())
+        || (item.var == "DEKUBI_REFLEX" && crate::streamline::reflex_live())
 }
 
 fn fps_line_on() -> &'static AtomicBool {
@@ -1387,7 +1397,7 @@ impl Menu {
                 );
 
                 let val_col = match shown.as_str() {
-                    "ON" | "2X" | "3X" | "4X" | "5X" | "6X (MOST)" => theme::MINT,
+                    "ON" | "ON + BOOST" | "2X" | "3X" | "4X" | "5X" | "6X (MOST)" => theme::MINT,
                     "OFF" | "0% (OFF)" | "NOT SET" => theme::MUTED,
                     "DLSS"
                     | "QUALITY"
@@ -1681,6 +1691,7 @@ impl Menu {
         }
         match var {
             "DEKUBI_MENU_FRAMEGEN" => crate::streamline::set_framegen(value.parse().unwrap_or(0)),
+            "DEKUBI_REFLEX" => crate::streamline::set_reflex_mode(value),
             "DEKUBI_FPS_LINE" => fps_line_on().store(value != "0", Ordering::Relaxed),
             "DEKUBI_PANEL" => super::panel::shown().store(value == "1", Ordering::Relaxed),
             "DEKUBI_ADVISOR" => {
