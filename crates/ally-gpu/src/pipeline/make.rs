@@ -645,7 +645,9 @@ static CHARACTERS: AtomicU64 = AtomicU64::new(0);
 /// queued behind the slow list or behind the requests of other draws. Screen
 /// passes had sat 104 s in the queue behind about 2,100 slow-list creates,
 /// their waits ran out 10 s at a time, and the title's 30 s watchdog killed
-/// it. Off by default.
+/// it. Off by default: Darner 49013d9 turned it on, but there a request also
+/// moves an early screen pass to the front (`Queue::expedite`), which this
+/// queue lacks; without it a requested pass waits behind unrequested ones.
 fn screen_early() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("DEKUBI_SCREEN_EARLY").is_some_and(|v| v == "1"))

@@ -5162,7 +5162,14 @@ fn writable_subranges(start: u64, len: u64) -> Option<Vec<(u64, u64)>> {
 fn wc_no_back() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
-        !crate::hwrt::requested() && std::env::var_os("DEKUBI_WC_NO_BACK").is_some_and(|v| v == "1")
+        // With hardware ray tracing, keep `DEKUBI_WC_NO_BACK` active by default
+        // (matching mandy): forcing every write-combined shader write back to
+        // CPU spiked `ally_gpu::land` 23x (2.3 -> 53.6 MB/frame) and doubled
+        // relay land latency. Opt-in `DEKUBI_HW_RT_COPY_BACK=1` restores full
+        // copy-back under hardware RT if needed.
+        let rt_copy_back = crate::hwrt::requested()
+            && std::env::var_os("DEKUBI_HW_RT_COPY_BACK").is_some_and(|v| v == "1");
+        !rt_copy_back && std::env::var_os("DEKUBI_WC_NO_BACK").is_some_and(|v| v == "1")
     })
 }
 

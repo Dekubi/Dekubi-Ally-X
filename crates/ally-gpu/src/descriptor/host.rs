@@ -127,7 +127,40 @@ impl Slots {
 /// (profile thin-2).
 struct Made {
     keys: Vec<std::sync::atomic::AtomicU64>,
-    locks: [Mutex<()>; Self::LOCKS],
+    locks: MadeLocks,
+}
+
+// Keep independent hot stripes on different cache lines (including adjacent
+// line prefetch). Small heaps retain the original compact allocation.
+// Ported from lobomfz/VIctory-xmem ea686d2 (GPL-3.0-or-later), inspired by
+// ReTerryDavis/ReVIctory edc321a.
+#[repr(align(128))]
+struct PaddedMadeLock(Mutex<()>);
+
+enum MadeLocks {
+    Compact(Box<[Mutex<()>]>),
+    Padded(Box<[PaddedMadeLock]>),
+}
+
+impl MadeLocks {
+    fn new(padded: bool) -> Self {
+        if padded {
+            Self::Padded(
+                (0..Made::LOCKS)
+                    .map(|_| PaddedMadeLock(Mutex::new(())))
+                    .collect(),
+            )
+        } else {
+            Self::Compact((0..Made::LOCKS).map(|_| Mutex::new(())).collect())
+        }
+    }
+
+    fn at(&self, stripe: usize) -> &Mutex<()> {
+        match self {
+            Self::Compact(locks) => &locks[stripe],
+            Self::Padded(locks) => &locks[stripe].0,
+        }
+    }
 }
 
 impl Made {
@@ -138,20 +171,21 @@ impl Made {
         keys.resize_with(count, Default::default);
         Made {
             keys,
-            locks: [const { Mutex::new(()) }; Self::LOCKS],
+            locks: MadeLocks::new(count >= Self::LOCKS),
         }
     }
 
     /// The lock slot `index` is made under. Neighbours have different ones.
     fn lock(&self, index: u32) -> std::sync::MutexGuard<'_, ()> {
-        self.locks[index as usize % Self::LOCKS]
+        self.locks
+            .at(index as usize % Self::LOCKS)
             .lock()
             .unwrap_or_else(|e| e.into_inner())
     }
 
     /// [`Made::lock`] if no other thread holds it now; `None` if one does.
     fn try_lock(&self, index: u32) -> Option<std::sync::MutexGuard<'_, ()>> {
-        match self.locks[index as usize % Self::LOCKS].try_lock() {
+        match self.locks.at(index as usize % Self::LOCKS).try_lock() {
             Ok(guard) => Some(guard),
             Err(std::sync::TryLockError::Poisoned(e)) => Some(e.into_inner()),
             Err(std::sync::TryLockError::WouldBlock) => None,
@@ -518,13 +552,29 @@ pub(crate) fn neutral_all_kinds() -> bool {
     *ON.get_or_init(|| std::env::var_os("DEKUBI_NEUTRAL_ALL_KINDS").is_none_or(|v| v != "0"))
 }
 
-/// The gray (0x80 in every channel) stand-in texture of `kind`, made once.
+/// The gray stand-in for this kind. Cache a successful allocation and retry
+/// a failed allocation at most once a second for each kind.
+/// Ported from TrustNo1/Darner 85f9f15 (PR #245, GPL-3.0-or-later).
 fn neutral_of(kind: Neutral) -> Option<&'static ID3D12Resource> {
-    static TEXTURES: [std::sync::OnceLock<Option<ID3D12Resource>>; 4] =
+    static TEXTURES: [std::sync::OnceLock<ID3D12Resource>; 4] =
         [const { std::sync::OnceLock::new() }; 4];
-    TEXTURES[kind as usize]
-        .get_or_init(|| make_neutral(kind))
-        .as_ref()
+    static RETRY_AT: [std::sync::Mutex<u64>; 4] = [const { std::sync::Mutex::new(0) }; 4];
+    let index = kind as usize;
+    let texture = &TEXTURES[index];
+    if let Some(made) = texture.get() {
+        return Some(made);
+    }
+    let mut retry_at = RETRY_AT[index].lock().unwrap_or_else(|e| e.into_inner());
+    texture.get().or_else(|| {
+        if crate::host::coarse_ms() < *retry_at {
+            return None;
+        }
+        if let Some(made) = make_neutral(kind) {
+            return Some(texture.get_or_init(|| made));
+        }
+        *retry_at = crate::host::coarse_ms().saturating_add(1_000);
+        None
+    })
 }
 
 /// Makes the gray stand-in of `kind` ([`neutral_of`]): one level of
@@ -8936,6 +8986,51 @@ fn null_view(at: D3D12_CPU_DESCRIPTOR_HANDLE) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn made_lock_padding_preserves_stripes_and_small_heap_layout() {
+        let small = Made::new(256);
+        let large = Made::new(Made::LOCKS);
+        assert!(matches!(&small.locks, MadeLocks::Compact(_)));
+        assert!(matches!(&large.locks, MadeLocks::Padded(_)));
+        assert_eq!(std::mem::size_of::<PaddedMadeLock>(), 128);
+        for i in 0..Made::LOCKS - 1 {
+            let a = large.locks.at(i) as *const _ as usize;
+            let b = large.locks.at(i + 1) as *const _ as usize;
+            assert_eq!(a % 128, 0);
+            assert_eq!(b - a, 128);
+        }
+        // Identical descriptor indices still use the same stripe.
+        for index in [0u32, 1, 511, 2047, 65535, u32::MAX] {
+            let stripe = index as usize % Made::LOCKS;
+            let held = large.lock(index);
+            assert!(matches!(
+                large.locks.at(stripe).try_lock(),
+                Err(std::sync::TryLockError::WouldBlock)
+            ));
+            drop(held);
+        }
+    }
+
+    #[test]
+    fn made_lock_padding_serializes_concurrent_updates() {
+        for padded in [false, true] {
+            let mut made = Made::new(1);
+            made.locks = MadeLocks::new(padded);
+            std::thread::scope(|scope| {
+                for _ in 0..4 {
+                    let made = &made;
+                    scope.spawn(move || {
+                        for _ in 0..1000 {
+                            let _held = made.lock(0);
+                            made.set(0, made.get(0).unwrap() + 1);
+                        }
+                    });
+                }
+            });
+            assert_eq!(made.get(0), Some(4000));
+        }
+    }
 
     fn rr(size: u64, offset: u64, len: u64) -> (Option<(u64, u32)>, Option<Cut>) {
         let (range, cut) = raw_range(size, offset, len);

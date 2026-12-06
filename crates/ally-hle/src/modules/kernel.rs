@@ -795,6 +795,35 @@ fn priority_rules(
     }
 }
 
+/// `DEKUBI_TITLE_PRIORITY_MAX=n` (-1 to 2, off by default): every title thread
+/// held at `n` at most for the whole run, but for "time critical" (the title's
+/// audio thread), which is kept. Ten of the title's job threads ask for
+/// "highest" and spin while they wait, taking processors from the submitting
+/// thread (Darner 1ce7cc4/a606a44, GPL-3.0: with `n = 0` a Series S frame
+/// went from 44.7 to 40.8 ms, p99 55.6 to 50.5).
+fn priority_max() -> Option<i32> {
+    static MAX: std::sync::OnceLock<Option<i32>> = std::sync::OnceLock::new();
+    *MAX.get_or_init(|| {
+        let max = std::env::var("DEKUBI_TITLE_PRIORITY_MAX")
+            .ok()
+            .and_then(|v| v.trim().parse::<i32>().ok())
+            .map(|n| n.clamp(-1, 2));
+        if let Some(n) = max {
+            tracing::info!(n, "the title's thread priorities are capped (DEKUBI_TITLE_PRIORITY_MAX), time critical kept");
+        }
+        max
+    })
+}
+
+/// `given` held at `max` at most, "time critical" kept ([`priority_max`]).
+fn held_at(given: i32, max: Option<i32>) -> i32 {
+    const TIME_CRITICAL: i32 = 15;
+    match max {
+        Some(max) if given != TIME_CRITICAL => given.min(max),
+        _ => given,
+    }
+}
+
 /// `DEKUBI_STARTUP_PRIORITIES`, in seconds.
 fn startup_window() -> Option<std::time::Duration> {
     static WINDOW: std::sync::OnceLock<Option<std::time::Duration>> = std::sync::OnceLock::new();
@@ -915,7 +944,7 @@ pub extern "system" fn SetThreadPriority(thread: *mut c_void, priority: i32) -> 
             raised.push((kept as usize, priority));
         }
     }
-    let given = title_priority(priority, raise, cap);
+    let given = held_at(title_priority(priority, raise, cap), priority_max());
     let mut asked = ASKED.lock().unwrap_or_else(|e| e.into_inner());
     if !asked.contains(&priority) {
         asked.push(priority);
@@ -1719,6 +1748,22 @@ mod tests {
         })
         .join()
         .unwrap();
+    }
+
+    /// `DEKUBI_TITLE_PRIORITY_MAX`: highest and above normal held at the cap,
+    /// time critical kept, the rest unchanged; off, nothing changes.
+    #[test]
+    fn priority_max_holds_all_but_time_critical() {
+        let asks = [-15, -2, -1, 0, 1, 2, 15];
+        let held = |max| -> Vec<i32> {
+            asks.iter()
+                .map(|&p| held_at(title_priority(p, true, false), max))
+                .collect()
+        };
+        assert_eq!(held(None), [-1, -1, -1, 0, 1, 2, 15]);
+        assert_eq!(held(Some(0)), [-1, -1, -1, 0, 0, 0, 15]);
+        assert_eq!(held(Some(1)), [-1, -1, -1, 0, 1, 1, 15]);
+        assert_eq!(held(Some(-1)), [-1, -1, -1, -1, -1, -1, 15]);
     }
 
     /// Idle, lowest, normal, highest and time critical asks under each

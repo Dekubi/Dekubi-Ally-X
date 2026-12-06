@@ -1664,6 +1664,67 @@ fn vram_budget_cap() -> Option<u64> {
     })
 }
 
+/// Darner aa2bd4b (GPL-3.0, CodeFloe #247).
+/// Cards whose system budget is under this get [`small_card_headroom`] taken off it.
+const SMALL_CARD_BUDGET: u64 = 7680 << 20;
+
+/// What a small card's budget is planned under, in bytes, when no `DEKUBI_VRAM_BUDGET_MB` is
+/// given (`DEKUBI_SMALL_CARD_HEADROOM_MB`, at most 2048; off by default here). DLSS, the driver
+/// and the swap chain take card memory the planners do not count: 419-436 MB on a 6 GB laptop
+/// whose use then sat over its budget (Darner #247, on by default there at 512). Here it would
+/// stack on `DEKUBI_TEXTURE_KEEP_FREE_MB` (512) in `dynamic_texture_cap`, so it is opt-in.
+fn small_card_headroom() -> u64 {
+    static MB: OnceLock<u64> = OnceLock::new();
+    *MB.get_or_init(|| {
+        std::env::var("DEKUBI_SMALL_CARD_HEADROOM_MB")
+            .ok()
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .unwrap_or(0)
+            .min(2048)
+    }) << 20
+}
+
+/// The budget planned with for a system budget of `system` bytes: `cap` when given (the
+/// player's limit, as before); else, on a card under [`SMALL_CARD_BUDGET`], `system` less
+/// `headroom`, never under 2 GiB nor over `system`; else `system`.
+fn planned_budget(system: u64, cap: Option<u64>, headroom: u64) -> u64 {
+    if let Some(cap) = cap {
+        return system.min(cap);
+    }
+    if system == 0 || system >= SMALL_CARD_BUDGET || headroom == 0 {
+        return system;
+    }
+    system.saturating_sub(headroom).max(2048 << 20).min(system)
+}
+
+#[cfg(test)]
+mod planned_budget_tests {
+    use super::planned_budget;
+    const MB: u64 = 1 << 20;
+
+    #[test]
+    fn small_cards_plan_under_their_budget_others_as_before() {
+        // RTX 4050 Laptop 6 GB: 5,116 MB less 512.
+        assert_eq!(planned_budget(5116 * MB, None, 512 * MB), 4604 * MB);
+        // An explicit limit decides, as before.
+        assert_eq!(
+            planned_budget(5116 * MB, Some(4096 * MB), 512 * MB),
+            4096 * MB
+        );
+        assert_eq!(
+            planned_budget(5116 * MB, Some(8192 * MB), 512 * MB),
+            5116 * MB
+        );
+        // A 12 GB card and an unknown budget: unchanged.
+        assert_eq!(planned_budget(11_000 * MB, None, 512 * MB), 11_000 * MB);
+        assert_eq!(planned_budget(0, None, 512 * MB), 0);
+        // Off, and never under 2 GiB.
+        assert_eq!(planned_budget(5116 * MB, None, 0), 5116 * MB);
+        assert_eq!(planned_budget(2300 * MB, None, 512 * MB), 2048 * MB);
+        assert_eq!(planned_budget(1500 * MB, None, 512 * MB), 1500 * MB);
+    }
+}
+
 /// The host if it has been made (never makes it).
 pub(crate) fn host_made() -> Option<&'static Host> {
     HOST.get().and_then(|h| h.as_ref())
@@ -20388,8 +20449,19 @@ impl Host {
             );
             self.log_video_memory("right after that change");
         }
-        // (`DEKUBI_VRAM_BUDGET_MB`: no more than that is taken as the budget)
-        let budget = vram_budget_cap().map_or(own.Budget, |cap| own.Budget.min(cap));
+        // (`DEKUBI_VRAM_BUDGET_MB`: no more than that is taken as the budget; without it, a
+        // small card is planned under its budget, [`small_card_headroom`])
+        let budget = planned_budget(own.Budget, vram_budget_cap(), small_card_headroom());
+        static SAID: std::sync::Once = std::sync::Once::new();
+        if budget < own.Budget && vram_budget_cap().is_none() {
+            SAID.call_once(|| {
+                tracing::info!(
+                    system_mb = own.Budget >> 20,
+                    planned_mb = budget >> 20,
+                    "small card: planned under the system's budget (DEKUBI_SMALL_CARD_HEADROOM_MB=0 turns it off)"
+                );
+            });
+        }
         Some([budget, own.CurrentUsage, shared.Budget, shared.CurrentUsage])
     }
 

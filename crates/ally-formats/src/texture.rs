@@ -519,10 +519,11 @@ impl XorAxes {
         }
         let byte = |shift: usize| {
             let mut t = [0u64; 256];
-            for (v, out) in t.iter_mut().enumerate() {
-                *out = (0..8)
-                    .filter(|k| (v >> k) & 1 != 0)
-                    .fold(0, |acc, k| acc ^ columns[0][shift + k]);
+            for v in 1usize..t.len() {
+                // Clearing the lowest set bit gives an entry already built.
+                // Ported from TrustNo1/Darner aaa3297 (PR #258, GPL-3.0-or-later).
+                let bit = v.trailing_zeros() as usize;
+                t[v] = t[v & (v - 1)] ^ columns[0][shift + bit];
             }
             t
         };
@@ -1695,6 +1696,20 @@ mod tests {
     /// Every XOR mode, on both consoles: elements tiled by `tile` sit where
     /// `offset` says, and `detile` gives the rows back, for arrays, thick
     /// and thin 3D textures, mip tails, and 1- to 16-byte elements.
+    #[test]
+    fn xor_x_tables_match_pattern_parity() {
+        for pattern in XOR_PATTERNS.iter().flatten().flatten() {
+            for bits in [12, 16] {
+                let axes = XorAxes::new(pattern, bits);
+                for byte in 0..256 {
+                    for x in [byte, byte << 8] {
+                        assert_eq!(axes.x(x), xor_offset(pattern, bits, x, 0, 0));
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn xor_modes_tile_where_offset_points() {
         let cases = [

@@ -1930,18 +1930,22 @@ extern "system" fn copy_texture_region(
         }
         const _: () =
             assert!(size_of::<CopyLocation>() == size_of::<D3D12_TEXTURE_COPY_LOCATION>());
-        // SAFETY: an open list; both locations in the host's layout, naming
-        // live resources; the box is the title's (same layout).
-        unsafe {
-            list.list.CopyTextureRegion(
-                (&raw const to_location).cast(),
-                x,
-                y,
-                z,
-                (&raw const from).cast(),
-                host_box,
-            )
-        };
+        // Between block formats the host does not copy between: through a
+        // buffer (`copy_through`).
+        if !copy_through(list, &to_location, x, y, z, &from, host_box) {
+            // SAFETY: an open list; both locations in the host's layout, naming
+            // live resources; the box is the title's (same layout).
+            unsafe {
+                list.list.CopyTextureRegion(
+                    (&raw const to_location).cast(),
+                    x,
+                    y,
+                    z,
+                    (&raw const from).cast(),
+                    host_box,
+                )
+            };
+        }
         // Views placed over the destination before this copy have resources
         // of their own (`crate::resource::placed_twins`): they get the copy too.
         let dst_levels = crate::resource::texture_memory(dst.resource).map_or(1, |(_, d)| {
@@ -1978,6 +1982,10 @@ extern "system" fn copy_texture_region(
             let mut location = dst;
             location.resource = other.as_raw().cast_const().cast();
             location.footprint.offset = u64::from(host_sub);
+            // (A twin may be in a block format the source's does not copy to.)
+            if copy_through(list, &location, x, y, z, &from, host_box) {
+                continue;
+            }
             // SAFETY: as above; the twin's subresource is as large as the
             // destination's (`crate::resource::host_target`).
             unsafe {
@@ -2120,6 +2128,157 @@ fn read_back(
     };
     list.defer_read_back(buffer, data, shape);
     Ok(())
+}
+
+/// Texture copies between block-compressed formats of different families
+/// with blocks of one size taken through a buffer, since the start
+/// ([`copy_through`]).
+/// Ported from composerdemon-design/HITMAN-V7 b8012ac (GPL-3.0-or-later).
+#[cfg(windows)]
+pub(crate) static THROUGH_COPIES: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
+/// A texture-to-texture copy between two block-compressed formats of
+/// different families whose blocks have one size (e.g. BC3 into BC7). The
+/// console copies the bytes, while D3D12 refuses the copy and the list fails
+/// `Close()` with `E_INVALIDARG` (`0x80070057`). Route the bytes through a
+/// temporary buffer instead. `DEKUBI_COPY_THROUGH=0` disables this path.
+#[cfg(windows)]
+#[allow(clippy::too_many_arguments)]
+fn copy_through(
+    list: &crate::host::HostList,
+    to: &CopyLocation,
+    x: u32,
+    y: u32,
+    z: u32,
+    from: &CopyLocation,
+    source_box: Option<*const windows::Win32::Graphics::Direct3D12::D3D12_BOX>,
+) -> bool {
+    use windows::Win32::Graphics::Direct3D12::*;
+    use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
+    use windows::core::Interface;
+    const FOOTPRINT: u32 = 1;
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("DEKUBI_COPY_THROUGH").is_none_or(|v| v != "0")) {
+        return false;
+    }
+    if to.kind == FOOTPRINT || from.kind == FOOTPRINT {
+        return false;
+    }
+    let (to_raw, from_raw) = (
+        to.resource as *mut std::ffi::c_void,
+        from.resource as *mut std::ffi::c_void,
+    );
+    // SAFETY: both name live host textures (the caller's locations).
+    let (Some(dst), Some(src)) = (
+        unsafe { ID3D12Resource::from_raw_borrowed(&to_raw) },
+        unsafe { ID3D12Resource::from_raw_borrowed(&from_raw) },
+    ) else {
+        return false;
+    };
+    // SAFETY: live resources.
+    let (d, s) = unsafe { (dst.GetDesc(), src.GetDesc()) };
+    let (to_format, from_format) = (d.Format.0 as u32, s.Format.0 as u32);
+    let (Some((to_bytes, 4)), Some((bytes, 4))) = (
+        crate::resource::element(to_format),
+        crate::resource::element(from_format),
+    ) else {
+        return false;
+    };
+    if to_bytes != bytes
+        || crate::resource::family(to_format) == crate::resource::family(from_format)
+    {
+        return false;
+    }
+    let Some(host) = crate::host::host() else {
+        return false;
+    };
+    // The region: the title's box, else the whole source subresource.
+    let level = (from.footprint.offset as u32) % u32::from(s.MipLevels).max(1);
+    let (width, height, depth) = match source_box {
+        // SAFETY: the title's box.
+        Some(b) => {
+            let b = unsafe { *b };
+            (
+                b.right.saturating_sub(b.left),
+                b.bottom.saturating_sub(b.top),
+                b.back.saturating_sub(b.front),
+            )
+        }
+        None => (
+            ((s.Width >> level) as u32).max(1),
+            (s.Height >> level).max(1),
+            if s.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D {
+                (u32::from(s.DepthOrArraySize) >> level).max(1)
+            } else {
+                1
+            },
+        ),
+    };
+    let (width, height, depth) = (width.div_ceil(4) * 4, height.div_ceil(4) * 4, depth.max(1));
+    let pitch = (u64::from(width / 4) * bytes)
+        .next_multiple_of(u64::from(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT));
+    let Some(buffer) = host.uav_buffer(pitch * u64::from(height / 4) * u64::from(depth)) else {
+        return false;
+    };
+    list.keep(&buffer);
+    let placed = |format: u32| D3D12_TEXTURE_COPY_LOCATION {
+        // SAFETY: a borrowed pointer the location never releases; the list
+        // keeps the buffer until it is reset.
+        pResource: unsafe { std::mem::transmute_copy(&buffer) },
+        Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+        Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
+            PlacedFootprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
+                Offset: 0,
+                Footprint: D3D12_SUBRESOURCE_FOOTPRINT {
+                    Format: DXGI_FORMAT(format as i32),
+                    Width: width,
+                    Height: height,
+                    Depth: depth,
+                    RowPitch: pitch as u32,
+                },
+            },
+        },
+    };
+    let n = THROUGH_COPIES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    if n <= 4 || n.is_multiple_of(1024) {
+        tracing::info!(
+            copies = n,
+            from_format,
+            to_format,
+            width,
+            height,
+            depth,
+            "a texture copy between block formats D3D12 does not copy between went through a buffer (DEKUBI_COPY_THROUGH)"
+        );
+    }
+    // SAFETY: an open list; the source in the copy-source state and the
+    // destination in the copy-dest state (the caller's); the buffer starts in
+    // the common state, which the first copy promotes to copy-dest.
+    unsafe {
+        list.list.CopyTextureRegion(
+            &placed(from_format),
+            0,
+            0,
+            0,
+            std::ptr::from_ref(from).cast(),
+            source_box,
+        );
+        list.list.ResourceBarrier(&[crate::host::transition(
+            &buffer,
+            D3D12_RESOURCE_STATE_COPY_DEST,
+            D3D12_RESOURCE_STATE_COPY_SOURCE,
+        )]);
+        list.list.CopyTextureRegion(
+            std::ptr::from_ref(to).cast(),
+            x,
+            y,
+            z,
+            &placed(to_format),
+            None,
+        );
+    }
+    true
 }
 
 #[allow(clippy::too_many_arguments)] // the method's own arguments
@@ -3083,8 +3242,39 @@ mod state {
             }
         });
     }
+    /// `D3D12_SIMULTANEOUS_RENDER_TARGET_COUNT`: the most render targets one
+    /// `OMSetRenderTargets` call names. D3D12 refuses more, `BoundTargets::restore`
+    /// (`draw.rs`) binds at most this many, and `thin::targets` already takes
+    /// the same count `min(8)`.
+    /// Ported from TrustNo1/Darner 678a9d7 (PR #427, GPL-3.0-or-later).
+    pub(super) const RENDER_TARGETS: usize = 8;
+
+    /// The render target handles of an `OMSetRenderTargets` call: the first
+    /// [`RENDER_TARGETS`] of the title's array, or with one range (the PC's
+    /// `RTsSingleHandleToDescriptorRange`) that many following the first at
+    /// the render target view size (128 bytes).
+    pub(super) fn target_handles(
+        count: u32,
+        handles: *const u64,
+        one_range: i32,
+        range: &mut [u64; RENDER_TARGETS],
+    ) -> &[u64] {
+        let count = (count as usize).min(RENDER_TARGETS);
+        if one_range != 0 && !handles.is_null() {
+            // SAFETY: the title passes the first handle.
+            let first = unsafe { *handles };
+            for (i, slot) in range[..count].iter_mut().enumerate() {
+                *slot = first + 128 * i as u64;
+            }
+            &range[..count]
+        } else {
+            items(handles, count as u32)
+        }
+    }
+
     /// `(count, handles, one range, depth)`: with one range, the handles
-    /// follow the first at the render target view size (128 bytes).
+    /// follow the first at the render target view size (128 bytes). At most
+    /// [`RENDER_TARGETS`], as D3D12 takes (`target_handles`).
     pub(super) extern "system" fn targets(
         this: This,
         count: u32,
@@ -3092,24 +3282,8 @@ mod state {
         one_range: i32,
         depth: *const u64,
     ) {
-        let mut range_buf = [0u64; 8];
-        let handles_vec: Vec<u64>;
-        let handles: &[u64] = if one_range != 0 && !handles.is_null() {
-            // SAFETY: the title passes the first handle.
-            let first = unsafe { *handles };
-            let n = count as usize;
-            if n <= range_buf.len() {
-                for (i, slot) in range_buf[..n].iter_mut().enumerate() {
-                    *slot = first + 128 * i as u64;
-                }
-                &range_buf[..n]
-            } else {
-                handles_vec = (0..u64::from(count)).map(|i| first + 128 * i).collect();
-                &handles_vec
-            }
-        } else {
-            items(handles, count)
-        };
+        let mut range = [0u64; RENDER_TARGETS];
+        let handles = target_handles(count, handles, one_range, &mut range);
         // SAFETY: the title passes a handle or null.
         let depth = unsafe { depth.as_ref() }.copied().unwrap_or(0);
         with_set_state(this, |list, s| s.set_targets(list, handles, depth));
@@ -4535,6 +4709,30 @@ const _: () = assert!(object::slots(&NEWER_THIN_FUNCTIONS) >= object::console_sl
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `OMSetRenderTargets` takes at most `D3D12_SIMULTANEOUS_RENDER_TARGET_COUNT`
+    /// (8) targets, as D3D12 does: a count past that is clamped rather than
+    /// sizing a heap vector or passing >8 views to the host list.
+    #[cfg(windows)]
+    #[test]
+    fn render_target_counts_past_eight_take_the_first_eight() {
+        let mut range = [0u64; 8];
+        let first = 0x4000u64;
+        let taken = state::target_handles(9, &first, 1, &mut range);
+        let expected: Vec<u64> = (0..8).map(|i| first + 128 * i).collect();
+        assert_eq!(taken, expected.as_slice());
+
+        let title: Vec<u64> = (0..16).map(|i| 0x1000 + 128 * i).collect();
+        let taken = state::target_handles(16, title.as_ptr(), 0, &mut range);
+        assert_eq!(taken.len(), 8);
+        assert_eq!(taken, &title[..8]);
+
+        let taken = state::target_handles(u32::MAX, title.as_ptr(), 0, &mut range);
+        assert_eq!(taken, &title[..8]);
+
+        assert!(state::target_handles(8, std::ptr::null(), 0, &mut range).is_empty());
+        assert!(state::target_handles(8, std::ptr::null(), 1, &mut range).is_empty());
+    }
 
     /// One call's unordered access barriers fold into one on every
     /// resource after a write, and go when nothing wrote; others stay in

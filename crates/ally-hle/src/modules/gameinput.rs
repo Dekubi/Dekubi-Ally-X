@@ -210,6 +210,45 @@ struct PadState {
     right_y: f32,
 }
 
+/// `DEKUBI_SKIP_START=1` (off unless set): presses A for 200 ms at the end of
+/// every 2 s on the pad overlay until the world is first shown
+/// (`ally_gpu::world_since`), and never while the F1 menu is open.
+/// Ported from TrustNo1/Darner c5066c2 (PR #216, GPL-3.0-or-later).
+mod start_press {
+    use std::sync::OnceLock;
+    use std::time::{Duration, Instant};
+
+    pub(super) const EVERY: Duration = Duration::from_secs(2);
+    pub(super) const HELD: Duration = Duration::from_millis(200);
+
+    fn asked() -> bool {
+        static ON: OnceLock<bool> = OnceLock::new();
+        *ON.get_or_init(|| {
+            let on = std::env::var_os("DEKUBI_SKIP_START").is_some_and(|v| v == "1");
+            if on {
+                tracing::info!("the start screen is answered for the player: A every 2 s until the world is shown (DEKUBI_SKIP_START=1)");
+            }
+            on
+        })
+    }
+
+    pub(super) fn down(since: Duration, world_shown: bool, menu_open: bool) -> bool {
+        !world_shown
+            && !menu_open
+            && since.as_millis() % EVERY.as_millis() >= (EVERY - HELD).as_millis()
+    }
+
+    pub(super) fn now(menu_open: bool) -> bool {
+        static START: OnceLock<Instant> = OnceLock::new();
+        asked()
+            && down(
+                START.get_or_init(Instant::now).elapsed(),
+                ally_gpu::world_since().is_some(),
+                menu_open,
+            )
+    }
+}
+
 /// The pads' readings written to a file, and played back from one, for test
 /// runs nobody sits at: `DEKUBI_INPUT_RECORD=<file>` writes every change of
 /// a pad's reading with the milliseconds since the first poll;
@@ -958,6 +997,20 @@ impl Hub {
             one_pad: self.one_pad,
             pads_only: pads_only(),
             menu_open: ally_gpu::SETTINGS_MENU_OPEN.load(Ordering::Relaxed),
+        };
+        let overlay = if start_press::now(routing.menu_open) {
+            PadOverlay {
+                pad: merged(
+                    overlay.pad,
+                    PadState {
+                        buttons: A,
+                        ..Default::default()
+                    },
+                ),
+                ..overlay
+            }
+        } else {
+            overlay
         };
         let events = self
             .state()
@@ -4500,6 +4553,29 @@ mod tests {
     use crate::HostPolicy;
     use ally_loader::Provenance;
     use ally_pe::ImportSymbol;
+
+    #[test]
+    fn the_start_screen_press_is_a_pulse_until_the_world() {
+        use start_press::{EVERY, HELD, down};
+        let ms = std::time::Duration::from_millis;
+        assert!(!down(ms(0), false, false));
+        assert!(!down(EVERY - HELD - ms(1), false, false));
+        assert!(down(EVERY - HELD, false, false));
+        assert!(down(EVERY - ms(1), false, false));
+        assert!(!down(EVERY, false, false));
+        assert!(down(EVERY * 5 - ms(1), false, false));
+        let polls: Vec<bool> = (0..EVERY.as_millis() as u64)
+            .step_by(8)
+            .map(|t| down(ms(t), false, false))
+            .collect();
+        assert_eq!(
+            polls.iter().filter(|&&d| d).count(),
+            (HELD.as_millis() / 8) as usize
+        );
+        assert_eq!(polls.windows(2).filter(|w| w[0] != w[1]).count(), 1);
+        assert!(!down(EVERY - ms(1), true, false));
+        assert!(!down(EVERY - ms(1), false, true));
+    }
 
     /// The eight entries after the table's first `old_len` (what it had
     /// before they were added) are there, are all different and answer like

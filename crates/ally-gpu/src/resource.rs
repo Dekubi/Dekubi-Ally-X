@@ -3191,8 +3191,25 @@ fn room_line_for(
     if framegen_reserve && !framegen_available {
         return budget / 100 * percent.unwrap_or(80).min(80);
     }
-    percent.map_or_else(|| line_for(budget), |p| budget / 100 * p.clamp(50, 97))
+    let line = percent.map_or_else(|| line_for(budget), |p| budget / 100 * p.clamp(50, 97));
+    if framegen_reserve && percent.is_some() {
+        // Ported from srmooon/sixmoon 8386bac (GPL-3.0-or-later):
+        // The launcher's frame-generation share (30 % on, 14 % ready) is sized for a 12 GB card,
+        // while frame generation needs ~1.5-2 GB regardless of VRAM size. Cap the reserve at
+        // `FRAMEGEN_RESERVE_MAX` so >12 GB cards don't trigger texture-slot eviction stutters,
+        // never exceeding the plain line (`line_for`).
+        return line
+            .max(budget.saturating_sub(FRAMEGEN_RESERVE_MAX))
+            .min(line_for(budget).max(line));
+    }
+    line
 }
+
+/// The most of the card's budget the launcher's frame-generation share keeps from textures
+/// ([`room_line_for`]): frame generation's 1.5 to 2 GB, DLSS's scratch and a margin. A 12 GB
+/// card's 30 % is about this, so cards up to there keep their percent.
+#[cfg(any(windows, test))]
+const FRAMEGEN_RESERVE_MAX: u64 = 3_584 << 20;
 
 /// The budget less what is left free for the host's own needs that are
 /// made with no room test (render target bursts, buffer copies, upload
@@ -3627,7 +3644,11 @@ pub(crate) fn let_go_idle() {
         let mut replaced = REPLACED.lock().unwrap_or_else(|e| e.into_inner());
         let (gone, keep): (Vec<_>, Vec<_>) = replaced
             .drain(..)
-            .partition(|(at, _)| crate::host::long_ago(*at, 1000, IDLE_FRAMES));
+            // Also held only here: a slot that still shows the copy keeps it (Darner 3b2560f, GPL-3.0).
+            .partition(|(at, (host, _))| {
+                crate::host::long_ago(*at, 1000, IDLE_FRAMES)
+                    && crate::host::references(&host.texture) == 1
+            });
         *replaced = keep;
         drop(replaced);
         for (_, made) in gone {
@@ -9395,6 +9416,44 @@ float4 lit() : SV_Target { return 1.0; }
             room_line_for(budget, Some(86), false, false),
             budget / 100 * 86
         );
+    }
+
+    /// The launcher's frame-generation share holds back at most 3.5 GB: a 12 GB card keeps its
+    /// 30 %, a 5090 no longer holds 9.4 GB back, and a percent the player chose (no reserve flag)
+    /// is kept as it is.
+    #[test]
+    fn frame_generation_share_stops_at_a_few_gigabytes() {
+        const MIB: u64 = 1 << 20;
+        // RTX 5090: 31,419 MB budget, 70 %: was 21,993 MB; now 3,584 MB kept back.
+        let budget = 31_419 * MIB;
+        assert_eq!(
+            room_line_for(budget, Some(70), true, true),
+            budget - FRAMEGEN_RESERVE_MAX
+        );
+        // The dip that started the evictions: still over the 22,390 MB in use.
+        assert!(room_line_for(29_927 * MIB, Some(70), true, true) > 22_390 * MIB);
+        // Ready but off (86 %) on the same card: also 3.5 GB back, not 4.4 GB.
+        assert_eq!(
+            room_line_for(budget, Some(86), true, true),
+            budget - FRAMEGEN_RESERVE_MAX
+        );
+        // A 12 GB card (10,600 MB budget): 30 % is 3,180 MB, under the cap: unchanged.
+        let small = 10_600 * MIB;
+        assert_eq!(room_line_for(small, Some(70), true, true), small / 100 * 70);
+        // A 16 GB card (14,000 MB): 4,200 MB at 30 %, now 3,584 MB.
+        let mid = 14_000 * MIB;
+        assert_eq!(
+            room_line_for(mid, Some(70), true, true),
+            mid - FRAMEGEN_RESERVE_MAX
+        );
+        // The player's own percent, and no percent at all: as before.
+        assert_eq!(
+            room_line_for(budget, Some(70), false, true),
+            budget / 100 * 70
+        );
+        assert_eq!(room_line_for(budget, None, true, true), line_for(budget));
+        // Never over the plain line (the host's own margin).
+        assert!(room_line_for(budget, Some(97), true, true) <= budget / 100 * 97);
     }
 
     /// The room kept for render targets goes once the world's targets are

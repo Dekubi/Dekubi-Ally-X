@@ -675,6 +675,25 @@ const LIBRARY_FILE: &str = "host-pipelines.bin";
 const NEXT_FILE: &str = "host-pipelines.next";
 /// Held locked by the run writing the library ([`writer`]).
 const LOCK_FILE: &str = "host-pipelines.lock";
+/// The translator ([`crate::shader_cache::translator_id`]) of the build that
+/// wrote [`LIBRARY_FILE`] beside it, written with every replacement.
+const TRANSLATOR_FILE: &str = "host-pipelines.translator";
+
+/// Whether the library in `dir` was written by another build's translator (or
+/// by a build before [`TRANSLATOR_FILE`]): stale pipelines of changed shaders
+/// slow preload (80 min -> 10 min) and hurt FPS. `DEKUBI_LIBRARY_KEEP_OLD=1`
+/// keeps it. Ported from TrustNo1/Darner 34b0ba7 (GPL-3.0-or-later).
+fn made_by_another_build(dir: &Path) -> bool {
+    if std::env::var_os("DEKUBI_LIBRARY_KEEP_OLD").is_some_and(|v| v == "1") {
+        return false;
+    }
+    if !dir.join(LIBRARY_FILE).exists() && !dir.join(NEXT_FILE).exists() {
+        return false;
+    }
+    let ours = crate::shader_cache::translator_id();
+    let theirs = std::fs::read_to_string(dir.join(TRANSLATOR_FILE)).unwrap_or_default();
+    theirs.trim() != ours.trim()
+}
 const EARLY_FILE: &str = "early-pipelines.txt";
 /// Title pipelines listed for an early start, at most.
 const EARLY_MAX: usize = 100_000;
@@ -765,6 +784,14 @@ fn library() -> Option<&'static Library> {
                 let scoped = device_adapter(device).map(|adapter| adapter_dir(root, &adapter));
                 if scoped.is_none() {
                     tracing::warn!("host adapter could not be identified; pipeline library writes are disabled");
+                }
+                if let Some(dir) = scoped.as_deref().filter(|d| made_by_another_build(d)) {
+                    // Not read, and so not mapped: the first save replaces it.
+                    tracing::info!(
+                        path = %dir.display(),
+                        "host pipeline library made by another build's translator: starting an empty one (DEKUBI_LIBRARY_KEEP_OLD=1 keeps it)"
+                    );
+                    return (Blob::None, scoped, false);
                 }
                 load_cache(root, scoped)
             });
@@ -1522,10 +1549,25 @@ fn keep_bytes() -> u64 {
 /// world's. That RTX run used about 2,700.
 const COMPACT_LEAST: usize = 1000;
 
-/// Whether a library of `bytes`, at the end of a run that used `used`
-/// pipelines, is rebuilt from those alone.
-fn compacts(bytes: u64, used: usize, keep: u64) -> bool {
-    keep != 0 && bytes > keep && used >= COMPACT_LEAST
+/// A run shorter than this (`DEKUBI_LIBRARY_KEEP_MIN_S`, 600; 0: any) leaves
+/// the library as it is too: loading the world alone passes [`COMPACT_LEAST`],
+/// so a short run had rebuilt it from its own small set and the next run
+/// compiled the rest again in play (Darner 61e502a, GPL-3.0).
+fn keep_least_ms() -> u64 {
+    static MS: OnceLock<u64> = OnceLock::new();
+    *MS.get_or_init(|| {
+        std::env::var("DEKUBI_LIBRARY_KEEP_MIN_S")
+            .ok()
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .unwrap_or(600)
+            * 1000
+    })
+}
+
+/// Whether a library of `bytes`, at the end of a run of `ran_ms` that used
+/// `used` pipelines, is rebuilt from those alone.
+fn compacts(bytes: u64, used: usize, keep: u64, ran_ms: u64, least_ms: u64) -> bool {
+    keep != 0 && bytes > keep && used >= COMPACT_LEAST && ran_ms >= least_ms
 }
 
 /// What [`rebuild`] put in the new library: pipelines kept, names that
@@ -1627,12 +1669,15 @@ fn compact() {
     let _alone = library.saving.write().unwrap_or_else(|e| e.into_inner());
     // SAFETY: a plain query.
     let before = unsafe { library.library.GetSerializedSize() } as u64;
-    if !compacts(before, live.len(), keep_bytes()) {
+    let ran_ms = crate::host::now_ms();
+    if !compacts(before, live.len(), keep_bytes(), ran_ms, keep_least_ms()) {
         if keep_bytes() != 0 && before > keep_bytes() {
             tracing::info!(
                 bytes = before,
                 used = live.len(),
-                "host pipeline library not rebuilt: this run used too few pipelines"
+                ran_s = ran_ms / 1000,
+                least_s = keep_least_ms() / 1000,
+                "host pipeline library not rebuilt: this run used too few pipelines or was shorter than DEKUBI_LIBRARY_KEEP_MIN_S"
             );
         }
         return;
@@ -1758,10 +1803,18 @@ fn zeroed(n: usize) -> Option<Vec<u8>> {
 fn replace_library(dir: &Path, tmp: &Path) -> std::io::Result<bool> {
     let next = dir.join(NEXT_FILE);
     // An existing pending save would take precedence over the primary file.
-    if !next.try_exists()? && std::fs::rename(tmp, dir.join(LIBRARY_FILE)).is_ok() {
-        return Ok(true);
-    }
-    std::fs::rename(tmp, next).map(|()| false)
+    let in_place = if !next.try_exists()? && std::fs::rename(tmp, dir.join(LIBRARY_FILE)).is_ok() {
+        true
+    } else {
+        std::fs::rename(tmp, next).map(|()| false)?
+    };
+    // Which translator wrote it ([`made_by_another_build`]); a failure only
+    // costs the next start an empty library.
+    let _ = write_atomically(
+        &dir.join(TRANSLATOR_FILE),
+        crate::shader_cache::translator_id().as_bytes(),
+    );
+    Ok(in_place)
 }
 
 /// Writes `bytes` to a temporary file beside `path`, then renames it over
@@ -1935,10 +1988,16 @@ mod tests {
     #[test]
     fn only_large_libraries_of_runs_that_reached_the_world_are_rebuilt() {
         let gb = 1u64 << 30;
-        assert!(compacts(5 * gb, 2700, gb));
-        assert!(!compacts(gb / 2, 2700, gb), "small enough");
-        assert!(!compacts(5 * gb, 200, gb), "a run that ended at the menu");
-        assert!(!compacts(5 * gb, 2700, 0), "switched off");
+        let (long, least) = (700_000, 600_000);
+        assert!(compacts(5 * gb, 2700, gb, long, least));
+        assert!(!compacts(gb / 2, 2700, gb, long, least), "small enough");
+        assert!(
+            !compacts(5 * gb, 200, gb, long, least),
+            "a run that ended at the menu"
+        );
+        assert!(!compacts(5 * gb, 2700, 0, long, least), "switched off");
+        assert!(!compacts(5 * gb, 2700, gb, 30_000, least), "a short run");
+        assert!(compacts(5 * gb, 2700, gb, 30_000, 0), "no least time");
     }
 
     /// A rebuilt library holds what it was given, each name once, and
@@ -2224,6 +2283,24 @@ mod tests {
         assert!(blob.bytes().is_empty());
         assert_eq!(save_to, Some(scoped));
         assert!(found);
+    }
+
+    #[test]
+    fn a_library_from_another_builds_translator_is_not_loaded() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!made_by_another_build(dir.path()));
+        std::fs::write(dir.path().join(LIBRARY_FILE), b"old").unwrap();
+        assert!(made_by_another_build(dir.path()));
+        std::fs::write(dir.path().join(TRANSLATOR_FILE), b"another 1").unwrap();
+        assert!(made_by_another_build(dir.path()));
+        let tmp = dir.path().join("test.tmp");
+        std::fs::write(&tmp, b"new").unwrap();
+        assert!(replace_library(dir.path(), &tmp).unwrap());
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join(TRANSLATOR_FILE)).unwrap(),
+            crate::shader_cache::translator_id()
+        );
+        assert!(!made_by_another_build(dir.path()));
     }
 
     #[test]

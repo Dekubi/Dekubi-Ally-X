@@ -87,8 +87,11 @@ const SETTINGS: &[(&str, &str)] = &[
     ("DEKUBI_WC_NO_BACK", "1"),
     ("DEKUBI_WC_NO_BACK_MIN_KB", "1024"),
     // The write-combined parts of mixed copies of 1 MiB and more too (on in
-    // the library unless 0; the 32-bit graphics heap's 0x2404 part)
-    ("DEKUBI_WC_SUBRANGE_NO_BACK", "1"),
+    // the library unless 0; the 32-bit graphics heap's 0x2404 part): off in
+    // play. A/B 2026-12-03 (8 GB card, city save, 2x off/on, 6 min): fps
+    // 22.6/22.3 off vs 22.0/22.2 on, "long frame" lines 2166/2215 vs
+    // 2684/2480, RAM the same.
+    ("DEKUBI_WC_SUBRANGE_NO_BACK", "0"),
     // The title's page-mapping copies kept without Windows views
     ("DEKUBI_SOFT_VIEWS", "copies"),
     // Textures

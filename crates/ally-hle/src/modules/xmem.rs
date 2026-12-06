@@ -2285,6 +2285,20 @@ pub extern "system" fn XMemMapPhysicalPages(
 /// touched ([`lazy_views`], [`soft_views`]).
 fn map_pages(address: *mut c_void, n: usize, pages: *const usize, lazy: bool) -> *mut c_void {
     let base = address as usize;
+    // Ported from TrustNo1/Darner 31dd917 (PR #411, GPL-3.0-or-later):
+    // Refuse ranges that wrap past the top of the address space before anything
+    // is touched, so `unmap`'s `BTreeMap::range(base + 1..end)` cannot panic.
+    let Some(len) = n
+        .checked_mul(PAGE)
+        .filter(|&len| base.checked_add(len).is_some())
+    else {
+        tracing::warn!(
+            n,
+            address = format_args!("{base:#x}"),
+            "XMemMapPhysicalPages: range past the top of the address space, nothing changed"
+        );
+        return std::ptr::null_mut();
+    };
     // Read before any lock is taken: a fault in title memory may wait for
     // the mapping call that holds them.
     // SAFETY: the title passes `n` page numbers, or null.
@@ -2304,7 +2318,7 @@ fn map_pages(address: *mut c_void, n: usize, pages: *const usize, lazy: bool) ->
     // into that gap (`ally_gpu::title_memory_remapping`). Taken before
     // the views, as everywhere: a reader that holds it may fault into a
     // lazy view and need the views to make it real ([`materialize`]).
-    let (_changing, mut physical) = remapping_and_views(&[(base, n * PAGE)]);
+    let (_changing, mut physical) = remapping_and_views(&[(base, len)]);
     if let Some(costed) = &mut costed {
         costed.waited = costed.started.elapsed().as_nanos() as u64;
     }
@@ -2327,7 +2341,7 @@ fn map_pages(address: *mut c_void, n: usize, pages: *const usize, lazy: bool) ->
         return address;
     }
     let Some(pages) = pages else {
-        unmap(&mut physical, base, n * PAGE);
+        unmap(&mut physical, base, len);
         return address;
     };
     // Every page is looked at before the destination is touched: a title
@@ -2349,7 +2363,7 @@ fn map_pages(address: *mut c_void, n: usize, pages: *const usize, lazy: bool) ->
         );
         return std::ptr::null_mut();
     }
-    unmap(&mut physical, base, n * PAGE);
+    unmap(&mut physical, base, len);
     let mut i = 0;
     while i < n {
         let Some(first) = slices[i].clone() else {
@@ -3598,7 +3612,9 @@ fn unmap(physical: &mut Physical, base: usize, len: usize) {
     if len == 0 {
         return;
     }
-    let end = base + len;
+    let Some(end) = base.checked_add(len) else {
+        return;
+    };
     // Views do not overlap: the one holding `base`, then those starting
     // inside (the GPU's page mappings make one view per page).
     let first = physical
@@ -7116,5 +7132,20 @@ mod abi {
         let tail = WorkingSetTail::with_peak(5 << 30);
         assert_eq!(tail.title_used_peak, 5 << 30);
         assert_eq!(tail.direct_storage_used, 0);
+    }
+
+    #[test]
+    fn a_mapping_past_the_top_of_the_address_space_is_refused() {
+        let mut pages = [0usize; 2];
+        let mut n = 2;
+        assert_eq!(XMemAllocatePhysicalPages(0, &mut n, pages.as_mut_ptr()), 1);
+        let top = (usize::MAX & !(PAGE - 1)) as *mut c_void;
+        assert!(XMemMapPhysicalPages(top, 1, pages.as_ptr()).is_null());
+        let addresses = [top];
+        assert_eq!(
+            XMemMapPhysicalPagesScatter(addresses.as_ptr(), 1, pages.as_ptr()),
+            0
+        );
+        assert_eq!(XMemFreePhysicalPages(2, pages.as_ptr()), 1);
     }
 }

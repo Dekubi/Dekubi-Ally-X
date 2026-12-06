@@ -133,6 +133,74 @@ pub(super) fn active() -> bool {
     API.get().is_some()
 }
 
+/// The upscaler's own exposure: a creation flag the title sets (its flags are
+/// 0x29: HDR, inverted depth, own exposure).
+const AUTO_EXPOSURE: u32 = 0x20;
+
+/// `DEKUBI_FSR_AUTO_EXPOSURE=0`: the host's upscaler is made without its own
+/// exposure (fixes half-brightness shade on RDNA 3 FSR 4 INT8).
+/// Ported from lobomfz/VIctory-xmem PR #442 / ReVIctory PR #114 (GPL-3.0-or-later).
+fn without_auto_exposure() -> bool {
+    static OFF: OnceLock<bool> = OnceLock::new();
+    *OFF.get_or_init(|| {
+        let set = std::env::var("DEKUBI_FSR_AUTO_EXPOSURE").ok();
+        match auto_exposure_off(set.as_deref()) {
+            Some(true) => {
+                tracing::info!("FidelityFX: host upscaler made without auto exposure (DEKUBI_FSR_AUTO_EXPOSURE=0)");
+                true
+            }
+            Some(false) => false,
+            None => {
+                tracing::warn!(
+                    value = set.as_deref().unwrap_or(""),
+                    "DEKUBI_FSR_AUTO_EXPOSURE ignored: only 0 turns auto exposure off"
+                );
+                false
+            }
+        }
+    })
+}
+
+fn auto_exposure_off(set: Option<&str>) -> Option<bool> {
+    match set.map(str::trim) {
+        None | Some("" | "1") => Some(false),
+        Some("0") => Some(true),
+        Some(_) => None,
+    }
+}
+
+/// `DEKUBI_FSR_PRE_EXPOSURE=<value>`: finite number > 0 written in place of the
+/// title's pre-exposure on every PC FidelityFX dispatch.
+fn pre_exposure() -> Option<f32> {
+    static PRE: OnceLock<Option<f32>> = OnceLock::new();
+    *PRE.get_or_init(|| {
+        let set = std::env::var("DEKUBI_FSR_PRE_EXPOSURE").ok();
+        if set.as_deref().unwrap_or("").trim().is_empty() {
+            return None;
+        }
+        let pre = pre_exposure_value(set.as_deref());
+        match pre {
+            Some(pre) => tracing::info!(
+                pre,
+                "FidelityFX: pre-exposure set (DEKUBI_FSR_PRE_EXPOSURE)"
+            ),
+            None => tracing::warn!(
+                value = set.as_deref().unwrap_or("").trim(),
+                "DEKUBI_FSR_PRE_EXPOSURE ignored: expects a finite number above 0"
+            ),
+        }
+        pre
+    })
+}
+
+fn pre_exposure_value(spec: Option<&str>) -> Option<f32> {
+    spec?
+        .trim()
+        .parse::<f32>()
+        .ok()
+        .filter(|pre| pre.is_finite() && *pre > 0.0)
+}
+
 pub(super) fn create(
     context: *mut *mut c_void,
     mut asked: CreateUpscale,
@@ -143,6 +211,9 @@ pub(super) fn create(
     };
     if context.is_null() {
         return PARAMETER;
+    }
+    if without_auto_exposure() {
+        asked.flags &= !AUTO_EXPOSURE;
     }
     let mut backend = Backend {
         header: Header {
@@ -286,13 +357,22 @@ impl Dispatch {
         for (desc, texture) in self.0.resources.iter_mut().zip(&textures) {
             desc.resource = texture.as_ref().map_or(null_mut(), Interface::as_raw);
         }
+        if let Some(pre) = pre_exposure() {
+            self.0.pre_exposure = pre;
+        }
         let handle = context.handle.lock().unwrap_or_else(|e| e.into_inner());
         let mut handle = *handle as *mut c_void;
         // SAFETY: the descriptors contain live host resources, and the PC context is retained.
         let code = unsafe { (api.dispatch)(&mut handle, &mut self.0.header) };
         if code == OK {
-            once!(info, render = ?self.0.render_size, output = ?self.0.upscale_size,
-                "PC FidelityFX recorded its first host upscale");
+            once!(
+                info,
+                render = ?self.0.render_size,
+                output = ?self.0.upscale_size,
+                pre_exposure = self.0.pre_exposure,
+                flags = format_args!("{:#x}", context.created.flags),
+                "PC FidelityFX recorded its first host upscale"
+            );
         } else {
             once!(warn, code, "PC FidelityFX refused a host upscale dispatch");
         }
@@ -322,4 +402,33 @@ pub(super) fn dispatch(slot: *mut *mut c_void, desc: *mut Header) -> Option<u32>
         dispatch.record(api, &context, list, textures)
     });
     Some(if queued { OK } else { PARAMETER })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_exposure_switches_parse_and_clear_the_right_flag() {
+        assert_eq!(AUTO_EXPOSURE, 0x20);
+        assert_eq!(0x29 & !AUTO_EXPOSURE, 0x9);
+        assert_eq!(auto_exposure_off(None), Some(false));
+        for set in ["", " ", "1", " 1 "] {
+            assert_eq!(auto_exposure_off(Some(set)), Some(false), "{set:?}");
+        }
+        for set in ["0", " 0 "] {
+            assert_eq!(auto_exposure_off(Some(set)), Some(true), "{set:?}");
+        }
+        for set in ["2", "off", "false", "no", "ON"] {
+            assert_eq!(auto_exposure_off(Some(set)), None, "{set:?}");
+        }
+        assert_eq!(pre_exposure_value(None), None);
+        assert_eq!(pre_exposure_value(Some("")), None);
+        assert_eq!(pre_exposure_value(Some("0.25")), Some(0.25));
+        assert_eq!(pre_exposure_value(Some(" 2 ")), Some(2.0));
+        assert_eq!(pre_exposure_value(Some("1")), Some(1.0));
+        for set in ["0", "0.0", "-1", "nan", "inf", "abc"] {
+            assert_eq!(pre_exposure_value(Some(set)), None, "{set:?}");
+        }
+    }
 }

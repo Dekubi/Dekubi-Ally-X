@@ -444,7 +444,36 @@ impl Target {
     }
 }
 
-type FootprintKey = (u64, u32, u16, u16, i32);
+/// What `GetCopyableFootprints` was asked for: the dimension and the sample
+/// count belong here because `DepthOrArraySize` is a depth for a
+/// `TEXTURE3D` and an array size for a `TEXTURE2D`, so a 64x64x64 volume and
+/// a 64-layer 64x64 array of the same format and mip count would otherwise
+/// share one footprint list and one read-back buffer size.
+/// Ported from TrustNo1/Darner fc51e59 (PR #426, GPL-3.0-or-later).
+type FootprintKey = (u64, u64, u32, u16, u16, i32, u32);
+
+fn footprint_key(desc: &D3D12_RESOURCE_DESC) -> FootprintKey {
+    (
+        desc.Dimension.0 as u64,
+        desc.Width,
+        desc.Height,
+        desc.DepthOrArraySize,
+        desc.MipLevels,
+        desc.Format.0,
+        desc.SampleDesc.Count,
+    )
+}
+
+/// The subresources `GetCopyableFootprints` is asked about: one per mip for a
+/// 3D texture, one per mip per (array) slice otherwise.
+fn subresource_count(desc: &D3D12_RESOURCE_DESC) -> u32 {
+    let mips = u32::from(desc.MipLevels.max(1));
+    if desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D {
+        mips
+    } else {
+        mips * u32::from(desc.DepthOrArraySize.max(1))
+    }
+}
 
 struct Footprints {
     subresources: Vec<(D3D12_PLACED_SUBRESOURCE_FOOTPRINT, u32)>,
@@ -458,13 +487,7 @@ fn footprints_cache() -> &'static RwLock<HashMap<FootprintKey, Arc<Footprints>>>
 }
 
 fn footprints_of(device: &ID3D12Device, desc: &D3D12_RESOURCE_DESC) -> Option<Arc<Footprints>> {
-    let key: FootprintKey = (
-        desc.Width,
-        desc.Height,
-        desc.DepthOrArraySize,
-        desc.MipLevels,
-        desc.Format.0,
-    );
+    let key = footprint_key(desc);
     if let Some(found) = footprints_cache()
         .read()
         .unwrap_or_else(|e| e.into_inner())
@@ -473,11 +496,7 @@ fn footprints_of(device: &ID3D12Device, desc: &D3D12_RESOURCE_DESC) -> Option<Ar
         return Some(found.clone());
     }
     let mips = u32::from(desc.MipLevels.max(1));
-    let count = if desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D {
-        mips
-    } else {
-        mips * u32::from(desc.DepthOrArraySize.max(1))
-    };
+    let count = subresource_count(desc);
     let n = count as usize;
     let mut footprints = vec![D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default(); n];
     let mut rows = vec![0u32; n];
@@ -829,6 +848,42 @@ fn same() -> bool {
 mod tests {
     use super::*;
     use windows::core::Interface;
+
+    #[test]
+    fn the_footprint_cache_tells_apart_textures_that_differ_in_dimension() {
+        use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_R32_FLOAT, DXGI_SAMPLE_DESC};
+
+        let array = D3D12_RESOURCE_DESC {
+            Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+            Width: 64,
+            Height: 64,
+            DepthOrArraySize: 64,
+            MipLevels: 1,
+            Format: DXGI_FORMAT_R32_FLOAT,
+            SampleDesc: DXGI_SAMPLE_DESC {
+                Count: 1,
+                Quality: 0,
+            },
+            ..Default::default()
+        };
+        let volume = D3D12_RESOURCE_DESC {
+            Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE3D,
+            ..array
+        };
+
+        assert_eq!(subresource_count(&volume), 1);
+        assert_eq!(subresource_count(&array), 64);
+        assert_ne!(footprint_key(&volume), footprint_key(&array));
+
+        let multisampled = D3D12_RESOURCE_DESC {
+            SampleDesc: DXGI_SAMPLE_DESC {
+                Count: 4,
+                Quality: 0,
+            },
+            ..array
+        };
+        assert_ne!(footprint_key(&array), footprint_key(&multisampled));
+    }
 
     /// Serializes tests that toggle `TEST_POOL_OVERRIDE` or inspect `READBACK_POOL`.
     static POOL_TEST_LOCK: Mutex<()> = Mutex::new(());
