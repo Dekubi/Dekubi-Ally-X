@@ -6076,6 +6076,10 @@ impl HostHeap {
         if self.sampler {
             return None;
         }
+        // The staging cache is shared across destination heaps; use the
+        // process-wide raw-twin switch so disabled raw twins are not staged
+        // (ported from Darner 85176de, PR #231, GPL-3.0+).
+        let stage_raw_twins = raw_twins();
         LIST_VIEWS.with(|views| {
             let mut views = views.borrow_mut();
             if views.is_none() {
@@ -6113,8 +6117,9 @@ impl HostHeap {
             {
                 return None;
             }
-            let twin = twinned(&view);
-            let kept = make_twinned(&view, views.slot(at), Some(views.slot(at + 1)))?;
+            let twin_slot = stage_raw_twins.then(|| views.slot(at + 1));
+            let twin = twin_slot.is_some() && twinned(&view);
+            let kept = make_twinned(&view, views.slot(at), twin_slot)?;
             let stride_word = view_stride_word(&view);
             let listed = Listed {
                 kind: crate::draw::view_kind(&view),

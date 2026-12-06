@@ -85,11 +85,47 @@ unsafe impl Sync for Host {}
 /// releases reach the host at once, from its own threads, while the host
 /// runs a submission: freeing there is a GPU page fault on the freed
 /// texture (a device hang).
-const RETIRED_SHARDS: usize = 16;
-static RETIRED: [Mutex<std::collections::VecDeque<(u64, Retired)>>; RETIRED_SHARDS] =
-    [const { Mutex::new(std::collections::VecDeque::new()) }; RETIRED_SHARDS];
+/// Producers sample the submission number before locking a shard, so arrival
+/// order can differ from submission order. Entries are kept by that number so
+/// draining visits only the ones it releases (ported from Darner 23a4cd0, PR #274, GPL-3.0+).
+struct RetirementQueue<T> {
+    waiting: std::collections::BTreeMap<u64, Vec<T>>,
+}
 
-fn retired_shard() -> &'static Mutex<std::collections::VecDeque<(u64, Retired)>> {
+impl<T> RetirementQueue<T> {
+    const fn new() -> Self {
+        Self {
+            waiting: std::collections::BTreeMap::new(),
+        }
+    }
+
+    fn push_back(&mut self, (at, object): (u64, T)) {
+        self.waiting.entry(at).or_default().push(object);
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.waiting.values().map(Vec::len).sum()
+    }
+
+    /// Moves eligible entries (`<= finished`) to `done` without dropping them
+    /// under the shard lock: by submission number, and in arrival order within one.
+    fn select_ready(&mut self, finished: u64, done: &mut Vec<(u64, T)>) {
+        while let Some(first) = self.waiting.first_entry() {
+            if *first.key() > finished {
+                break;
+            }
+            let (at, objects) = first.remove_entry();
+            done.extend(objects.into_iter().map(|object| (at, object)));
+        }
+    }
+}
+
+const RETIRED_SHARDS: usize = 16;
+static RETIRED: [Mutex<RetirementQueue<Retired>>; RETIRED_SHARDS] =
+    [const { Mutex::new(RetirementQueue::new()) }; RETIRED_SHARDS];
+
+fn retired_shard() -> &'static Mutex<RetirementQueue<Retired>> {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     thread_local! {
         static INDEX: usize = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) & (RETIRED_SHARDS - 1);
@@ -1184,10 +1220,7 @@ fn bury(finished: u64) {
         if let (Some(asked), Some(total)) = (asked, lock_time.as_mut()) {
             *total += asked.elapsed();
         }
-        let n = retired.iter().take_while(|(at, _)| *at <= finished).count();
-        if n > 0 {
-            done.extend(retired.drain(..n));
-        }
+        retired.select_ready(finished, &mut done);
     }
     if done.is_empty() && timing.is_none() {
         return;
@@ -1230,7 +1263,7 @@ fn bury(finished: u64) {
 
 #[cfg(test)]
 mod bury_tests {
-    use super::{RETIRED, Retired, bury, bury_lag};
+    use super::{RETIRED, Retired, RetirementQueue, bury, bury_lag};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -1239,6 +1272,33 @@ mod bury_tests {
         fn drop(&mut self) {
             self.0.store(true, Ordering::Release);
         }
+    }
+
+    #[test]
+    fn retirement_queue_releases_up_to_the_threshold_by_number_then_arrival() {
+        let mut retired = RetirementQueue::new();
+        let mut done = Vec::new();
+        retired.select_ready(0, &mut done);
+        for entry in [
+            (120, 'a'),
+            (100, 'b'),
+            (140, 'c'),
+            (110, 'd'),
+            (130, 'e'),
+            (110, 'f'),
+        ] {
+            retired.push_back(entry);
+        }
+        retired.select_ready(99, &mut done);
+        assert!(done.is_empty());
+        retired.select_ready(110, &mut done);
+        assert_eq!(done, vec![(100, 'b'), (110, 'd'), (110, 'f')]);
+        done.clear();
+        retired.select_ready(130, &mut done);
+        assert_eq!(done, vec![(120, 'a'), (130, 'e')]);
+        done.clear();
+        retired.select_ready(200, &mut done);
+        assert_eq!(done, vec![(140, 'c')]);
     }
 
     #[test]

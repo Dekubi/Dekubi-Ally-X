@@ -151,8 +151,63 @@ fn big_cache_of(sets: &[(u32, u8)], caches: &[(usize, u32)]) -> Vec<u32> {
     }
 }
 
+fn distinct_cores(sets: &[(u32, u8, u8, u8)], ids: &[u32]) -> usize {
+    let mut cores: Vec<u8> = sets
+        .iter()
+        .filter(|s| ids.contains(&s.0))
+        .map(|s| s.3)
+        .collect();
+    cores.sort_unstable();
+    cores.dedup();
+    cores.len()
+}
+
+/// Symmetric dual-CCD L3 split when all cores share one class and identical
+/// non-zero L3 sizes (e.g. 9950X3D2, 9950X, 7950X, 7900X): returns
+/// `(primary_with_cpu0, other_complexes)` if each side has at least 6 physical
+/// cores (excluding 4-core Zen 2 CCXs). Ported from ReVIctory 190cc36 (PR #176, GPL-3.0+).
+fn symmetric_split(
+    sets: &[(u32, u8, u8, u8)],
+    caches: &[(usize, u32)],
+) -> Option<(Vec<u32>, Vec<u32>)> {
+    let mut domains: Vec<(usize, u32)> = Vec::new();
+    for &(mask, size) in caches {
+        if mask != 0 && !domains.iter().any(|&(m, _)| m == mask) {
+            domains.push((mask, size));
+        }
+    }
+    if domains.len() < 2 {
+        return None;
+    }
+    let size = domains[0].1;
+    if size == 0 || domains.iter().any(|&(_, s)| s != size) {
+        return None;
+    }
+    let primary_mask = domains
+        .iter()
+        .filter(|&&(mask, _)| (mask & 1) != 0)
+        .fold(0usize, |acc, &(mask, _)| acc | mask);
+    let other_mask = domains
+        .iter()
+        .filter(|&&(mask, _)| (mask & 1) == 0)
+        .fold(0usize, |acc, &(mask, _)| acc | mask);
+    let primary: Vec<u32> = sets
+        .iter()
+        .filter(|s| u32::from(s.2) < usize::BITS && (primary_mask >> s.2) & 1 != 0)
+        .map(|s| s.0)
+        .collect();
+    let other: Vec<u32> = sets
+        .iter()
+        .filter(|s| u32::from(s.2) < usize::BITS && (other_mask >> s.2) & 1 != 0)
+        .map(|s| s.0)
+        .collect();
+    (distinct_cores(sets, &primary) >= 6 && distinct_cores(sets, &other) >= 6)
+        .then_some((primary, other))
+}
+
 /// The ids of `sets` (id, class, logical processor, core index) under the largest of `caches` (mask, bytes) and the others,
-/// where all cores are of one class and that part has 16 or more and no fewer than the rest (3D V-Cache).
+/// where all cores are of one class and that part has 16 or more and no fewer than the rest (3D V-Cache),
+/// or symmetric dual-CCD complexes with >= 6 physical cores each.
 fn split(sets: &[(u32, u8, u8, u8)], caches: &[(usize, u32)]) -> Option<(Vec<u32>, Vec<u32>)> {
     let classes: Vec<(u32, u8)> = sets.iter().map(|s| (s.0, s.1)).collect();
     if !fast_of(&classes).is_empty() {
@@ -165,7 +220,10 @@ fn split(sets: &[(u32, u8, u8, u8)], caches: &[(usize, u32)]) -> Option<(Vec<u32
         .map(|p| p.0)
         .filter(|id| !big.contains(id))
         .collect();
-    (big.len() >= 16 && big.len() >= rest.len()).then_some((big, rest))
+    if big.len() >= 16 && big.len() >= rest.len() {
+        return Some((big, rest));
+    }
+    symmetric_split(sets, caches)
 }
 
 /// How the submitting thread is placed on a dual-CCD V-Cache processor
@@ -1059,5 +1117,29 @@ mod tests {
         println!(
             "{threads} busy threads, on logical processors {on:#x}: {rate:.0} passes a second; one more thread: 256 passes in {one:.1} ms"
         );
+    }
+
+    #[test]
+    fn symmetric_dual_ccd_splits_primary_and_other() {
+        let mb = 1u32 << 20;
+        let sets: Vec<(u32, u8, u8, u8)> = (0u8..32)
+            .map(|lp| (256 + u32::from(lp), 0, lp, lp / 2))
+            .collect();
+        let ccd0_mask = 0x0000_FFFFusize;
+        let ccd1_mask = 0xFFFF_0000usize;
+        let (primary, other) = split(&sets, &[(ccd0_mask, 96 * mb), (ccd1_mask, 96 * mb)]).unwrap();
+        assert_eq!(primary, (256..272).collect::<Vec<_>>());
+        assert_eq!(other, (272..288).collect::<Vec<_>>());
+
+        // Reversed order still keeps CPU 0's complex as primary.
+        let (primary, other) = split(&sets, &[(ccd1_mask, 96 * mb), (ccd0_mask, 96 * mb)]).unwrap();
+        assert_eq!(primary, (256..272).collect::<Vec<_>>());
+        assert_eq!(other, (272..288).collect::<Vec<_>>());
+
+        // 4-core / 8-thread Zen 2 CCXs do not split.
+        let ccx_sets: Vec<(u32, u8, u8, u8)> = (0u8..16)
+            .map(|lp| (256 + u32::from(lp), 0, lp, lp / 2))
+            .collect();
+        assert!(split(&ccx_sets, &[(0x00FF, 16 * mb), (0xFF00, 16 * mb)]).is_none());
     }
 }
