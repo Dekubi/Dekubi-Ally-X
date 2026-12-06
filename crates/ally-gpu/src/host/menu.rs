@@ -2392,6 +2392,7 @@ mod mod_menu {
         TeleportFreeCam,
         CameraFov,
         RefreshCatalogs,
+        LoadModDll,
         Back,
     }
 
@@ -2432,8 +2433,94 @@ mod mod_menu {
         Row::TeleportFreeCam,
         Row::CameraFov,
         Row::RefreshCatalogs,
+        Row::LoadModDll,
         Row::Back,
     ];
+
+    use std::path::PathBuf;
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    static MOD_DLL_LOADED: AtomicBool = AtomicBool::new(false);
+    static MOD_DLL_STATUS: Mutex<Option<String>> = Mutex::new(None);
+
+    fn resolve_mod_dll() -> Option<PathBuf> {
+        if let Some(p) = std::env::var_os("DEKUBI_MOD_DLL").filter(|v| !v.is_empty()) {
+            let pb = PathBuf::from(p);
+            if pb.is_file() {
+                return Some(pb);
+            }
+        }
+        if let Ok(exe) = std::env::current_exe()
+            && let Some(dir) = exe.parent()
+        {
+            for rel in [
+                "storymenu.dll",
+                "SunshineMenu-Larp\\storymenu.dll",
+                "SunshineMenu\\storymenu.dll",
+                "mods\\storymenu.dll",
+            ] {
+                let cand = dir.join(rel);
+                if cand.is_file() {
+                    return Some(cand);
+                }
+            }
+        }
+        None
+    }
+
+    fn trigger_mod_dll_load(note: &mut String) {
+        if MOD_DLL_LOADED.load(Ordering::Acquire) {
+            *note = "MOD DLL ALREADY LOADED THIS RUN (PRESS INSERT / RB+LEFT)".to_owned();
+            return;
+        }
+        let Some(path) = resolve_mod_dll() else {
+            *note = "NO MOD DLL SET: PICK STORYMENU.DLL IN LAUNCHER (MOD DLL...)".to_owned();
+            return;
+        };
+        if MOD_DLL_LOADED.swap(true, Ordering::AcqRel) {
+            *note = "MOD DLL ALREADY LOADED THIS RUN".to_owned();
+            return;
+        }
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "mod.dll".to_owned());
+        let pending = format!("LOADING {name}...");
+        *MOD_DLL_STATUS.lock().unwrap_or_else(|e| e.into_inner()) = Some(pending.clone());
+        *note = pending;
+        let _ = std::thread::Builder::new()
+            .name("dekubi-mod-dll".into())
+            .spawn(move || {
+                use std::os::windows::ffi::OsStrExt;
+                use windows_sys::Win32::System::LibraryLoader::{
+                    LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW,
+                };
+                let wide: Vec<u16> = path
+                    .as_os_str()
+                    .encode_wide()
+                    .chain(std::iter::once(0))
+                    .collect();
+                // SAFETY: NUL-terminated path to an existing DLL requested by the user.
+                let h = unsafe {
+                    LoadLibraryExW(
+                        wide.as_ptr(),
+                        std::ptr::null_mut(),
+                        LOAD_WITH_ALTERED_SEARCH_PATH,
+                    )
+                };
+                let msg = if h.is_null() {
+                    MOD_DLL_LOADED.store(false, Ordering::Release);
+                    let err = std::io::Error::last_os_error();
+                    tracing::warn!(path = %path.display(), %err, "mod dll: LoadLibraryExW failed");
+                    format!("FAILED TO LOAD {name}: {err}")
+                } else {
+                    tracing::info!(path = %path.display(), "mod dll: loaded successfully");
+                    format!("LOADED {name} (PRESS INSERT OR RB+LEFT)")
+                };
+                *MOD_DLL_STATUS.lock().unwrap_or_else(|e| e.into_inner()) = Some(msg);
+            });
+    }
 
     pub(super) struct ModMenu {
         at: usize,
@@ -2744,6 +2831,7 @@ mod mod_menu {
                     };
                 }
                 Row::RefreshCatalogs => self.send(Cheat::RefreshCatalogs, note),
+                Row::LoadModDll => trigger_mod_dll_load(note),
                 Row::Back => return true,
             }
             false
@@ -2886,6 +2974,22 @@ mod mod_menu {
                     ("CAMERA: LIVE FOV", v, fov > 0.0)
                 }
                 Row::RefreshCatalogs => ("CATALOGS: REFRESH LISTS", "[ENTER]".to_owned(), false),
+                Row::LoadModDll => {
+                    let v = if MOD_DLL_LOADED.load(Ordering::Relaxed) {
+                        "LOADED (INSERT)".to_owned()
+                    } else if let Some(p) = resolve_mod_dll() {
+                        p.file_name()
+                            .map(|n| format!("[ENTER: {}]", n.to_string_lossy()))
+                            .unwrap_or_else(|| "[ENTER]".to_owned())
+                    } else {
+                        "(SET IN LAUNCHER)".to_owned()
+                    };
+                    (
+                        "MULTIPLAYER / MOD DLL",
+                        v,
+                        MOD_DLL_LOADED.load(Ordering::Relaxed),
+                    )
+                }
                 Row::Back => ("BACK TO SETTINGS  [F1]", String::new(), false),
             }
         }
@@ -3018,17 +3122,26 @@ mod mod_menu {
                 theme::DIVIDER,
             );
             let mut fy = (footer_y + s(7, pct)) as i32;
-            let live_status = self
-                .last_cheat
-                .and_then(cheats_feed::last_cheat_outcome)
-                .map(|(o, m)| {
-                    let tag = match o {
-                        Outcome::Applied => "APPLIED",
-                        Outcome::Waiting => "WAITING",
-                        Outcome::Refused => "REFUSED",
-                    };
-                    format!("{tag}: {}", m.to_ascii_uppercase())
-                });
+            let mod_status = if matches!(ALL_ROWS[self.at], Row::LoadModDll) {
+                MOD_DLL_STATUS
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone()
+            } else {
+                None
+            };
+            let live_status = mod_status.or_else(|| {
+                self.last_cheat
+                    .and_then(cheats_feed::last_cheat_outcome)
+                    .map(|(o, m)| {
+                        let tag = match o {
+                            Outcome::Applied => "APPLIED",
+                            Outcome::Waiting => "WAITING",
+                            Outcome::Refused => "REFUSED",
+                        };
+                        format!("{tag}: {}", m.to_ascii_uppercase())
+                    })
+            });
             let fallback = if note.is_empty() {
                 "READY: STORY-MODE CHEATS RUN NATIVELY ON THE GAME THREAD."
             } else {

@@ -64,6 +64,7 @@ const K_PRECOMPILE: &str = "DEKUBI_LAUNCHER_PRECOMPILE";
 const K_CHEATS: &str = "DEKUBI_CHEATS";
 const K_RECOMP: &str = "DEKUBI_RECOMP";
 const K_SKIP_INTRO: &str = "DEKUBI_SKIP_INTRO";
+const K_MOD_DLL: &str = "DEKUBI_MOD_DLL";
 const K_GAME: &str = "DEKUBI_LAUNCHER_GAME";
 /// Dekubi X's Dynamic FPS (`ally_loader::dynamic_fps`).
 const K_DYNFPS: &str = "DEKUBI_DYNAMIC_FPS";
@@ -402,6 +403,7 @@ const ID_PRECOMPILE: i32 = 132;
 const ID_QUIT: i32 = 133;
 const ID_LOCATE: i32 = 134;
 const ID_PAGEFILE: i32 = 136;
+const ID_MOD_DLL: i32 = 137;
 
 /// The controls, kept for the window procedure (the one thread that has a window).
 #[derive(Clone, Copy)]
@@ -865,7 +867,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             126,
             36,
         );
-        // Row 2: Locate game + Pagefile settings + Quit.
+        // Row 2: Locate game + Mod DLL (e.g. SunshineMenu storymenu.dll) + Pagefile + Quit.
         ui.buttons[2] = make(
             button.as_ptr(),
             "Locate game...",
@@ -873,17 +875,27 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             ID_LOCATE,
             20,
             576,
-            154,
+            126,
             32,
         );
         make(
             button.as_ptr(),
-            "Pagefile (sysdm)",
+            "Mod DLL...",
+            BS_OWNERDRAW as u32 | WS_TABSTOP,
+            ID_MOD_DLL,
+            154,
+            576,
+            114,
+            32,
+        );
+        make(
+            button.as_ptr(),
+            "Pagefile",
             BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_PAGEFILE,
-            184,
+            276,
             576,
-            152,
+            106,
             32,
         );
         ui.buttons[3] = make(
@@ -891,9 +903,9 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             "Quit",
             BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_QUIT,
-            346,
+            390,
             576,
-            154,
+            110,
             32,
         );
         UI.set(Some(ui));
@@ -1143,6 +1155,61 @@ fn ready_text(limit_gb: Option<u64>) -> String {
 fn status_for_choice(choice: &Choice, limit_gb: Option<u64>, vram_bytes: Option<u64>) -> String {
     let fg = FRAMEGEN.get(choice.combos[3]).map_or("0", |&(v, _)| v);
     fg_vram_warning(fg, vram_bytes).unwrap_or_else(|| ready_text(limit_gb))
+}
+
+fn pick_mod_dll(owner: HWND) -> Option<PathBuf> {
+    let mut file = [0u16; 1024];
+    let filter: Vec<u16> = "Mod DLL (storymenu.dll)\0*.dll\0All files\0*.*\0\0"
+        .encode_utf16()
+        .collect();
+    // SAFETY: a zeroed OPENFILENAMEW is valid; the buffers outlive the call.
+    let mut ofn: OPENFILENAMEW = unsafe { std::mem::zeroed() };
+    ofn.lStructSize = size_of::<OPENFILENAMEW>() as u32;
+    ofn.hwndOwner = owner;
+    ofn.lpstrFilter = filter.as_ptr();
+    ofn.lpstrFile = file.as_mut_ptr();
+    ofn.nMaxFile = file.len() as u32;
+    let title = wide("Pick a Mod DLL (e.g. SunshineMenu storymenu.dll)");
+    ofn.lpstrTitle = title.as_ptr();
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
+    // SAFETY: valid pointers into stack buffers.
+    let ok = unsafe { GetOpenFileNameW(&mut ofn) } != 0;
+    if !ok {
+        return None;
+    }
+    let len = file.iter().position(|&c| c == 0).unwrap_or(file.len());
+    Some(PathBuf::from(String::from_utf16_lossy(&file[..len])))
+}
+
+fn on_mod_dll(hwnd: HWND) {
+    let Some(path) = pick_mod_dll(hwnd) else {
+        return;
+    };
+    let Some(file) = settings_file() else {
+        return;
+    };
+    let current = std::fs::read_to_string(&file).unwrap_or_default();
+    let updated = merge(
+        &current,
+        &[(K_MOD_DLL, path.to_string_lossy().into_owned())],
+    );
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if let Err(e) = std::fs::write(&file, updated) {
+        message(hwnd, &format!("Could not save Mod DLL setting: {e}"));
+        return;
+    }
+    if let Some(ui) = UI.get() {
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.display().to_string());
+        set_text(
+            ui.status,
+            &format!("Mod DLL set: {name}  (in-world: press F5 -> Multiplayer / Mod DLL)"),
+        );
+    }
 }
 
 fn pick_game(owner: HWND) -> Option<PathBuf> {
@@ -1959,6 +2026,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 ID_PLAY => on_press(hwnd, true),
                 ID_PRECOMPILE => on_press(hwnd, false),
                 ID_LOCATE => on_locate(hwnd),
+                ID_MOD_DLL => on_mod_dll(hwnd),
                 ID_PAGEFILE => {
                     let _ = Command::new("control.exe")
                         .args(["sysdm.cpl,,3"])
