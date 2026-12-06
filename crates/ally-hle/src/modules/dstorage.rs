@@ -1157,9 +1157,13 @@ fn scheduler() -> Option<&'static Scheduler> {
                 .ok()
                 .and_then(|v| v.trim().parse::<i32>().ok())
         };
+        let processors = std::thread::available_parallelism().map_or(4, |n| n.get());
         let workers = match number("DEKUBI_DSTORAGE_WORKERS") {
             Some(n) if n > 0 => n as usize,
-            _ => ally_gpu::off_the_frames_cores(),
+            _ => match std::env::var("DEKUBI_DSTORAGE_THREADS").ok().as_deref() {
+                Some(setting) => dstorage_worker_count(Some(setting), processors),
+                None => ally_gpu::off_the_frames_cores(),
+            },
         };
         let priority = number("DEKUBI_DSTORAGE_PRIORITY").map_or(-1, |p| p.clamp(-2, 2));
         let started = (0..workers)
@@ -1189,12 +1193,26 @@ fn scheduler() -> Option<&'static Scheduler> {
         tracing::info!(
             workers = started,
             priority,
-            "dstorage: workers (DEKUBI_DSTORAGE_WORKERS, DEKUBI_DSTORAGE_PRIORITY)"
+            "dstorage: workers (DEKUBI_DSTORAGE_WORKERS / DEKUBI_DSTORAGE_THREADS, DEKUBI_DSTORAGE_PRIORITY)"
         );
         stuck::watch(scheduler);
         true
     });
     started.then_some(scheduler)
+}
+
+/// Resolves `DEKUBI_DSTORAGE_THREADS` (`mandy e1be896b2`, GPL-3.0): `"quarter"`
+/// picks `(processors / 4).clamp(2, 8)`, a positive integer picks that many
+/// (capped at `4 * processors`), anything else falls back to `processors`.
+fn dstorage_worker_count(setting: Option<&str>, processors: usize) -> usize {
+    match setting.map(str::trim) {
+        Some("quarter") => (processors / 4).clamp(2, 8),
+        Some(v) => match v.parse::<usize>() {
+            Ok(n) if n > 0 => n.min(processors.saturating_mul(4)),
+            _ => processors,
+        },
+        None => processors,
+    }
 }
 
 impl Scheduler {

@@ -193,6 +193,7 @@ pub(crate) fn cpu_mirror_files(folder: std::path::PathBuf) -> std::io::Result<()
         ));
     }
     std::fs::create_dir_all(&folder)?;
+    crate::fileback::remove_leftovers(&folder);
     CPU_MIRROR_FILES.set(folder).map_err(|_| {
         std::io::Error::new(
             std::io::ErrorKind::AlreadyExists,

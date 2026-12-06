@@ -671,6 +671,22 @@ fn parse_menu(text: &str) -> Vec<(String, String)> {
 /// The settings of a start and whether it is the Series S profile: the
 /// options, what the menu saved over them (`menu`), `--set` over both.
 /// `streamline`: the folder with NVIDIA's files, if there is one.
+fn low_ram_pc() -> bool {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+        let mut status = MEMORYSTATUSEX {
+            dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+            ..Default::default()
+        };
+        // SAFETY: valid struct with `dwLength` initialized.
+        if unsafe { GlobalMemoryStatusEx(&mut status) } != 0 {
+            return status.ullTotalPhys <= (18u64 << 30);
+        }
+    }
+    false
+}
+
 fn settings(
     o: &Play,
     menu: &[(String, String)],
@@ -723,6 +739,13 @@ fn settings(
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
         .collect();
     let mut set = |k: &str, v: &str| drop(s.insert(k.to_owned(), v.to_owned()));
+    // On <=16 GB RAM PCs (detected as <=18 GiB total physical RAM), enable
+    // Darner PAGE_BUFFERS=3 + PAGE_PACK=1 by default (~2.3 GB less commit and
+    // shared RAM; overridable with `--set DEKUBI_PAGE_BUFFERS=0`).
+    if low_ram_pc() {
+        set("DEKUBI_PAGE_BUFFERS", "3");
+        set("DEKUBI_PAGE_PACK", "1");
+    }
     if !series_s {
         match res {
             "1440" => set("DEKUBI_NATIVE_1440P", "1"),

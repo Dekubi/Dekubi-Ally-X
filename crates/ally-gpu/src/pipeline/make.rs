@@ -1855,6 +1855,38 @@ fn worker_count_for(asked: Option<usize>, processors: usize, limited_ram: bool) 
     }
 }
 
+/// Stack of each pipeline worker: room for the driver's shader compiler,
+/// which runs on it. On Windows this is reserved address space, committed only
+/// as used; Wine commits the whole stack, so Wine keeps the default
+/// (`mandy 490e9fa3b` + `b976fea24`, GPL-3.0).
+const PIPELINE_STACK: usize = 64 << 20;
+
+fn pipeline_stack(wine: bool) -> Option<usize> {
+    (!wine).then_some(PIPELINE_STACK)
+}
+
+fn on_wine() -> bool {
+    static WINE: OnceLock<bool> = OnceLock::new();
+    *WINE.get_or_init(|| {
+        use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
+        // SAFETY: plain lookups in ntdll, always loaded.
+        unsafe {
+            let ntdll = GetModuleHandleA(c"ntdll.dll".as_ptr().cast());
+            !ntdll.is_null() && GetProcAddress(ntdll, c"wine_get_version".as_ptr().cast()).is_some()
+        }
+    })
+}
+
+fn worker_builder(i: usize) -> std::thread::Builder {
+    let builder = std::thread::Builder::new().name(format!("ally-pipelines-{i}"));
+    // NVIDIA's compiler (`nvgpucomp64.dll`) recurses past the default 2 MB
+    // stack on complex world compute pipelines, overflowing with 0xc00000fd.
+    match pipeline_stack(on_wine()) {
+        Some(bytes) => builder.stack_size(bytes),
+        None => builder,
+    }
+}
+
 /// Starts the workers ([`worker_count`]) on first use.
 fn workers() -> bool {
     static RUNNING: OnceLock<bool> = OnceLock::new();
@@ -1885,88 +1917,84 @@ fn workers() -> bool {
         for i in 0..workers + screens + asked_workers() {
             let screens_only = (workers..workers + screens).contains(&i);
             let asked_only = i >= workers + screens;
-            let spawned = std::thread::Builder::new()
-                .name(format!("ally-pipelines-{i}"))
-                .spawn(move || {
-                    use windows_sys::Win32::System::Threading::{
-                        GetCurrentThread, GetCurrentThreadId, SetThreadPriority,
-                        THREAD_PRIORITY_NORMAL,
-                    };
-                    // Below the title's own threads (loading, recording),
-                    // and the streaming one, which is below normal itself
-                    // (`DEKUBI_PIPELINE_LOWEST=0`: level with it, as before),
-                    // except while a draw waits ([`boost`]).
-                    if !screens_only {
-                        crate::cores::keep_off_the_frames_cores("ally-pipelines");
+            let spawned = worker_builder(i).spawn(move || {
+                use windows_sys::Win32::System::Threading::{
+                    GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_NORMAL,
+                };
+                // Below the title's own threads (loading, recording),
+                // and the streaming one, which is below normal itself
+                // (`DEKUBI_PIPELINE_LOWEST=0`: level with it, as before),
+                // except while a draw waits ([`boost`]).
+                if !screens_only {
+                    crate::cores::keep_off_the_frames_cores("ally-pipelines");
+                }
+                // A worker for what draws wait on alone is never at the
+                // lowest: its maker word says so, as a screen worker's does.
+                let not_lowest = screens_only || asked_only;
+                let base = base_priority(not_lowest);
+                // SAFETY: plain calls on our own thread.
+                let me = unsafe { u64::from(GetCurrentThreadId()) } | (u64::from(not_lowest) << 32);
+                let set = |priority| {
+                    // SAFETY: a plain call on our own thread.
+                    unsafe { SetThreadPriority(GetCurrentThread(), priority) };
+                };
+                loop {
+                    let p = next(screens_only, asked_only);
+                    // Set at every pipeline: a waiting draw may have
+                    // raised this thread during the last one ([`boost`]).
+                    p.maker.store(me, Ordering::SeqCst);
+                    let long = longest_first()
+                        && p.was_slow.load(Ordering::Relaxed)
+                        && super::library::slow_ms(&p.key) >= LONG_MS;
+                    let waited = boosting() && p.waiters.load(Ordering::SeqCst) > 0;
+                    if waited {
+                        BOOSTED.fetch_add(1, Ordering::Relaxed);
                     }
-                    // A worker for what draws wait on alone is never at the
-                    // lowest: its maker word says so, as a screen worker's does.
-                    let not_lowest = screens_only || asked_only;
-                    let base = base_priority(not_lowest);
-                    // SAFETY: plain calls on our own thread.
-                    let me =
-                        unsafe { u64::from(GetCurrentThreadId()) } | (u64::from(not_lowest) << 32);
-                    let set = |priority| {
-                        // SAFETY: a plain call on our own thread.
-                        unsafe { SetThreadPriority(GetCurrentThread(), priority) };
-                    };
-                    loop {
-                        let p = next(screens_only, asked_only);
-                        // Set at every pipeline: a waiting draw may have
-                        // raised this thread during the last one ([`boost`]).
-                        p.maker.store(me, Ordering::SeqCst);
-                        let long = longest_first()
-                            && p.was_slow.load(Ordering::Relaxed)
-                            && super::library::slow_ms(&p.key) >= LONG_MS;
-                        let waited = boosting() && p.waiters.load(Ordering::SeqCst) > 0;
-                        if waited {
-                            BOOSTED.fetch_add(1, Ordering::Relaxed);
-                        }
-                        set(if long || waited {
-                            THREAD_PRIORITY_NORMAL
-                        } else {
-                            base
-                        });
-                        // (`LONG_MS` is also the slow-list time for a worker to be held on the fast cores.)
-                        let hold = crate::cores::hold_long_on_fast_cores()
-                            && p.was_slow.load(Ordering::Relaxed)
-                            && super::library::slow_ms(&p.key) >= LONG_MS;
-                        if hold {
-                            crate::cores::hold_on_fast_cores(true);
-                        }
-                        if !screens_only && !asked_only {
-                            GENERAL_BUSY.fetch_add(1, Ordering::Relaxed);
-                        }
-                        p.make();
-                        p.maker.store(0, Ordering::SeqCst);
-                        if !screens_only && !asked_only {
-                            GENERAL_BUSY.fetch_sub(1, Ordering::Relaxed);
-                        }
-                        if hold {
-                            crate::cores::hold_on_fast_cores(false);
-                        }
-                        if long {
-                            set(base);
-                        }
-                        let slow = p.was_slow.swap(false, Ordering::Relaxed);
-                        let unasked = p.was_unasked.swap(false, Ordering::Relaxed);
-                        let early_compute = p.was_early_compute.swap(false, Ordering::Relaxed);
-                        let compute = p.graphics.is_none() && compute_ahead_places().is_some();
-                        if slow || unasked || early_compute || compute {
-                            let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
-                            queue.slow_now -= usize::from(slow);
-                            queue.unasked_now -= usize::from(unasked);
-                            queue.early_compute_now -= usize::from(early_compute);
-                            queue.compute_now -= usize::from(compute);
-                            AVAILABLE.notify_all();
-                        }
-                        if WAITING.fetch_sub(1, Ordering::Relaxed) == 1 {
-                            drained();
-                        } else {
-                            super::library::save_while_busy();
-                        }
+                    set(if long || waited {
+                        THREAD_PRIORITY_NORMAL
+                    } else {
+                        base
+                    });
+                    // (`LONG_MS` is also the slow-list time for a worker to be held on the fast cores.)
+                    let hold = crate::cores::hold_long_on_fast_cores()
+                        && p.was_slow.load(Ordering::Relaxed)
+                        && super::library::slow_ms(&p.key) >= LONG_MS;
+                    if hold {
+                        crate::cores::hold_on_fast_cores(true);
                     }
-                });
+                    if !screens_only && !asked_only {
+                        GENERAL_BUSY.fetch_add(1, Ordering::Relaxed);
+                    }
+                    p.make();
+                    p.maker.store(0, Ordering::SeqCst);
+                    if !screens_only && !asked_only {
+                        GENERAL_BUSY.fetch_sub(1, Ordering::Relaxed);
+                    }
+                    if hold {
+                        crate::cores::hold_on_fast_cores(false);
+                    }
+                    if long {
+                        set(base);
+                    }
+                    let slow = p.was_slow.swap(false, Ordering::Relaxed);
+                    let unasked = p.was_unasked.swap(false, Ordering::Relaxed);
+                    let early_compute = p.was_early_compute.swap(false, Ordering::Relaxed);
+                    let compute = p.graphics.is_none() && compute_ahead_places().is_some();
+                    if slow || unasked || early_compute || compute {
+                        let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+                        queue.slow_now -= usize::from(slow);
+                        queue.unasked_now -= usize::from(unasked);
+                        queue.early_compute_now -= usize::from(early_compute);
+                        queue.compute_now -= usize::from(compute);
+                        AVAILABLE.notify_all();
+                    }
+                    if WAITING.fetch_sub(1, Ordering::Relaxed) == 1 {
+                        drained();
+                    } else {
+                        super::library::save_while_busy();
+                    }
+                }
+            });
             if let Err(e) = spawned {
                 tracing::warn!(error = %e, "no pipeline worker");
             } else {
@@ -2033,6 +2061,36 @@ fn drained() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pipeline_workers_reserve_a_64_mb_stack() {
+        use windows::Win32::System::Threading::GetCurrentThreadStackLimits;
+        let reserved = worker_builder(0)
+            .spawn(|| {
+                let (mut low, mut high) = (0usize, 0usize);
+                // SAFETY: plain query into our own stack variables.
+                unsafe { GetCurrentThreadStackLimits(&mut low, &mut high) };
+                high.saturating_sub(low)
+            })
+            .expect("spawn pipeline worker")
+            .join()
+            .expect("join pipeline worker");
+        if on_wine() {
+            assert!(
+                reserved < PIPELINE_STACK,
+                "stack of {reserved} bytes under Wine"
+            );
+            return;
+        }
+        assert!(reserved >= PIPELINE_STACK, "stack of {reserved} bytes");
+        assert_eq!(PIPELINE_STACK, 64 << 20);
+    }
+
+    #[test]
+    fn wine_workers_keep_the_default_stack() {
+        assert_eq!(pipeline_stack(true), None);
+        assert_eq!(pipeline_stack(false), Some(PIPELINE_STACK));
+    }
 
     #[test]
     fn a_late_draw_cannot_reopen_the_next_frames_pipeline_wait_budget() {
