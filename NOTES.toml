@@ -24,4 +24,4 @@ detail = "0.1.34: DXR 1.1 Stages 1-2 (DEKUBI_BVH_HOOK + DEKUBI_NATIVE_BVH), DEKU
 [[goal]]
 title = "Phase 5: sustained frame rate and stability on RTX 5060 8 GB"
 state = "active"
-detail = "0.1.41: frame meter lines on their own thread (same fps, slightly fewer long frames); memory census names shared-pool slack, copy widths, mimalloc, write-combined driver memory; VRAM 6.0 GB of ~6.9 budget, no creep (POOL_SMALL_PLAIN); RAM ~19.7 GB in memory (goal 16); next: cut host copies (mandy WC subrange copy-back), 30 fps"
+detail = "0.1.42: Pass E (+1.6 median fps) + Pass F (M0 waterfall, Intel exact mesh counts, AMD wave32) + Pass G1 (XMA audio lock split) + ally-recomp (78 Rust recomps, opt-in) + native F5 Mod Menu / Cheats + dark-emerald launcher with Last Run Summary & External Mod DLL loader (DEKUBI_MOD_DLL)"

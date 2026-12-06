@@ -1,5 +1,17 @@
 # What's New
 
+## 0.1.42 (2026-12-06)
+
+- **Dark-emerald launcher & F1 menu back by default**: redesigned dark-emerald (`#00E676` on `#0A1410`) launcher with a 5-toggle feature card (`Ray tracing`, `Precompile shaders`, `Mod Menu / Cheats (F5)`, `Native Rust recomps`, `Skip intro videos`), a **Last Run Summary** card, a **Pagefile** (`sysdm.cpl`) shortcut, and a **`Mod DLL...`** picker. F1 settings menu is back on by default; F10 overlay removed.
+- **Built-in Mod Menu / Cheats (`F5`)**: ported `ReVIctory`'s native game-thread cheats backend (Player, Wanted, Vehicle/Weapon spawners, Weather, Time Scale, Gravity, Teleport, Free-Cam, Live FOV) on conflict-free **`F5`** (also reachable from `F1` Settings; disable with `DEKUBI_CHEATS=0`).
+- **External Mod DLL loader (`DEKUBI_MOD_DLL`)**: load external mod DLLs such as `SunshineMenu`'s `storymenu.dll` directly from `F5 -> MULTIPLAYER / MOD DLL` with a once-per-run guard and automatic `queue_hook` skip so remote player ghost peds spawn cleanly.
+- **Native Rust recomps (`DEKUBI_RECOMP=1`)**: ported `ally-recomp` (78 surgical Rust recomps of hot title functions from `ReVIctory`, opt-in in launcher or via `DEKUBI_RECOMP=1`).
+- **Faster CPU preparing, shader & audio passes (Passes E, F, G1)**:
+  - Pass E: RAM-shadowed descriptor strides, batched command-list recycle, `AddressHash` in `Flights`/`HostList::twins`, `dropped_once` pipeline promotion, and `DEKUBI_SKIP_INTRO=1` (measured **20.6 mean / 21.8 median / 16.9 p10 fps** over 600 s, up from 19.5 / 20.2 / 16.3).
+  - Pass F: M0 waterfall lowering (`DEKUBI_MOVREL_WATERFALL`), Intel exact mesh counts (`DEKUBI_MESH_COUNTS=exact`), and AMD wave32 pixel lane/mask fixes.
+  - Pass G1: decoupled XMA audio mixer commands from decoding (eliminates audio lock contention under load).
+- Details: `docs/release-notes/0.1.42.md`.
+
 ## 0.1.41 (2026-12-02)
 
 - **Steadier frame pacing**: the once-a-second and five-second log lines are now made on a
