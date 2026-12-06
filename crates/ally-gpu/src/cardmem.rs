@@ -47,6 +47,37 @@ impl Figures {
 /// The least margin between the budget and the target (256 MiB).
 const MARGIN_LEAST: u64 = 256 << 20;
 
+/// Budget threshold under which alias-pool host textures share heaps
+/// (`crate::poolheap`): cards with `< 10 GiB` local DXGI budget (e.g. 8 GB
+/// cards, whose budget is ~6.6–7.2 GB) save ~700 MB VRAM; larger cards keep
+/// dedicated copies unless `DEKUBI_ALIAS_SHARE=1` is set.
+#[cfg(windows)]
+const SHARE_UNDER: u64 = 10 << 30;
+
+/// Whether alias-pool textures share host heaps (`crate::poolheap`):
+/// `DEKUBI_ALIAS_SHARE=1` forces on, `0` forces off, default auto-enables
+/// when the adapter's local DXGI budget is under [`SHARE_UNDER`] (10 GiB).
+#[cfg(windows)]
+pub(crate) fn share_pool() -> bool {
+    static ASKED: std::sync::LazyLock<Option<bool>> = std::sync::LazyLock::new(|| {
+        match std::env::var("DEKUBI_ALIAS_SHARE")
+            .as_deref()
+            .map(str::trim)
+        {
+            Ok("1") => Some(true),
+            Ok("0") => Some(false),
+            _ => None,
+        }
+    });
+    static BY_BUDGET: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    ASKED.unwrap_or_else(|| match BY_BUDGET.get() {
+        Some(&share) => share,
+        None => crate::host::host()
+            .and_then(|h| h.video_memory())
+            .is_some_and(|[budget, ..]| *BY_BUDGET.get_or_init(|| budget < SHARE_UNDER)),
+    })
+}
+
 /// How long cached DXGI figures are held when no frame begins (loading).
 #[cfg(windows)]
 const HELD: Duration = Duration::from_millis(50);

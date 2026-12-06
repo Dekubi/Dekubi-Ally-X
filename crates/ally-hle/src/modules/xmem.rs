@@ -480,6 +480,7 @@ pub extern "system" fn XMemVirtualAlloc(
             0
         },
     };
+    let asked_kind = kind;
     let asked = protect;
     let mut protect = match protect & HOST_PROTECTION {
         0 => PAGE_NOACCESS,
@@ -505,6 +506,7 @@ pub extern "system" fn XMemVirtualAlloc(
             if asked & 0x400 != 0 {
                 ally_gpu::title_memory_write_combined(base as usize, size);
             }
+            ally_gpu::pool_reserved(base as usize, size, asked_kind, flags, asked, true);
         }
         return base;
     }
@@ -658,6 +660,7 @@ pub extern "system" fn XMemVirtualAlloc(
             ally_gpu::title_memory_gpu_writable(page_at, page_size);
         }
         note_gpu_protection(at as usize, size, asked);
+        ally_gpu::pool_reserved(at as usize, size, asked_kind, flags, asked, !base.is_null());
     }
     // (the game asks for its 32-bit heap with kind 0x42000,
     // without the 64 KiB page bits: not `placeholder` above, though the host
@@ -1429,6 +1432,36 @@ pub(crate) fn stream_notice() -> bool {
 /// The views, changed by the title's mapping calls; held for as long as
 /// those take (the host maps, commits and unmaps under it).
 static PHYSICAL: LazyLock<Mutex<Physical>> = LazyLock::new(Default::default);
+
+/// Non-blocking query of live 64 KiB physical page mappings in `[from, to)`
+/// for `ally_gpu::poolheap` (`CNF-Larp` `xmem::mapped_pages`). Returns `false`
+/// without waiting if `PHYSICAL` is currently locked by a mapping call.
+fn mapped_pages(from: usize, to: usize, out: &mut Vec<(usize, [usize; 2])>) -> bool {
+    let physical = match PHYSICAL.try_lock() {
+        Ok(physical) => physical,
+        Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => return false,
+    };
+    let first = physical
+        .views
+        .range(..=from)
+        .next_back()
+        .filter(|(base, (len, _))| **base + len > from)
+        .map_or(from, |(&base, _)| base);
+    for (&base, (len, slice)) in physical.views.range(first..to) {
+        let section = Arc::as_ptr(&slice.section) as usize;
+        let mut at = if base < from {
+            base + (from - base).next_multiple_of(PAGE)
+        } else {
+            base
+        };
+        while at < (base + len).min(to) {
+            out.push((at, [section, slice.index + (at - base) / PAGE]));
+            at += PAGE;
+        }
+    }
+    true
+}
 
 fn physical() -> Held {
     let guard = PHYSICAL.lock().unwrap_or_else(|e| e.into_inner());
@@ -4654,6 +4687,7 @@ pub extern "system" fn XMemResetWriteWatch(base: *mut c_void, size: usize) -> u3
 }
 
 pub(crate) fn module() -> HleModule {
+    ally_gpu::pool_mapped_pages_from(mapped_pages);
     // (Asked of the environment here, not of [`soft_views`], which says what
     // it does to a log that is not open yet.)
     let soft = std::env::var_os("DEKUBI_SOFT_VIEWS").is_some_and(|v| v != "0");

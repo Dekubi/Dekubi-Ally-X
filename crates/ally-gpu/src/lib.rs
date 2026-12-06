@@ -38,6 +38,7 @@ pub mod console;
 mod copystat;
 #[cfg(windows)]
 mod mirror;
+mod poolheap;
 #[cfg(windows)]
 pub mod screenshot;
 
@@ -347,6 +348,10 @@ fn world_reached(before: u64, drawn: u64) -> bool {
 #[cfg(windows)]
 pub use inplace::{
     title_memory_freeing, title_memory_section, title_memory_section_gone, title_memory_view,
+};
+pub use poolheap::{
+    MappedPages as PoolMappedPages, mapped_pages_from as pool_mapped_pages_from,
+    reserved as pool_reserved,
 };
 #[cfg(windows)]
 pub use shadow::{

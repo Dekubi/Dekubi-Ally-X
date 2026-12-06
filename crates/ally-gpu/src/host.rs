@@ -18877,6 +18877,10 @@ impl Meter {
                 if let Some(line) = crate::cardmem::line() {
                     tracing::info!("{line}");
                 }
+                // Alias-pool shared host heaps (`CNF-Larp` `poolheap`).
+                if let Some(line) = crate::poolheap::line() {
+                    tracing::info!("{line}");
+                }
                 if crate::resource::held_only() {
                     let [copies, bytes, grown, whole] =
                         [0, 1, 2, 3].map(|i| crate::resource::HELD[i].load(Ordering::Relaxed));

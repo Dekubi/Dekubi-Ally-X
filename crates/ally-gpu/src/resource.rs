@@ -3008,7 +3008,8 @@ pub(crate) fn targets_room_kept(memory: Option<[u64; 4]>) -> u64 {
     let targets = HOST_TEXTURES[1]
         .load(Relaxed)
         .saturating_sub(KINDS[1].load(Relaxed))
-        .saturating_add(crate::alias_rt::allocated_bytes());
+        .saturating_add(crate::alias_rt::allocated_bytes())
+        .saturating_add(crate::poolheap::allocated_bytes());
     // The most the targets have held this run: what the room is sized by
     // (`targets_kept_from_peak`), unless the switch above set it flat.
     static PEAK: AtomicU64 = AtomicU64::new(0);
@@ -5548,10 +5549,11 @@ pub(crate) static HOST_TEXTURES: [std::sync::atomic::AtomicU64; 2] =
 pub(crate) fn breakdown() -> String {
     use std::sync::atomic::Ordering::Relaxed;
     format!(
-        "host textures {} ({} MB), aliased targets {} MB, free texture blocks {} MB",
+        "host textures {} ({} MB), aliased targets {} MB, poolheap {} MB, free texture blocks {} MB",
         HOST_TEXTURES[0].load(Relaxed),
         HOST_TEXTURES[1].load(Relaxed) >> 20,
         crate::alias_rt::allocated_bytes() >> 20,
+        crate::poolheap::allocated_bytes() >> 20,
         crate::pool::texture_room() >> 20
     )
 }
@@ -5611,7 +5613,7 @@ impl HostTexture {
         texture: windows::Win32::Graphics::Direct3D12::ID3D12Resource,
         state: u32,
         footprint: crate::alias_rt::AliasFootprint,
-        overflow: crate::alias_rt::OverflowLease,
+        overflow: Option<crate::alias_rt::OverflowLease>,
     ) -> HostTexture {
         HOST_TEXTURES[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         // SAFETY: a live texture.
@@ -5629,7 +5631,7 @@ impl HostTexture {
             ahead: crate::texture::ahead::fresh(),
             flags,
             aliased_rt: Some(footprint),
-            _overflow_tiles: Some(overflow),
+            _overflow_tiles: overflow,
         }
     }
 
@@ -5776,7 +5778,7 @@ fn host_texture_as(
     windows::Win32::Graphics::Direct3D12::ID3D12Resource,
     Option<(
         crate::alias_rt::AliasFootprint,
-        crate::alias_rt::OverflowLease,
+        Option<crate::alias_rt::OverflowLease>,
     )>,
 )> {
     try_host_texture(desc, state, clear, reserved, alias)
@@ -5791,27 +5793,21 @@ type TextureAllocation = windows::core::Result<
         windows::Win32::Graphics::Direct3D12::ID3D12Resource,
         Option<(
             crate::alias_rt::AliasFootprint,
-            crate::alias_rt::OverflowLease,
+            Option<crate::alias_rt::OverflowLease>,
         )>,
     )>,
 >;
 
+/// Normalizes a title texture `ResourceDesc` into the exact host
+/// `D3D12_RESOURCE_DESC`-compatible description used by both `poolheap::member`
+/// and `try_host_texture`.
 #[cfg(windows)]
-fn try_host_texture(
-    desc: &ResourceDesc,
-    state: u32,
-    clear: *const c_void,
-    reserved: bool,
-    alias: Option<(usize, u64)>,
-) -> TextureAllocation {
-    use windows::Win32::Graphics::Direct3D12::*;
+fn host_texture_desc(desc: &ResourceDesc, count_depth_uav: bool) -> ResourceDesc {
     const PC_FLAGS: u32 = 0xf; // render target, depth, UAV, no shader access
-    if desc.dimension == BUFFER {
-        return Ok(None);
-    }
-    let Some(host) = crate::host::host() else {
-        return Ok(None);
-    };
+    const TARGET: u32 = 1;
+    const DEPTH: u32 = 2;
+    const UNORDERED: u32 = 4;
+    const DENY_SHADER_RESOURCE: u32 = 8;
     let mut d = *desc;
     d.layout = 0;
     d.alignment = 0;
@@ -5820,20 +5816,16 @@ fn try_host_texture(
     // allows both; the title's shadow maps ask for it).
     // The host copy loses the unordered access: shaders write a colour
     // twin instead ([`Twin`]).
-    const DEPTH: u32 = 2;
-    const UNORDERED: u32 = 4;
     if d.flags & DEPTH != 0 {
-        if d.flags & UNORDERED != 0 {
+        if count_depth_uav && d.flags & UNORDERED != 0 {
             DEPTH_UNORDERED[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
         d.flags &= !UNORDERED;
     }
     d.format = pc_format(d.format);
-    const TARGET: u32 = 1;
     if d.flags & (TARGET | UNORDERED) != 0 {
         d.format = target_format(d.format);
     }
-    const DENY_SHADER_RESOURCE: u32 = 8;
     if d.flags & DENY_SHADER_RESOURCE == 0
         && let Some(&(_, typeless)) = DEPTH_FORMATS.iter().find(|&&(f, _)| f == d.format)
     {
@@ -5844,6 +5836,28 @@ fn try_host_texture(
     if d.flags & UNORDERED != 0 && SRGB.iter().any(|&(srgb, _)| srgb == d.format) {
         d.format = family(d.format);
     }
+    d
+}
+
+#[cfg(windows)]
+fn try_host_texture(
+    desc: &ResourceDesc,
+    state: u32,
+    clear: *const c_void,
+    reserved: bool,
+    alias: Option<(usize, u64)>,
+) -> TextureAllocation {
+    use windows::Win32::Graphics::Direct3D12::*;
+    if desc.dimension == BUFFER {
+        return Ok(None);
+    }
+    let Some(host) = crate::host::host() else {
+        return Ok(None);
+    };
+    const TARGET: u32 = 1;
+    const DEPTH: u32 = 2;
+    const UNORDERED: u32 = 4;
+    let mut d = host_texture_desc(desc, true);
     // The clear value names the format too: format, then color or depth
     // and stencil (5 words).
     let clear_value = (!clear.is_null()).then(|| {
@@ -5884,8 +5898,9 @@ fn try_host_texture(
         });
         return Ok(Some((t, None)));
     }
-    // Physical-page transient RT/DS/UAV aliasing (`crate::alias_rt`): mirror
-    // the title's XMemMapPhysicalPages aliasing onto shared Tier-2 heap tiles.
+    // Physical-page transient RT/DS/UAV aliasing (`crate::alias_rt` when
+    // `DEKUBI_ALIAS_TARGETS=1`, or `crate::poolheap` placed-heap sharing on
+    // <10 GiB cards).
     if !reserved
         && !fills(desc)
         && let Some((addr, xbox_bytes)) = alias
@@ -5908,7 +5923,47 @@ fn try_host_texture(
                     d.width, d.height, d.format, d.flags
                 )
             });
-            return Ok(Some((t, Some((fp, overflow)))));
+            return Ok(Some((t, Some((fp, Some(overflow))))));
+        }
+        if let Some((pool_heap, offset, fp)) = crate::poolheap::texture(addr, d3d_desc) {
+            let mut placed: Option<ID3D12Resource> = None;
+            // SAFETY: `pool_heap` is a live heap sized/aligned by `poolheap::lay_out` for `d3d_desc`.
+            let made = unsafe {
+                host.device.CreatePlacedResource(
+                    &pool_heap,
+                    offset,
+                    d3d_desc,
+                    initial_state,
+                    d3d_clear.map(|c| c as *const D3D12_CLEAR_VALUE),
+                    &mut placed,
+                )
+            };
+            match (made, placed.take()) {
+                (Ok(()), Some(t)) if crate::poolheap::hold(&t, &pool_heap) => {
+                    crate::host::name(&t, || {
+                        format!(
+                            "poolheap {}x{} f{} flags {:#x}",
+                            d.width, d.height, d.format, d.flags
+                        )
+                    });
+                    if d.flags & (TARGET | DEPTH | UNORDERED) != 0 {
+                        crate::host::hot(&host.device, &t);
+                    }
+                    return Ok(Some((t, Some((fp, None)))));
+                }
+                (made, _) => {
+                    crate::poolheap::refused();
+                    static SAID: std::sync::Once = std::sync::Once::new();
+                    SAID.call_once(|| {
+                        tracing::warn!(
+                            error = ?made.err(),
+                            desc = ?d,
+                            offset,
+                            "poolheap: CreatePlacedResource refused; falling back to committed (said once)"
+                        );
+                    });
+                }
+            }
         }
     }
     let mut texture: Option<ID3D12Resource> = None;
@@ -6199,6 +6254,7 @@ impl Drop for Resource {
         // in it, under its lock.
         if self.desc.dimension != BUFFER {
             let address = std::ptr::from_ref::<Resource>(self) as usize;
+            crate::poolheap::gone(address, self.data() as usize);
             crate::texback::released(address);
             textures().remove(&address);
             if !fills(&self.desc) {
@@ -6401,7 +6457,7 @@ pub(crate) extern "system" fn create_at_address(
         creation_nodes: 1,
         visible_nodes: 1,
     };
-    hand_out_resource(
+    let made = hand_out_resource(
         desc,
         DEFAULT,
         0,
@@ -6410,7 +6466,30 @@ pub(crate) extern "system" fn create_at_address(
         clear,
         iid,
         out,
-    )
+    );
+    #[cfg(windows)]
+    if made == S_OK
+        && !out.is_null()
+        && desc.dimension != BUFFER
+        && let Some(title) = footprint(&desc)
+    {
+        // SAFETY: on `S_OK`, `out` holds the newly created resource pointer.
+        let object = unsafe { out.read() } as usize;
+        let d = host_texture_desc(&desc, false);
+        // SAFETY: `ResourceDesc` has the exact layout of `D3D12_RESOURCE_DESC`.
+        let plain = unsafe {
+            std::ptr::from_ref(&d)
+                .cast::<windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_DESC>()
+                .read()
+        };
+        crate::poolheap::member(
+            object,
+            address as usize,
+            (address + title.size) as usize,
+            plain,
+        );
+    }
+    made
 }
 
 /// Textures the title placed in its own memory and views without a
