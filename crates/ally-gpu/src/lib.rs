@@ -25,6 +25,8 @@ mod ahead;
 mod alias_rt;
 mod ambient;
 #[cfg(windows)]
+pub mod anr_fg;
+#[cfg(windows)]
 mod barstat;
 #[cfg(all(windows, feature = "diagnostics"))]
 mod capture;

@@ -18231,6 +18231,8 @@ struct Presenter {
     /// Draws a single packed-float plane into the FP16 swap chain
     /// (R11G11B10_FLOAT, R9G9B9E5); made at the first such present.
     single: Option<crate::compose::Composer>,
+    /// Native D3D12 optical-flow frame generator (ANR-FG / LSFG).
+    anr_fg: Option<crate::anr_fg::AnrFg>,
     /// The numbers panel (F3), in every build.
     panel: panel::Panel,
     /// What the card does for frame generation, for the first seconds.
@@ -19473,6 +19475,9 @@ impl Host {
                 Ok(()) => {
                     if p.format != format {
                         p.composer = None;
+                        p.anr_fg = None;
+                    } else if let Some(fg) = p.anr_fg.as_mut() {
+                        fg.reset_history();
                     }
                     (p.width, p.height, p.format) = (width, height, format);
                     tracing::info!(
@@ -19880,6 +19885,31 @@ impl Host {
                     video,
                 );
                 let called = crate::streamline::present_called(&presenting);
+                if p.own.is_none()
+                    && !present_aside::on()
+                    && let Some((mode, mult)) = crate::anr_fg::active_config()
+                {
+                    if p.anr_fg.as_ref().is_none_or(|fg| fg.format() != format) {
+                        match crate::anr_fg::AnrFg::new(self, format, mode, mult) {
+                            Ok(fg) => p.anr_fg = Some(fg),
+                            Err(e) => {
+                                tracing::warn!(error = %e, "anr_fg: init failed, continuing without optical-flow FG")
+                            }
+                        }
+                    }
+                    if let Some(fg) = p.anr_fg.as_mut() {
+                        let skip_gen = video || crate::SETTINGS_MENU_OPEN.load(Ordering::Relaxed);
+                        fg.present_generated(
+                            self,
+                            &p.swap_chain,
+                            &back,
+                            width,
+                            height,
+                            p.presents_tearing,
+                            skip_gen,
+                        );
+                    }
+                }
                 let shown = if let Some(own) = p.own.as_mut() {
                     own.hand(&self.queue, &p.swap_chain, &back, p.presents_tearing, frame);
                     windows::core::HRESULT(0)
@@ -20129,6 +20159,7 @@ impl Host {
                 meter: Meter::new(),
                 composer: None,
                 single: None,
+                anr_fg: None,
                 panel: panel::Panel::new(),
                 notice: panel::Notice::new(),
                 advisor: panel::Advisor::new(),

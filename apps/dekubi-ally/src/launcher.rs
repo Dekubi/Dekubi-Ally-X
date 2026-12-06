@@ -58,6 +58,7 @@ const K_RES: &str = "DEKUBI_MENU_RES";
 const K_DLSS: &str = "DEKUBI_MENU_DLSS";
 const K_S_RES: &str = "DEKUBI_MENU_S_RES";
 const K_FRAMEGEN: &str = "DEKUBI_MENU_FRAMEGEN";
+const K_FG_TYPE: &str = "DEKUBI_MENU_FG_TYPE";
 const K_FPS: &str = "DEKUBI_MENU_FPS";
 const K_RAYS: &str = "DEKUBI_BVH_BUILDER";
 const K_PRECOMPILE: &str = "DEKUBI_LAUNCHER_PRECOMPILE";
@@ -92,6 +93,14 @@ const FRAMEGEN: [(&str, &str); 6] = [
     ("5", "5x"),
     ("6", "6x"),
 ];
+const FG_TYPES: [(&str, &str); 6] = [
+    ("auto", "Auto"),
+    ("dlss", "DLSS"),
+    ("fsr", "FSR 3"),
+    ("fsr4", "FSR 4 (Experimental)"),
+    ("anr", "ANR-FG (Any GPU)"),
+    ("lsfg", "LSFG (Any GPU)"),
+];
 const FPS: [(&str, &str); 4] = [
     ("30", "30"),
     ("60", "60"),
@@ -111,24 +120,33 @@ const DYNFPS: [(&str, &str); 3] = [
     ("off", "Off"),
 ];
 
-const TABLES: [&[(&str, &str)]; 6] = [&CONSOLES, &RESOLUTIONS, &DLSS, &FRAMEGEN, &FPS, &DYNFPS];
-const LABELS: [&str; 6] = [
+const TABLES: [&[(&str, &str)]; 7] = [
+    &CONSOLES,
+    &RESOLUTIONS,
+    &DLSS,
+    &FRAMEGEN,
+    &FG_TYPES,
+    &FPS,
+    &DYNFPS,
+];
+const LABELS: [&str; 7] = [
     "Console",
     "Resolution",
     "DLSS",
     "Frame generation",
+    "Frame gen type",
     "Frame cap",
     "Dynamic FPS",
 ];
 /// Where each combo starts when nothing is saved (an index into its table).
-const DEFAULTS: [usize; 6] = [0, 0, 2, 0, 3, 0];
+const DEFAULTS: [usize; 7] = [0, 0, 2, 0, 0, 3, 0];
 
 // ---- The settings file (no Windows calls: tested below) ----
 
 /// What the window shows: an index into each of `TABLES`, and the five check boxes.
 #[derive(Clone, Debug, PartialEq)]
 struct Choice {
-    combos: [usize; 6],
+    combos: [usize; 7],
     rays: bool,
     precompile: bool,
     cheats: bool,
@@ -191,7 +209,9 @@ fn merge(text: &str, updates: &[(&str, String)]) -> String {
 /// The window's choices from the saved file (the defaults of `play` where a key is missing
 /// or has a value the window does not offer).
 fn load(text: &str) -> Choice {
-    let keys = [K_CONSOLE, K_RES, K_DLSS, K_FRAMEGEN, K_FPS, K_DYNFPS];
+    let keys = [
+        K_CONSOLE, K_RES, K_DLSS, K_FRAMEGEN, K_FG_TYPE, K_FPS, K_DYNFPS,
+    ];
     let mut combos = DEFAULTS;
     for (i, key) in keys.iter().enumerate() {
         let saved = read_value(text, key);
@@ -227,8 +247,9 @@ fn updates(c: &Choice) -> Vec<(&'static str, String)> {
         // The menu keeps the Series S picture and the DLSS mode matched.
         (K_S_RES, s_res.to_owned()),
         (K_FRAMEGEN, value(3).to_owned()),
-        (K_FPS, value(4).to_owned()),
-        (K_DYNFPS, value(5).to_owned()),
+        (K_FG_TYPE, value(4).to_owned()),
+        (K_FPS, value(5).to_owned()),
+        (K_DYNFPS, value(6).to_owned()),
         (K_RAYS, if c.rays { "1" } else { "" }.to_owned()),
         (
             K_PRECOMPILE,
@@ -376,27 +397,27 @@ const WM_LINE: u32 = WM_APP + 1; // lparam: a Box<String> of preload's output
 const WM_DONE: u32 = WM_APP + 2; // wparam: 1 if preload ended well
 
 const MAIN_W: i32 = 520;
-const MAIN_H: i32 = 626;
+const MAIN_H: i32 = 660;
 const CARD1_RECT: RECT = RECT {
     left: 20,
     top: 76,
     right: 500,
-    bottom: 298,
+    bottom: 332,
 };
 const CARD2_RECT: RECT = RECT {
     left: 20,
-    top: 310,
+    top: 344,
     right: 500,
-    bottom: 404,
+    bottom: 438,
 };
 const CARD3_RECT: RECT = RECT {
     left: 20,
-    top: 414,
+    top: 448,
     right: 500,
-    bottom: 454,
+    bottom: 488,
 };
 
-const ID_COMBO: i32 = 101; // + 0..5
+const ID_COMBO: i32 = 101; // + 0..6
 const ID_CHECK: i32 = 111; // + 0..4
 const ID_PLAY: i32 = 131;
 const ID_PRECOMPILE: i32 = 132;
@@ -408,7 +429,7 @@ const ID_MOD_DLL: i32 = 137;
 /// The controls, kept for the window procedure (the one thread that has a window).
 #[derive(Clone, Copy)]
 struct Ui {
-    combos: [HWND; 6],
+    combos: [HWND; 7],
     checks: [HWND; 5],
     last_run: HWND,
     status: HWND,
@@ -756,7 +777,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
         let dark_cfd = wide("DarkMode_CFD");
         let none = [0u16];
         let mut ui = Ui {
-            combos: [std::ptr::null_mut(); 6],
+            combos: [std::ptr::null_mut(); 7],
             checks: [std::ptr::null_mut(); 5],
             last_run: std::ptr::null_mut(),
             status: std::ptr::null_mut(),
@@ -767,7 +788,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             font_body,
             font_bold,
         };
-        for i in 0..6 {
+        for i in 0..7 {
             let y = CARD1_RECT.top + 14 + 34 * i as i32;
             make(label.as_ptr(), LABELS[i], SS_LEFT, 0, 36, y + 4, 194, 22);
             let c = make(
@@ -827,11 +848,11 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             SS_LEFT,
             0,
             20,
-            464,
+            498,
             MAIN_W - 40,
             38,
         );
-        ui.bar = make(PROGRESS_CLASS, "", 0, 0, 20, 508, MAIN_W - 40, 12);
+        ui.bar = make(PROGRESS_CLASS, "", 0, 0, 20, 542, MAIN_W - 40, 12);
         SetWindowTheme(ui.bar, none.as_ptr(), none.as_ptr());
         SendMessageW(ui.bar, PBM_SETBKCOLOR, 0, SURFACE as LPARAM);
         SendMessageW(ui.bar, PBM_SETBARCOLOR, 0, EMERALD as LPARAM);
@@ -843,7 +864,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_PLAY,
             20,
-            532,
+            566,
             224,
             36,
         );
@@ -853,7 +874,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_PRECOMPILE,
             254,
-            532,
+            566,
             110,
             36,
         );
@@ -863,7 +884,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_MORE,
             374,
-            532,
+            566,
             126,
             36,
         );
@@ -874,7 +895,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_LOCATE,
             20,
-            576,
+            610,
             126,
             32,
         );
@@ -884,7 +905,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_MOD_DLL,
             154,
-            576,
+            610,
             114,
             32,
         );
@@ -894,7 +915,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_PAGEFILE,
             276,
-            576,
+            610,
             106,
             32,
         );
@@ -904,7 +925,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_QUIT,
             390,
-            576,
+            610,
             110,
             32,
         );
@@ -917,7 +938,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
 fn read_choice(ui: &Ui) -> Choice {
     // SAFETY: messages to this window's own controls.
     let (combos, check) = unsafe {
-        let combos: [usize; 6] = std::array::from_fn(|i| {
+        let combos: [usize; 7] = std::array::from_fn(|i| {
             let n = SendMessageW(ui.combos[i], CB_GETCURSEL, 0, 0);
             usize::try_from(n)
                 .unwrap_or(DEFAULTS[i])
@@ -1393,7 +1414,9 @@ fn on_done(hwnd: HWND, ok: bool) {
 // ---- The second window: the F1 menu's other settings, chosen before the game starts ----
 
 /// The keys the main window shows (the Series S picture follows DLSS there).
-const MAIN_KEYS: [&str; 7] = [K_CONSOLE, K_RES, K_DLSS, K_S_RES, K_FRAMEGEN, K_FPS, K_RAYS];
+const MAIN_KEYS: [&str; 8] = [
+    K_CONSOLE, K_RES, K_DLSS, K_S_RES, K_FRAMEGEN, K_FG_TYPE, K_FPS, K_RAYS,
+];
 /// The menu's key bindings row: a button here, the file opens in Notepad.
 const K_BINDS: &str = "DEKUBI_MENU_KEY_BINDINGS";
 /// Short words kept in capitals when the menu's capitals are turned into sentences.
@@ -2112,12 +2135,13 @@ mod tests {
         let c = load(text);
         assert_eq!(DLSS[c.combos[2]].0, "performance");
         assert_eq!(FRAMEGEN[c.combos[3]].0, "3");
-        assert_eq!(FPS[c.combos[4]].0, "60");
+        assert_eq!(FG_TYPES[c.combos[4]].0, "auto");
+        assert_eq!(FPS[c.combos[5]].0, "60");
         assert!(c.rays && c.precompile);
         // Nothing saved: play's defaults.
         let d = load("");
         assert_eq!(
-            (DLSS[d.combos[2]].0, FPS[d.combos[4]].0),
+            (DLSS[d.combos[2]].0, FPS[d.combos[5]].0),
             ("quality", "1000")
         );
         assert!(!d.rays && d.precompile);
@@ -2140,7 +2164,7 @@ mod tests {
         );
         // What the window writes, it reads back.
         let mut c = load("");
-        c.combos = [1, 2, 4, 2, 1, 1];
+        c.combos = [1, 2, 4, 2, 4, 1, 1];
         c.rays = true;
         c.precompile = false;
         assert_eq!(load(&merge(&out, &updates(&c))), c);
