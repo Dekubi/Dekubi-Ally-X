@@ -3202,6 +3202,14 @@ impl Guards {
         self.opened_at(block, std::time::Instant::now(), hot());
     }
 
+    /// Drops rest/hot-write history for blocks in `range` whose backing
+    /// mapping is being unmapped, remapped, or freed (`mandy 90ad7bb44`).
+    fn forget_opened(&mut self, range: std::ops::Range<usize>) {
+        if !self.opened.is_empty() && !range.is_empty() {
+            self.opened.retain(|block, _| !range.contains(block));
+        }
+    }
+
     /// A write fault opened `block` at `at`; `hot`, as the faulting thread
     /// found [`hot`].
     fn opened_at(
@@ -4837,6 +4845,14 @@ pub fn title_memory_freed(at: usize, len: usize) {
         g.foreign.range(first..).next().copied(),
     ];
     let Some(noted) = noted.into_iter().flatten().min() else {
+        // Even if write faults already removed these blocks from `protected`,
+        // drop any `opened` rest/hot-write history for the freed allocation.
+        let end = if len != 0 {
+            at.saturating_add(len).div_ceil(BLOCK)
+        } else {
+            allocation_end(at, at).div_ceil(BLOCK)
+        };
+        g.forget_opened(first..end);
         return;
     };
     let end = if len != 0 {
@@ -4844,6 +4860,7 @@ pub fn title_memory_freed(at: usize, len: usize) {
     } else {
         allocation_end(at, noted * BLOCK).div_ceil(BLOCK)
     };
+    g.forget_opened(first..end);
     if noted >= end {
         return;
     }
@@ -4914,11 +4931,8 @@ fn title_memory_changed(at: usize, len: usize) -> std::sync::MutexGuard<'static,
     for block in aliased {
         g.unalias(block);
     }
-    // What the title wrote again and again there was another page ([`hot`]).
-    if hot().is_some() || cfg!(test) {
-        g.opened
-            .retain(|block, (_, hot)| hot.is_zero() || !range.contains(block));
-    }
+    // What the title wrote again and again there was another page (`mandy 90ad7bb44`).
+    g.forget_opened(range);
     g
 }
 
