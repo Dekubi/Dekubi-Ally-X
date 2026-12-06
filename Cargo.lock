@@ -13,7 +13,7 @@ dependencies = [
 
 [[package]]
 name = "ally-core"
-version = "0.1.42"
+version = "0.1.43"
 dependencies = [
  "anyhow",
  "serde",
@@ -25,11 +25,11 @@ dependencies = [
 
 [[package]]
 name = "ally-formats"
-version = "0.1.42"
+version = "0.1.43"
 
 [[package]]
 name = "ally-game"
-version = "0.1.42"
+version = "0.1.43"
 dependencies = [
  "ally-core",
  "ally-formats",
@@ -43,7 +43,7 @@ dependencies = [
 
 [[package]]
 name = "ally-gpu"
-version = "0.1.42"
+version = "0.1.43"
 dependencies = [
  "ally-formats",
  "ally-pipeline",
@@ -61,7 +61,7 @@ dependencies = [
 
 [[package]]
 name = "ally-hle"
-version = "0.1.42"
+version = "0.1.43"
 dependencies = [
  "ally-core",
  "ally-formats",
@@ -80,7 +80,7 @@ dependencies = [
 
 [[package]]
 name = "ally-loader"
-version = "0.1.42"
+version = "0.1.43"
 dependencies = [
  "ally-core",
  "ally-pe",
@@ -94,7 +94,7 @@ dependencies = [
 
 [[package]]
 name = "ally-pe"
-version = "0.1.42"
+version = "0.1.43"
 dependencies = [
  "object",
  "thiserror",
@@ -102,7 +102,7 @@ dependencies = [
 
 [[package]]
 name = "ally-pipeline"
-version = "0.1.42"
+version = "0.1.43"
 dependencies = [
  "ally-core",
  "anyhow",
@@ -113,7 +113,7 @@ dependencies = [
 
 [[package]]
 name = "ally-recomp"
-version = "0.1.42"
+version = "0.1.43"
 dependencies = [
  "ally-loader",
  "tracing",
@@ -122,7 +122,7 @@ dependencies = [
 
 [[package]]
 name = "ally-shader"
-version = "0.1.42"
+version = "0.1.43"
 dependencies = [
  "blake3",
  "thiserror",
@@ -297,7 +297,7 @@ checksum = "b365fabc795046672053e29c954733ec3b05e4be654ab130fe8f1f94d7051f35"
 
 [[package]]
 name = "dekubi-ally"
-version = "0.1.42"
+version = "0.1.43"
 dependencies = [
  "ally-core",
  "ally-formats",
@@ -1002,7 +1002,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.42"
+version = "0.1.43"
 dependencies = [
  "anyhow",
  "clap",

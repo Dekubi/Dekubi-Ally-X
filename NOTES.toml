@@ -24,4 +24,4 @@ detail = "0.1.34: DXR 1.1 Stages 1-2 (DEKUBI_BVH_HOOK + DEKUBI_NATIVE_BVH), DEKU
 [[goal]]
 title = "Phase 5: sustained frame rate and stability on RTX 5060 8 GB"
 state = "active"
-detail = "0.1.42: Pass E (+1.6 median fps) + Pass F (M0 waterfall, Intel exact mesh counts, AMD wave32) + Pass G1 (XMA audio lock split) + ally-recomp (78 Rust recomps, opt-in) + native F5 Mod Menu / Cheats + dark-emerald launcher with Last Run Summary & External Mod DLL loader (DEKUBI_MOD_DLL)"
+detail = "0.1.43: native D3D12 ANR-FG & LSFG optical-flow frame generation (2x-4x, Any GPU, launcher + F1 menu) + AVX2 changed_runs shadow diffing (larp 6f1b3f4) + 0.1.42 F5 Mod Menu, dark-emerald launcher, ally-recomp, and External Mod DLL loader"

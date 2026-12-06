@@ -1,5 +1,13 @@
 # What's New
 
+## 0.1.43 (2026-12-06)
+
+- **Native D3D12 ANR-FG & LSFG Frame Generation (`Any GPU`)**: vendor-agnostic D3D12 optical-flow frame generation (2x–4x, zero external DLLs, works on NVIDIA, AMD, and Intel GPUs), selectable directly from the new **`Frame gen type`** dropdown in the dark-emerald launcher and `F1` Settings menu (`Auto / DLSS / FSR 3 / FSR 4 / ANR-FG (Any GPU) / LSFG (Any GPU)`).
+  - **ANR-FG**: 2-level coarse-to-fine bidirectional block-matching optical flow with occlusion rejection, HUD/static-pixel preservation, and scene-cut fallback.
+  - **LSFG**: Fast single-pass dense optical-flow warp with adaptive luminance sharpen for low GPU overhead.
+- **AVX2 Shadow Diffing (`larp 6f1b3f4`)**: runtime-detected AVX2 32-byte/step `changed_runs` byte-run diffing in `crates/ally-gpu/src/shadow.rs` to cut CPU preparing overhead.
+- Details: `docs/release-notes/0.1.43.md`.
+
 ## 0.1.42 (2026-12-06)
 
 - **Dark-emerald launcher & F1 menu back by default**: redesigned dark-emerald (`#00E676` on `#0A1410`) launcher with a 5-toggle feature card (`Ray tracing`, `Precompile shaders`, `Mod Menu / Cheats (F5)`, `Native Rust recomps`, `Skip intro videos`), a **Last Run Summary** card, a **Pagefile** (`sysdm.cpl`) shortcut, and a **`Mod DLL...`** picker. F1 settings menu is back on by default; F10 overlay removed.
