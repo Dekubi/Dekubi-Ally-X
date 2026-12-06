@@ -1077,6 +1077,49 @@ pub(crate) struct Barrier {
     last: u64,
 }
 
+/// Flags of an aliasing (`kind == 1`) or UAV (`kind == 2`) barrier as host
+/// D3D12 accepts them: public D3D12 requires `D3D12_RESOURCE_BARRIER_FLAG_NONE`
+/// (`0`) for both kinds, while the console passes bit 0 (begin), bit 1 (end),
+/// and bit 16 (no pipeline flush). Opt-out: `DEKUBI_BARRIER_CONSOLE_FLAGS=0`.
+/// Ported from mandy 5254426fe (PR #3472, GPL-3.0+).
+#[cfg(any(windows, test))]
+fn host_barrier_flags(kind: u32, flags: u32) -> u32 {
+    static STRIP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let strip = *STRIP
+        .get_or_init(|| std::env::var_os("DEKUBI_BARRIER_CONSOLE_FLAGS").is_none_or(|v| v != "0"));
+    if !strip || flags == 0 {
+        return flags;
+    }
+    note_dropped_barrier_flags(kind, flags);
+    0
+}
+
+#[cfg(any(windows, test))]
+fn note_dropped_barrier_flags(kind: u32, flags: u32) {
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+    const MAX_NOTED: usize = 8;
+    static DROPPED: AtomicU64 = AtomicU64::new(0);
+    static FULL: AtomicBool = AtomicBool::new(false);
+    static NOTED: std::sync::Mutex<Vec<(u32, u32)>> = std::sync::Mutex::new(Vec::new());
+    let total = DROPPED.fetch_add(1, Relaxed) + 1;
+    if FULL.load(Relaxed) {
+        return;
+    }
+    let Ok(mut noted) = NOTED.lock() else { return };
+    if noted.len() < MAX_NOTED && !noted.contains(&(kind, flags)) {
+        noted.push((kind, flags));
+        if noted.len() == MAX_NOTED {
+            FULL.store(true, Relaxed);
+        }
+        tracing::info!(
+            kind,
+            flags = format_args!("{flags:#x}"),
+            total,
+            "list: dropped console flags from UAV/aliasing barrier (DEKUBI_BARRIER_CONSOLE_FLAGS=0 restores)"
+        );
+    }
+}
+
 /// The barrier on host resources, or `None` if it names a resource the host
 /// GPU does not have (buffers so far).
 #[cfg(windows)]
@@ -1103,6 +1146,7 @@ fn host_barrier(list: &crate::host::HostList, b: &Barrier) -> Option<Barrier> {
             })
         }
         1 => Some(Barrier {
+            flags: host_barrier_flags(b.kind, b.flags),
             first: if b.first.is_null() {
                 b.first
             } else {
@@ -1116,6 +1160,7 @@ fn host_barrier(list: &crate::host::HostList, b: &Barrier) -> Option<Barrier> {
             ..*b
         }),
         2 => Some(Barrier {
+            flags: host_barrier_flags(b.kind, b.flags),
             first: if b.first.is_null() {
                 b.first
             } else {

@@ -3172,13 +3172,30 @@ pub(crate) fn room_line(budget: u64) -> u64 {
     } else {
         None
     };
-    let framegen_reserve = std::env::var_os("DEKUBI_FRAMEGEN_ROOM_RESERVE").is_some();
+    static FRAMEGEN_RESERVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let framegen_reserve = *FRAMEGEN_RESERVE
+        .get_or_init(|| std::env::var_os("DEKUBI_FRAMEGEN_ROOM_RESERVE").is_some());
+    let live = framegen_reserve && framegen_live_room() && crate::streamline::framegen_live();
     room_line_for(
         budget,
         percent,
         framegen_reserve,
         crate::streamline::framegen_available(),
+        live,
     )
+}
+
+/// Whether the frame generation reserve goes once frame generation runs
+/// (`DEKUBI_FRAMEGEN_LIVE_ROOM`, on unless 0); see [`room_line_for`].
+/// Ported from Darner 30dd75d (GPL-3.0+).
+#[cfg(windows)]
+fn framegen_live_room() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("DEKUBI_FRAMEGEN_LIVE_ROOM")
+            .ok()
+            .is_none_or(|v| v.trim() != "0")
+    })
 }
 
 #[cfg(any(windows, test))]
@@ -3187,11 +3204,18 @@ fn room_line_for(
     percent: Option<u64>,
     framegen_reserve: bool,
     framegen_available: bool,
+    framegen_live: bool,
 ) -> u64 {
     if framegen_reserve && !framegen_available {
         return budget / 100 * percent.unwrap_or(80).min(80);
     }
     let line = percent.map_or_else(|| line_for(budget), |p| budget / 100 * p.clamp(50, 97));
+    if framegen_reserve && framegen_live && budget >= 13 << 30 {
+        // Ported from Darner 30dd75d (GPL-3.0+): once frame generation runs,
+        // its memory is already counted in the card's use, so don't double-count
+        // its reserve on 13+ GB cards; leave 512 MiB for ongoing FG scratch.
+        return line.max(line_for(budget).saturating_sub(512 << 20));
+    }
     if framegen_reserve && percent.is_some() {
         // Ported from srmooon/sixmoon 8386bac (GPL-3.0-or-later):
         // The launcher's frame-generation share (30 % on, 14 % ready) is sized for a 12 GB card,
@@ -7395,7 +7419,7 @@ mod tests {
         // A 50% texture room setting is supported. The 256 MiB face
         // headroom puts the queue below the minimum percentage for eviction.
         let budget = mb(6910);
-        let line = room_line_for(budget, Some(50), false, false) - mb(256);
+        let line = room_line_for(budget, Some(50), false, false, false) - mb(256);
         let settings = (85, 75, mb(256));
         assert_eq!(
             slot_plan_for_queue(false, budget, line, settings, line, false),
@@ -9405,17 +9429,41 @@ float4 lit() : SV_Target { return 1.0; }
         const MIB: u64 = 1 << 20;
         let budget = 5_221 * MIB;
         assert_eq!(
-            room_line_for(budget, Some(86), true, false),
+            room_line_for(budget, Some(86), true, false, false),
             budget / 100 * 80
         );
         assert_eq!(
-            room_line_for(budget, Some(86), true, true),
+            room_line_for(budget, Some(86), true, true, false),
             budget / 100 * 86
         );
         assert_eq!(
-            room_line_for(budget, Some(86), false, false),
+            room_line_for(budget, Some(86), false, false, false),
             budget / 100 * 86
         );
+    }
+
+    /// Once frame generation runs its memory is in the card's use, so a big
+    /// card's line no longer keeps its room a second time (Darner 30dd75d).
+    #[test]
+    fn running_frame_generation_is_not_kept_room_for_twice() {
+        const MIB: u64 = 1 << 20;
+        let big = 14_705 * MIB;
+        assert_eq!(
+            room_line_for(big, Some(80), true, true, false),
+            big / 100 * 80
+        );
+        let small = 11_000 * MIB;
+        assert_eq!(
+            room_line_for(small, Some(80), true, true, true),
+            small / 100 * 80
+        );
+        assert_eq!(
+            room_line_for(big, Some(80), false, true, true),
+            big / 100 * 80
+        );
+        let line = room_line_for(big, Some(80), true, true, true);
+        assert_eq!(line, line_for(big) - 512 * MIB);
+        assert!(line > 12_964 * MIB);
     }
 
     /// The launcher's frame-generation share holds back at most 3.5 GB: a 12 GB card keeps its
@@ -9427,33 +9475,39 @@ float4 lit() : SV_Target { return 1.0; }
         // RTX 5090: 31,419 MB budget, 70 %: was 21,993 MB; now 3,584 MB kept back.
         let budget = 31_419 * MIB;
         assert_eq!(
-            room_line_for(budget, Some(70), true, true),
+            room_line_for(budget, Some(70), true, true, false),
             budget - FRAMEGEN_RESERVE_MAX
         );
         // The dip that started the evictions: still over the 22,390 MB in use.
-        assert!(room_line_for(29_927 * MIB, Some(70), true, true) > 22_390 * MIB);
+        assert!(room_line_for(29_927 * MIB, Some(70), true, true, false) > 22_390 * MIB);
         // Ready but off (86 %) on the same card: also 3.5 GB back, not 4.4 GB.
         assert_eq!(
-            room_line_for(budget, Some(86), true, true),
+            room_line_for(budget, Some(86), true, true, false),
             budget - FRAMEGEN_RESERVE_MAX
         );
         // A 12 GB card (10,600 MB budget): 30 % is 3,180 MB, under the cap: unchanged.
         let small = 10_600 * MIB;
-        assert_eq!(room_line_for(small, Some(70), true, true), small / 100 * 70);
+        assert_eq!(
+            room_line_for(small, Some(70), true, true, false),
+            small / 100 * 70
+        );
         // A 16 GB card (14,000 MB): 4,200 MB at 30 %, now 3,584 MB.
         let mid = 14_000 * MIB;
         assert_eq!(
-            room_line_for(mid, Some(70), true, true),
+            room_line_for(mid, Some(70), true, true, false),
             mid - FRAMEGEN_RESERVE_MAX
         );
         // The player's own percent, and no percent at all: as before.
         assert_eq!(
-            room_line_for(budget, Some(70), false, true),
+            room_line_for(budget, Some(70), false, true, false),
             budget / 100 * 70
         );
-        assert_eq!(room_line_for(budget, None, true, true), line_for(budget));
+        assert_eq!(
+            room_line_for(budget, None, true, true, false),
+            line_for(budget)
+        );
         // Never over the plain line (the host's own margin).
-        assert!(room_line_for(budget, Some(97), true, true) <= budget / 100 * 97);
+        assert!(room_line_for(budget, Some(97), true, true, false) <= budget / 100 * 97);
     }
 
     /// The room kept for render targets goes once the world's targets are

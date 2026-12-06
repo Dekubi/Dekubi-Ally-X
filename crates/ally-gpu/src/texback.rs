@@ -720,7 +720,11 @@ static OLD_BYTES_SAVED: AtomicU64 = AtomicU64::new(0);
 pub(crate) fn land(back: &Back) {
     static COPIED: AtomicU64 = AtomicU64::new(0);
     static STALE: AtomicU64 = AtomicU64::new(0);
-    let _mapping = crate::watch::title_memory_reading();
+    // Only the texture's own range: with `DEKUBI_RANGE_LOCK=1` the title's
+    // mapping calls elsewhere no longer hold up the thread that lands flights
+    // (ported from Darner 99893ee, PR #341, GPL-3.0+).
+    let (at, end) = back.range();
+    let _mapping = crate::watch::title_memory_reading_of(at, end - at);
     let _ticket_guard = TICKETS.lock().unwrap_or_else(|e| e.into_inner());
     if !back.ticket.valid.load(Ordering::Acquire) {
         let skipped = STALE.fetch_add(1, Ordering::Relaxed) + 1;
@@ -732,7 +736,6 @@ pub(crate) fn land(back: &Back) {
         }
         return;
     }
-    let (at, end) = back.range();
     let size = end - at;
     let data = back.buffer.data();
     let capacity = back.buffer.capacity() as usize;
