@@ -761,7 +761,13 @@ fn card_room_for(size: u64) -> Option<ID3D12Resource> {
     } else {
         None
     };
-    let buffer = ahead.or_else(|| host.uav_buffer(size));
+    let buffer = ahead.or_else(|| {
+        let b = host.uav_buffer(size);
+        if b.is_some() {
+            crate::cardmem::note_placed(size);
+        }
+        b
+    });
     if buffer.is_none() {
         CARD_BYTES[0].fetch_sub(size, Ordering::Relaxed);
     }
@@ -1078,6 +1084,8 @@ fn window_mapped_for(size: u64) -> Option<(ID3D12Resource, *mut u8)> {
     let made = host.mapped_card_buffer(size, true);
     if made.is_none() {
         WINDOW_MAPPED_BYTES.fetch_sub(size, Ordering::Relaxed);
+    } else {
+        crate::cardmem::note_placed(size);
     }
     made
 }
@@ -1128,6 +1136,8 @@ fn window_room_for(size: u64) -> Option<ID3D12Resource> {
     let buffer = host.uav_buffer(size);
     if buffer.is_none() {
         WINDOW_CARD_BYTES.fetch_sub(size, Ordering::Relaxed);
+    } else {
+        crate::cardmem::note_placed(size);
     }
     buffer
 }
@@ -10983,6 +10993,8 @@ pub(crate) fn by_address(start: u64, len: u64) -> Option<Arc<Shadow>> {
         let made = host.uav_buffer(len);
         if made.is_none() {
             ARENA_CARD_BYTES.fetch_sub(len, Ordering::Relaxed);
+        } else {
+            crate::cardmem::note_placed(len);
         }
         made
     } else {

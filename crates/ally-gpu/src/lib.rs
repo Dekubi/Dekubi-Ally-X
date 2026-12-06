@@ -28,6 +28,7 @@ mod ambient;
 mod barstat;
 #[cfg(all(windows, feature = "diagnostics"))]
 mod capture;
+mod cardmem;
 #[cfg(windows)]
 mod cardmeter;
 #[cfg(windows)]
