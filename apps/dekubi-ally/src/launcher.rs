@@ -61,6 +61,9 @@ const K_FRAMEGEN: &str = "DEKUBI_MENU_FRAMEGEN";
 const K_FPS: &str = "DEKUBI_MENU_FPS";
 const K_RAYS: &str = "DEKUBI_BVH_BUILDER";
 const K_PRECOMPILE: &str = "DEKUBI_LAUNCHER_PRECOMPILE";
+const K_CHEATS: &str = "DEKUBI_CHEATS";
+const K_RECOMP: &str = "DEKUBI_RECOMP";
+const K_SKIP_INTRO: &str = "DEKUBI_SKIP_INTRO";
 const K_GAME: &str = "DEKUBI_LAUNCHER_GAME";
 /// Dekubi X's Dynamic FPS (`ally_loader::dynamic_fps`).
 const K_DYNFPS: &str = "DEKUBI_DYNAMIC_FPS";
@@ -121,12 +124,15 @@ const DEFAULTS: [usize; 6] = [0, 0, 2, 0, 3, 0];
 
 // ---- The settings file (no Windows calls: tested below) ----
 
-/// What the window shows: an index into each of `TABLES`, and the two check boxes.
+/// What the window shows: an index into each of `TABLES`, and the five check boxes.
 #[derive(Clone, Debug, PartialEq)]
 struct Choice {
     combos: [usize; 6],
     rays: bool,
     precompile: bool,
+    cheats: bool,
+    recomp: bool,
+    skip_intro: bool,
 }
 
 /// `%LOCALAPPDATA%\DekubiX\dekubi-settings.txt`, or `dekubi-settings.txt` in `DEKUBI_HOME`:
@@ -199,6 +205,9 @@ fn load(text: &str) -> Choice {
         combos,
         rays: read_value(text, K_RAYS).is_some_and(|v| v == "1"),
         precompile: read_value(text, K_PRECOMPILE).is_none_or(|v| v != "0"),
+        cheats: read_value(text, K_CHEATS).is_none_or(|v| v != "0"),
+        recomp: read_value(text, K_RECOMP).is_some_and(|v| v == "1"),
+        skip_intro: read_value(text, K_SKIP_INTRO).is_some_and(|v| v == "1"),
     }
 }
 
@@ -224,7 +233,81 @@ fn updates(c: &Choice) -> Vec<(&'static str, String)> {
             K_PRECOMPILE,
             if c.precompile { "1" } else { "0" }.to_owned(),
         ),
+        (K_CHEATS, if c.cheats { "1" } else { "0" }.to_owned()),
+        (K_RECOMP, if c.recomp { "1" } else { "" }.to_owned()),
+        (K_SKIP_INTRO, if c.skip_intro { "1" } else { "" }.to_owned()),
     ]
+}
+
+/// Summarizes the presenter's fps lines in a play log (`<fps> fps | ... focused=true | draws=<n>`).
+fn summarize_play_log(log: &str) -> Option<String> {
+    const MIN_PLAY_DRAWS: f64 = 100.0;
+    const DIP_FPS: f64 = 15.0;
+    let mut fps: Vec<f64> = log
+        .lines()
+        .filter_map(|line| {
+            let (head, rest) = line.split_once(" fps | ")?;
+            if !rest.contains("focused=true") {
+                return None;
+            }
+            let draws: f64 = rest
+                .split_once("draws=")?
+                .1
+                .split(|c: char| !c.is_ascii_digit() && c != '.')
+                .next()?
+                .parse()
+                .ok()?;
+            if draws < MIN_PLAY_DRAWS {
+                return None;
+            }
+            head.rsplit(' ').next()?.parse().ok()
+        })
+        .collect();
+    if fps.is_empty() {
+        return None;
+    }
+    fps.sort_by(f64::total_cmp);
+    let n = fps.len();
+    let median = fps[n / 2];
+    let p10 = fps[n / 10];
+    let dips = fps.iter().filter(|&&f| f < DIP_FPS).count() as f64 * 100.0 / n as f64;
+    Some(format!(
+        "Last run: {median:.1} fps median  •  {p10:.1} p10  •  {dips:.0}% under {DIP_FPS:.0} fps"
+    ))
+}
+
+/// Reads the newest play log beside the exe (or in `%LOCALAPPDATA%\DekubiX\logs`) for the Last Run card.
+fn last_run_line() -> String {
+    let mut dirs = Vec::new();
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        dirs.push(dir.join("logs"));
+        dirs.push(dir.join("_autotest").join("logs"));
+    }
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        dirs.push(PathBuf::from(local).join("DekubiX").join("logs"));
+    }
+    let newest = dirs
+        .into_iter()
+        .filter_map(|d| std::fs::read_dir(d).ok())
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|e| {
+            let name = e.file_name();
+            let s = name.to_string_lossy();
+            (s.starts_with("play-") || s.starts_with("dekubi-x-play-")) && s.ends_with(".log")
+        })
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .max_by_key(|(m, _)| *m)
+        .map(|(_, p)| p);
+    if let Some(path) = newest
+        && let Ok(bytes) = std::fs::read(&path)
+        && let Some(line) = summarize_play_log(&String::from_utf8_lossy(&bytes))
+    {
+        return line;
+    }
+    "Last run: no play log yet (stats appear here after your first session)".to_owned()
 }
 
 /// The percentage a line of `preload`'s output tells, if it tells one: "(79 %, 84 % of
@@ -292,7 +375,7 @@ const WM_LINE: u32 = WM_APP + 1; // lparam: a Box<String> of preload's output
 const WM_DONE: u32 = WM_APP + 2; // wparam: 1 if preload ended well
 
 const MAIN_W: i32 = 520;
-const MAIN_H: i32 = 550;
+const MAIN_H: i32 = 626;
 const CARD1_RECT: RECT = RECT {
     left: 20,
     top: 76,
@@ -303,21 +386,29 @@ const CARD2_RECT: RECT = RECT {
     left: 20,
     top: 310,
     right: 500,
-    bottom: 378,
+    bottom: 404,
+};
+const CARD3_RECT: RECT = RECT {
+    left: 20,
+    top: 414,
+    right: 500,
+    bottom: 454,
 };
 
 const ID_COMBO: i32 = 101; // + 0..5
-const ID_CHECK: i32 = 111; // + 0..2
+const ID_CHECK: i32 = 111; // + 0..4
 const ID_PLAY: i32 = 131;
 const ID_PRECOMPILE: i32 = 132;
 const ID_QUIT: i32 = 133;
 const ID_LOCATE: i32 = 134;
+const ID_PAGEFILE: i32 = 136;
 
 /// The controls, kept for the window procedure (the one thread that has a window).
 #[derive(Clone, Copy)]
 struct Ui {
     combos: [HWND; 6],
-    checks: [HWND; 2],
+    checks: [HWND; 5],
+    last_run: HWND,
     status: HWND,
     bar: HWND,
     buttons: [HWND; 4],
@@ -491,7 +582,7 @@ unsafe fn paint_main(hwnd: HWND) {
 
         // Card surfaces.
         let surf = SURFACE_BRUSH.get();
-        for card in [CARD1_RECT, CARD2_RECT] {
+        for card in [CARD1_RECT, CARD2_RECT, CARD3_RECT] {
             FillRect(hdc, &card, surf);
             FrameRect(hdc, &card, border_br);
         }
@@ -513,7 +604,7 @@ unsafe fn paint_main(hwnd: HWND) {
             SelectObject(hdc, ui.font_sub);
             SetTextColor(hdc, MUTED);
             let sub = wide(&format!(
-                "v{}   •   Xbox Series X|S on Windows   •   F1 menu in game",
+                "v{}   •   Xbox Series X|S on Windows   •   F1 Settings · F5 Mod Menu",
                 env!("CARGO_PKG_VERSION")
             ));
             let mut src = RECT {
@@ -664,7 +755,8 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
         let none = [0u16];
         let mut ui = Ui {
             combos: [std::ptr::null_mut(); 6],
-            checks: [std::ptr::null_mut(); 2],
+            checks: [std::ptr::null_mut(); 5],
+            last_run: std::ptr::null_mut(),
             status: std::ptr::null_mut(),
             bar: std::ptr::null_mut(),
             buttons: [std::ptr::null_mut(); 4],
@@ -694,18 +786,21 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             ui.combos[i] = c;
         }
         let checks = [
-            ("Ray tracing", choice.rays),
-            ("Precompile shaders before playing", choice.precompile),
+            ("Ray tracing", choice.rays, 36, 0),
+            ("Precompile shaders", choice.precompile, 36, 1),
+            ("Mod Menu / Cheats (F5)", choice.cheats, 36, 2),
+            ("Native Rust recomps", choice.recomp, 264, 0),
+            ("Skip intro videos", choice.skip_intro, 264, 1),
         ];
-        for (i, (text, on)) in checks.into_iter().enumerate() {
+        for (i, (text, on, x, row)) in checks.into_iter().enumerate() {
             let c = make(
                 button.as_ptr(),
                 text,
                 BS_AUTOCHECKBOX as u32 | WS_TABSTOP,
                 ID_CHECK + i as i32,
-                36,
-                CARD2_RECT.top + 12 + 26 * i as i32,
-                448,
+                x,
+                CARD2_RECT.top + 11 + 26 * row,
+                220,
                 22,
             );
             SendMessageW(c, BM_SETCHECK, usize::from(on), 0);
@@ -713,17 +808,28 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             SetWindowTheme(c, none.as_ptr(), none.as_ptr());
             ui.checks[i] = c;
         }
+        ui.last_run = make(
+            label.as_ptr(),
+            &last_run_line(),
+            SS_LEFT,
+            0,
+            34,
+            CARD3_RECT.top + 11,
+            MAIN_W - 68,
+            20,
+        );
+        SendMessageW(ui.last_run, WM_SETFONT, font_sub as WPARAM, 1);
         ui.status = make(
             label.as_ptr(),
             &status_for_choice(choice, commit_limit_gb(), gpu_vram_bytes()),
             SS_LEFT,
             0,
             20,
-            388,
+            464,
             MAIN_W - 40,
-            40,
+            38,
         );
-        ui.bar = make(PROGRESS_CLASS, "", 0, 0, 20, 434, MAIN_W - 40, 12);
+        ui.bar = make(PROGRESS_CLASS, "", 0, 0, 20, 508, MAIN_W - 40, 12);
         SetWindowTheme(ui.bar, none.as_ptr(), none.as_ptr());
         SendMessageW(ui.bar, PBM_SETBKCOLOR, 0, SURFACE as LPARAM);
         SendMessageW(ui.bar, PBM_SETBARCOLOR, 0, EMERALD as LPARAM);
@@ -735,7 +841,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_PLAY,
             20,
-            458,
+            532,
             224,
             36,
         );
@@ -745,7 +851,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_PRECOMPILE,
             254,
-            458,
+            532,
             110,
             36,
         );
@@ -755,19 +861,29 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_MORE,
             374,
-            458,
+            532,
             126,
             36,
         );
-        // Row 2: Locate game + Quit.
+        // Row 2: Locate game + Pagefile settings + Quit.
         ui.buttons[2] = make(
             button.as_ptr(),
             "Locate game...",
             BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_LOCATE,
             20,
-            502,
-            234,
+            576,
+            154,
+            32,
+        );
+        make(
+            button.as_ptr(),
+            "Pagefile (sysdm)",
+            BS_OWNERDRAW as u32 | WS_TABSTOP,
+            ID_PAGEFILE,
+            184,
+            576,
+            152,
             32,
         );
         ui.buttons[3] = make(
@@ -775,9 +891,9 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             "Quit",
             BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_QUIT,
-            266,
-            502,
-            234,
+            346,
+            576,
+            154,
             32,
         );
         UI.set(Some(ui));
@@ -803,6 +919,9 @@ fn read_choice(ui: &Ui) -> Choice {
         combos,
         rays: check(0),
         precompile: check(1),
+        cheats: check(2),
+        recomp: check(3),
+        skip_intro: check(4),
     }
 }
 
@@ -1840,6 +1959,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 ID_PLAY => on_press(hwnd, true),
                 ID_PRECOMPILE => on_press(hwnd, false),
                 ID_LOCATE => on_locate(hwnd),
+                ID_PAGEFILE => {
+                    let _ = Command::new("control.exe")
+                        .args(["sysdm.cpl,,3"])
+                        .creation_flags(CREATE_NO_WINDOW)
+                        .spawn();
+                }
                 ID_MORE => on_more(hwnd),
                 ID_QUIT => {
                     stop_precompile();
@@ -1868,8 +1993,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         }
         WM_CTLCOLORSTATIC | WM_CTLCOLORBTN | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
             let is_status = UI.get().is_some_and(|ui| lp as HWND == ui.status);
+            let is_last_run = UI.get().is_some_and(|ui| lp as HWND == ui.last_run);
             let (fg, bg, brush) = if is_status {
                 (EMERALD, BG, BRUSH.get())
+            } else if is_last_run {
+                (MUTED, SURFACE, SURFACE_BRUSH.get())
             } else {
                 (FG, SURFACE, SURFACE_BRUSH.get())
             };
@@ -2039,5 +2167,19 @@ mod tests {
         assert_eq!(parse_progress("24000 of 30000, 12 s"), Some(80));
         assert_eq!(parse_progress("250 of 1000 in the library, 3 s"), Some(25));
         assert_eq!(parse_progress("2263 to make, 8 processes"), None);
+    }
+
+    #[test]
+    fn last_run_summary_counts_focused_play_windows() {
+        let log = "\
+00:37:01.000 INFO  [gpu] 22.0 fps | 45.4ms | focused=true | draws=2000\n\
+00:37:02.000 INFO  [gpu] 20.0 fps | 50.0ms | focused=true | draws=2100\n\
+00:37:03.000 INFO  [gpu] 14.0 fps | 71.4ms | focused=true | draws=1900\n\
+00:37:04.000 INFO  [gpu] 60.0 fps | 16.7ms | focused=true | draws=15\n\
+00:37:05.000 INFO  [gpu] 5.0 fps | 200.0ms | focused=false | draws=2000\n";
+        let s = summarize_play_log(log).unwrap();
+        assert!(s.contains("20.0 fps median"), "{s}");
+        assert!(s.contains("14.0 p10"), "{s}");
+        assert!(s.contains("33% under 15 fps"), "{s}");
     }
 }
