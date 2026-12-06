@@ -17,8 +17,9 @@ use anyhow::{Context, Result};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
 use windows_sys::Win32::Graphics::Gdi::{
-    CLEARTYPE_QUALITY, CreateFontW, CreateSolidBrush, DEFAULT_CHARSET, DeleteObject, HBRUSH, HDC,
-    SetBkColor, SetTextColor,
+    BeginPaint, CLEARTYPE_QUALITY, CreateFontW, CreateSolidBrush, DEFAULT_CHARSET, DT_CENTER,
+    DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW, EndPaint, FillRect, FrameRect, HBRUSH, HDC,
+    HFONT, PAINTSTRUCT, SelectObject, SetBkColor, SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows_sys::Win32::System::Console::{FreeConsole, GetConsoleProcessList};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -26,18 +27,24 @@ use windows_sys::Win32::UI::Controls::Dialogs::{
     GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST, OPENFILENAMEW,
 };
 use windows_sys::Win32::UI::Controls::{
-    ICC_PROGRESS_CLASS, INITCOMMONCONTROLSEX, InitCommonControlsEx, PBM_SETPOS, PROGRESS_CLASS,
+    DRAWITEMSTRUCT, ICC_PROGRESS_CLASS, INITCOMMONCONTROLSEX, InitCommonControlsEx, ODS_DISABLED,
+    ODS_FOCUS, ODS_SELECTED, PBM_SETBARCOLOR, PBM_SETBKCOLOR, PBM_SETPOS, PROGRESS_CLASS,
+    SetScrollInfo, SetWindowTheme,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AdjustWindowRect, BM_GETCHECK, BM_SETCHECK, BN_CLICKED, BS_AUTOCHECKBOX, BS_DEFPUSHBUTTON,
-    BS_PUSHBUTTON, CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, CBS_DROPDOWNLIST, CreateWindowExW,
-    DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, IDC_ARROW, IsDialogMessageW,
-    LoadCursorW, LoadIconW, MB_ICONERROR, MB_OK, MSG, MessageBoxW, PostMessageW, PostQuitMessage,
-    RegisterClassW, SW_SHOW, SendMessageW, SetWindowTextW, ShowWindow, TranslateMessage, WM_APP,
-    WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC,
-    WM_DESTROY, WM_SETFONT, WNDCLASSW, WS_CAPTION, WS_CHILD, WS_MINIMIZEBOX, WS_OVERLAPPED,
-    WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+    AdjustWindowRect, BM_GETCHECK, BM_SETCHECK, BN_CLICKED, BS_AUTOCHECKBOX, BS_OWNERDRAW,
+    CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, CBS_DROPDOWNLIST, CreateWindowExW, DefWindowProcW,
+    DestroyWindow, DispatchMessageW, GetMessageW, GetScrollInfo, GetWindowTextW, IDC_ARROW,
+    IsDialogMessageW, LoadCursorW, LoadIconW, MB_ICONERROR, MB_OK, MSG, MessageBoxW, PostMessageW,
+    PostQuitMessage, RegisterClassW, SB_LINEDOWN, SB_LINEUP, SB_PAGEDOWN, SB_PAGEUP,
+    SB_THUMBPOSITION, SB_THUMBTRACK, SB_VERT, SCROLLINFO, SIF_PAGE, SIF_POS, SIF_RANGE,
+    SIF_TRACKPOS, SPI_GETWORKAREA, SW_ERASE, SW_INVALIDATE, SW_SCROLLCHILDREN, SW_SHOW,
+    ScrollWindowEx, SendMessageW, SetWindowTextW, ShowWindow, SystemParametersInfoW,
+    TranslateMessage, WM_APP, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT,
+    WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DRAWITEM, WM_MOUSEWHEEL, WM_PAINT,
+    WM_SETFONT, WM_VSCROLL, WNDCLASSW, WS_CAPTION, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
+    WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 
 const GAME: &str = "game_scarlett_master.exe";
@@ -53,7 +60,6 @@ const K_S_RES: &str = "DEKUBI_MENU_S_RES";
 const K_FRAMEGEN: &str = "DEKUBI_MENU_FRAMEGEN";
 const K_FPS: &str = "DEKUBI_MENU_FPS";
 const K_RAYS: &str = "DEKUBI_BVH_BUILDER";
-const K_OVERLAY: &str = "DEKUBI_OVERLAY";
 const K_PRECOMPILE: &str = "DEKUBI_LAUNCHER_PRECOMPILE";
 const K_GAME: &str = "DEKUBI_LAUNCHER_GAME";
 /// Dekubi X's Dynamic FPS (`ally_loader::dynamic_fps`).
@@ -115,12 +121,11 @@ const DEFAULTS: [usize; 6] = [0, 0, 2, 0, 3, 0];
 
 // ---- The settings file (no Windows calls: tested below) ----
 
-/// What the window shows: an index into each of `TABLES`, and the three check boxes.
+/// What the window shows: an index into each of `TABLES`, and the two check boxes.
 #[derive(Clone, Debug, PartialEq)]
 struct Choice {
     combos: [usize; 6],
     rays: bool,
-    overlay: bool,
     precompile: bool,
 }
 
@@ -193,7 +198,6 @@ fn load(text: &str) -> Choice {
     Choice {
         combos,
         rays: read_value(text, K_RAYS).is_some_and(|v| v == "1"),
-        overlay: read_value(text, K_OVERLAY).is_none_or(|v| v != "0"),
         precompile: read_value(text, K_PRECOMPILE).is_none_or(|v| v != "0"),
     }
 }
@@ -216,7 +220,6 @@ fn updates(c: &Choice) -> Vec<(&'static str, String)> {
         (K_FPS, value(4).to_owned()),
         (K_DYNFPS, value(5).to_owned()),
         (K_RAYS, if c.rays { "1" } else { "" }.to_owned()),
-        (K_OVERLAY, if c.overlay { "" } else { "0" }.to_owned()),
         (
             K_PRECOMPILE,
             if c.precompile { "1" } else { "0" }.to_owned(),
@@ -274,13 +277,37 @@ fn preload_env(text: &str) -> Vec<(String, Option<String>)> {
 
 // Dekubi green emerald dark theme (#00E676 accent on #0A1410 obsidian dark).
 const BG: u32 = 0x0010_140A; // 0x00BBGGRR: #0A1410 deep obsidian emerald
+const SURFACE: u32 = 0x001A_2011; // 0x00BBGGRR: #11201A elevated card surface
+const BTN_BG: u32 = 0x0020_2714; // 0x00BBGGRR: #142720 secondary button fill
+const BTN_DOWN: u32 = 0x002E_381D; // 0x00BBGGRR: #1D382E secondary button pressed
+const BORDER: u32 = 0x002C_3A1E; // 0x00BBGGRR: #1E3A2C subtle emerald border
+const BTN_BORDER: u32 = 0x003C_4D28; // 0x00BBGGRR: #284D3C button outline
 const FG: u32 = 0x00EC_F5E6; // 0x00BBGGRR: #E6F5EC crisp emerald-tinted white
+const MUTED: u32 = 0x0096_A886; // 0x00BBGGRR: #86A896 muted emerald-gray
 const EMERALD: u32 = 0x0076_E600; // 0x00BBGGRR: #00E676 Dekubi emerald accent
+const EMERALD_DOWN: u32 = 0x0064_C800; // 0x00BBGGRR: #00C864 emerald pressed
+const EMERALD_DIM: u32 = 0x0026_3318; // 0x00BBGGRR: #183326 emerald disabled
+const DARK_INK: u32 = 0x000D_1207; // 0x00BBGGRR: #07120D text on emerald button
 const WM_LINE: u32 = WM_APP + 1; // lparam: a Box<String> of preload's output
 const WM_DONE: u32 = WM_APP + 2; // wparam: 1 if preload ended well
 
+const MAIN_W: i32 = 520;
+const MAIN_H: i32 = 550;
+const CARD1_RECT: RECT = RECT {
+    left: 20,
+    top: 76,
+    right: 500,
+    bottom: 298,
+};
+const CARD2_RECT: RECT = RECT {
+    left: 20,
+    top: 310,
+    right: 500,
+    bottom: 378,
+};
+
 const ID_COMBO: i32 = 101; // + 0..5
-const ID_CHECK: i32 = 111; // + 0..3
+const ID_CHECK: i32 = 111; // + 0..2
 const ID_PLAY: i32 = 131;
 const ID_PRECOMPILE: i32 = 132;
 const ID_QUIT: i32 = 133;
@@ -290,10 +317,14 @@ const ID_LOCATE: i32 = 134;
 #[derive(Clone, Copy)]
 struct Ui {
     combos: [HWND; 6],
-    checks: [HWND; 3],
+    checks: [HWND; 2],
     status: HWND,
     bar: HWND,
     buttons: [HWND; 4],
+    font_title: HFONT,
+    font_sub: HFONT,
+    font_body: HFONT,
+    font_bold: HFONT,
 }
 
 /// What a precompile in progress needs.
@@ -307,11 +338,195 @@ struct Run {
 thread_local! {
     static UI: Cell<Option<Ui>> = const { Cell::new(None) };
     static BRUSH: Cell<HBRUSH> = const { Cell::new(std::ptr::null_mut()) };
+    static SURFACE_BRUSH: Cell<HBRUSH> = const { Cell::new(std::ptr::null_mut()) };
     static RUN: RefCell<Run> = RefCell::new(Run::default());
 }
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// Primary monitor's usable work area (excluding taskbar).
+unsafe fn work_area() -> RECT {
+    let mut rc = RECT {
+        left: 0,
+        top: 0,
+        right: 1280,
+        bottom: 720,
+    };
+    unsafe {
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, (&raw mut rc).cast(), 0);
+    }
+    rc
+}
+
+/// Top-left position that centers a window of `(w, h)` inside the work area.
+unsafe fn centered_pos(w: i32, h: i32) -> (i32, i32) {
+    let wa = unsafe { work_area() };
+    let x = wa.left + ((wa.right - wa.left - w) / 2).max(0);
+    let y = wa.top + ((wa.bottom - wa.top - h) / 2).max(0);
+    (x, y)
+}
+
+/// Enables Windows 10/11 dark titlebar, caption color, and emerald border where supported.
+unsafe fn apply_dark_frame(hwnd: HWND) {
+    let dark: i32 = 1;
+    let caption = BG;
+    let border = BORDER;
+    unsafe {
+        // 20: DWMWA_USE_IMMERSIVE_DARK_MODE, 34: DWMWA_BORDER_COLOR, 35: DWMWA_CAPTION_COLOR.
+        DwmSetWindowAttribute(hwnd, 20, (&raw const dark).cast(), 4);
+        DwmSetWindowAttribute(hwnd, 35, (&raw const caption).cast(), 4);
+        DwmSetWindowAttribute(hwnd, 34, (&raw const border).cast(), 4);
+    }
+}
+
+/// Creates a ClearType Segoe UI font of the given pixel height and weight.
+unsafe fn make_font(height: i32, weight: i32) -> HFONT {
+    unsafe {
+        CreateFontW(
+            height,
+            0,
+            0,
+            0,
+            weight,
+            0,
+            0,
+            0,
+            u32::from(DEFAULT_CHARSET),
+            0,
+            0,
+            u32::from(CLEARTYPE_QUALITY),
+            0,
+            wide("Segoe UI").as_ptr(),
+        )
+    }
+}
+
+/// Draws a flat emerald-themed owner-drawn button (`Play`/`Save` as primary, others secondary).
+unsafe fn draw_button(dis: &DRAWITEMSTRUCT, primary: bool, font: HFONT) {
+    let pressed = dis.itemState & ODS_SELECTED != 0;
+    let disabled = dis.itemState & ODS_DISABLED != 0;
+    let focused = dis.itemState & ODS_FOCUS != 0;
+    let (fill, outline, ink) = if primary {
+        if disabled {
+            (EMERALD_DIM, BORDER, MUTED)
+        } else if pressed {
+            (EMERALD_DOWN, EMERALD, DARK_INK)
+        } else {
+            (EMERALD, EMERALD, DARK_INK)
+        }
+    } else if disabled {
+        (SURFACE, BORDER, MUTED)
+    } else if pressed {
+        (BTN_DOWN, EMERALD, FG)
+    } else if focused {
+        (BTN_BG, EMERALD, FG)
+    } else {
+        (BTN_BG, BTN_BORDER, FG)
+    };
+    unsafe {
+        let bg = CreateSolidBrush(fill);
+        let br = CreateSolidBrush(outline);
+        FillRect(dis.hDC, &dis.rcItem, bg);
+        FrameRect(dis.hDC, &dis.rcItem, br);
+        DeleteObject(bg);
+        DeleteObject(br);
+
+        let mut buf = [0u16; 64];
+        let len = GetWindowTextW(dis.hwndItem, buf.as_mut_ptr(), buf.len() as i32);
+        let old = if !font.is_null() {
+            SelectObject(dis.hDC, font)
+        } else {
+            std::ptr::null_mut()
+        };
+        SetBkMode(dis.hDC, TRANSPARENT as i32);
+        SetTextColor(dis.hDC, ink);
+        let mut rc = dis.rcItem;
+        if pressed {
+            rc.top += 1;
+            rc.bottom += 1;
+        }
+        DrawTextW(
+            dis.hDC,
+            buf.as_ptr(),
+            len,
+            &mut rc,
+            DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+        );
+        if !old.is_null() {
+            SelectObject(dis.hDC, old);
+        }
+    }
+}
+
+/// Paints the dark obsidian header and card surfaces on the main launcher window.
+unsafe fn paint_main(hwnd: HWND) {
+    let mut ps: PAINTSTRUCT = unsafe { std::mem::zeroed() };
+    let hdc = unsafe { BeginPaint(hwnd, &mut ps) };
+    if hdc.is_null() {
+        return;
+    }
+    unsafe {
+        // Emerald left accent stripe in the header.
+        let accent = CreateSolidBrush(EMERALD);
+        let stripe = RECT {
+            left: 20,
+            top: 16,
+            right: 24,
+            bottom: 54,
+        };
+        FillRect(hdc, &stripe, accent);
+        DeleteObject(accent);
+
+        // Header divider line.
+        let border_br = CreateSolidBrush(BORDER);
+        let rule = RECT {
+            left: 20,
+            top: 64,
+            right: MAIN_W - 20,
+            bottom: 65,
+        };
+        FillRect(hdc, &rule, border_br);
+
+        // Card surfaces.
+        let surf = SURFACE_BRUSH.get();
+        for card in [CARD1_RECT, CARD2_RECT] {
+            FillRect(hdc, &card, surf);
+            FrameRect(hdc, &card, border_br);
+        }
+        DeleteObject(border_br);
+
+        if let Some(ui) = UI.get() {
+            SetBkMode(hdc, TRANSPARENT as i32);
+            let old = SelectObject(hdc, ui.font_title);
+            SetTextColor(hdc, FG);
+            let title = wide("DEKUBI X");
+            let mut trc = RECT {
+                left: 34,
+                top: 13,
+                right: MAIN_W - 20,
+                bottom: 39,
+            };
+            DrawTextW(hdc, title.as_ptr(), -1, &mut trc, DT_SINGLELINE);
+
+            SelectObject(hdc, ui.font_sub);
+            SetTextColor(hdc, MUTED);
+            let sub = wide(&format!(
+                "v{}   •   Xbox Series X|S on Windows   •   F1 menu in game",
+                env!("CARGO_PKG_VERSION")
+            ));
+            let mut src = RECT {
+                left: 34,
+                top: 39,
+                right: MAIN_W - 20,
+                bottom: 57,
+            };
+            DrawTextW(hdc, sub.as_ptr(), -1, &mut src, DT_SINGLELINE);
+            SelectObject(hdc, old);
+        }
+        EndPaint(hwnd, &ps);
+    }
 }
 
 fn message(owner: HWND, text: &str) {
@@ -350,6 +565,8 @@ pub fn run() -> Result<()> {
         let instance = GetModuleHandleW(std::ptr::null());
         let brush = CreateSolidBrush(BG);
         BRUSH.set(brush);
+        let surf_brush = CreateSolidBrush(SURFACE);
+        SURFACE_BRUSH.set(surf_brush);
         let class = wide("DekubiXLauncher");
         let wc = WNDCLASSW {
             style: 0,
@@ -369,33 +586,33 @@ pub fn run() -> Result<()> {
             "registering the launcher window class"
         );
 
-        let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+        let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
         let mut frame = RECT {
             left: 0,
             top: 0,
-            right: 470,
-            bottom: 494,
+            right: MAIN_W,
+            bottom: MAIN_H,
         };
         AdjustWindowRect(&mut frame, style, 0);
+        let (win_w, win_h) = (frame.right - frame.left, frame.bottom - frame.top);
+        let (win_x, win_y) = centered_pos(win_w, win_h);
         let title = wide(&format!("Dekubi X {}", env!("CARGO_PKG_VERSION")));
         let hwnd = CreateWindowExW(
             0,
             class.as_ptr(),
             title.as_ptr(),
             style,
-            200,
-            120,
-            frame.right - frame.left,
-            frame.bottom - frame.top,
+            win_x,
+            win_y,
+            win_w,
+            win_h,
             std::ptr::null_mut(),
             std::ptr::null_mut(),
             instance,
             std::ptr::null(),
         );
         anyhow::ensure!(!hwnd.is_null(), "creating the launcher window");
-        let dark: i32 = 1;
-        // 20: DWMWA_USE_IMMERSIVE_DARK_MODE (the title bar; ignored where it is not known).
-        DwmSetWindowAttribute(hwnd, 20, (&raw const dark).cast(), 4);
+        apply_dark_frame(hwnd);
 
         let saved = settings_file()
             .and_then(|f| std::fs::read_to_string(f).ok())
@@ -419,29 +636,17 @@ pub fn run() -> Result<()> {
 unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: &Choice) {
     // SAFETY: the caller's guarantee; strings are NUL-terminated and outlive each call.
     unsafe {
-        let font = CreateFontW(
-            -16,
-            0,
-            0,
-            0,
-            400,
-            0,
-            0,
-            0,
-            u32::from(DEFAULT_CHARSET),
-            0,
-            0,
-            u32::from(CLEARTYPE_QUALITY),
-            0,
-            wide("Segoe UI").as_ptr(),
-        );
+        let font_title = make_font(-22, 600);
+        let font_sub = make_font(-13, 400);
+        let font_body = make_font(-15, 400);
+        let font_bold = make_font(-15, 600);
         let make =
             |class: *const u16, text: &str, style: u32, id: i32, x: i32, y: i32, w: i32, h: i32| {
                 let hwnd = CreateWindowExW(
                     0,
                     class,
                     wide(text).as_ptr(),
-                    WS_CHILD | WS_VISIBLE | style,
+                    WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | style,
                     x,
                     y,
                     w,
@@ -451,30 +656,37 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
                     instance,
                     std::ptr::null(),
                 );
-                SendMessageW(hwnd, WM_SETFONT, font as WPARAM, 1);
+                SendMessageW(hwnd, WM_SETFONT, font_body as WPARAM, 1);
                 hwnd
             };
         let (label, combo, button) = (wide("STATIC"), wide("COMBOBOX"), wide("BUTTON"));
+        let dark_cfd = wide("DarkMode_CFD");
+        let none = [0u16];
         let mut ui = Ui {
             combos: [std::ptr::null_mut(); 6],
-            checks: [std::ptr::null_mut(); 3],
+            checks: [std::ptr::null_mut(); 2],
             status: std::ptr::null_mut(),
             bar: std::ptr::null_mut(),
             buttons: [std::ptr::null_mut(); 4],
+            font_title,
+            font_sub,
+            font_body,
+            font_bold,
         };
         for i in 0..6 {
-            let y = 20 + 34 * i as i32;
-            make(label.as_ptr(), LABELS[i], SS_LEFT, 0, 20, y + 3, 190, 22);
+            let y = CARD1_RECT.top + 14 + 34 * i as i32;
+            make(label.as_ptr(), LABELS[i], SS_LEFT, 0, 36, y + 4, 194, 22);
             let c = make(
                 combo.as_ptr(),
                 "",
                 CBS_DROPDOWNLIST as u32 | WS_VSCROLL | WS_TABSTOP,
                 ID_COMBO + i as i32,
-                220,
+                234,
                 y,
-                230,
-                200,
+                250,
+                220,
             );
+            SetWindowTheme(c, dark_cfd.as_ptr(), std::ptr::null());
             for (_, shown) in TABLES[i] {
                 SendMessageW(c, CB_ADDSTRING, 0, wide(shown).as_ptr() as LPARAM);
             }
@@ -483,7 +695,6 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
         }
         let checks = [
             ("Ray tracing", choice.rays),
-            ("Performance overlay (F10)", choice.overlay),
             ("Precompile shaders before playing", choice.precompile),
         ];
         for (i, (text, on)) in checks.into_iter().enumerate() {
@@ -492,16 +703,14 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
                 text,
                 BS_AUTOCHECKBOX as u32 | WS_TABSTOP,
                 ID_CHECK + i as i32,
-                20,
-                234 + 28 * i as i32,
-                430,
-                24,
+                36,
+                CARD2_RECT.top + 12 + 26 * i as i32,
+                448,
+                22,
             );
             SendMessageW(c, BM_SETCHECK, usize::from(on), 0);
-            // Unthemed, so WM_CTLCOLORBTN's light text shows on the dark window
-            // (a themed checkbox draws its label in the theme's dark colour).
-            let none = [0u16];
-            windows_sys::Win32::UI::Controls::SetWindowTheme(c, none.as_ptr(), none.as_ptr());
+            // Unthemed, so WM_CTLCOLORBTN's light text shows on the dark card surface.
+            SetWindowTheme(c, none.as_ptr(), none.as_ptr());
             ui.checks[i] = c;
         }
         ui.status = make(
@@ -510,34 +719,65 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             SS_LEFT,
             0,
             20,
-            334,
-            430,
-            22,
+            388,
+            MAIN_W - 40,
+            40,
         );
-        ui.bar = make(PROGRESS_CLASS, "", 0, 0, 20, 360, 430, 18);
-        for (i, text) in ["Play", "Precompile", "Locate game...", "Quit"]
-            .into_iter()
-            .enumerate()
-        {
-            ui.buttons[i] = make(
-                button.as_ptr(),
-                text,
-                BS_PUSHBUTTON as u32 | WS_TABSTOP,
-                [ID_PLAY, ID_PRECOMPILE, ID_LOCATE, ID_QUIT][i],
-                20 + 110 * i as i32,
-                400,
-                102,
-                32,
-            );
-        }
+        ui.bar = make(PROGRESS_CLASS, "", 0, 0, 20, 434, MAIN_W - 40, 12);
+        SetWindowTheme(ui.bar, none.as_ptr(), none.as_ptr());
+        SendMessageW(ui.bar, PBM_SETBKCOLOR, 0, SURFACE as LPARAM);
+        SendMessageW(ui.bar, PBM_SETBARCOLOR, 0, EMERALD as LPARAM);
+
+        // Row 1: Primary Play button + Precompile + More settings.
+        ui.buttons[0] = make(
+            button.as_ptr(),
+            "Play",
+            BS_OWNERDRAW as u32 | WS_TABSTOP,
+            ID_PLAY,
+            20,
+            458,
+            224,
+            36,
+        );
+        ui.buttons[1] = make(
+            button.as_ptr(),
+            "Precompile",
+            BS_OWNERDRAW as u32 | WS_TABSTOP,
+            ID_PRECOMPILE,
+            254,
+            458,
+            110,
+            36,
+        );
         make(
             button.as_ptr(),
             "More settings...",
-            BS_PUSHBUTTON as u32 | WS_TABSTOP,
+            BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_MORE,
+            374,
+            458,
+            126,
+            36,
+        );
+        // Row 2: Locate game + Quit.
+        ui.buttons[2] = make(
+            button.as_ptr(),
+            "Locate game...",
+            BS_OWNERDRAW as u32 | WS_TABSTOP,
+            ID_LOCATE,
             20,
-            442,
-            430,
+            502,
+            234,
+            32,
+        );
+        ui.buttons[3] = make(
+            button.as_ptr(),
+            "Quit",
+            BS_OWNERDRAW as u32 | WS_TABSTOP,
+            ID_QUIT,
+            266,
+            502,
+            234,
             32,
         );
         UI.set(Some(ui));
@@ -562,8 +802,7 @@ fn read_choice(ui: &Ui) -> Choice {
     Choice {
         combos,
         rays: check(0),
-        overlay: check(1),
-        precompile: check(2),
+        precompile: check(1),
     }
 }
 
@@ -1047,18 +1286,23 @@ const ID_MORE_BINDS: i32 = 192;
 const ID_MORE_COMBO: i32 = 200; // + the row
 const CBN_SELCHANGE: u32 = 1;
 const CBN_SETFOCUS: u32 = 3;
-const ROW_H: i32 = 30;
-const COL_W: i32 = 530;
+const ROW_H: i32 = 32;
+const COL_W: i32 = 460;
 
 /// The second window's rows and controls.
 struct More {
     hwnd: HWND,
     owner: HWND,
-    font: *mut std::ffi::c_void,
+    pane: HWND,
+    font: HFONT,
+    font_bold: HFONT,
     items: Vec<ally_gpu::LauncherItem>,
     start: Vec<usize>,
     combos: Vec<HWND>,
     about: HWND,
+    scroll_y: i32,
+    scroll_max: i32,
+    pane_h: i32,
 }
 
 thread_local! {
@@ -1067,6 +1311,44 @@ thread_local! {
 
 fn more_window() -> Option<HWND> {
     MORE.with_borrow(|m| m.as_ref().map(|m| m.hwnd))
+}
+
+/// Scrolls the `More` settings child pane to `next_y` (clamped to `[0, scroll_max]`).
+fn scroll_more_to(next_y: i32) {
+    MORE.with_borrow_mut(|slot| {
+        let Some(m) = slot.as_mut() else {
+            return;
+        };
+        let target = next_y.clamp(0, m.scroll_max);
+        let delta = m.scroll_y - target;
+        if delta == 0 {
+            return;
+        }
+        m.scroll_y = target;
+        let si = SCROLLINFO {
+            cbSize: size_of::<SCROLLINFO>() as u32,
+            fMask: SIF_POS,
+            nMin: 0,
+            nMax: 0,
+            nPage: 0,
+            nPos: target,
+            nTrackPos: 0,
+        };
+        // SAFETY: `m.pane` is this thread's child viewport window.
+        unsafe {
+            SetScrollInfo(m.pane, SB_VERT, &si, 1);
+            ScrollWindowEx(
+                m.pane,
+                0,
+                delta,
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                SW_SCROLLCHILDREN | SW_INVALIDATE | SW_ERASE,
+            );
+        }
+    });
 }
 
 /// Opens the second window over `owner`, which waits (disabled) until it closes.
@@ -1083,11 +1365,20 @@ fn on_more(owner: HWND) {
         .map(|i| start_index(i.var, i.values, read_value(&text, i.var).as_deref()))
         .collect();
     let rows = items.len().div_ceil(2) as i32;
-    let width = 20 + 2 * COL_W;
-    let height = 20 + rows * ROW_H + 10 + 70 + 14 + 32 + 20;
+    let content_h = 16 + rows * ROW_H + 12;
     // SAFETY: plain Win32 window set-up on this thread; strings are NUL-terminated and
-    // outlive each call, and the window procedure is `more_proc` below.
+    // outlive each call, and the window procedures are `more_proc` / `more_pane_proc` below.
     unsafe {
+        let wa = work_area();
+        let max_client_h = (wa.bottom - wa.top - 100).clamp(360, 680);
+        let footer_h = 16 + 56 + 14 + 36 + 18;
+        let pane_h = content_h.min(max_client_h - footer_h).max(200);
+        let needs_scroll = content_h > pane_h;
+        let scroll_w = if needs_scroll { 22 } else { 0 };
+        let pane_w = 20 + 2 * COL_W + scroll_w;
+        let width = pane_w + 20;
+        let height = 16 + pane_h + footer_h;
+
         let instance = GetModuleHandleW(std::ptr::null());
         let class = wide("DekubiXMore");
         let wc = WNDCLASSW {
@@ -1102,9 +1393,24 @@ fn on_more(owner: HWND) {
             lpszMenuName: std::ptr::null(),
             lpszClassName: class.as_ptr(),
         };
-        // Registered once; a second try only says it is there.
         RegisterClassW(&wc);
-        let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
+
+        let pane_class = wide("DekubiXMorePane");
+        let pwc = WNDCLASSW {
+            style: 0,
+            lpfnWndProc: Some(more_pane_proc),
+            cbClsExtra: 0,
+            cbWndExtra: 0,
+            hInstance: instance,
+            hIcon: std::ptr::null_mut(),
+            hCursor: LoadCursorW(std::ptr::null_mut(), IDC_ARROW),
+            hbrBackground: SURFACE_BRUSH.get(),
+            lpszMenuName: std::ptr::null(),
+            lpszClassName: pane_class.as_ptr(),
+        };
+        RegisterClassW(&pwc);
+
+        let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN;
         let mut frame = RECT {
             left: 0,
             top: 0,
@@ -1112,15 +1418,17 @@ fn on_more(owner: HWND) {
             bottom: height,
         };
         AdjustWindowRect(&mut frame, style, 0);
+        let (win_w, win_h) = (frame.right - frame.left, frame.bottom - frame.top);
+        let (win_x, win_y) = centered_pos(win_w, win_h);
         let hwnd = CreateWindowExW(
             0,
             class.as_ptr(),
-            wide("Dekubi X: more settings").as_ptr(),
+            wide("Dekubi X — More Settings").as_ptr(),
             style,
-            100,
-            20,
-            frame.right - frame.left,
-            frame.bottom - frame.top,
+            win_x,
+            win_y,
+            win_w,
+            win_h,
             owner,
             std::ptr::null_mut(),
             instance,
@@ -1129,67 +1437,94 @@ fn on_more(owner: HWND) {
         if hwnd.is_null() {
             return message(owner, "The settings window did not open.");
         }
-        let dark: i32 = 1;
-        DwmSetWindowAttribute(hwnd, 20, (&raw const dark).cast(), 4);
-        let font = CreateFontW(
-            -15,
+        apply_dark_frame(hwnd);
+
+        let font = make_font(-14, 400);
+        let font_bold = make_font(-14, 600);
+        let dark_cfd = wide("DarkMode_CFD");
+        let dark_exp = wide("DarkMode_Explorer");
+
+        let pane = CreateWindowExW(
             0,
-            0,
-            0,
-            400,
-            0,
-            0,
-            0,
-            u32::from(DEFAULT_CHARSET),
-            0,
-            0,
-            u32::from(CLEARTYPE_QUALITY),
-            0,
-            wide("Segoe UI").as_ptr(),
+            pane_class.as_ptr(),
+            wide("").as_ptr(),
+            WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | if needs_scroll { WS_VSCROLL } else { 0 },
+            10,
+            16,
+            pane_w,
+            pane_h,
+            hwnd,
+            std::ptr::null_mut(),
+            instance,
+            std::ptr::null(),
         );
-        let make =
-            |class: &str, text: &str, style: u32, id: i32, x: i32, y: i32, w: i32, h: i32| {
-                let c = CreateWindowExW(
-                    0,
-                    wide(class).as_ptr(),
-                    wide(text).as_ptr(),
-                    WS_CHILD | WS_VISIBLE | style,
-                    x,
-                    y,
-                    w,
-                    h,
-                    hwnd,
-                    id as usize as *mut _,
-                    instance,
-                    std::ptr::null(),
-                );
-                SendMessageW(c, WM_SETFONT, font as WPARAM, 1);
-                c
+        if needs_scroll {
+            SetWindowTheme(pane, dark_exp.as_ptr(), std::ptr::null());
+            let si = SCROLLINFO {
+                cbSize: size_of::<SCROLLINFO>() as u32,
+                fMask: SIF_RANGE | SIF_PAGE | SIF_POS,
+                nMin: 0,
+                nMax: content_h - 1,
+                nPage: pane_h as u32,
+                nPos: 0,
+                nTrackPos: 0,
             };
+            SetScrollInfo(pane, SB_VERT, &si, 1);
+        }
+
+        let make_in = |parent: HWND,
+                       class: &str,
+                       text: &str,
+                       style: u32,
+                       id: i32,
+                       x: i32,
+                       y: i32,
+                       w: i32,
+                       h: i32| {
+            let c = CreateWindowExW(
+                0,
+                wide(class).as_ptr(),
+                wide(text).as_ptr(),
+                WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | style,
+                x,
+                y,
+                w,
+                h,
+                parent,
+                id as usize as *mut _,
+                instance,
+                std::ptr::null(),
+            );
+            SendMessageW(c, WM_SETFONT, font as WPARAM, 1);
+            c
+        };
         let mut combos = Vec::new();
         for (i, item) in items.iter().enumerate() {
             let (col, row) = (i as i32 / rows, i as i32 % rows);
-            let (x, y) = (20 + COL_W * col, 20 + ROW_H * row);
-            make(
+            let (x, y) = (16 + COL_W * col, 14 + ROW_H * row);
+            make_in(
+                pane,
                 "STATIC",
                 &sentence(item.label),
                 SS_LEFT,
                 0,
                 x,
-                y + 3,
-                270,
+                y + 4,
+                228,
                 22,
             );
-            let c = make(
+            let c = make_in(
+                pane,
                 "COMBOBOX",
                 "",
                 CBS_DROPDOWNLIST as u32 | WS_VSCROLL | WS_TABSTOP,
                 ID_MORE_COMBO + i as i32,
-                x + 275,
+                x + 232,
                 y,
-                225,
-                280,
+                206,
+                260,
             );
+            SetWindowTheme(c, dark_cfd.as_ptr(), std::ptr::null());
             for (_, shown) in item.values {
                 SendMessageW(
                     c,
@@ -1201,8 +1536,9 @@ fn on_more(owner: HWND) {
             SendMessageW(c, CB_SETCURSEL, start[i], 0);
             combos.push(c);
         }
-        let below = 20 + rows * ROW_H + 10;
-        let about = make(
+        let below = 16 + pane_h + 14;
+        let about = make_in(
+            hwnd,
             "STATIC",
             "Pick a setting to see what it does. Changes apply at the next start.",
             SS_LEFT,
@@ -1210,47 +1546,55 @@ fn on_more(owner: HWND) {
             20,
             below,
             width - 40,
-            70,
+            56,
         );
-        let y = below + 70 + 14;
-        make(
+        let y = below + 56 + 12;
+        make_in(
+            hwnd,
             "BUTTON",
             "Key bindings (Notepad)...",
-            BS_PUSHBUTTON as u32 | WS_TABSTOP,
+            BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_MORE_BINDS,
             20,
             y,
-            200,
-            32,
+            210,
+            34,
         );
-        make(
+        make_in(
+            hwnd,
             "BUTTON",
             "Save",
-            BS_DEFPUSHBUTTON as u32 | WS_TABSTOP,
+            BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_MORE_SAVE,
-            width - 230,
+            width - 240,
             y,
-            100,
-            32,
+            105,
+            34,
         );
-        make(
+        make_in(
+            hwnd,
             "BUTTON",
             "Cancel",
-            BS_PUSHBUTTON as u32 | WS_TABSTOP,
+            BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_MORE_CANCEL,
-            width - 120,
+            width - 125,
             y,
-            100,
-            32,
+            105,
+            34,
         );
         MORE.set(Some(More {
             hwnd,
             owner,
+            pane,
             font,
+            font_bold,
             items,
             start,
             combos,
             about,
+            scroll_y: 0,
+            scroll_max: (content_h - pane_h).max(0),
+            pane_h,
         }));
         EnableWindow(owner, 0);
         ShowWindow(hwnd, SW_SHOW);
@@ -1338,6 +1682,65 @@ fn show_about(row: usize) {
     });
 }
 
+unsafe extern "system" fn more_pane_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    match msg {
+        WM_COMMAND => {
+            let (id, code) = ((wp & 0xffff) as i32, (wp >> 16) as u32);
+            if id >= ID_MORE_COMBO && (code == CBN_SELCHANGE || code == CBN_SETFOCUS) {
+                show_about((id - ID_MORE_COMBO) as usize);
+            }
+            0
+        }
+        WM_VSCROLL => {
+            let (cur, page) = MORE.with_borrow(|m| {
+                m.as_ref()
+                    .map_or((0, 200), |m| (m.scroll_y, (m.pane_h - ROW_H).max(ROW_H)))
+            });
+            let code = (wp & 0xffff) as i32;
+            let next = match code {
+                SB_LINEUP => cur - ROW_H,
+                SB_LINEDOWN => cur + ROW_H,
+                SB_PAGEUP => cur - page,
+                SB_PAGEDOWN => cur + page,
+                SB_THUMBTRACK | SB_THUMBPOSITION => {
+                    let mut si = SCROLLINFO {
+                        cbSize: size_of::<SCROLLINFO>() as u32,
+                        fMask: SIF_TRACKPOS,
+                        nMin: 0,
+                        nMax: 0,
+                        nPage: 0,
+                        nPos: 0,
+                        nTrackPos: 0,
+                    };
+                    // SAFETY: `hwnd` is this pane's window handle.
+                    unsafe { GetScrollInfo(hwnd, SB_VERT, &mut si) };
+                    si.nTrackPos
+                }
+                _ => cur,
+            };
+            scroll_more_to(next);
+            0
+        }
+        WM_MOUSEWHEEL => {
+            let wheel = ((wp >> 16) as u16) as i16;
+            let cur = MORE.with_borrow(|m| m.as_ref().map_or(0, |m| m.scroll_y));
+            let steps = i32::from(wheel) / 120;
+            scroll_more_to(cur - steps * ROW_H * 2);
+            0
+        }
+        WM_CTLCOLORSTATIC | WM_CTLCOLORBTN | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
+            // SAFETY: `wp` is the control's device context.
+            unsafe {
+                SetTextColor(wp as HDC, FG);
+                SetBkColor(wp as HDC, SURFACE);
+            }
+            SURFACE_BRUSH.get() as LRESULT
+        }
+        // SAFETY: the default handling of the same message.
+        _ => unsafe { DefWindowProcW(hwnd, msg, wp, lp) },
+    }
+}
+
 unsafe extern "system" fn more_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_COMMAND => {
@@ -1353,10 +1756,31 @@ unsafe extern "system" fn more_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             }
             0
         }
+        WM_MOUSEWHEEL => {
+            let wheel = ((wp >> 16) as u16) as i16;
+            let cur = MORE.with_borrow(|m| m.as_ref().map_or(0, |m| m.scroll_y));
+            let steps = i32::from(wheel) / 120;
+            scroll_more_to(cur - steps * ROW_H * 2);
+            0
+        }
+        WM_DRAWITEM => {
+            // SAFETY: `lp` points to a valid `DRAWITEMSTRUCT` during `WM_DRAWITEM`.
+            let dis = unsafe { &*(lp as *const DRAWITEMSTRUCT) };
+            let primary = dis.CtlID as i32 == ID_MORE_SAVE;
+            let font = MORE.with_borrow(|m| {
+                m.as_ref().map_or(std::ptr::null_mut(), |m| {
+                    if primary { m.font_bold } else { m.font }
+                })
+            });
+            // SAFETY: `dis` is valid for this message.
+            unsafe { draw_button(dis, primary, font) };
+            1
+        }
         WM_CTLCOLORSTATIC | WM_CTLCOLORBTN | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
+            let is_about = MORE.with_borrow(|m| m.as_ref().is_some_and(|m| lp as HWND == m.about));
             // SAFETY: `wp` is the control's device context.
             unsafe {
-                SetTextColor(wp as HDC, FG);
+                SetTextColor(wp as HDC, if is_about { EMERALD } else { FG });
                 SetBkColor(wp as HDC, BG);
             }
             BRUSH.get() as LRESULT
@@ -1367,8 +1791,11 @@ unsafe extern "system" fn more_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         }
         WM_DESTROY => {
             if let Some(m) = MORE.take() {
-                // SAFETY: the font this window made, no longer used.
-                unsafe { DeleteObject(m.font) };
+                // SAFETY: the fonts this window made, no longer used.
+                unsafe {
+                    DeleteObject(m.font);
+                    DeleteObject(m.font_bold);
+                }
             }
             0
         }
@@ -1379,6 +1806,22 @@ unsafe extern "system" fn more_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
+        WM_PAINT => {
+            // SAFETY: `hwnd` is the main launcher window.
+            unsafe { paint_main(hwnd) };
+            0
+        }
+        WM_DRAWITEM => {
+            // SAFETY: `lp` points to a valid `DRAWITEMSTRUCT` during `WM_DRAWITEM`.
+            let dis = unsafe { &*(lp as *const DRAWITEMSTRUCT) };
+            let primary = dis.CtlID as i32 == ID_PLAY;
+            let font = UI.get().map_or(std::ptr::null_mut(), |ui| {
+                if primary { ui.font_bold } else { ui.font_body }
+            });
+            // SAFETY: `dis` is valid for this message.
+            unsafe { draw_button(dis, primary, font) };
+            1
+        }
         WM_COMMAND if (wp >> 16) as u32 == CBN_SELCHANGE => {
             if (wp & 0xffff) as i32 == ID_COMBO + 3
                 && RUN.with_borrow(|r| r.child.is_none())
@@ -1425,12 +1868,17 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         }
         WM_CTLCOLORSTATIC | WM_CTLCOLORBTN | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
             let is_status = UI.get().is_some_and(|ui| lp as HWND == ui.status);
+            let (fg, bg, brush) = if is_status {
+                (EMERALD, BG, BRUSH.get())
+            } else {
+                (FG, SURFACE, SURFACE_BRUSH.get())
+            };
             // SAFETY: `wp` is the control's device context.
             unsafe {
-                SetTextColor(wp as HDC, if is_status { EMERALD } else { FG });
-                SetBkColor(wp as HDC, BG);
+                SetTextColor(wp as HDC, fg);
+                SetBkColor(wp as HDC, bg);
             }
-            BRUSH.get() as LRESULT
+            brush as LRESULT
         }
         WM_CLOSE => {
             stop_precompile();
@@ -1439,6 +1887,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             0
         }
         WM_DESTROY => {
+            if let Some(ui) = UI.take() {
+                // SAFETY: the fonts this window made, no longer used.
+                unsafe {
+                    DeleteObject(ui.font_title);
+                    DeleteObject(ui.font_sub);
+                    DeleteObject(ui.font_body);
+                    DeleteObject(ui.font_bold);
+                }
+            }
             // SAFETY: ends this thread's message loop.
             unsafe { PostQuitMessage(0) };
             0
@@ -1455,19 +1912,19 @@ mod tests {
     #[test]
     fn reads_the_last_value_and_the_menus_spellings() {
         let text = "# saved by the F1 menu\r\nDEKUBI_MENU_DLSS=quality\r\nDEKUBI_MENU_DLSS=performance\r\n\
-                    DEKUBI_MENU_FRAMEGEN=3\r\nDEKUBI_MENU_FPS=60\r\nDEKUBI_BVH_BUILDER=1\r\nDEKUBI_OVERLAY=0\r\n";
+                    DEKUBI_MENU_FRAMEGEN=3\r\nDEKUBI_MENU_FPS=60\r\nDEKUBI_BVH_BUILDER=1\r\n";
         let c = load(text);
         assert_eq!(DLSS[c.combos[2]].0, "performance");
         assert_eq!(FRAMEGEN[c.combos[3]].0, "3");
         assert_eq!(FPS[c.combos[4]].0, "60");
-        assert!(c.rays && !c.overlay && c.precompile);
+        assert!(c.rays && c.precompile);
         // Nothing saved: play's defaults.
         let d = load("");
         assert_eq!(
             (DLSS[d.combos[2]].0, FPS[d.combos[4]].0),
             ("quality", "1000")
         );
-        assert!(!d.rays && d.overlay);
+        assert!(!d.rays && d.precompile);
     }
 
     #[test]
@@ -1478,18 +1935,17 @@ mod tests {
             &[
                 ("DEKUBI_MENU_FPS", "120".into()),
                 ("DEKUBI_BVH_BUILDER", String::new()),
-                ("DEKUBI_OVERLAY", "0".into()),
+                ("DEKUBI_LAUNCHER_PRECOMPILE", "0".into()),
             ],
         );
         assert_eq!(
             out,
-            "# note\r\nDEKUBI_MENU_FPS=120\r\nDEKUBI_AMBIENT=0.8\r\nDEKUBI_BVH_BUILDER=\r\nDEKUBI_OVERLAY=0\r\n"
+            "# note\r\nDEKUBI_MENU_FPS=120\r\nDEKUBI_AMBIENT=0.8\r\nDEKUBI_BVH_BUILDER=\r\nDEKUBI_LAUNCHER_PRECOMPILE=0\r\n"
         );
         // What the window writes, it reads back.
         let mut c = load("");
         c.combos = [1, 2, 4, 2, 1, 1];
         c.rays = true;
-        c.overlay = false;
         c.precompile = false;
         assert_eq!(load(&merge(&out, &updates(&c))), c);
         assert_eq!(

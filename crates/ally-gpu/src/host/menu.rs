@@ -177,10 +177,10 @@ pub fn launcher_items() -> Vec<LauncherItem> {
         .collect()
 }
 
-/// F1 opens the menu in game only with `DEKUBI_F1_MENU=1`; the launcher sets the rest.
+/// F1 opens the menu in game by default; `DEKUBI_F1_MENU=0` disables it.
 fn f1_menu() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("DEKUBI_F1_MENU").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("DEKUBI_F1_MENU").is_none_or(|v| v != "0"))
 }
 
 fn adapters() -> &'static [(&'static str, &'static str)] {

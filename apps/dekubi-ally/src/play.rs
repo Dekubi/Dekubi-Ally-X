@@ -213,7 +213,7 @@ const KEPT: &[&str] = &[
     "DEKUBI_MENU_MOUSE",
     "DEKUBI_VEHICLE_AUTO_CENTER",
     "DEKUBI_PROMPTS",
-    // 1 brings the F1 settings menu back in game (the launcher sets the rest).
+    // 0 disables the in-game F1 settings menu (on by default).
     "DEKUBI_F1_MENU",
 ];
 

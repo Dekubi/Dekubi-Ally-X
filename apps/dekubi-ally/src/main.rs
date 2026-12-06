@@ -725,7 +725,7 @@ fn main() -> Result<()> {
             if let Ok(cfg) = ally_core::Config::load() {
                 scskiller::run_on_launch(&cfg.cache_dir);
             }
-            // Dekubi X's overlay (F10, DEKUBI_OVERLAY=0: off) and logs\last-summary.txt.
+            // Dekubi X's run summary (logs\last-summary.txt).
             monitor::start(
                 &ready.exe,
                 std::env::var_os("DEKUBI_LOG_FILE").and_then(|f| {
