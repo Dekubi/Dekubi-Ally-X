@@ -337,6 +337,8 @@
         "setting.reflection_quality.label": "反射品质",
         "setting.reflex.about": "驱动尽量延迟每帧游戏逻辑以降低手柄延迟；增强模式还会锁定显卡高频。仅限 NVIDIA 显卡。",
         "setting.reflex.label": "NVIDIA Reflex",
+        "setting.antilag2.about": "驱动尽量延迟每帧游戏逻辑以降低手柄延迟；帧生成运行时自动关闭。仅限 AMD 显卡。",
+        "setting.antilag2.label": "AMD Anti-Lag 2",
         "setting.resolution.about": "游戏渲染输出尺寸：包含窗口、后台缓冲区及按输出缩放的渲染目标。",
         "setting.resolution.label": "分辨率",
         "setting.rt_directional_shadows.about": "太阳光线追踪阴影。",

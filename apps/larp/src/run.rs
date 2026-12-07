@@ -830,6 +830,35 @@ mod prompt_style_tests {
     }
 }
 
+/// NVIDIA's shader heap for this program (`crate::nvprofile`, ported from
+/// CNF-Larp's automatic profile): read for the running exe's own name, and
+/// when the driver is at its 512 MiB default, set to 1024 MiB once, which
+/// succeeds only with Administrator rights (else logged; `larp nv-profile
+/// --mb 1024` from an Administrator prompt does it).
+#[cfg(windows)]
+fn auto_shader_heap() -> Option<Option<u32>> {
+    let own = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()));
+    let exe = own.clone().unwrap_or_else(|| "larp.exe".to_owned());
+    let heap = crate::nvprofile::query_heap_mb(&exe);
+    if heap != Some(None) {
+        return heap;
+    }
+    match crate::nvprofile::install(1024, &crate::nvprofile::exe_names(own.as_deref(), &[])) {
+        Ok(()) => {
+            tracing::info!(
+                "nvprofile: NVIDIA shader heap set to 1024 MiB for {exe}; takes effect at the next start"
+            );
+            Some(Some(1024))
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "nvprofile: NVIDIA shader heap still at 512 MiB (needs Administrator: larp nv-profile --mb 1024)");
+            heap
+        }
+    }
+}
+
 /// The start options chosen in the settings menu (its own file beside the
 /// title's settings file, `larp_hle::settings`): each variable the
 /// environment does not set is set from it, each budget the command line
@@ -841,7 +870,7 @@ pub fn menu_choices(
     card: Option<u64>,
 ) -> (Option<u64>, Option<u64>) {
     #[cfg(windows)]
-    larp_hle::settings::shader_heap_is(crate::nvprofile::query_heap_mb("larp.exe"));
+    larp_hle::settings::shader_heap_is(auto_shader_heap());
     let Ok(cfg) = larp_core::Config::load() else {
         return (stream, card);
     };

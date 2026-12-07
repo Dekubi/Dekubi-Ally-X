@@ -336,6 +336,8 @@
         "setting.reflection_quality.label": "反射品質",
         "setting.reflex.about": "驅動程式盡量延遲每幀遊戲邏輯以降低控制器延遲；增強模式還會鎖定顯示卡高頻。僅限 NVIDIA 顯示卡。",
         "setting.reflex.label": "NVIDIA Reflex",
+        "setting.antilag2.about": "驅動程式盡量延遲每幀遊戲邏輯以降低控制器延遲；幀生成執行時自動關閉。僅限 AMD 顯示卡。",
+        "setting.antilag2.label": "AMD Anti-Lag 2",
         "setting.resolution.about": "遊戲算圖輸出尺寸：包含視窗、後台緩衝區及依輸出縮放的算圖目標。",
         "setting.resolution.label": "解析度",
         "setting.rt_directional_shadows.about": "太陽光線追蹤陰影。",

@@ -149,6 +149,14 @@ fn session(t: u32) -> u32 {
 /// AMD's (one added to each), and whether Streamline presents the generated frames (our presents
 /// then count only the title's).
 pub(super) fn generation() -> (u32, &'static str, bool, bool) {
+    // Intel's XeSS swap chain (`crate::xefg`) shows its generated frames itself, as Streamline does.
+    if let Some((_, shown)) = crate::xefg::status() {
+        return if shown > 1 {
+            (shown, "XeSS", false, true)
+        } else {
+            (0, "", false, true)
+        };
+    }
     if crate::slfg::live() {
         let n = crate::slfg::shown_per_frame();
         return if n > 1 {

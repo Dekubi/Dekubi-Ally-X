@@ -334,6 +334,8 @@
         "setting.reflection_quality.label": "Yansıma kalitesi",
         "setting.reflex.about": "Daha düşük giriş gecikmesi için oyun adımını en geç başlatır. Boost en yüksek saat hızını korur (NVIDIA).",
         "setting.reflex.label": "NVIDIA Reflex",
+        "setting.antilag2.about": "Daha düşük giriş gecikmesi için oyun adımını en geç başlatır. Kare oluşturma çalışırken kendiliğinden kapanır (AMD).",
+        "setting.antilag2.label": "AMD Anti-Lag 2",
         "setting.resolution.about": "Oyunun çıktı boyutu: pencere, arka tamponlar ve çıktıya göre ölçeklenen hedefler.",
         "setting.resolution.label": "Çözünürlük",
         "setting.rt_directional_shadows.about": "Işın izlemeli güneş gölgeleri.",

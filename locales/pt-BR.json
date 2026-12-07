@@ -333,6 +333,8 @@
         "setting.reflection_quality.label": "Qualidade de reflexos",
         "setting.reflex.about": "Inicia a lógica de cada quadro o mais tarde possível para reduzir a latência de entrada. O Boost mantém o clock máximo (NVIDIA).",
         "setting.reflex.label": "NVIDIA Reflex",
+        "setting.antilag2.about": "Inicia a lógica de cada quadro o mais tarde possível para reduzir a latência de entrada. Desliga sozinho enquanto a geração de quadros roda (AMD).",
+        "setting.antilag2.label": "AMD Anti-Lag 2",
         "setting.resolution.about": "Tamanho de saída do jogo: janela, back buffers e alvos dimensionados a partir dela.",
         "setting.resolution.label": "Resolução",
         "setting.rt_directional_shadows.about": "Sombras do sol por ray tracing.",

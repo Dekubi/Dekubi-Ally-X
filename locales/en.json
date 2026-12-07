@@ -334,6 +334,8 @@
         "setting.reflection_quality.label": "Reflection quality",
         "setting.reflex.about": "The driver starts each frame's game tick as late as the card can take the frame, so what the pad does shows sooner. Boost also holds the card at its highest clock. NVIDIA cards.",
         "setting.reflex.label": "NVIDIA Reflex",
+        "setting.antilag2.about": "The driver starts each frame's game tick as late as the card can take the frame, so what the pad does shows sooner. AMD cards. Off by itself while frame generation runs.",
+        "setting.antilag2.label": "AMD Anti-Lag 2",
         "setting.resolution.about": "Output size the title renders at: its window, its back buffers and the targets sized from the output (the render size is a part of it).",
         "setting.resolution.label": "Resolution",
         "setting.rt_directional_shadows.about": "Ray-traced shadows of the sun.",

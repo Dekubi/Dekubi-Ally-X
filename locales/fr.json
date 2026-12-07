@@ -337,6 +337,8 @@
         "setting.reflection_quality.label": "Qualité reflets",
         "setting.reflex.about": "Démarre la logique de jeu au plus tard pour réduire la latence. Boost maintient l'horloge max (NVIDIA).",
         "setting.reflex.label": "NVIDIA Reflex",
+        "setting.antilag2.about": "Démarre la logique de jeu au plus tard pour réduire la latence. Désactivé pendant la génération d'images (AMD).",
+        "setting.antilag2.label": "AMD Anti-Lag 2",
         "setting.resolution.about": "Taille de sortie du titre : fenêtre, tampons arrière et cibles associées.",
         "setting.resolution.label": "Résolution",
         "setting.rt_directional_shadows.about": "Ombres solaires en ray tracing.",

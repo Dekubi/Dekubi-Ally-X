@@ -331,6 +331,8 @@
     "setting.reflection_quality.label": "Качество отражений",
     "setting.reflex.about": "Драйвер начинает тик кадра максимально поздно, снижая задержку ввода. Boost дополнительно держит максимальные частоты GPU. Только NVIDIA.",
     "setting.reflex.label": "NVIDIA Reflex",
+    "setting.antilag2.about": "The driver starts each frame's game tick as late as the card can take the frame, so what the pad does shows sooner. AMD cards. Off by itself while frame generation runs.",
+    "setting.antilag2.label": "AMD Anti-Lag 2",
     "setting.resolution.about": "Выходное разрешение: размер окна, буферов вывода и рендер-таргетов (размер рендера считается от него).",
     "setting.resolution.label": "Разрешение",
     "setting.rt_directional_shadows.about": "Трассированные тени от солнца.",

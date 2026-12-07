@@ -333,6 +333,8 @@
         "setting.reflection_quality.label": "Jakość odbić",
         "setting.reflex.about": "Sterownik rozpoczyna obliczenia gry dla każdej klatki tak późno, jak karta zdąży ją przyjąć, więc efekt sterowania widać szybciej. Boost dodatkowo utrzymuje kartę na najwyższym taktowaniu. Karty NVIDIA.",
         "setting.reflex.label": "NVIDIA Reflex",
+        "setting.antilag2.about": "Opóźnia logikę klatki dla mniejszego opóźnienia wejścia. Wyłączone podczas generowania klatek (AMD).",
+        "setting.antilag2.label": "AMD Anti-Lag 2",
         "setting.resolution.about": "Rozmiar wyjściowy, w jakim renderuje gra: jej okno, bufory tylne i cele renderowania dopasowane do wyjścia (rozmiar renderowania jest jego częścią).",
         "setting.resolution.label": "Rozdzielczość",
         "setting.rt_directional_shadows.about": "Cienie słońca z ray tracingiem.",

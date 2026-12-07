@@ -135,6 +135,7 @@ pub mod wcdemand;
 pub mod wcheap;
 #[cfg(feature = "diagnostics")]
 mod writers;
+mod xefg;
 
 pub use host::{
     alt_enter, on_alt_enter, on_every_report, on_failure, on_frame_thread, on_report,

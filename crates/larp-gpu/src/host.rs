@@ -16437,6 +16437,23 @@ impl Host {
                 unread.extend(from);
             }
             crate::barriers::record_textures(list, &read);
+            // XeSS frame generation: the frame's inputs, with the picture before the interface planes as the HUD-less
+            // one (same size as the back buffer only when copied whole; else generation pauses for the frame).
+            if whole {
+                crate::xefg::tag(
+                    list,
+                    texture,
+                    D3D12_RESOURCE_STATE_COPY_SOURCE,
+                    [width, height],
+                );
+            } else {
+                crate::xefg::tag(
+                    list,
+                    texture,
+                    D3D12_RESOURCE_STATES(0x40 | 0x80),
+                    [own.0, own.1],
+                );
+            }
             // The picture: the first plane, then the others over it. With
             // planes drawn, a saved frame is read from the picture.
             let drawn = !whole || !over.is_empty();
@@ -16538,7 +16555,9 @@ impl Host {
                 if streamline {
                     crate::slfg::before_present(crate::reflex::presenting(), [width, height]);
                 }
+                crate::xefg::before_present();
                 presented(p.swap_chain.Present(0, present_flags()));
+                crate::xefg::after_present();
                 if streamline {
                     crate::slfg::after_present();
                 }
@@ -16641,7 +16660,20 @@ impl Host {
                     .CreateSwapChainForHwnd(&queue, hwnd, &desc, None, None)
                     .and_then(|s| s.cast::<IDXGISwapChain3>())
             });
+            // Intel's XeSS frame generation swap chain where it is asked for and can be made (`crate::xefg`).
+            let intel = if proxied.is_none() {
+                crate::xefg::swap_chain(
+                    &factory,
+                    &self.device,
+                    &self.queues[crate::queues::GRAPHICS],
+                    hwnd,
+                    &desc,
+                )
+            } else {
+                None
+            };
             let swap_chain = match proxied {
+                _ if intel.is_some() => intel.unwrap(),
                 Some(Ok(swap_chain)) => {
                     crate::slfg::swap_chain_made(true, None);
                     swap_chain
