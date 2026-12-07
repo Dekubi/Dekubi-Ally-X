@@ -378,9 +378,10 @@ pub fn load_mods() {
             .file_stem()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        larp_hle::mod_menu::mark_loaded(&dll);
         match load_library(&dll) {
             Ok(()) => {
+                // Only a loaded DLL is claimed, so one that failed here can be retried from the F5 menu.
+                larp_hle::mod_menu::mark_loaded(&dll);
                 tracing::info!(mod_name = %name, path = %dll.display(), "mod loaded");
                 eprintln!("Mod {name} loaded ({}).", dll.display());
             }

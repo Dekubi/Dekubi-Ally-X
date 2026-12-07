@@ -36,6 +36,7 @@ pub fn install(image: &larp_loader::LoadedImage) {
     }
     // Dynamic FPS (`DEKUBI_DYNAMIC_FPS`): off unless set (larp has no patch of that load).
     if let Ok(asked) = std::env::var("DEKUBI_DYNAMIC_FPS")
+        && !asked.trim().is_empty()
         && let Some((target, value)) = larp_loader::dynamic_fps::longest_step(Some(&asked))
     {
         // SAFETY: the image stays mapped and nothing of it has run yet.

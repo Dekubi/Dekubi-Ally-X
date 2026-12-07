@@ -361,6 +361,17 @@ pub(crate) fn record(
     format: DXGI_FORMAT,
     size: [u32; 2],
 ) -> bool {
+    // Intel's swap chain (`crate::xefg`) makes its frames inside Present from ungraded inputs: grading only the
+    // title's frames there would alternate graded and ungraded pictures, so RenoDX steps aside.
+    if active() && crate::xefg::presents() {
+        static SAID: std::sync::Once = std::sync::Once::new();
+        SAID.call_once(|| {
+            tracing::warn!(
+                "RenoDX: off while XeSS frame generation presents (its frames cannot be graded)"
+            )
+        });
+        return false;
+    }
     if !active() || BROKEN.load(Relaxed) {
         return false;
     }
