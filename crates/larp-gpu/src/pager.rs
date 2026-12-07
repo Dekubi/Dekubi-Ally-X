@@ -184,7 +184,13 @@ fn auto_stream_budget(asked: u64, process_budget: u64, physical: u64) -> u64 {
     if physical == 0 || physical >= (10 << 30) {
         return 0;
     }
-    (process_budget.min(physical) / 3) & !0xFFFF
+    let third = (process_budget.min(physical) / 3) & !0xFFFF;
+    // Dekubi: 8 GB cards and smaller stream at most 2500 MB, the setup guide's figure.
+    if physical <= (8 << 30) {
+        third.min(2500 << 20)
+    } else {
+        third
+    }
 }
 
 /// Where the title's pool budget came from: [`BUDGET_TITLES`] until
@@ -1389,11 +1395,15 @@ mod tests {
         );
         // No ask: a third of the smaller of process budget and the adapter's
         // physical memory, gated on the physical size being under 10 GiB.
-        assert_eq!(
-            auto_stream_budget(0, 8 << 30, 8 << 30),
-            ((8 << 30) / 3) & !0xFFFF
-        );
+        // 8 GB and smaller: never past 2500 MB; under pressure the third is lower still.
+        assert_eq!(auto_stream_budget(0, 8 << 30, 8 << 30), 2500 * MIB);
+        assert_eq!(auto_stream_budget(0, 7600 * MIB, 7600 * MIB), 2500 * MIB);
         assert_eq!(auto_stream_budget(0, 6 << 30, 8 << 30), 2 << 30);
+        // Above 8 GB but under the 10 GiB gate: the third, uncapped.
+        assert_eq!(
+            auto_stream_budget(0, 9 << 30, 9 << 30),
+            ((9u64 << 30) / 3) & !0xFFFF
+        );
         // A larger adapter whose process budget currently sits below the
         // gate (pressure, or a low --card-budget) is not a small card.
         assert_eq!(auto_stream_budget(0, 8 << 30, 16 << 30), 0);

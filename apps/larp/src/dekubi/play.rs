@@ -63,6 +63,38 @@ pub const LABELS: [&str; 5] = [
 /// Where each combo starts when nothing is saved (an index into its table).
 pub const DEFAULTS: [usize; 5] = [0, 0, 2, 0, 0];
 
+/// The console combo's default (an index into `CONSOLES`) by the card's dedicated memory in MB:
+/// Series S on 8 GB cards and smaller, whose memory the Series X profile overruns; else Series X.
+/// A saved choice always wins over it (`load`).
+pub fn default_console(vram_mb: Option<u64>) -> usize {
+    usize::from(vram_mb.is_some_and(|mb| mb <= 8 * 1024))
+}
+
+/// The largest dedicated memory of a hardware adapter, in MB (DXGI); `None` when unknown.
+#[cfg(all(windows, not(test)))]
+fn vram_mb() -> Option<u64> {
+    use windows::Win32::Graphics::Dxgi::{
+        CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIFactory1,
+    };
+    static VRAM: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    *VRAM.get_or_init(|| {
+        // SAFETY: plain DXGI factory and adapter queries.
+        let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1() }.ok()?;
+        (0..)
+            .map_while(|i| unsafe { factory.EnumAdapters1(i) }.ok())
+            .filter_map(|a| unsafe { a.GetDesc1() }.ok())
+            .filter(|d| d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 == 0)
+            .map(|d| d.DedicatedVideoMemory as u64 >> 20)
+            .max()
+    })
+}
+
+/// Tests and other systems: unknown, so the defaults stay fixed.
+#[cfg(not(all(windows, not(test))))]
+fn vram_mb() -> Option<u64> {
+    None
+}
+
 /// What the window shows: an index into each of `TABLES`, and the five check boxes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Choice {
@@ -122,6 +154,7 @@ pub fn merge(text: &str, updates: &[(&str, String)]) -> String {
 pub fn load(text: &str) -> Choice {
     let keys = [K_CONSOLE, K_RES, K_UPSCALE, K_FRAMEGEN, K_FG_TYPE];
     let mut combos = DEFAULTS;
+    combos[0] = default_console(vram_mb());
     for (i, key) in keys.iter().enumerate() {
         let saved = read_value(text, key);
         if let Some(n) = TABLES[i]
@@ -288,6 +321,23 @@ pub fn data_dir_default(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn small_cards_default_to_series_s() {
+        let series_s = CONSOLES.iter().position(|(v, _)| *v == "series-s").unwrap();
+        let series_x = CONSOLES.iter().position(|(v, _)| *v == "series-x").unwrap();
+        // <= 8 GB (an RTX 5060 reports about 8151 MB): Series S.
+        assert_eq!(default_console(Some(8151)), series_s);
+        assert_eq!(default_console(Some(8192)), series_s);
+        assert_eq!(default_console(Some(6144)), series_s);
+        // > 8 GB or unknown: Series X.
+        assert_eq!(default_console(Some(8193)), series_x);
+        assert_eq!(default_console(Some(12288)), series_x);
+        assert_eq!(default_console(None), series_x);
+        // A saved choice always wins over the card's default.
+        assert_eq!(load("DEKUBI_MENU_CONSOLE=series-x").combos[0], series_x);
+        assert_eq!(load("DEKUBI_MENU_CONSOLE=series-s").combos[0], series_s);
+    }
 
     fn get(env: &[(&'static str, Option<String>)], key: &str) -> Option<String> {
         env.iter()

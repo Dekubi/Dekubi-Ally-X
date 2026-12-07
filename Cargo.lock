@@ -223,6 +223,7 @@ dependencies = [
  "memchr",
  "tracing",
  "walkdir",
+ "windows",
  "windows-sys",
 ]
 
