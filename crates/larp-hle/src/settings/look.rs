@@ -979,16 +979,21 @@ pub(super) fn show(s: &State) -> bool {
 
 type Rgb = (u8, u8, u8);
 
-const PLUM_TL: Rgb = (0x5A, 0x2E, 0x63);
-const PLUM_BL: Rgb = (0x45, 0x24, 0x56);
-const PLUM_TR: Rgb = (0x92, 0x4D, 0x8A);
-const PLUM_BR: Rgb = (0x5B, 0x25, 0x65);
+// The Dekubi emerald in place of larp's plum (`larp_gpu::overlay::theme`): the
+// corners shade from the panel colour to the background; PINK, the accent.
+const fn rgb(c: [u8; 3]) -> Rgb {
+    (c[0], c[1], c[2])
+}
+const PLUM_TL: Rgb = rgb(larp_gpu::overlay::theme::PANEL);
+const PLUM_BL: Rgb = rgb(larp_gpu::overlay::theme::BACKGROUND);
+const PLUM_TR: Rgb = (0x17, 0x33, 0x28);
+const PLUM_BR: Rgb = rgb(larp_gpu::overlay::theme::PANEL);
 const WHITE: Rgb = (0xFF, 0xFF, 0xFF);
-const IVORY: Rgb = (0xFB, 0xF3, 0xED);
-const LILAC: Rgb = (0xD5, 0xA2, 0xD4);
-const INK: Rgb = (0x24, 0x00, 0x38);
-const PINK: Rgb = (0xFD, 0x74, 0xAF);
-const DIM: Rgb = (0xB8, 0x9C, 0xC0);
+const IVORY: Rgb = (0xE6, 0xF4, 0xEC);
+const LILAC: Rgb = (0x6E, 0xC9, 0x9E);
+const INK: Rgb = rgb(larp_gpu::overlay::theme::BACKGROUND);
+const PINK: Rgb = rgb(larp_gpu::overlay::theme::ACCENT);
+const DIM: Rgb = (0x8F, 0xA8, 0x9B);
 
 const TITLE_FACE: &str = "Bahnschrift SemiBold Condensed";
 const HEAD_FACE: &str = "Bahnschrift SemiBold Condensed";
