@@ -96,6 +96,7 @@ pub mod queue;
 mod queues;
 pub mod reflex;
 pub mod regions;
+mod renodx;
 mod residency;
 pub mod resource;
 pub mod root;

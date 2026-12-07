@@ -16510,6 +16510,14 @@ impl Host {
                     );
                 }
             }
+            // RenoDX tonemapping of the finished picture, the interface planes in it ([`crate::renodx`]); nothing
+            // here unless `DEKUBI_RENODX` asks.
+            if crate::renodx::active() {
+                to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                if crate::renodx::record(list, &back, format, [width, height]) {
+                    state = D3D12_RESOURCE_STATE_COPY_DEST;
+                }
+            }
             let capture = crate::capture::wanted(frame)
                 .then(|| {
                     if drawn {
