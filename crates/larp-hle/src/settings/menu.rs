@@ -536,6 +536,15 @@ pub fn input_with_state(held: u32, pad_buttons: u32, raw_vks: &[u8]) -> bool {
     true
 }
 
+/// Closes the menu if it is open (the Mod Menu page takes its place).
+pub fn close_menu() {
+    if let Some(s) = state().as_mut()
+        && s.menu.open
+    {
+        close(s);
+    }
+}
+
 pub(super) fn close(s: &mut State) {
     s.menu.open = false;
     s.menu.look.choosing = None;
