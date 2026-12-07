@@ -378,6 +378,7 @@ pub fn load_mods() {
             .file_stem()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
+        larp_hle::mod_menu::mark_loaded(&dll);
         match load_library(&dll) {
             Ok(()) => {
                 tracing::info!(mod_name = %name, path = %dll.display(), "mod loaded");
@@ -391,11 +392,24 @@ pub fn load_mods() {
     }
 }
 
+/// What the F5 Mod Menu's "Load Mod DLL" row loads with: the same `load_library` as `mods\`.
+fn load_from_menu(path: &Path) -> Result<(), u32> {
+    let done = load_library(path);
+    match done {
+        Ok(()) => tracing::info!(path = %path.display(), "mod loaded from the Mod Menu"),
+        Err(code) => {
+            tracing::warn!(path = %path.display(), error = code, "mod failed to load from the Mod Menu")
+        }
+    }
+    done
+}
+
 /// Loads MFG Unlocker, `winmm.dll` (a proxy beside `larp.exe`, else Windows'
 /// own), and `mods\`, in that order. `host` (from `host_name::apply`,
 /// called before anything else that can load a mod) is dropped, and the main
 /// module's real name back, when they are loaded.
 pub fn load_all(host: crate::host_name::Guard) {
+    larp_hle::mod_menu::set_loader(load_from_menu);
     load_mfg();
     load_winmm(host.shown_as());
     load_mods();

@@ -34,6 +34,19 @@ pub fn install(image: &larp_loader::LoadedImage) {
             larp_hle::title_hooks::title_camera_hook as *const () as usize,
         );
     }
+    // Dynamic FPS (`DEKUBI_DYNAMIC_FPS`): off unless set (larp has no patch of that load).
+    if let Ok(asked) = std::env::var("DEKUBI_DYNAMIC_FPS")
+        && let Some((target, value)) = larp_loader::dynamic_fps::longest_step(Some(&asked))
+    {
+        // SAFETY: the image stays mapped and nothing of it has run yet.
+        match unsafe { larp_loader::dynamic_fps::apply(base, size, target, value) } {
+            Ok(()) => tracing::info!(
+                longest_step = value,
+                "dynamic fps: game time follows real time (DEKUBI_DYNAMIC_FPS)"
+            ),
+            Err(why) => tracing::warn!(why, "dynamic fps: not applied"),
+        }
+    }
     larp_hle::title_hooks::sync_camera_hook_state();
     larp_hle::title_hooks::start(base);
 }
