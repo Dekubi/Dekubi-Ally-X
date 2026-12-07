@@ -63,7 +63,15 @@ use std::sync::atomic::{
 pub fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     // Read once, here: the switch of the heap hooks.
-    *ON.get_or_init(|| std::env::var("DEKUBI_HEAP_HOOKS").is_ok_and(|v| v.trim() == "1"))
+    *ON.get_or_init(|| {
+        let asked = std::env::var("DEKUBI_HEAP_HOOKS").is_ok_and(|v| v.trim() == "1");
+        // Off while the heap is fed, until the two are checked together.
+        if asked && crate::heapfeed::asked() {
+            tracing::warn!("DEKUBI_HEAP_HOOKS=1 is ignored with DEKUBI_HEAPFEED=1 (not yet checked together)");
+            return false;
+        }
+        asked
+    })
 }
 
 /// What the journal says of a slot: a record written (or bytes that may be

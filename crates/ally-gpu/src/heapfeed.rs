@@ -25,12 +25,13 @@
 //!
 //! Ported from larp-amd `crates/larp-gpu/src/heapfeed.rs` (GPL-3.0-or-later),
 //! heapfeed Stage 2a: the core without larp's per-list read follow-up
-//! (`Reads`/`Follow`, which need `askwhy`/`passrec`/`titleviews`). The
-//! heap's `Shadow` (larp `Shadow::fed`) is Stage 2b; until then the feed
-//! holds the card buffer itself.
+//! (`Reads`/`Follow`, which need `askwhy`/`passrec`/`titleviews`). Stage
+//! 2b: the title buffers of the heap share one copy over the card buffer
+//! (`Shadow::fed`, [`keep`], [`holding`]); the heap's range is the title's
+//! XMem reservations of flags `0x27` ([`reserved`], [`in_heap`]).
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use windows::Win32::Graphics::Direct3D12::ID3D12Resource;
 
@@ -66,7 +67,9 @@ const EVENTS: usize = 9;
 
 /// `DEKUBI_HEAPFEED=1`, and not with `DEKUBI_RECOMP=1`: the heap-event hooks
 /// detour `0x4E4B670` (CLWB write-back) and `0x4DA8BD0` (material bind),
-/// which `ally-recomp` replaces too (said once).
+/// which `ally-recomp` replaces too (said once). Nor with renderer port 1
+/// (`DEKUBI_PORT_CONSTANTS`, on by default off Ampere): it puts the same
+/// heap in place.
 pub fn asked() -> bool {
     static ASKED: OnceLock<bool> = OnceLock::new();
     *ASKED.get_or_init(|| {
@@ -80,8 +83,74 @@ pub fn asked() -> bool {
             );
             return false;
         }
+        if crate::port::on() {
+            tracing::warn!(
+                "DEKUBI_HEAPFEED=1 is ignored with renderer port 1 on (DEKUBI_PORT_CONSTANTS=0 turns it off): both claim the title's graphics heap"
+            );
+            return false;
+        }
         true
     })
+}
+
+/// The XMem flags of the title's reservations that make up its graphics heap.
+const GRAPHICS_HEAP: u64 = 0x27;
+
+/// The graphics heap's reservations `[base, end)`, as made.
+// shortcut: a released reservation is not taken out; the heap's live for the run.
+static HEAP: Mutex<Vec<(usize, usize)>> = Mutex::new(Vec::new());
+
+/// The title reserved `[base, base + len)` with XMem `flags` (every
+/// reservation, from `poolheap::reserved`): kept if it is of the heap.
+pub(crate) fn reserved(base: usize, len: usize, flags: u64) {
+    if flags == GRAPHICS_HEAP && len != 0 && asked() {
+        HEAP.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push((base, base.saturating_add(len)));
+    }
+}
+
+/// Whether title memory `[at, end)` lies in the graphics heap: its
+/// reservations, touching ones joined, cover it.
+pub(crate) fn in_heap(at: u64, end: u64) -> bool {
+    let heap = HEAP.lock().unwrap_or_else(|e| e.into_inner());
+    !heap.is_empty() && covered(&joined(&heap), at as usize, end as usize)
+}
+
+/// Whether sorted, apart `runs` cover `[at, end)`.
+fn covered(runs: &[(usize, usize)], at: usize, end: usize) -> bool {
+    let i = runs.partition_point(|&(_, b)| b <= at);
+    runs.get(i).is_some_and(|&(a, b)| a <= at && end <= b)
+}
+
+/// The heap's one copy over the card buffer (`Shadow::fed`), kept for the
+/// run once made ([`keep`]).
+static FED: OnceLock<Arc<crate::shadow::Shadow>> = OnceLock::new();
+
+/// The heap's copy, made over the card buffer after [`fill`].
+pub(crate) fn keep(copy: Arc<crate::shadow::Shadow>) {
+    let _ = FED.set(copy);
+}
+
+/// The heap's copy, if title memory `[start, start + len)` lies in it.
+pub(crate) fn holding(start: u64, len: u64) -> Option<Arc<crate::shadow::Shadow>> {
+    copy_holding(start, len).cloned()
+}
+
+/// [`holding`] with no count taken.
+pub(crate) fn copy_holding(start: u64, len: u64) -> Option<&'static Arc<crate::shadow::Shadow>> {
+    holds(start, len).then(|| FED.get()).flatten()
+}
+
+/// A title buffer `[start, start + len)` of the heap outside the fed range
+/// has a host copy of its own (said once).
+pub(crate) fn beside(start: u64, len: u64) {
+    static SAID: std::sync::Once = std::sync::Once::new();
+    SAID.call_once(|| {
+        tracing::warn!(
+            "the title's graphics heap: a title buffer {start:#x}+{len:#x} outside the fed heap's range has a host copy of its own (said once)"
+        )
+    });
 }
 
 /// Whether the title-side hooks are all in ([`hooked`]).
@@ -308,7 +377,7 @@ fn no_upload_memory() {
 /// queued). False if the card buffer or upload memory could not be had (the
 /// heap is then not fed), or if another fill came first.
 pub(crate) fn fill(start: u64, len: u64) -> bool {
-    let Some(buffer) = crate::host::host().and_then(|h| h.uav_buffer_now(len)) else {
+    let Some(buffer) = crate::host::host().and_then(|h| h.uav_buffer_now(len.next_multiple_of(1 << 16))) else {
         refused(start, len, "its card buffer could not be made");
         return false;
     };
@@ -654,7 +723,31 @@ pub(crate) fn send(host: &crate::host::Host, number: u64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{joined, outside};
+    use super::{covered, joined, outside};
+
+    #[test]
+    fn in_heap_joins_touching_reservations() {
+        let runs = joined(&[(0x3000, 0x4000), (0x1000, 0x2000), (0x2000, 0x3000), (0x6000, 0x7000)]);
+        assert!(covered(&runs, 0x1800, 0x3800));
+        assert!(covered(&runs, 0x1000, 0x4000));
+        assert!(!covered(&runs, 0x3800, 0x6800));
+        assert!(!covered(&runs, 0x800, 0x1800));
+        assert!(!covered(&[], 0x1000, 0x1001));
+    }
+
+    #[test]
+    fn fed_copy_is_one_for_two_buffers_inside_it() {
+        let copy = crate::shadow::Shadow::unbacked(0x10_0000, std::ptr::null_mut(), 0x1_0000, false);
+        super::keep(copy.clone());
+        super::RANGE[0].store(0x10_0000, super::Ordering::Release);
+        super::RANGE[1].store(0x11_0000, super::Ordering::Release);
+        let a = super::holding(0x10_0000, 0x100).expect("inside");
+        let b = super::holding(0x10_8000, 0x8000).expect("inside");
+        assert!(std::sync::Arc::ptr_eq(&a, &b) && std::sync::Arc::ptr_eq(&a, &copy));
+        assert!(super::holding(0x10_ff00, 0x200).is_none());
+        super::RANGE[1].store(0, super::Ordering::Release);
+        super::RANGE[0].store(0, super::Ordering::Release);
+    }
 
     #[test]
     fn outside_skips_the_cards_own_ranges() {

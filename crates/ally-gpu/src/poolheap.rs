@@ -76,6 +76,7 @@ pub fn reserved(base: usize, len: usize, kind: u32, flags: u64, protect: u32, ti
     if len == 0 {
         return;
     }
+    crate::heapfeed::reserved(base, len, flags);
     if title_placed && (kind, flags, protect) != POOL {
         return;
     }
