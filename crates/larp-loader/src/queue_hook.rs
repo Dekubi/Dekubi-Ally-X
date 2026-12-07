@@ -187,7 +187,8 @@ pub fn asked() -> bool {
 /// wins (`0` is off); otherwise the hook is skipped when a mod DLL
 /// (`DEKUBI_MOD_DLL`, non-empty) is configured.
 pub fn decide(queue_hook: Option<&std::ffi::OsStr>, mod_dll: Option<&std::ffi::OsStr>) -> bool {
-    match queue_hook {
+    // An empty switch counts as unset, so it cannot override the mod-DLL skip.
+    match queue_hook.filter(|v| !v.is_empty()) {
         Some(v) => v != "0",
         None => mod_dll.is_none_or(|v| v.is_empty()),
     }
@@ -248,6 +249,10 @@ mod tests {
             "explicit on wins"
         );
         assert!(!decide(Some(OsStr::new("0")), None), "explicit off wins");
+        assert!(
+            !decide(Some(OsStr::new("")), Some(OsStr::new("storymenu.dll"))),
+            "empty switch: the mod DLL still skips it"
+        );
     }
 
     #[test]

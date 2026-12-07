@@ -46,6 +46,10 @@ try {
     if (Test-Path $xess) {
         New-Item -ItemType Directory -Force (Join-Path $dir 'xess') | Out-Null
         Copy-Item $xess (Join-Path $dir 'xess')
+        # XeSS-FG needs Intel's XeLL beside it (crates/larp-gpu/src/xefg.rs load()).
+        $xell = Join-Path $proj 'xess\libxell.dll'
+        if (Test-Path $xell) { Copy-Item $xell (Join-Path $dir 'xess') }
+        else { Write-Warning "xess\libxell.dll not found at ${xell}: XeSS-FG cannot start without it." }
     } else { Write-Warning "xess\libxess_fg.dll not found at ${xess}: XeSS-FG will be missing from the package." }
 
     # A clean SunshineMenu-Larp: never the personal menu.log or online.cfg.

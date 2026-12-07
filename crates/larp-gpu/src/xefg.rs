@@ -190,9 +190,14 @@ fn load() -> Result<Api, String> {
     use windows_sys::Win32::System::LibraryLoader::{
         GetProcAddress, LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW,
     };
+    // Unset: `xess\` beside the exe, where the Dekubi X package puts the DLLs.
     let dir = std::env::var("LARP_XESS_PATH")
         .ok()
         .filter(|p| !p.trim().is_empty())
+        .or_else(|| {
+            let exe = std::env::current_exe().ok()?;
+            Some(exe.parent()?.join("xess").to_string_lossy().into_owned())
+        })
         .ok_or("LARP_XESS_PATH unset")?;
     let open = |name: &str| -> Result<_, String> {
         let path = format!(r"{}\{name}", dir.trim_end_matches(['\\', '/']));
