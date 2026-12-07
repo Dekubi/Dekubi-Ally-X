@@ -306,7 +306,7 @@ fn heap_default() -> D3D12_HEAP_PROPERTIES {
     }
 }
 
-fn make_resource(
+pub(crate) fn make_resource(
     desc: &D3D12_RESOURCE_DESC,
     state: D3D12_RESOURCE_STATES,
     what: &str,
@@ -332,7 +332,7 @@ fn make_resource(
     Ok(made)
 }
 
-fn texture_desc(
+pub(crate) fn texture_desc(
     size: [u32; 2],
     format: DXGI_FORMAT,
     flags: D3D12_RESOURCE_FLAGS,
@@ -353,11 +353,13 @@ fn texture_desc(
     }
 }
 
+/// (`pub(crate)`: [`crate::anr_fg`] shares these helpers.)
 /// The state our history copies rest in: a shader's read outside the pixel stage, as the inputs.
-const HISTORY_REST: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+pub(crate) const HISTORY_REST: D3D12_RESOURCE_STATES =
+    D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 
 /// A format a shader can read a texture of `format` through: depth formats and typeless ones by their data.
-fn read_format(format: DXGI_FORMAT) -> DXGI_FORMAT {
+pub(crate) fn read_format(format: DXGI_FORMAT) -> DXGI_FORMAT {
     match format {
         DXGI_FORMAT_D32_FLOAT | DXGI_FORMAT_R32_TYPELESS => DXGI_FORMAT_R32_FLOAT,
         DXGI_FORMAT_D32_FLOAT_S8X24_UINT | DXGI_FORMAT_R32G8X24_TYPELESS => {
@@ -378,7 +380,7 @@ fn read_format(format: DXGI_FORMAT) -> DXGI_FORMAT {
 }
 
 /// A format the generated pictures can be written through (no sRGB storage).
-fn write_format(format: DXGI_FORMAT) -> DXGI_FORMAT {
+pub(crate) fn write_format(format: DXGI_FORMAT) -> DXGI_FORMAT {
     match read_format(format) {
         DXGI_FORMAT_R8G8B8A8_UNORM_SRGB => DXGI_FORMAT_R8G8B8A8_UNORM,
         DXGI_FORMAT_B8G8R8A8_UNORM_SRGB => DXGI_FORMAT_B8G8R8A8_UNORM,

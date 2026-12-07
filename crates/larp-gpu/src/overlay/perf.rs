@@ -623,6 +623,11 @@ mod sampler {
                     Tone::Value,
                 ));
             }
+            // ANR-FG / LSFG ([`crate::anr_fg`]) while it generates: which, and the multiplier.
+            if crate::dlssfg::running() == Some(crate::dlssfg::Generator::Anr) {
+                let (each, name, ..) = super::generation();
+                rows.push(line(name, format!("{each}x"), Tone::Value));
+            }
             // Memory: the process's committed private memory, labelled
             // Commit, not RAM: it counts pages committed whether in the PC's
             // physical memory or not, so it reads above the resident figure
