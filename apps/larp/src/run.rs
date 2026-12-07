@@ -898,21 +898,17 @@ mod prompt_style_tests {
 }
 
 /// NVIDIA's shader heap for this program (`crate::nvprofile`, ported from
-/// CNF-Larp's automatic profile): read for the running exe's own name, and
+/// CNF-Larp's automatic profile): read for the real exe name (`nvprofile::own_name`), and
 /// when the driver is at its 512 MiB default, set to 1024 MiB once, which
 /// succeeds only with Administrator rights (else logged; `larp nv-profile
 /// --mb 1024` from an Administrator prompt does it).
 #[cfg(windows)]
-fn auto_shader_heap() -> Option<Option<u32>> {
-    let own = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()));
-    let exe = own.clone().unwrap_or_else(|| "larp.exe".to_owned());
-    let heap = crate::nvprofile::query_heap_mb(&exe);
+pub(crate) fn auto_shader_heap(exe: &str) -> Option<Option<u32>> {
+    let heap = crate::nvprofile::query_heap_mb(exe);
     if heap != Some(None) {
         return heap;
     }
-    match crate::nvprofile::install(1024, &crate::nvprofile::exe_names(own.as_deref(), &[])) {
+    match crate::nvprofile::install(1024, &crate::nvprofile::exe_names(Some(exe), &[])) {
         Ok(()) => {
             tracing::info!(
                 "nvprofile: NVIDIA shader heap set to 1024 MiB for {exe}; takes effect at the next start"
@@ -929,18 +925,9 @@ fn auto_shader_heap() -> Option<Option<u32>> {
 /// The start options chosen in the settings menu (its own file beside the
 /// title's settings file, `larp_hle::settings`): each variable the
 /// environment does not set is set from it, each budget the command line
-/// does not give is taken from it. Also reads NVIDIA's shader heap for the
-/// menu. Run before anything reads them (the advisor, the mods, the title).
-pub fn menu_choices(
-    exe: &Path,
-    stream: Option<u64>,
-    card: Option<u64>,
-) -> (Option<u64>, Option<u64>) {
-    #[cfg(windows)]
-    larp_hle::settings::shader_heap_is(auto_shader_heap());
-    let Ok(cfg) = larp_core::Config::load() else {
-        return (stream, card);
-    };
+/// does not give is taken from it. Run before the advisor, mods and title.
+pub fn menu_choices(exe: &Path, stream: Option<u64>, card: Option<u64>) -> (Option<u64>, Option<u64>) {
+    let Ok(cfg) = larp_core::Config::load() else { return (stream, card) };
     let title_dir = exe.parent().unwrap_or(Path::new("."));
     let manifest =
         std::fs::read_to_string(title_dir.join("MicrosoftGame.config")).unwrap_or_default();
