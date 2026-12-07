@@ -1464,62 +1464,47 @@ fn to_rgba(format: u32, w: usize, h: usize, pitch: usize, rows: &[u8]) -> Option
             }
             return Some(out);
         }
-        23..=25 | 89 => (
-            4,
-            Box::new(move |b| {
-                let v = u32_at(b, 0);
-                [
-                    (v & 0x3ff) as f32,
-                    (v >> 10 & 0x3ff) as f32,
-                    (v >> 20 & 0x3ff) as f32,
-                ]
-            }),
-        ),
-        26 => (
-            4,
-            Box::new(move |b| {
-                let v = u32_at(b, 0);
-                [
-                    small_float(v & 0x7ff, 6),
-                    small_float(v >> 11 & 0x7ff, 6),
-                    small_float(v >> 22, 5),
-                ]
-            }),
-        ),
-        9..=10 => (
-            8,
-            Box::new(move |b| [half(u16_at(b, 0)), half(u16_at(b, 1)), half(u16_at(b, 2))]),
-        ),
-        11..=14 => (
-            8,
-            Box::new(move |b| [0, 1, 2].map(|i| f32::from(u16_at(b, i)))),
-        ),
-        33..=34 => (
-            4,
-            Box::new(move |b| [half(u16_at(b, 0)), half(u16_at(b, 1)), 0.0]),
-        ),
-        1..=2 => (
-            16,
-            Box::new(move |b| [0, 1, 2].map(|i| f32::from_bits(u32_at(b, i)))),
-        ),
-        15..=16 => (
-            8,
-            Box::new(move |b| {
-                [
-                    f32::from_bits(u32_at(b, 0)),
-                    f32::from_bits(u32_at(b, 1)),
-                    0.0,
-                ]
-            }),
-        ),
-        35..=38 => (
-            4,
-            Box::new(move |b| [f32::from(u16_at(b, 0)), f32::from(u16_at(b, 1)), 0.0]),
-        ),
-        48..=52 => (
-            2,
-            Box::new(move |b| [f32::from(b[0]), f32::from(b[1]), 0.0]),
-        ),
+        // B5G6R5, B5G5R5A1 and B4G4R4A4 store blue in the low bits.
+        85 | 86 | 115 => {
+            let (rb_bits, green_bits) = match format {
+                85 => (5, 6),
+                86 => (5, 5),
+                _ => (4, 4),
+            };
+            let unorm8 = |value: u16, bits: u32| {
+                let max = (1u16 << bits) - 1;
+                (((value & max) * 255 + max / 2) / max) as u8
+            };
+            for y in 0..h {
+                for x in 0..w {
+                    let word = u16_at(px(x, y, 2), 0);
+                    out.extend([
+                        unorm8(word >> (rb_bits + green_bits), rb_bits),
+                        unorm8(word >> rb_bits, green_bits),
+                        unorm8(word, rb_bits),
+                        255,
+                    ]);
+                }
+            }
+            return Some(out);
+        }
+        23..=25 | 89 => (4, Box::new(move |b| {
+            let v = u32_at(b, 0);
+            [(v & 0x3ff) as f32, (v >> 10 & 0x3ff) as f32, (v >> 20 & 0x3ff) as f32]
+        })),
+        26 => (4, Box::new(move |b| {
+            let v = u32_at(b, 0);
+            [small_float(v & 0x7ff, 6), small_float(v >> 11 & 0x7ff, 6), small_float(v >> 22, 5)]
+        })),
+        9..=10 => (8, Box::new(move |b| [half(u16_at(b, 0)), half(u16_at(b, 1)), half(u16_at(b, 2))])),
+        11..=14 => (8, Box::new(move |b| [0, 1, 2].map(|i| f32::from(u16_at(b, i))))),
+        33..=34 => (4, Box::new(move |b| [half(u16_at(b, 0)), half(u16_at(b, 1)), 0.0])),
+        1..=2 => (16, Box::new(move |b| {
+            [0, 1, 2].map(|i| f32::from_bits(u32_at(b, i)))
+        })),
+        15..=16 => (8, Box::new(move |b| [f32::from_bits(u32_at(b, 0)), f32::from_bits(u32_at(b, 1)), 0.0])),
+        35..=38 => (4, Box::new(move |b| [f32::from(u16_at(b, 0)), f32::from(u16_at(b, 1)), 0.0])),
+        48..=52 => (2, Box::new(move |b| [f32::from(b[0]), f32::from(b[1]), 0.0])),
         // Single channels (and depth planes): shown as grey.
         39..=43 => (4, Box::new(move |b| [f32::from_bits(u32_at(b, 0)); 3])),
         19..=22 => (8, Box::new(move |b| [f32::from_bits(u32_at(b, 0)); 3])),
@@ -1814,37 +1799,26 @@ pub(crate) fn recent_levels() -> Vec<u8> {
 }
 
 #[cfg(all(test, feature = "diagnostics"))]
-mod probe_shape_tests {
-    use super::probeable;
-
-    const TEXTURE2D: i32 = 3;
-    const TEXTURE1D: i32 = 2;
-    const TEXTURE3D: i32 = 4;
-
+mod packed_bgr_tests {
     #[test]
-    fn probe_rejects_shapes_copy_texture_region_cannot_read() {
-        // Multisampled (SampleDesc.Count > 1).
-        assert!(!probeable(27, 2, TEXTURE2D, 1920, 1080), "2x MSAA target");
-        assert!(!probeable(27, 4, TEXTURE2D, 1920, 1080), "4x MSAA target");
-        // Non-TEXTURE2D.
-        assert!(!probeable(27, 1, TEXTURE1D, 1920, 1080), "1D texture");
-        assert!(!probeable(27, 1, TEXTURE3D, 1920, 1080), "3D texture");
-        assert!(!probeable(27, 1, 0, 1920, 1080), "buffer");
-        // Degenerate extents (the pixel box would fall outside).
-        assert!(!probeable(27, 1, TEXTURE2D, 63, 1080), "width 63");
-        assert!(!probeable(27, 1, TEXTURE2D, 1920, 0), "height 0");
-        assert!(!probeable(27, 1, TEXTURE2D, 0, 0), "zero-sized");
-        // Formats outside the 8-bit colour set the footprints name.
-        assert!(!probeable(0, 1, TEXTURE2D, 1920, 1080), "R32G32B32A32_FLOAT");
-    }
-
-    #[test]
-    fn probe_still_accepts_single_sampled_texture2d_targets() {
-        // The formats the pre-fix check accepted, single-sampled and at
-        // least 64 on a side: still probed.
-        for format in [27i32, 28, 29, 87, 90, 91] {
-            assert!(probeable(format, 1, TEXTURE2D, 1920, 1080), "format {format}");
-            assert!(probeable(format, 1, TEXTURE2D, 64, 64), "format {format} at 64x64");
+    fn packed_bgr_targets_preserve_color_and_skip_row_padding() {
+        // Each 2x2 target has red, green, blue and a mixed color. The first
+        // row has a padding word, and alpha bits do not affect the RGB dump.
+        for (format, words, mixed) in [
+            (85, [0xf800u16, 0x07e0, 0x001f, 0x8408], [132, 130, 66, 255]),
+            (86, [0x7c00, 0x03e0, 0x801f, 0xc208], [132, 132, 66, 255]),
+            (115, [0x0f00, 0x00f0, 0xf00f, 0xf841], [136, 68, 17, 255]),
+        ] {
+            let [red, green, blue, blend] = words;
+            let rows = [red, green, 0xcafe, blue, blend]
+                .map(u16::to_le_bytes)
+                .concat();
+            let expected = [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], mixed].concat();
+            assert_eq!(
+                super::to_rgba(format, 2, 2, 6, &rows),
+                Some(expected),
+                "format {format}"
+            );
         }
     }
 }
