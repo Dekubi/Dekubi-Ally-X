@@ -47,6 +47,11 @@ try {
         Copy-Item $d3d $dir -Recurse
     } else { Write-Warning "D3D12\D3D12Core.dll not found at ${d3d}: Windows' own D3D12 runtime will be used." }
 
+    # SDL3 (zlib license) beside the exe: DualSense / DualShock 4 natively, not through XInput (larp-hle gameinput/sdl.rs).
+    $sdl = Join-Path $proj 'SDL3.dll'
+    if (Test-Path $sdl) { Copy-Item $sdl $dir }
+    else { Write-Warning "SDL3.dll not found at ${sdl}: PlayStation pads fall back to XInput." }
+
     # Intel XeSS frame generation (not in the repository).
     $xess = Join-Path $proj 'xess\libxess_fg.dll'
     if (Test-Path $xess) {
