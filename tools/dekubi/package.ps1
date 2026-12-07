@@ -1,0 +1,95 @@
+# Builds the portable Dekubi X folder and zip (Windows). Adapted from the manual 0.1.4x
+# convention of Dekubi-Ally-X; output goes OUTSIDE the repository, next to it:
+#   <repo>\..\dist\Dekubi-Larp-<version>\Dekubi X <version>\   and   ...\Dekubi-Larp-<version>-portable.zip
+# Run: powershell -ExecutionPolicy Bypass -File tools\dekubi\package.ps1 [-Version 0.2.1] [-SkipBuild]
+# Never commit what it writes (binaries, DLLs, zips).
+param(
+    [string]$Version = '0.2.1',
+    [switch]$SkipBuild
+)
+$ErrorActionPreference = 'Stop'
+if ($Version -match '^\d+\.0(\.0)?$') { throw "Version $Version looks like N.0 / N.0.0; use a real release number." }
+$root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+$proj = Split-Path $root -Parent
+$dist = Join-Path $proj "dist\Dekubi-Larp-$Version"
+$dir = Join-Path $dist "Dekubi X $Version"
+$zip = Join-Path $dist "Dekubi-Larp-$Version-portable.zip"
+
+Push-Location $root
+try {
+    if (-not $SkipBuild) {
+        cargo build --release -p larp --locked
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
+    $target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
+    $exe = Join-Path $target 'release\larp.exe'
+    if (-not (Test-Path $exe)) { throw "No $exe; build first (cargo build --release -p larp)." }
+
+    if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
+    New-Item -ItemType Directory -Force $dir | Out-Null
+
+    # One binary, two names: Dekubi X.exe for players, Larp.exe for SunshineMenu-Larp.
+    Copy-Item $exe (Join-Path $dir 'Dekubi X.exe')
+    Copy-Item $exe (Join-Path $dir 'Larp.exe')
+    Copy-Item (Join-Path $root 'LICENSE') (Join-Path $dir 'LICENSE.txt')
+    Copy-Item (Join-Path $root 'WHATS_NEW.md') $dir
+    foreach ($n in 'vcruntime140.dll', 'vcruntime140_1.dll') { Copy-Item (Join-Path $env:SystemRoot "System32\$n") $dir }
+
+    # Intel XeSS frame generation (not in the repository).
+    $xess = Join-Path $proj 'xess\libxess_fg.dll'
+    if (Test-Path $xess) {
+        New-Item -ItemType Directory -Force (Join-Path $dir 'xess') | Out-Null
+        Copy-Item $xess (Join-Path $dir 'xess')
+    } else { Write-Warning "xess\libxess_fg.dll not found at $xess: XeSS-FG will be missing from the package." }
+
+    # A clean SunshineMenu-Larp: never the personal menu.log or online.cfg.
+    $menu = Join-Path $proj 'SunshineMenu-Larp\SunshineMenu-Larp'
+    if (-not (Test-Path (Join-Path $menu 'storymenu.dll'))) { $menu = Join-Path $proj 'SunshineMenu-Larp' }
+    if (Test-Path (Join-Path $menu 'storymenu.dll')) {
+        $into = Join-Path $dir 'SunshineMenu-Larp'
+        Copy-Item $menu $into -Recurse
+        Get-ChildItem $into -Recurse -File | Where-Object { $_.Name -in 'menu.log', 'online.cfg' } | Remove-Item -Force
+    } else { Write-Warning "SunshineMenu-Larp (storymenu.dll) not found under $proj: left out." }
+
+    Set-Content (Join-Path $dir 'Play Multiplayer.cmd') -Encoding ascii -Value @'
+@echo off
+cd /d "%~dp0"
+if not exist "Larp.exe" copy /Y "Dekubi X.exe" "Larp.exe" >nul
+start "" "Larp.exe"
+'@
+    Set-Content (Join-Path $dir 'MULTIPLAYER-README.txt') -Encoding ascii -Value @"
+DEKUBI X $Version - CROSS-FORK MULTIPLAYER (SUNSHINEMENU)
+=======================================================
+
+1. Double-click 'Play Multiplayer.cmd' (runs Dekubi X as Larp.exe so SunshineMenu attaches).
+2. Click 'Mod DLL...' -> pick SunshineMenu-Larp\storymenu.dll.
+3. Click Play and load all the way into the game world.
+4. Press the mod menu's key (see SunshineMenu-Larp\README.txt) and host or join a session.
+
+Tip: Edit SunshineMenu-Larp\data\online.cfg to set your nick= and password= (UDP 40000).
+"@
+
+    # NVIDIA's DLSS / Streamline files are fetched by the person who plays, from NVIDIA (not shipped).
+    $sdks = Join-Path $proj 'Dekubi-Ally-X-merge\scripts\get-nvidia-sdks.ps1'
+    if (Test-Path $sdks) {
+        Copy-Item $sdks (Join-Path $dir 'Get-NVIDIA-SDKs.ps1')
+        # The script keeps them under <to>\Streamline\bin\x64; larp looks in dlss\ and streamline\ beside the exe.
+        Set-Content (Join-Path $dir 'Get NVIDIA DLSS.cmd') -Encoding ascii -Value @'
+@echo off
+rem Downloads the NVIDIA files DLSS and DLSS frame generation need (about 70 MB, from NVIDIA's GitHub,
+rem under NVIDIA's licences) and puts them in dlss\ and streamline\ beside this program. RTX cards only. Run it once.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Get-NVIDIA-SDKs.ps1" -To "%~dp0nvidia-sdk"
+if errorlevel 1 goto done
+xcopy /Y /I /Q "%~dp0nvidia-sdk\Streamline\bin\x64\*" "%~dp0dlss\" >nul
+xcopy /Y /I /Q "%~dp0nvidia-sdk\Streamline\bin\x64\*" "%~dp0streamline\" >nul
+:done
+echo.
+pause
+'@
+    } else { Write-Warning "get-nvidia-sdks.ps1 not found at $sdks: 'Get NVIDIA DLSS.cmd' left out." }
+
+    if (Test-Path $zip) { Remove-Item $zip -Force }
+    Compress-Archive -Path $dir -DestinationPath $zip
+    Write-Host "Folder: $dir"
+    Write-Host "Zip:    $zip"
+} finally { Pop-Location }
