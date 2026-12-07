@@ -230,7 +230,8 @@ pub fn frame_gen_env(kind: &str, mult: u32) -> Vec<(&'static str, Option<String>
         ),
         (
             "LARP_XESS_FG",
-            (kind == "xess" && on).then(|| "1".to_owned()),
+            // xefg reads the multiplier itself (2..=4; anything else is off).
+            (kind == "xess" && on).then(|| mult.clamp(2, 4).to_string()),
         ),
         (
             "DEKUBI_ANR_FG",
@@ -353,7 +354,8 @@ mod tests {
         );
         // XeSS-FG: its own switch, larp's frame generation off.
         let e = fg("xess", 3);
-        assert_eq!(get(&e, "LARP_XESS_FG").as_deref(), Some("1"));
+        assert_eq!(get(&e, "LARP_XESS_FG").as_deref(), Some("3"));
+        assert_eq!(get(&fg("xess", 6), "LARP_XESS_FG").as_deref(), Some("4"));
         assert_eq!(get(&e, "LARP_FRAME_GENERATION").as_deref(), Some("off"));
         assert_eq!(get(&e, "DEKUBI_ANR_FG"), None);
         // ANR-FG and LSFG: the name, and the multiplier up to 4.
