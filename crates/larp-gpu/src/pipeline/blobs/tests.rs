@@ -30,7 +30,10 @@ impl Scratch {
             .as_nanos();
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../target")
-            .join(format!("larp-pso-test-{}-{nonce}-{seq}", std::process::id()));
+            .join(format!(
+                "larp-pso-test-{}-{nonce}-{seq}",
+                std::process::id()
+            ));
         fs::create_dir_all(&path).unwrap();
         Self(path)
     }
@@ -70,7 +73,11 @@ fn scratch_folders_made_at_once_on_many_threads_are_all_different() {
         for path in &unique {
             let _ = fs::remove_dir_all(path);
         }
-        assert_eq!(unique.len(), paths.len(), "two scratch folders got one name");
+        assert_eq!(
+            unique.len(),
+            paths.len(),
+            "two scratch folders got one name"
+        );
     }
 }
 

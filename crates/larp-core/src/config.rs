@@ -24,10 +24,18 @@ pub struct Config {
 impl Config {
     /// Loads configuration from the environment.
     pub fn load() -> Result<Self> {
-        let env_path = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+        let env_path = |k: &str| {
+            std::env::var_os(k)
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+        };
         let cache_dir = env_path("LARP_CACHE_DIR").map_or_else(|| default_dir("cache"), Ok)?;
         let data_dir = env_path("LARP_DATA_DIR").map_or_else(|| default_dir("data"), Ok)?;
-        Ok(Config { game_dir: env_path("LARP_GAME_DIR"), cache_dir, data_dir })
+        Ok(Config {
+            game_dir: env_path("LARP_GAME_DIR"),
+            cache_dir,
+            data_dir,
+        })
     }
 
     /// Returns `<cache>/<sub>`, creating it, after checking that it is outside the source tree.
@@ -61,7 +69,10 @@ pub enum PipelinesFrom {
 /// (`LARP_PIPELINE_CACHE_DIR`) before the settings file's
 /// (`pipeline_cache_dir`). An empty value, or `default` in the file, asks
 /// for none: `<cache>/pipelines` is then the folder.
-pub fn pipelines_override(env: Option<&OsStr>, setting: Option<&str>) -> Option<(PathBuf, PipelinesFrom)> {
+pub fn pipelines_override(
+    env: Option<&OsStr>,
+    setting: Option<&str>,
+) -> Option<(PathBuf, PipelinesFrom)> {
     // Surrounding spaces and quotes go, as cmd keeps them (`set X="D:\a b"`);
     // a value that is no Unicode is taken as it is.
     let env = env.map(|v| v.to_str().map_or(v, |s| OsStr::new(unquoted(s))));
@@ -159,7 +170,10 @@ mod tests {
     fn the_settings_file_value_is_trimmed_and_unquoted() {
         assert_eq!(
             pipelines_override(None, Some("  \"E:\\my cache\\pipelines\" ")),
-            Some((PathBuf::from(r"E:\my cache\pipelines"), PipelinesFrom::Settings))
+            Some((
+                PathBuf::from(r"E:\my cache\pipelines"),
+                PipelinesFrom::Settings
+            ))
         );
     }
 
@@ -180,7 +194,8 @@ mod tests {
 
     /// A folder of this test's own under the system's temporary folder.
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("larp-core-config-{name}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("larp-core-config-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir
     }
@@ -188,7 +203,8 @@ mod tests {
     #[test]
     fn a_cache_folder_elsewhere_is_created_and_absolute() {
         let root = scratch("made");
-        let made = cache_dir_at(&root.join("a").join("pipelines")).expect("a folder under the temporary folder");
+        let made = cache_dir_at(&root.join("a").join("pipelines"))
+            .expect("a folder under the temporary folder");
         assert!(made.is_absolute());
         assert!(made.is_dir());
         let _ = std::fs::remove_dir_all(&root);

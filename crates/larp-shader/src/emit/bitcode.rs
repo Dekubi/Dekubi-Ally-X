@@ -430,24 +430,45 @@ impl Module {
     }
 
     #[cfg(all(test, windows))]
-    pub(super) fn typed_buffer_accesses(&self) -> impl Iterator<Item = (&str, [i64; 2], Option<i64>)> {
+    pub(super) fn typed_buffer_accesses(
+        &self,
+    ) -> impl Iterator<Item = (&str, [i64; 2], Option<i64>)> {
         self.insts.iter().filter_map(move |inst| {
-            let Op::Call(func, args) = &inst.op else { return None };
+            let Op::Call(func, args) = &inst.op else {
+                return None;
+            };
             let name = self.funcs[*func as usize].name.as_str();
             let store = name.starts_with("dx.op.bufferStore.");
             if !store && !name.starts_with("dx.op.bufferLoad.") {
                 return None;
             }
-            let V::Inst(handle) = *args.get(1)? else { return None };
-            let Op::Call(annotate, props) = &self.insts[handle as usize].op else { return None };
+            let V::Inst(handle) = *args.get(1)? else {
+                return None;
+            };
+            let Op::Call(annotate, props) = &self.insts[handle as usize].op else {
+                return None;
+            };
             if self.funcs[*annotate as usize].name != "dx.op.annotateHandle" {
                 return None;
             }
-            let V::Const(props) = *props.get(2)? else { return None };
-            let Const::Aggregate(values) = &self.consts[props as usize].1 else { return None };
-            let [kind, format] = values.as_slice() else { return None };
-            let props = [self.int_value(V::Const(*kind))?, self.int_value(V::Const(*format))?];
-            let mask = if store { self.int_value(*args.last()?) } else { None };
+            let V::Const(props) = *props.get(2)? else {
+                return None;
+            };
+            let Const::Aggregate(values) = &self.consts[props as usize].1 else {
+                return None;
+            };
+            let [kind, format] = values.as_slice() else {
+                return None;
+            };
+            let props = [
+                self.int_value(V::Const(*kind))?,
+                self.int_value(V::Const(*format))?,
+            ];
+            let mask = if store {
+                self.int_value(*args.last()?)
+            } else {
+                None
+            };
             Some((name, props, mask))
         })
     }
@@ -743,7 +764,9 @@ impl Module {
             b = idom[b];
         };
         for &u in rpo {
-            let Some(Term::CondBr(c, t, f)) = self.blocks[u].term else { continue };
+            let Some(Term::CondBr(c, t, f)) = self.blocks[u].term else {
+                continue;
+            };
             if t == f || !dominates(t, u) || !dominates(f, u) {
                 continue;
             }
@@ -785,7 +808,11 @@ impl Module {
             b = idom[b];
         };
         for &h in rpo {
-            let mut back: Vec<usize> = preds[h].iter().copied().filter(|&u| dominates(h, u)).collect();
+            let mut back: Vec<usize> = preds[h]
+                .iter()
+                .copied()
+                .filter(|&u| dominates(h, u))
+                .collect();
             back.sort_unstable();
             back.dedup();
             if back.len() < 2 {
@@ -795,9 +822,14 @@ impl Module {
             self.terminate(latch, Term::Br(h));
             for p in self.blocks[h].phis.clone() {
                 let ty = self.insts[p as usize].ty;
-                let Op::Phi(incoming) = self.insts[p as usize].op.clone() else { continue };
-                let (round, mut kept): (Vec<_>, Vec<_>) = incoming.into_iter().partition(|x| back.contains(&x.1));
-                let Some(&(first, _)) = round.first() else { continue };
+                let Op::Phi(incoming) = self.insts[p as usize].op.clone() else {
+                    continue;
+                };
+                let (round, mut kept): (Vec<_>, Vec<_>) =
+                    incoming.into_iter().partition(|x| back.contains(&x.1));
+                let Some(&(first, _)) = round.first() else {
+                    continue;
+                };
                 let v = if round.iter().all(|x| x.0 == first) {
                     first
                 } else {
@@ -1486,7 +1518,16 @@ mod tests {
         let i1t = m.int(1);
         let i8t = m.int(8);
         let void = m.void();
-        assert_eq!(m.types, vec![TypeDef::Float, TypeDef::Int(32), TypeDef::Int(1), TypeDef::Int(8), TypeDef::Void]);
+        assert_eq!(
+            m.types,
+            vec![
+                TypeDef::Float,
+                TypeDef::Int(32),
+                TypeDef::Int(1),
+                TypeDef::Int(8),
+                TypeDef::Void
+            ]
+        );
         assert_eq!(m.float(), f);
         assert_eq!(m.int(32), i32t);
         assert_eq!(m.int(1), i1t);

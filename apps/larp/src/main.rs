@@ -219,7 +219,13 @@ fn main() -> Result<()> {
             if let Some(n) = view_limit_from_env(std::env::var("LARP_VIEW_LIMIT").ok().as_deref()) {
                 larp_hle::translate_as_host(n);
             }
-            translate::run(paths, validate, pipelines, list, jobs.map(std::num::NonZeroUsize::get))
+            translate::run(
+                paths,
+                validate,
+                pipelines,
+                list,
+                jobs.map(std::num::NonZeroUsize::get),
+            )
         }
         Command::Run {
             exe,
@@ -277,7 +283,7 @@ fn main() -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_budget_mb, Cli};
+    use super::{Cli, parse_budget_mb};
     use clap::Parser;
 
     #[test]
@@ -297,16 +303,18 @@ mod tests {
                 assert!(parsed.is_err(), "{option} {value} should be rejected");
             }
         }
-        assert!(Cli::try_parse_from([
-            "larp",
-            "run",
-            "game.exe",
-            "--stream-budget",
-            "1048576",
-            "--card-budget",
-            "1"
-        ])
-        .is_ok());
+        assert!(
+            Cli::try_parse_from([
+                "larp",
+                "run",
+                "game.exe",
+                "--stream-budget",
+                "1048576",
+                "--card-budget",
+                "1"
+            ])
+            .is_ok()
+        );
     }
 
     #[cfg(windows)]
@@ -352,7 +360,10 @@ fn show_config() -> Result<()> {
 #[test]
 fn translate_requires_a_positive_worker_count() {
     let zero = Cli::try_parse_from(["larp", "translate", "--jobs", "0"]);
-    assert_eq!(zero.err().unwrap().kind(), clap::error::ErrorKind::ValueValidation);
+    assert_eq!(
+        zero.err().unwrap().kind(),
+        clap::error::ErrorKind::ValueValidation
+    );
     assert!(Cli::try_parse_from(["larp", "translate", "--jobs", "1"]).is_ok());
     assert!(Cli::try_parse_from(["larp", "translate"]).is_ok());
 }
@@ -362,7 +373,11 @@ pub(crate) fn default_paths(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
     use anyhow::Context;
 
     let paths = if paths.is_empty() {
-        vec![larp_core::Config::load()?.game_dir.context("no paths given and LARP_GAME_DIR is not set")?]
+        vec![
+            larp_core::Config::load()?
+                .game_dir
+                .context("no paths given and LARP_GAME_DIR is not set")?,
+        ]
     } else {
         paths
     };

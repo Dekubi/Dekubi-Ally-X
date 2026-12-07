@@ -32,7 +32,9 @@ pub fn use_shader_cache(dir: PathBuf) {
         Ok(cache) => {
             let _ = CACHE.set(cache);
         }
-        Err(e) => tracing::warn!(error = %e, "shader cache: cannot be opened, every shader is translated afresh"),
+        Err(e) => {
+            tracing::warn!(error = %e, "shader cache: cannot be opened, every shader is translated afresh")
+        }
     }
 }
 
@@ -58,7 +60,11 @@ fn build() -> &'static [u8; 32] {
             );
         }
         let mut hash = blake3::Hasher::new();
-        for source in larp_shader::sources().iter().copied().chain([include_str!("shader_cache.rs")]) {
+        for source in larp_shader::sources()
+            .iter()
+            .copied()
+            .chain([include_str!("shader_cache.rs")])
+        {
             hash.update(&(source.len() as u64).to_le_bytes());
             hash.update(source.as_bytes());
         }
@@ -102,7 +108,8 @@ pub(crate) fn host_shader(container: &[u8]) -> Result<HostShader, String> {
 /// (`larp_shader::emit::translate_quad_masked`), from the cache when there
 /// is one: an entry of its own, beside the program's translation.
 pub(crate) fn host_shader_quad_masked(container: &[u8]) -> Result<HostShader, String> {
-    let translate = |c: &[u8]| larp_shader::emit::translate_quad_masked(c).map_err(|e| e.to_string());
+    let translate =
+        |c: &[u8]| larp_shader::emit::translate_quad_masked(c).map_err(|e| e.to_string());
     translation(container, "shader-quad-mask.dxil", translate)
 }
 
@@ -172,7 +179,14 @@ fn cached(
     container: &[u8],
     translate: impl Fn(&[u8]) -> Result<HostShader, String> + Send + Sync,
 ) -> Result<HostShader, String> {
-    let input = [&build[..], &[u8::from(wave32)], &[u8::from(diagnostics)], &rules[..], container].concat();
+    let input = [
+        &build[..],
+        &[u8::from(wave32)],
+        &[u8::from(diagnostics)],
+        &rules[..],
+        container,
+    ]
+    .concat();
     debug_assert_eq!(input.len(), KEYED + container.len());
     let converter = Translate {
         id,
@@ -393,7 +407,12 @@ fn decode(bytes: &[u8]) -> Option<HostShader> {
     let n = r.word()? as usize;
     let mut constant_reads = Vec::with_capacity(n.min(256));
     for _ in 0..n {
-        constant_reads.push((u8::try_from(r.word()?).ok()?, r.word()?, r.word()?, r.word()?));
+        constant_reads.push((
+            u8::try_from(r.word()?).ok()?,
+            r.word()?,
+            r.word()?,
+            r.word()?,
+        ));
     }
     let n = r.word()? as usize;
     let mut slot_views = Vec::with_capacity(n.min(256));
@@ -433,33 +452,49 @@ fn page_boundary_shader_cache_replays_dispatch() {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let dir = std::env::temp_dir().join(format!("larp-shader-boundary-{}-{unique}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "larp-shader-boundary-{}-{unique}",
+        std::process::id()
+    ));
     let cache = Cache::open(&dir).expect("create empty shader cache");
-    let lookup = |cache: &Cache, container: &[u8], translate: fn(&[u8]) -> Result<HostShader, String>| {
-        let build = build();
-        cached(
-            cache,
-            "shader.dxil",
-            build,
-            emit::host_uses_wave32(),
-            emit::differs_by_diagnostics(container),
-            &emit::rules_for(container),
-            container,
-            translate,
-        )
-        .expect("load shader translation")
-    };
+    let lookup =
+        |cache: &Cache, container: &[u8], translate: fn(&[u8]) -> Result<HostShader, String>| {
+            let build = build();
+            cached(
+                cache,
+                "shader.dxil",
+                build,
+                emit::host_uses_wave32(),
+                emit::differs_by_diagnostics(container),
+                &emit::rules_for(container),
+                container,
+                translate,
+            )
+            .expect("load shader translation")
+        };
 
     let before = counts();
     page_boundary::resident_boundary_load(&host, |container| {
-        lookup(&cache, container, |bytes| emit::translate(bytes).map_err(|e| e.to_string()))
+        lookup(&cache, container, |bytes| {
+            emit::translate(bytes).map_err(|e| e.to_string())
+        })
     });
-    assert_eq!(counts(), (before.0, before.1 + 1), "cold dispatch must translate");
+    assert_eq!(
+        counts(),
+        (before.0, before.1 + 1),
+        "cold dispatch must translate"
+    );
 
     let cache = Cache::open(&dir).expect("reopen populated shader cache");
     page_boundary::resident_boundary_load(&host, |container| {
-        lookup(&cache, container, |_| panic!("disk cache did not serve the translation"))
+        lookup(&cache, container, |_| {
+            panic!("disk cache did not serve the translation")
+        })
     });
-    assert_eq!(counts(), (before.0 + 1, before.1 + 1), "warm dispatch must load from disk");
+    assert_eq!(
+        counts(),
+        (before.0 + 1, before.1 + 1),
+        "warm dispatch must load from disk"
+    );
     std::fs::remove_dir_all(dir).expect("remove test shader cache");
 }

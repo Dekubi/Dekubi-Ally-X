@@ -261,7 +261,10 @@ fn parts(value: u64) -> Option<(u32, u16)> {
     if !is_handle(value) || value & !(HANDLE | RECORD_MASK) != 0 {
         return None;
     }
-    Some(((value & ((1 << INDEX_BITS) - 1)) as u32, (value >> INDEX_BITS) as u16))
+    Some((
+        (value & ((1 << INDEX_BITS) - 1)) as u32,
+        (value >> INDEX_BITS) as u16,
+    ))
 }
 
 /// The bits a view's record carries for `value` (a handle where a view's
@@ -521,10 +524,18 @@ static BUFFERS: AtomicU64 = AtomicU64::new(0);
 pub(crate) enum Op {
     /// Detiled levels into a change's texture: per subresource, the
     /// footprint of its bytes in `buffer`.
-    Upload { into: Arc<Hosted>, buffer: ID3D12Resource, copies: Vec<(u32, D3D12_PLACED_SUBRESOURCE_FOOTPRINT)> },
+    Upload {
+        into: Arc<Hosted>,
+        buffer: ID3D12Resource,
+        copies: Vec<(u32, D3D12_PLACED_SUBRESOURCE_FOOTPRINT)>,
+    },
     /// Levels a change keeps, from the texture the handle showed into the
     /// change's: (source subresource, destination subresource).
-    Copy { from: Arc<Hosted>, into: Arc<Hosted>, subresources: Vec<(u32, u32)> },
+    Copy {
+        from: Arc<Hosted>,
+        into: Arc<Hosted>,
+        subresources: Vec<(u32, u32)>,
+    },
     /// `hosted` is the handle's texture from now on: the copies before
     /// this go ahead of the submission whose drain has it, and the slots
     /// showing the handle are made again after them.
@@ -568,7 +579,11 @@ fn record_in(slots: &mut [Slot], handle: u64) -> Result<&mut Record, usize> {
 /// texture of its own.
 fn open_change(store: &mut Store, r: &mut Record, first: u32, new: (u32, u32)) {
     let shape = crate::texevents::handle_shape(&r.key, first);
-    let name = r.range.content.filter(|_| !r.range.cpu_read).map(|c| Name { path: c.path, index: c.index, first });
+    let name = r.range.content.filter(|_| !r.range.cpu_read).map(|c| Name {
+        path: c.path,
+        index: c.index,
+        first,
+    });
     let found = match (&shape, name) {
         (Some(_), Some(name)) => store.find(name, &r.key, r.range.texinfo),
         _ => None,
@@ -613,11 +628,20 @@ fn levels_of(r: &Record) -> u32 {
 /// A handle for `range`, with a host texture of its levels being filled: the
 /// change is open until [`issued`]. Never 0.
 pub fn hand_out(range: &Range) -> u64 {
-    add(if range.kind == Kind::Whole { HANDED_WHOLE } else { HANDED_IN_PLACE }, 1);
+    add(
+        if range.kind == Kind::Whole {
+            HANDED_WHOLE
+        } else {
+            HANDED_IN_PLACE
+        },
+        1,
+    );
     let key = crate::resource::placed_desc_key(&range.desc);
     if range.content.is_none() && !range.cpu_read {
         let texinfo = range.texinfo;
-        premise(KEPT_UNNAMED, || format!("texinfo {texinfo:#x} handed out with no name: its textures are not kept"));
+        premise(KEPT_UNNAMED, || {
+            format!("texinfo {texinfo:#x} handed out with no name: its textures are not kept")
+        });
     }
     let mut record = Record {
         range: *range,
@@ -635,7 +659,12 @@ pub fn hand_out(range: &Range) -> u64 {
     };
     let mips = levels_of(&record);
     with_mips(|m| {
-        open_change(&mut m.store, &mut record, range.first, (range.first, mips.max(range.first)));
+        open_change(
+            &mut m.store,
+            &mut record,
+            range.first,
+            (range.first, mips.max(range.first)),
+        );
         insert(m, record)
     })
 }
@@ -646,11 +675,16 @@ fn insert(m: &mut Mips, record: Record) -> u64 {
     let index = match m.free.pop_front() {
         Some(i) => i,
         None if m.slots.len() < 1 << INDEX_BITS => {
-            m.slots.push(Slot { generation: 1, record: None });
+            m.slots.push(Slot {
+                generation: 1,
+                record: None,
+            });
             m.slots.len() as u32 - 1
         }
         None => {
-            premise(UNKNOWN, || "every handle index is in use: a handle of no record is handed out".into());
+            premise(UNKNOWN, || {
+                "every handle index is in use: a handle of no record is handed out".into()
+            });
             let_go(&mut m.store, &record);
             return HANDLE;
         }
@@ -663,7 +697,13 @@ fn insert(m: &mut Mips, record: Record) -> u64 {
 /// The record of a mip handle, or the premise its use breaks ([`record`]'s,
 /// or [`OTHER_KIND`] for a loaded handle).
 fn mip_record(m: &mut Mips, handle: u64) -> Result<&mut Record, usize> {
-    record(m, handle).and_then(|r| if r.loaded.is_some() { Err(OTHER_KIND) } else { Ok(r) })
+    record(m, handle).and_then(|r| {
+        if r.loaded.is_some() {
+            Err(OTHER_KIND)
+        } else {
+            Ok(r)
+        }
+    })
 }
 
 /// `handle`'s record goes and its index is free: a handle used from now on
@@ -672,8 +712,12 @@ fn mip_record(m: &mut Mips, handle: u64) -> Result<&mut Record, usize> {
 /// that completes on a worker finds the record gone, and shows nothing at
 /// the handle again).
 fn free(m: &mut Mips, handle: u64) {
-    let Some((index, _)) = parts(handle) else { return };
-    let Some(slot) = m.slots.get_mut(index as usize) else { return };
+    let Some((index, _)) = parts(handle) else {
+        return;
+    };
+    let Some(slot) = m.slots.get_mut(index as usize) else {
+        return;
+    };
     slot.record = None;
     slot.generation = slot.generation.wrapping_add(1).max(1);
     m.free.push_back(index);
@@ -691,7 +735,9 @@ pub fn set_levels(handle: u64, first: u32) {
         if let Err(kind) = mip_record(m, handle).map(|_| ()) {
             return premise(kind, || format!("set_levels({handle:#x}, {first})"));
         }
-        let Ok(r) = record_in(&mut m.slots, handle) else { return };
+        let Ok(r) = record_in(&mut m.slots, handle) else {
+            return;
+        };
         let before = r.target;
         add(if first < before { GROWN } else { SHRUNK }, 1);
         open_change(&mut m.store, r, first, (first, before.max(first)));
@@ -732,14 +778,18 @@ pub fn read_into(handle: u64, offset: u64, len: u64) -> *mut u8 {
         let mut check = None;
         let change = match mip_record(m, handle) {
             Err(kind) => {
-                premise(kind, || format!("read_into({handle:#x}, {offset:#x}, {len:#x})"));
+                premise(kind, || {
+                    format!("read_into({handle:#x}, {offset:#x}, {len:#x})")
+                });
                 None
             }
             Ok(r) => {
                 if offset.saturating_add(len) > r.range.size {
                     let size = r.range.size;
                     premise(PLACE, || {
-                        format!("a read {offset:#x}+{len:#x} of handle {handle:#x} runs past its range of {size:#x} bytes")
+                        format!(
+                            "a read {offset:#x}+{len:#x} of handle {handle:#x} runs past its range of {size:#x} bytes"
+                        )
                     });
                 }
                 let (key, kind, shifted) = (r.key, r.range.kind, r.range.shifted);
@@ -763,7 +813,9 @@ pub fn read_into(handle: u64, offset: u64, len: u64) -> *mut u8 {
                             }));
                         } else {
                             premise(KEPT_READ, || {
-                                format!("read_into({handle:#x}, {offset:#x}, {len:#x}) of a change answered from the store")
+                                format!(
+                                    "read_into({handle:#x}, {offset:#x}, {len:#x}) of a change answered from the store"
+                                )
                             });
                         }
                         None
@@ -773,7 +825,11 @@ pub fn read_into(handle: u64, offset: u64, len: u64) -> *mut u8 {
                         Some(c.id)
                     }
                     None => {
-                        premise(NO_CHANGE, || format!("read_into({handle:#x}, {offset:#x}, {len:#x}) with no change open"));
+                        premise(NO_CHANGE, || {
+                            format!(
+                                "read_into({handle:#x}, {offset:#x}, {len:#x}) with no change open"
+                            )
+                        });
                         None
                     }
                 }
@@ -783,7 +839,16 @@ pub fn read_into(handle: u64, offset: u64, len: u64) -> *mut u8 {
         let at = memory.at;
         m.buffers.insert(
             at as usize,
-            Buffer { handle, change, offset, memory, landed: BTreeMap::new(), covered: 0, failed: false, check },
+            Buffer {
+                handle,
+                change,
+                offset,
+                memory,
+                landed: BTreeMap::new(),
+                covered: 0,
+                failed: false,
+                check,
+            },
         );
         BUFFERS.fetch_add(1, Relaxed);
         at
@@ -798,10 +863,16 @@ pub fn issued(handle: u64) {
         if let Err(kind) = mip_record(m, handle).map(|_| ()) {
             return premise(kind, || format!("issued({handle:#x})"));
         }
-        let Ok(r) = record_in(&mut m.slots, handle) else { return };
+        let Ok(r) = record_in(&mut m.slots, handle) else {
+            return;
+        };
         match r.changes.iter_mut().rev().find(|c| !c.issued) {
             Some(c) => c.issued = true,
-            None => return premise(NO_CHANGE, || format!("issued({handle:#x}) with no change open")),
+            None => {
+                return premise(NO_CHANGE, || {
+                    format!("issued({handle:#x}) with no change open")
+                });
+            }
         }
         advance(&mut m.store, handle, r);
     });
@@ -829,7 +900,11 @@ pub fn release(handle: u64) {
             Err(kind) => return premise(kind, || format!("release({handle:#x})")),
         };
         if pending {
-            premise(UNLANDED, || format!("handle {handle:#x} released with reads still to land (dropped as they land)"));
+            premise(UNLANDED, || {
+                format!(
+                    "handle {handle:#x} released with reads still to land (dropped as they land)"
+                )
+            });
         }
         add(RELEASED, 1);
         if let Ok(r) = record_in(&mut m.slots, handle) {
@@ -899,7 +974,9 @@ pub(crate) fn view_of(resource: &[u32; 14], desc: &[u32; 16], slot: u64, via_dev
                 && r.changes.iter().any(|c| c.first <= first)
             {
                 premise(UNLANDED, || {
-                    format!("a view of handle {handle:#x} from level {first}, whose reads have not all landed (shown from {shown})")
+                    format!(
+                        "a view of handle {handle:#x} from level {first}, whose reads have not all landed (shown from {shown})"
+                    )
                 });
             }
         }
@@ -908,7 +985,6 @@ pub(crate) fn view_of(resource: &[u32; 14], desc: &[u32; 16], slot: u64, via_dev
         crate::descriptor::write_mip_view(slot, View::Placed(false, *resource, *desc));
     }
 }
-
 
 /// Where a storage request's destination `[at, at + len)` lies.
 pub enum Destination {
@@ -928,7 +1004,9 @@ pub enum Destination {
 /// request names the memory, so a buffer's memory is held from then on.
 pub fn destination(at: usize, len: usize) -> Destination {
     if is_handle(at as u64) {
-        premise(OUTSIDE, || format!("a read names {at:#x}+{len:#x}: a handle, as its destination"));
+        premise(OUTSIDE, || {
+            format!("a read names {at:#x}+{len:#x}: a handle, as its destination")
+        });
         return Destination::Refused;
     }
     if BUFFERS.load(Relaxed) == 0 {
@@ -936,18 +1014,26 @@ pub fn destination(at: usize, len: usize) -> Destination {
     }
     let end = at.saturating_add(len);
     let found = with_mips(|m| {
-        let before = m.buffers.range(..=at).next_back().filter(|&(&a, b)| a + b.memory.len > at);
+        let before = m
+            .buffers
+            .range(..=at)
+            .next_back()
+            .filter(|&(&a, b)| a + b.memory.len > at);
         let after = m.buffers.range(at..end).next().filter(|&(&a, _)| a > at);
         match (before, after) {
-            (Some((&a, b)), None) if end <= a + b.memory.len => {
-                Some(Destination::Buffer(Hold { memory: b.memory.clone(), from: at - a, len }))
-            }
+            (Some((&a, b)), None) if end <= a + b.memory.len => Some(Destination::Buffer(Hold {
+                memory: b.memory.clone(),
+                from: at - a,
+                len,
+            })),
             (None, None) => Some(Destination::Title),
             _ => None,
         }
     });
     found.unwrap_or_else(|| {
-        premise(OUTSIDE, || format!("a read into {at:#x}+{len:#x} runs past a mip handle's buffer"));
+        premise(OUTSIDE, || {
+            format!("a read into {at:#x}+{len:#x} runs past a mip handle's buffer")
+        });
         Destination::Refused
     })
 }
@@ -956,8 +1042,12 @@ pub fn destination(at: usize, len: usize) -> Destination {
 /// start to end), joined with those it meets or touches: the bytes it adds
 /// to those covered, and whether it meets bytes already landed.
 fn cover(landed: &mut BTreeMap<usize, usize>, from: usize, to: usize) -> (usize, bool) {
-    let joined: Vec<(usize, usize)> =
-        landed.range(..=to).rev().take_while(|&(_, &end)| end >= from).map(|(&s, &e)| (s, e)).collect();
+    let joined: Vec<(usize, usize)> = landed
+        .range(..=to)
+        .rev()
+        .take_while(|&(_, &end)| end >= from)
+        .map(|(&s, &e)| (s, e))
+        .collect();
     let (mut start, mut end, mut before, mut twice) = (from, to, 0, false);
     for (s, e) in joined {
         landed.remove(&s);
@@ -977,14 +1067,24 @@ fn cover(landed: &mut BTreeMap<usize, usize>, from: usize, to: usize) -> (usize,
 /// queued, and the changes this completes are completed here. The request's
 /// hold on the buffer's memory goes at the end.
 pub fn landed(into: Destination, ok: bool) {
-    let Destination::Buffer(hold) = into else { return };
+    let Destination::Buffer(hold) = into else {
+        return;
+    };
     if hold.len == 0 {
         return;
     }
     // The buffer, once all its bytes have landed, with what its change
     // needs for the detiling (or, a read for the check, the found texture).
     enum Work {
-        Change { id: u64, shape: Arc<Shape>, hosted: Arc<Hosted>, new: (u32, u32), cpu: bool, image: Image, origin: (Kind, bool) },
+        Change {
+            id: u64,
+            shape: Arc<Shape>,
+            hosted: Arc<Hosted>,
+            new: (u32, u32),
+            cpu: bool,
+            image: Image,
+            origin: (Kind, bool),
+        },
         Check(Box<Check>, Image),
     }
     type Image = Option<(Option<larp_formats::texture::Layout>, u32)>;
@@ -996,7 +1096,9 @@ pub fn landed(into: Destination, ok: bool) {
         let (from, len) = (hold.from, hold.len);
         let Some(b) = m.buffers.get_mut(&start) else {
             premise(OUTSIDE, || {
-                format!("a request of {len:#x} bytes at {from:#x} of a buffer at {start:#x} landed after all its bytes had")
+                format!(
+                    "a request of {len:#x} bytes at {from:#x} of a buffer at {start:#x} landed after all its bytes had"
+                )
             });
             return None;
         };
@@ -1006,7 +1108,9 @@ pub fn landed(into: Destination, ok: bool) {
             // counted.)
             let handle = b.handle;
             premise(OUTSIDE, || {
-                format!("a request of {len:#x} bytes at {from:#x} of handle {handle:#x}'s buffer of {size:#x} runs past it")
+                format!(
+                    "a request of {len:#x} bytes at {from:#x} of handle {handle:#x}'s buffer of {size:#x} runs past it"
+                )
             });
             return None;
         }
@@ -1029,7 +1133,11 @@ pub fn landed(into: Destination, ok: bool) {
         BUFFERS.fetch_sub(1, Relaxed);
         let handle = b.handle;
         if b.failed {
-            premise(UNLANDED, || format!("a read into handle {handle:#x}'s buffer failed: its levels are not uploaded"));
+            premise(UNLANDED, || {
+                format!(
+                    "a read into handle {handle:#x}'s buffer failed: its levels are not uploaded"
+                )
+            });
         }
         // A read for the check alone: compared whether the handle lives or
         // not, with no change to wait for it.
@@ -1037,17 +1145,32 @@ pub fn landed(into: Destination, ok: bool) {
             if b.failed {
                 return None;
             }
-            let image = (check.shifted && check.first > 0).then(|| (shifted_layout(&check.key, check.first), check.first));
+            let image = (check.shifted && check.first > 0)
+                .then(|| (shifted_layout(&check.key, check.first), check.first));
             return Some((b, Work::Check(check, image)));
         }
-        let Ok(r) = record_in(&mut m.slots, handle) else { return None };
+        let Ok(r) = record_in(&mut m.slots, handle) else {
+            return None;
+        };
         let id = b.change?;
         let cpu = r.range.cpu_read;
         let origin = (r.range.kind, r.range.shifted);
         let c = r.changes.iter_mut().find(|c| c.id == id)?;
         if let (Some(shape), Some(hosted), false) = (c.shape.clone(), c.hosted.clone(), b.failed) {
-            let image = (r.range.shifted && c.first > 0).then(|| (shifted_layout(&r.key, c.first), c.first));
-            return Some((b, Work::Change { id, shape, hosted, new: c.new, cpu, image, origin }));
+            let image = (r.range.shifted && c.first > 0)
+                .then(|| (shifted_layout(&r.key, c.first), c.first));
+            return Some((
+                b,
+                Work::Change {
+                    id,
+                    shape,
+                    hosted,
+                    new: c.new,
+                    cpu,
+                    image,
+                    origin,
+                },
+            ));
         }
         // (Nothing to detile: the change goes on without it.)
         c.open -= 1;
@@ -1074,14 +1197,42 @@ pub fn landed(into: Destination, ok: bool) {
     let (id, d, shape, new, origin) = match work {
         Work::Check(check, image) => {
             let image = shifted_image(image);
-            let d = detile(&check.shape, &check.hosted, check.new, b.offset, bytes, false, image.as_ref(), DETILED_BYTES, true);
+            let d = detile(
+                &check.shape,
+                &check.hosted,
+                check.new,
+                b.offset,
+                bytes,
+                false,
+                image.as_ref(),
+                DETILED_BYTES,
+                true,
+            );
             // (Its upload is not queued: the found texture stays as it is.)
             compare(&check, handle, &d.hashes);
             return;
         }
-        Work::Change { id, shape, hosted, new, cpu, image, origin } => {
+        Work::Change {
+            id,
+            shape,
+            hosted,
+            new,
+            cpu,
+            image,
+            origin,
+        } => {
             let image = shifted_image(image);
-            let d = detile(&shape, &hosted, new, b.offset, bytes, cpu, image.as_ref(), DETILED_BYTES, kept_check());
+            let d = detile(
+                &shape,
+                &hosted,
+                new,
+                b.offset,
+                bytes,
+                cpu,
+                image.as_ref(),
+                DETILED_BYTES,
+                kept_check(),
+            );
             (id, d, shape, new, origin)
         }
     };
@@ -1108,7 +1259,9 @@ pub fn landed(into: Destination, ok: bool) {
     // holds it.
     drop(b);
     with_mips(|m| {
-        let Ok(r) = record_in(&mut m.slots, handle) else { return };
+        let Ok(r) = record_in(&mut m.slots, handle) else {
+            return;
+        };
         // Queued under the handles' lock, before a completion it allows.
         if let Some(upload) = d.upload {
             queue([upload]);
@@ -1119,9 +1272,15 @@ pub fn landed(into: Destination, ok: bool) {
         if r.range.cpu_read && r.cpu_image.is_none() {
             r.cpu_image = cpu_image_of(r, &shape);
         }
-        let Some(c) = r.changes.iter_mut().find(|c| c.id == id) else { return };
+        let Some(c) = r.changes.iter_mut().find(|c| c.id == id) else {
+            return;
+        };
         c.done.extend(d.done);
-        c.hashes.extend(d.hashes.into_iter().map(|(piece, hash)| (piece, (hash, origin.0, origin.1))));
+        c.hashes.extend(
+            d.hashes
+                .into_iter()
+                .map(|(piece, hash)| (piece, (hash, origin.0, origin.1))),
+        );
         c.open -= 1;
         advance(&mut m.store, handle, r);
     });
@@ -1152,12 +1311,22 @@ struct Detiled {
 ///
 /// # Safety
 /// `data` holds the footprint.
-unsafe fn piece_hash(data: *const u8, f: &D3D12_PLACED_SUBRESOURCE_FOOTPRINT, rows: u32, row_bytes: u64) -> u64 {
+unsafe fn piece_hash(
+    data: *const u8,
+    f: &D3D12_PLACED_SUBRESOURCE_FOOTPRINT,
+    rows: u32,
+    row_bytes: u64,
+) -> u64 {
     let mut h = blake3::Hasher::new();
     let (rows, pitch) = (rows as usize, f.Footprint.RowPitch as usize);
     for row in 0..f.Footprint.Depth as usize * rows {
         // SAFETY: the caller's.
-        h.update(unsafe { std::slice::from_raw_parts(data.add(f.Offset as usize + row * pitch), row_bytes as usize) });
+        h.update(unsafe {
+            std::slice::from_raw_parts(
+                data.add(f.Offset as usize + row * pitch),
+                row_bytes as usize,
+            )
+        });
     }
     let bytes = h.finalize();
     u64::from_le_bytes(bytes.as_bytes()[..8].try_into().expect("eight bytes"))
@@ -1199,13 +1368,20 @@ fn subresource(shape: &Shape, hosted: &Hosted, level: u32, slice: u32) -> Option
     }
     let d = hosted.desc();
     let mips = u32::from(d.MipLevels).max(1);
-    let slices = if d.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D { 1 } else { u32::from(d.DepthOrArraySize).max(1) };
+    let slices = if d.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D {
+        1
+    } else {
+        u32::from(d.DepthOrArraySize).max(1)
+    };
     (level - base < mips && slice < slices).then_some(slice * mips + level - base)
 }
 
 /// The footprint of subresource `sub` of a texture of description `d`, its
 /// rows, the bytes of a row with no padding, and its bytes.
-fn footprint(d: &D3D12_RESOURCE_DESC, sub: u32) -> Option<(D3D12_PLACED_SUBRESOURCE_FOOTPRINT, u32, u64, u64)> {
+fn footprint(
+    d: &D3D12_RESOURCE_DESC,
+    sub: u32,
+) -> Option<(D3D12_PLACED_SUBRESOURCE_FOOTPRINT, u32, u64, u64)> {
     let host = crate::host::host()?;
     let mut footprint = D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default();
     let (mut rows, mut row_bytes, mut bytes) = (0u32, 0u64, 0u64);
@@ -1243,7 +1419,11 @@ fn relocated(
     r.slice_size = len;
     r.size = len;
     for (level, m) in r.mips.iter_mut().enumerate() {
-        m.offset = if pieces.contains(&(level as u32 + shift, slice)) { place(layout, level as u32, slice).0 - offset } else { 0 };
+        m.offset = if pieces.contains(&(level as u32 + shift, slice)) {
+            place(layout, level as u32, slice).0 - offset
+        } else {
+            0
+        };
     }
     r
 }
@@ -1355,7 +1535,12 @@ fn detile(
             parts.iter().filter(|p| p.1 == slice).collect();
         let detile_parts: Vec<crate::texture::Part> = these
             .iter()
-            .map(|&&(mip, _, _, footprint, rows, _)| crate::texture::Part { mip: mip - shift, slice: in_layout, footprint, rows })
+            .map(|&&(mip, _, _, footprint, rows, _)| crate::texture::Part {
+                mip: mip - shift,
+                slice: in_layout,
+                footprint,
+                rows,
+            })
             .collect();
         if !crate::texture::detile_into(r, bytes, data, &detile_parts) {
             add(NOT_DETILED, 1);
@@ -1366,9 +1551,14 @@ fn detile(
             if hashes {
                 // SAFETY: the upload memory holds the footprint, written by
                 // the detiling just now.
-                d.hashes.push(((level, slice), unsafe { piece_hash(data, &f, rows, row_bytes) }));
+                d.hashes.push(((level, slice), unsafe {
+                    piece_hash(data, &f, rows, row_bytes)
+                }));
             }
-            add(count, u64::from(f.Footprint.RowPitch) * u64::from(rows) * u64::from(f.Footprint.Depth));
+            add(
+                count,
+                u64::from(f.Footprint.RowPitch) * u64::from(rows) * u64::from(f.Footprint.Depth),
+            );
             let mut f = f;
             f.Offset += at;
             copies.push((sub, f));
@@ -1379,13 +1569,19 @@ fn detile(
             let row_bytes = m.width as usize * layout.desc.element_bytes as usize;
             let mut image = vec![0u8; row_bytes * m.height as usize];
             let slice_bytes = image.len();
-            if r.detile(bytes, 0, in_layout, &mut image, row_bytes, slice_bytes).is_ok() {
+            if r.detile(bytes, 0, in_layout, &mut image, row_bytes, slice_bytes)
+                .is_ok()
+            {
                 d.cpu.push((slice, image));
             }
         }
     }
     if !copies.is_empty() {
-        d.upload = Some(Op::Upload { into: hosted.clone(), buffer, copies });
+        d.upload = Some(Op::Upload {
+            into: hosted.clone(),
+            buffer,
+            copies,
+        });
         d.base = data.wrapping_sub(at as usize).cast_const();
     }
     d
@@ -1415,7 +1611,9 @@ fn cpu_image_of(r: &mut Record, shape: &Shape) -> Option<CpuImage> {
 /// the one before it is.
 fn advance(store: &mut Store, handle: u64, r: &mut Record) {
     while r.changes.front().is_some_and(|c| c.issued && c.open == 0) {
-        let Some(c) = r.changes.pop_front() else { break };
+        let Some(c) = r.changes.pop_front() else {
+            break;
+        };
         complete(store, handle, r, c);
     }
 }
@@ -1428,15 +1626,27 @@ fn advance(store: &mut Store, handle: u64, r: &mut Record) {
 /// ([`Store::release`]). A change found in the store shows its texture with
 /// no copy (module comment, "Kept textures": the order).
 fn complete(store: &mut Store, handle: u64, r: &mut Record, c: Change) {
-    let (Some(shape), Some(hosted)) = (c.shape, c.hosted) else { return };
+    let (Some(shape), Some(hosted)) = (c.shape, c.hosted) else {
+        return;
+    };
     if c.found {
         let Some(name) = c.name else { return };
         // The texture it shows already: the change's hold is let go.
-        if r.shown.as_ref().is_some_and(|(_, _, h)| Arc::ptr_eq(h, &hosted)) {
+        if r.shown
+            .as_ref()
+            .is_some_and(|(_, _, h)| Arc::ptr_eq(h, &hosted))
+        {
             store.release(name, &hosted);
             return;
         }
-        exchange(handle, r, c.first, shape.clone(), hosted.clone(), Vec::new());
+        exchange(
+            handle,
+            r,
+            c.first,
+            shape.clone(),
+            hosted.clone(),
+            Vec::new(),
+        );
         if let (Some(old_name), Some((_, _, old))) = (r.shown_name, &r.shown) {
             store.release(old_name, old);
         }
@@ -1445,7 +1655,11 @@ fn complete(store: &mut Store, handle: u64, r: &mut Record, c: Change) {
         return;
     }
     let layout = shape.layout();
-    let slices = if layout.desc.dimension == larp_formats::texture::Dimension::Tex3d { 1 } else { layout.slices };
+    let slices = if layout.desc.dimension == larp_formats::texture::Dimension::Tex3d {
+        1
+    } else {
+        layout.slices
+    };
     let missing = (c.new.0..c.new.1.min(layout.desc.mips))
         .flat_map(|level| (0..slices).map(move |slice| (level, slice)))
         .filter(|p| !c.done.contains(p))
@@ -1460,14 +1674,20 @@ fn complete(store: &mut Store, handle: u64, r: &mut Record, c: Change) {
         });
     }
     // The levels it holds already, with nothing brought: no change.
-    if c.new.0 == c.new.1 && r.shown.as_ref().is_some_and(|(first, ..)| *first == c.first) {
+    if c.new.0 == c.new.1
+        && r.shown
+            .as_ref()
+            .is_some_and(|(first, ..)| *first == c.first)
+    {
         return;
     }
     // Whether it will hold every piece of its levels, and their hashes.
     let mut whole = missing == 0;
     let mut hashes = c.hashes;
     let mut ops = Vec::new();
-    let kept: Vec<u32> = (c.first..layout.desc.mips).filter(|l| !(c.new.0..c.new.1).contains(l)).collect();
+    let kept: Vec<u32> = (c.first..layout.desc.mips)
+        .filter(|l| !(c.new.0..c.new.1).contains(l))
+        .collect();
     if !kept.is_empty() {
         match &r.shown {
             Some((_, old_shape, old)) => {
@@ -1477,11 +1697,16 @@ fn complete(store: &mut Store, handle: u64, r: &mut Record, c: Change) {
                 let mut bytes = 0;
                 for &level in &kept {
                     for slice in 0..slices {
-                        match (subresource(old_shape, old, level, slice), subresource(&shape, &hosted, level, slice)) {
+                        match (
+                            subresource(old_shape, old, level, slice),
+                            subresource(&shape, &hosted, level, slice),
+                        ) {
                             (Some(from), Some(to)) => {
                                 subresources.push((from, to));
                                 bytes += footprint(hosted.desc(), to).map_or(0, |f| f.3);
-                                if let Some(&h) = r.shown_hashes.as_ref().and_then(|h| h.get(&(level, slice))) {
+                                if let Some(&h) =
+                                    r.shown_hashes.as_ref().and_then(|h| h.get(&(level, slice)))
+                                {
                                     hashes.insert((level, slice), h);
                                 }
                             }
@@ -1491,18 +1716,28 @@ fn complete(store: &mut Store, handle: u64, r: &mut Record, c: Change) {
                 }
                 if lacking > 0 {
                     whole = false;
-                    premise(PLACE, || format!("handle {handle:#x}: {lacking} pieces of the levels it keeps are not in its texture"));
+                    premise(PLACE, || {
+                        format!(
+                            "handle {handle:#x}: {lacking} pieces of the levels it keeps are not in its texture"
+                        )
+                    });
                 }
                 add(CARD_COPIES, subresources.len() as u64);
                 add(CARD_BYTES, bytes);
                 if !subresources.is_empty() {
-                    ops.push(Op::Copy { from: old.clone(), into: hosted.clone(), subresources });
+                    ops.push(Op::Copy {
+                        from: old.clone(),
+                        into: hosted.clone(),
+                        subresources,
+                    });
                 }
             }
             None => {
                 whole = false;
                 premise(PLACE, || {
-                    format!("handle {handle:#x} keeps levels {kept:?} it never held (its first change brought none): not uploaded")
+                    format!(
+                        "handle {handle:#x} keeps levels {kept:?} it never held (its first change brought none): not uploaded"
+                    )
                 });
             }
         }
@@ -1510,7 +1745,9 @@ fn complete(store: &mut Store, handle: u64, r: &mut Record, c: Change) {
     exchange(handle, r, c.first, shape.clone(), hosted.clone(), ops);
     let hashes = kept_check().then(|| Arc::new(hashes));
     let indexed = match c.name {
-        Some(name) if whole => store.enter(name, r.key, &hosted, hashes.clone()).then_some(name),
+        Some(name) if whole => store
+            .enter(name, r.key, &hosted, hashes.clone())
+            .then_some(name),
         _ => None,
     };
     if let (Some(old_name), Some((_, _, old))) = (r.shown_name, &r.shown) {
@@ -1527,8 +1764,18 @@ fn complete(store: &mut Store, handle: u64, r: &mut Record, c: Change) {
 /// behind the handle's entry until the drain that takes these ops has
 /// sent them (`crate::texevents::handle_shows`, `handle_sent`): that drain
 /// finds it waiting, as the registry has it before the ops are queued.
-fn exchange(handle: u64, r: &Record, first: u32, shape: Arc<Shape>, hosted: Arc<Hosted>, mut ops: Vec<Op>) {
-    ops.push(Op::Shows { handle, hosted: hosted.clone() });
+fn exchange(
+    handle: u64,
+    r: &Record,
+    first: u32,
+    shape: Arc<Shape>,
+    hosted: Arc<Hosted>,
+    mut ops: Vec<Op>,
+) {
+    ops.push(Op::Shows {
+        handle,
+        hosted: hosted.clone(),
+    });
     add(EXCHANGED, 1);
     let mut queued = OPS.lock().unwrap_or_else(|e| e.into_inner());
     crate::texevents::handle_shows(handle, r.key, first, shape, hosted);
@@ -1608,7 +1855,12 @@ impl Store {
     /// The texture of `name` for a change of a handle of description `key`
     /// (texinfo `texinfo`, for the premise), now one of its users, with its
     /// hashes; none: not on the card (counted).
-    fn find(&mut self, name: Name, key: &[u32; 14], texinfo: usize) -> Option<(Arc<Hosted>, Option<Arc<Hashes>>)> {
+    fn find(
+        &mut self,
+        name: Name,
+        key: &[u32; 14],
+        texinfo: usize,
+    ) -> Option<(Arc<Hosted>, Option<Arc<Hashes>>)> {
         let Some(s) = self.by_name.get_mut(&name) else {
             add(NOT_FOUND, 1);
             return None;
@@ -1616,7 +1868,9 @@ impl Store {
         if s.key != *key {
             let other = s.key;
             premise(KEPT_OTHER_DESC, || {
-                format!("{name:?} (texinfo {texinfo:#x}) asked for with description {key:x?}; the store's is of {other:x?}")
+                format!(
+                    "{name:?} (texinfo {texinfo:#x}) asked for with description {key:x?}; the store's is of {other:x?}"
+                )
             });
             add(NOT_FOUND, 1);
             return None;
@@ -1641,7 +1895,13 @@ impl Store {
     /// handle its user, unless a texture of the name has users already (it
     /// was read again while another was on its way: shown, not indexed). A
     /// kept one of the name is dropped for it.
-    fn enter(&mut self, name: Name, key: [u32; 14], hosted: &Arc<Hosted>, hashes: Option<Arc<Hashes>>) -> bool {
+    fn enter(
+        &mut self,
+        name: Name,
+        key: [u32; 14],
+        hosted: &Arc<Hosted>,
+        hashes: Option<Arc<Hashes>>,
+    ) -> bool {
         if let Some(s) = self.by_name.get(&name) {
             if s.users > 0 {
                 add(NOT_INDEXED, 1);
@@ -1651,7 +1911,17 @@ impl Store {
             self.kept_bytes = self.kept_bytes.saturating_sub(s.bytes);
             add(SUPERSEDED, 1);
         }
-        self.by_name.insert(name, Stored { hosted: hosted.clone(), key, users: 1, since: 0, bytes: 0, hashes });
+        self.by_name.insert(
+            name,
+            Stored {
+                hosted: hosted.clone(),
+                key,
+                users: 1,
+                since: 0,
+                bytes: 0,
+                hashes,
+            },
+        );
         true
     }
 
@@ -1659,7 +1929,13 @@ impl Store {
     /// another texture shown in its place, a found change discarded). With
     /// none left it is kept, if the host made it; else it leaves the store.
     fn release(&mut self, name: Name, hosted: &Arc<Hosted>) {
-        let Some(s) = self.by_name.get_mut(&name).filter(|s| Arc::ptr_eq(&s.hosted, hosted)) else { return };
+        let Some(s) = self
+            .by_name
+            .get_mut(&name)
+            .filter(|s| Arc::ptr_eq(&s.hosted, hosted))
+        else {
+            return;
+        };
         s.users = s.users.saturating_sub(1);
         if s.users > 0 {
             return;
@@ -1693,9 +1969,12 @@ impl Store {
         }
         self.looked = Some(frame);
         let finished = crate::host::finished();
-        self.going.retain(|&(started, at, _)| finished < started || frame < at + GOING_FRAMES);
+        self.going
+            .retain(|&(started, at, _)| finished < started || frame < at + GOING_FRAMES);
         let Some(f) = crate::cardmem::figures() else {
-            premise(KEPT_NO_BUDGET, || "the system reports no budget for the card's memory: nothing is kept".into());
+            premise(KEPT_NO_BUDGET, || {
+                "the system reports no budget for the card's memory: nothing is kept".into()
+            });
             self.limit = 0;
             self.trim_to_limit(frame);
             return;
@@ -1703,14 +1982,21 @@ impl Store {
         self.limit = kept_limit(f.target(), kept_cap());
         self.trim_to_limit(frame);
         let going: u64 = self.going.iter().map(|g| g.2).sum();
-        let asked = f.used.saturating_add(f.reserve()).saturating_sub(f.target());
+        let asked = f
+            .used
+            .saturating_add(f.reserve())
+            .saturating_sub(f.target());
         if asked == 0 {
             return;
         }
-        let Some([heaps, taken]) = crate::texheap::bytes() else { return };
+        let Some([heaps, taken]) = crate::texheap::bytes() else {
+            return;
+        };
         let mut free = heaps.saturating_sub(taken) + going;
         while free < asked {
-            let Some(bytes) = self.drop_oldest(frame) else { break };
+            let Some(bytes) = self.drop_oldest(frame) else {
+                break;
+            };
             free += bytes;
         }
     }
@@ -1729,7 +2015,8 @@ impl Store {
         let (_, name) = self.kept.pop_first()?;
         let s = self.by_name.remove(&name)?;
         self.kept_bytes = self.kept_bytes.saturating_sub(s.bytes);
-        self.going.push_back((crate::host::started(), frame, s.bytes));
+        self.going
+            .push_back((crate::host::started(), frame, s.bytes));
         add(DROPPED, 1);
         add(DROPPED_BYTES, s.bytes);
         crate::cardmem::add(crate::cardmem::KEPT_DROPPED, 1);
@@ -1749,7 +2036,10 @@ fn kept_cap() -> Option<u64> {
     *CAP.get_or_init(|| {
         let cap = parse_kept_cap(std::env::var("LARP_KEPT_MIPS_MB").ok().as_deref());
         if let Some(bytes) = cap {
-            tracing::info!(mb = bytes >> 20, "kept mip levels: no more than this kept (LARP_KEPT_MIPS_MB)");
+            tracing::info!(
+                mb = bytes >> 20,
+                "kept mip levels: no more than this kept (LARP_KEPT_MIPS_MB)"
+            );
         }
         cap
     })
@@ -1821,7 +2111,9 @@ static DIFFERENCES: AtomicU64 = AtomicU64::new(0);
 /// the found texture: counted compared and different, the first few said.
 fn compare(check: &Check, handle: u64, hashes: &[((u32, u32), u64)]) {
     for &((level, slice), hash) in hashes {
-        let Some(&(expected, kind, shifted)) = check.expected.as_ref().and_then(|e| e.get(&(level, slice))) else {
+        let Some(&(expected, kind, shifted)) =
+            check.expected.as_ref().and_then(|e| e.get(&(level, slice)))
+        else {
             add(CHECK_UNCOMPARED, 1);
             continue;
         };
@@ -1950,15 +2242,36 @@ pub fn hand_out_loaded(l: &Loaded) -> u64 {
         next_change: 0,
         cpu_slices: BTreeMap::new(),
         cpu_image: None,
-        loaded: Some(Box::new(Loading { field: false, told: false, objects: 0, row_prefix, unsent: None, sent: false })),
+        loaded: Some(Box::new(Loading {
+            field: false,
+            told: false,
+            objects: 0,
+            row_prefix,
+            unsent: None,
+            sent: false,
+        })),
     };
     let mut ops = Vec::new();
     match (&shape, &hosted) {
         (Some(shape), Some(hosted)) if !bytes.is_empty() => {
             let mips = shape.layout().desc.mips;
-            let d = detile(shape, hosted, (0, mips), 0, bytes, false, None, LOADED_BYTES, false);
+            let d = detile(
+                shape,
+                hosted,
+                (0, mips),
+                0,
+                bytes,
+                false,
+                None,
+                LOADED_BYTES,
+                false,
+            );
             let layout = shape.layout();
-            let slices = if layout.desc.dimension == larp_formats::texture::Dimension::Tex3d { 1 } else { layout.slices };
+            let slices = if layout.desc.dimension == larp_formats::texture::Dimension::Tex3d {
+                1
+            } else {
+                layout.slices
+            };
             let missing = (mips * slices) as usize - d.done.len().min((mips * slices) as usize);
             if d.misplaced || missing > 0 {
                 premise(PLACE, || {
@@ -1972,10 +2285,17 @@ pub fn hand_out_loaded(l: &Loaded) -> u64 {
             if let Some(Op::Upload { buffer, copies, .. }) = &d.upload
                 && let Some(loading) = record.loaded.as_mut()
             {
-                loading.unsent = Some(Unsent { _buffer: buffer.clone(), base: d.base, copies: copies.clone() });
+                loading.unsent = Some(Unsent {
+                    _buffer: buffer.clone(),
+                    base: d.base,
+                    copies: copies.clone(),
+                });
             }
             ops.extend(d.upload);
-            ops.push(Op::Shows { handle: 0, hosted: hosted.clone() });
+            ops.push(Op::Shows {
+                handle: 0,
+                hosted: hosted.clone(),
+            });
             record.shown = Some((0, shape.clone(), hosted.clone()));
         }
         _ => premise(PLACE, || {
@@ -2060,7 +2380,9 @@ pub(crate) fn object_asked(handle: u64, words: &[u32; 14], layout: u32) -> AtHan
             Ok(r) => r,
             Err(kind) => {
                 add(OBJECTS_ASKED, 1);
-                premise(kind, || format!("a resource object asked for at {handle:#x}"));
+                premise(kind, || {
+                    format!("a resource object asked for at {handle:#x}")
+                });
                 return Err(AtHandle::Mip);
             }
         };
@@ -2104,7 +2426,11 @@ pub(crate) fn object_asked(handle: u64, words: &[u32; 14], layout: u32) -> AtHan
             });
         }
         let Some((_, _, hosted)) = r.shown.clone() else {
-            premise(PLACE, || format!("a resource object asked for at loaded handle {handle:#x}, which has no texture: refused"));
+            premise(PLACE, || {
+                format!(
+                    "a resource object asked for at loaded handle {handle:#x}, which has no texture: refused"
+                )
+            });
             return Err(AtHandle::Refused);
         };
         if let Some(l) = r.loaded.as_mut() {
@@ -2133,7 +2459,11 @@ pub(crate) fn object_asked(handle: u64, words: &[u32; 14], layout: u32) -> AtHan
             AtHandle::Loaded(texture.clone(), hosted.rest().0 as u32)
         }
         None => {
-            premise(PLACE, || format!("a resource object asked for at loaded handle {handle:#x}, whose texture the host did not make: refused"));
+            premise(PLACE, || {
+                format!(
+                    "a resource object asked for at loaded handle {handle:#x}, whose texture the host did not make: refused"
+                )
+            });
             object_gone(handle);
             AtHandle::Refused
         }
@@ -2159,7 +2489,9 @@ pub(crate) fn object_gone(handle: u64) {
 /// The title mapped the layer's object at loaded handle `handle`: it is
 /// given the handle, which faults where it is used as an address.
 pub(crate) fn object_mapped(handle: u64) {
-    premise(MAPPED, || format!("the resource object at loaded handle {handle:#x} was mapped: given the handle"));
+    premise(MAPPED, || {
+        format!("the resource object at loaded handle {handle:#x} was mapped: given the handle")
+    });
 }
 
 /// A texture view (`view`) or object of the title's, of description `desc`,
@@ -2207,7 +2539,9 @@ pub(crate) fn placed_arena_textures(chunks: &[(usize, usize)]) {
 /// [`ARENA_SAID`] of them).
 fn in_chunk(address: u64, view: bool, desc: &[u32; 14]) {
     let kind = if view { "view" } else { "object" };
-    premise(ARENA, || format!("a texture {kind} at {address:#x}, in a resource's chunk, of description {desc:x?}"));
+    premise(ARENA, || {
+        format!("a texture {kind} at {address:#x}, in a resource's chunk, of description {desc:x?}")
+    });
     let mut seen = ARENA_SEEN.lock().unwrap_or_else(|e| e.into_inner());
     if seen.len() < ARENA_SAID && seen.insert((view, *desc)) {
         tracing::debug!(
@@ -2274,21 +2608,29 @@ pub fn level_image(handle: u64, level: u32) -> Option<CpuImage> {
         };
         let texinfo = r.range.texinfo;
         let Some(l) = r.loaded.as_ref() else {
-            premise(OTHER_KIND, || format!("level_image({handle:#x}, {level}) of a mip handle"));
+            premise(OTHER_KIND, || {
+                format!("level_image({handle:#x}, {level}) of a mip handle")
+            });
             return None;
         };
         if l.objects > 0 {
             premise(READ_OBJECT, || {
-                format!("level {level} of loaded texture {texinfo:#x} (handle {handle:#x}) asked for: it has a resource object")
+                format!(
+                    "level {level} of loaded texture {texinfo:#x} (handle {handle:#x}) asked for: it has a resource object"
+                )
             });
             return None;
         }
         let Some((_, shape, hosted)) = r.shown.clone() else {
-            premise(NOT_READ, || format!("level {level} of loaded handle {handle:#x} asked for: it has no texture"));
+            premise(NOT_READ, || {
+                format!("level {level} of loaded handle {handle:#x} asked for: it has no texture")
+            });
             return None;
         };
         let Some(plan) = plan(&shape, &hosted, level) else {
-            premise(NOT_READ, || format!("level {level} of loaded handle {handle:#x} asked for: it does not hold it"));
+            premise(NOT_READ, || {
+                format!("level {level} of loaded handle {handle:#x} asked for: it does not hold it")
+            });
             return None;
         };
         match &l.unsent {
@@ -2298,7 +2640,9 @@ pub fn level_image(handle: u64, level: u32) -> Option<CpuImage> {
                 for &(sub, _) in &plan.parts {
                     let Some(&(_, f)) = u.copies.iter().find(|c| c.0 == sub) else {
                         premise(NOT_READ, || {
-                            format!("level {level} of loaded handle {handle:#x} asked for: subresource {sub} was not detiled")
+                            format!(
+                                "level {level} of loaded handle {handle:#x} asked for: subresource {sub} was not detiled"
+                            )
                         });
                         return None;
                     };
@@ -2312,7 +2656,11 @@ pub fn level_image(handle: u64, level: u32) -> Option<CpuImage> {
             }
             None if l.sent => Some(Got::Card(hosted, plan)),
             None => {
-                premise(NOT_READ, || format!("level {level} of loaded handle {handle:#x} asked for: it had no upload memory"));
+                premise(NOT_READ, || {
+                    format!(
+                        "level {level} of loaded handle {handle:#x} asked for: it had no upload memory"
+                    )
+                });
                 None
             }
         }
@@ -2327,7 +2675,11 @@ pub fn level_image(handle: u64, level: u32) -> Option<CpuImage> {
         .and_then(|(host, texture)| host.read_now(texture, &plan.parts, plan.total));
     add(WAIT_US, began.elapsed().as_micros() as u64);
     let Some(bytes) = read else {
-        premise(NOT_READ, || format!("level {level} of loaded handle {handle:#x} could not be read back from the card"));
+        premise(NOT_READ, || {
+            format!(
+                "level {level} of loaded handle {handle:#x} could not be read back from the card"
+            )
+        });
         return None;
     };
     add(IMAGES_CARD, 1);
@@ -2363,7 +2715,9 @@ pub fn memory_start(handle: u64, len: usize) -> Option<Vec<u8>> {
         _ => None,
     });
     let Some(layout) = layout else {
-        premise(NOT_READ, || format!("the memory of loaded handle {handle:#x} asked for: it has no texture"));
+        premise(NOT_READ, || {
+            format!("the memory of loaded handle {handle:#x} asked for: it has no texture")
+        });
         return None;
     };
     let len = len.min(layout.size as usize);
@@ -2381,11 +2735,26 @@ pub fn memory_start(handle: u64, len: usize) -> Option<Vec<u8>> {
             }
             let i = image.as_ref()?;
             let slice_bytes = i.row_bytes as usize * i.rows as usize;
-            let rows = if three_d { i.bytes.get(..) } else { i.bytes.get(slice as usize * slice_bytes..) };
-            let put = rows.map(|rows| layout.tile(&mut tiled, level, slice, rows, i.row_bytes as usize, slice_bytes));
+            let rows = if three_d {
+                i.bytes.get(..)
+            } else {
+                i.bytes.get(slice as usize * slice_bytes..)
+            };
+            let put = rows.map(|rows| {
+                layout.tile(
+                    &mut tiled,
+                    level,
+                    slice,
+                    rows,
+                    i.row_bytes as usize,
+                    slice_bytes,
+                )
+            });
             if !matches!(put, Some(Ok(()))) {
                 premise(NOT_READ, || {
-                    format!("the memory of loaded handle {handle:#x} asked for: level {level} of slice {slice} is not put back by its layout ({put:?})")
+                    format!(
+                        "the memory of loaded handle {handle:#x} asked for: level {level} of slice {slice} is not put back by its layout ({put:?})"
+                    )
                 });
                 return None;
             }
@@ -2426,7 +2795,11 @@ fn plan(shape: &Shape, hosted: &Hosted, level: u32) -> Option<Plan> {
     let host = crate::host::host()?;
     let d = hosted.desc();
     let three_d = d.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D;
-    let slices = if three_d { 1 } else { u32::from(d.DepthOrArraySize).max(1) };
+    let slices = if three_d {
+        1
+    } else {
+        u32::from(d.DepthOrArraySize).max(1)
+    };
     let (base, _) = shape.levels();
     let mut parts = Vec::with_capacity(slices as usize);
     let (mut total, mut rows, mut row_bytes) = (0u64, 0u32, 0u64);
@@ -2437,7 +2810,16 @@ fn plan(shape: &Shape, hosted: &Hosted, level: u32) -> Option<Plan> {
         total = total.next_multiple_of(PLACEMENT);
         // SAFETY: outputs for one subresource.
         unsafe {
-            host.device.GetCopyableFootprints(d, sub, 1, total, Some(&mut f), Some(&mut rows), Some(&mut row_bytes), Some(&mut bytes));
+            host.device.GetCopyableFootprints(
+                d,
+                sub,
+                1,
+                total,
+                Some(&mut f),
+                Some(&mut rows),
+                Some(&mut row_bytes),
+                Some(&mut bytes),
+            );
         }
         if bytes == u64::MAX || bytes == 0 {
             return None;
@@ -2446,7 +2828,11 @@ fn plan(shape: &Shape, hosted: &Hosted, level: u32) -> Option<Plan> {
         parts.push((sub, f));
     }
     let host_level = level.checked_sub(base)?;
-    let depth = if three_d { (u32::from(d.DepthOrArraySize) >> host_level).max(1) } else { slices };
+    let depth = if three_d {
+        (u32::from(d.DepthOrArraySize) >> host_level).max(1)
+    } else {
+        slices
+    };
     Some(Plan {
         parts,
         total,
@@ -2463,14 +2849,26 @@ fn plan(shape: &Shape, hosted: &Hosted, level: u32) -> Option<Plan> {
 ///
 /// # Safety
 /// `base` holds every footprint.
-unsafe fn tight(base: *const u8, parts: &[(u32, D3D12_PLACED_SUBRESOURCE_FOOTPRINT)], rows: u32, row_bytes: u32) -> Vec<u8> {
+unsafe fn tight(
+    base: *const u8,
+    parts: &[(u32, D3D12_PLACED_SUBRESOURCE_FOOTPRINT)],
+    rows: u32,
+    row_bytes: u32,
+) -> Vec<u8> {
     let (rows, row_bytes) = (rows as usize, row_bytes as usize);
-    let mut out = Vec::with_capacity(parts.iter().map(|(_, f)| f.Footprint.Depth as usize * rows * row_bytes).sum());
+    let mut out = Vec::with_capacity(
+        parts
+            .iter()
+            .map(|(_, f)| f.Footprint.Depth as usize * rows * row_bytes)
+            .sum(),
+    );
     for (_, f) in parts {
         let pitch = f.Footprint.RowPitch as usize;
         for row in 0..f.Footprint.Depth as usize * rows {
             // SAFETY: the caller's.
-            let from = unsafe { std::slice::from_raw_parts(base.add(f.Offset as usize + row * pitch), row_bytes) };
+            let from = unsafe {
+                std::slice::from_raw_parts(base.add(f.Offset as usize + row * pitch), row_bytes)
+            };
             out.extend_from_slice(from);
         }
     }
@@ -2490,7 +2888,12 @@ pub(crate) fn placed_pages(chunks: &[(usize, usize)]) -> Vec<(usize, usize)> {
     if notes.is_empty() {
         return Vec::new();
     }
-    let live: Vec<bool> = with_mips(|m| notes.iter().map(|&(h, ..)| record(m, h).is_ok_and(|r| r.loaded.is_some())).collect());
+    let live: Vec<bool> = with_mips(|m| {
+        notes
+            .iter()
+            .map(|&(h, ..)| record(m, h).is_ok_and(|r| r.loaded.is_some()))
+            .collect()
+    });
     let mut ranges = Vec::with_capacity(notes.len());
     for (&(_, at, len), live) in notes.iter().zip(live) {
         if !crate::pager::in_arena(at, len.max(1)) {
@@ -2537,7 +2940,9 @@ pub(crate) fn given_up(discarded: u64, reset: u64, refused: u64) {
     add(DISCARDED_BYTES, discarded);
     add(RESET_BYTES, reset);
     if refused > 0 {
-        premise(NOT_GIVEN, || format!("{refused:#x} bytes of loaded textures' pages the system would not take back"));
+        premise(NOT_GIVEN, || {
+            format!("{refused:#x} bytes of loaded textures' pages the system would not take back")
+        });
     }
 }
 
@@ -2688,7 +3093,12 @@ pub(crate) fn line(frames: f64) {
         let c: [f64; COUNTS] = std::array::from_fn(|i| FRAME[i].swap(0, Relaxed) as f64 / frames);
         let mb = |i: usize| c[i] / 1e6;
         if c.iter().any(|&n| n > 0.0) {
-            let (live, buffers) = with_mips(|m| (m.slots.iter().filter(|s| s.record.is_some()).count(), m.buffers.len()));
+            let (live, buffers) = with_mips(|m| {
+                (
+                    m.slots.iter().filter(|s| s.record.is_some()).count(),
+                    m.buffers.len(),
+                )
+            });
             tracing::debug!(
                 "mip handles per frame: handed out {:.2} whole, {:.2} in place; level sets grown {:.2}, shrunk {:.2}; \
                  released {:.2}; reads into transient buffers {:.2}, {:.2} MB; detiled {:.2} MB (reads with no upload \
@@ -2733,8 +3143,22 @@ pub(crate) fn line(frames: f64) {
                 c[NOTES_UNUSED],
             );
         }
-        let (kept, kept_bytes, stored) = with_mips(|m| (m.store.kept.len(), m.store.kept_bytes, m.store.by_name.len()));
-        let found = [FROM_SHOWN, FROM_KEPT, NOT_FOUND, KEPT_ENTERED, DROPPED, CHECK_COMPARED, CHECK_UNCOMPARED];
+        let (kept, kept_bytes, stored) = with_mips(|m| {
+            (
+                m.store.kept.len(),
+                m.store.kept_bytes,
+                m.store.by_name.len(),
+            )
+        });
+        let found = [
+            FROM_SHOWN,
+            FROM_KEPT,
+            NOT_FOUND,
+            KEPT_ENTERED,
+            DROPPED,
+            CHECK_COMPARED,
+            CHECK_UNCOMPARED,
+        ];
         if kept > 0 || found.iter().any(|&i| c[i] > 0.0) {
             let card = crate::cardmem::figures().map_or("not reported".to_owned(), |f| {
                 let heaps = crate::texheap::bytes().map_or(String::new(), |[heaps, taken]| {
@@ -2785,8 +3209,15 @@ pub(crate) fn line(frames: f64) {
     let wrong: [u64; PREMISES] = std::array::from_fn(|i| WRONG[i].load(Relaxed));
     let sum: u64 = wrong.iter().sum();
     if sum != SAID.swap(sum, Relaxed) {
-        let all: Vec<String> =
-            wrong.iter().zip(PREMISE_NAMES).filter(|(n, _)| **n > 0).map(|(n, name)| format!("{name} {n}")).collect();
-        tracing::warn!("mip handles: premises found wrong since the start (each said once): {}", all.join("; "));
+        let all: Vec<String> = wrong
+            .iter()
+            .zip(PREMISE_NAMES)
+            .filter(|(n, _)| **n > 0)
+            .map(|(n, name)| format!("{name} {n}"))
+            .collect();
+        tracing::warn!(
+            "mip handles: premises found wrong since the start (each said once): {}",
+            all.join("; ")
+        );
     }
 }

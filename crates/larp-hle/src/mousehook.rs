@@ -73,7 +73,10 @@ fn parse_direct_camera(value: Option<&str>) -> bool {
     match value.map(|v| v.trim().to_ascii_lowercase()) {
         None => true,
         Some(v) if v.is_empty() => true,
-        Some(v) => !matches!(v.as_str(), "0" | "off" | "false" | "no" | "stick" | "emulated"),
+        Some(v) => !matches!(
+            v.as_str(),
+            "0" | "off" | "false" | "no" | "stick" | "emulated"
+        ),
     }
 }
 
@@ -182,7 +185,11 @@ fn take_motion(block: usize) -> (i32, i32) {
     }
     let dx = CAM_DX.swap(0, Ordering::AcqRel);
     let dy = CAM_DY.swap(0, Ordering::AcqRel);
-    let (dx, dy) = if last == 0 || now.saturating_sub(last) >= LIVE_US { (0, 0) } else { (dx, dy) };
+    let (dx, dy) = if last == 0 || now.saturating_sub(last) >= LIVE_US {
+        (0, 0)
+    } else {
+        (dx, dy)
+    };
     *latch = (block, now, dx, dy);
     (dx, dy)
 }
@@ -225,10 +232,24 @@ unsafe extern "C" fn look_returned(_rax: u64, slot: *mut u64) {
         // SAFETY: `block` is the live `LookInputBlock` whose callee just
         // filled `+0x00..+0x38`; `base + ENGINE_TIME_MS` lies inside mapped `.data`.
         unsafe {
-            let zoom_x = (block as *const u8).add(0x30).cast::<f32>().read_unaligned();
-            let zoom_y = (block as *const u8).add(0x34).cast::<f32>().read_unaligned();
-            let sx = if zoom_x.is_finite() && (0.02..=2.0).contains(&zoom_x) { zoom_x } else { 1.0 };
-            let sy = if zoom_y.is_finite() && (0.02..=2.0).contains(&zoom_y) { zoom_y } else { 1.0 };
+            let zoom_x = (block as *const u8)
+                .add(0x30)
+                .cast::<f32>()
+                .read_unaligned();
+            let zoom_y = (block as *const u8)
+                .add(0x34)
+                .cast::<f32>()
+                .read_unaligned();
+            let sx = if zoom_x.is_finite() && (0.02..=2.0).contains(&zoom_x) {
+                zoom_x
+            } else {
+                1.0
+            };
+            let sy = if zoom_y.is_finite() && (0.02..=2.0).contains(&zoom_y) {
+                zoom_y
+            } else {
+                1.0
+            };
             // Z up, right handed: the mouse right (+dx) turns clockwise
             // (-heading), the mouse up (-dy) raises the pitch.
             let dh = -(dx as f32) * sens * sx;
@@ -241,8 +262,14 @@ unsafe extern "C" fn look_returned(_rax: u64, slot: *mut u64) {
             pitch_ptr.write_unaligned(if cur_p.is_finite() { cur_p + dp } else { dp });
             // The block's "looked lately" fields, as a stick that moved.
             let now_ms = ((base + ENGINE_TIME_MS) as *const u32).read_unaligned();
-            (block as *mut u8).add(0x8c).cast::<f32>().write_unaligned(1.0);
-            (block as *mut u8).add(0x90).cast::<u32>().write_unaligned(now_ms);
+            (block as *mut u8)
+                .add(0x8c)
+                .cast::<f32>()
+                .write_unaligned(1.0);
+            (block as *mut u8)
+                .add(0x90)
+                .cast::<u32>()
+                .write_unaligned(now_ms);
             (block as *mut u8).add(0x94).write(1);
         }
     });

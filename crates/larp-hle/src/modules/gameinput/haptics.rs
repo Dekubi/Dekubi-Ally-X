@@ -29,10 +29,10 @@
 //! logs the group's state once and the levels and frame counts every few
 //! seconds.
 
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 #[cfg(windows)]
 use std::sync::Condvar;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
 /// The mixer's per-group output step (title offset) and its first 17 bytes
 /// (`push rsi; push rdi; push rbx; sub rsp, 0xa0; mov rsi, [rcx+0x7b0]`, all
@@ -238,7 +238,9 @@ unsafe extern "system" fn output_step(group: usize) -> usize {
     }
     let original = TRAMPOLINE.load(Ordering::Relaxed);
     // SAFETY: our trampoline executes the displaced prologue and jumps back.
-    unsafe { std::mem::transmute::<usize, unsafe extern "system" fn(usize) -> usize>(original)(group) }
+    unsafe {
+        std::mem::transmute::<usize, unsafe extern "system" fn(usize) -> usize>(original)(group)
+    }
 }
 
 /// Copies the group's frame into the ring.
@@ -458,7 +460,10 @@ pub(super) unsafe fn apply_asked(base: usize, size: usize) {
         }
         HapticsSetting::Auto | HapticsSetting::ForceOn => {}
     }
-    LOG.store(super::playstation::env_flag("LARP_HAPTICS_LOG"), Ordering::Relaxed);
+    LOG.store(
+        super::playstation::env_flag("LARP_HAPTICS_LOG"),
+        Ordering::Relaxed,
+    );
     if OUTPUT_STEP + OUTPUT_PROLOGUE.len() > size {
         return;
     }
@@ -613,7 +618,10 @@ mod player {
     /// Picks the first matching DualSense candidate whose probed channel count
     /// is 4, skipping non-DualSense endpoints and any candidate whose probe
     /// fails (e.g. a stale or asleep Bluetooth "Wireless Controller" endpoint).
-    pub(super) fn select_endpoint<D, E, I, F>(candidates: I, mut probe_channels: F) -> Option<(D, String)>
+    pub(super) fn select_endpoint<D, E, I, F>(
+        candidates: I,
+        mut probe_channels: F,
+    ) -> Option<(D, String)>
     where
         I: IntoIterator<Item = (D, String)>,
         F: FnMut(&D, &str) -> Result<u16, E>,
@@ -626,7 +634,11 @@ mod player {
             match probe_channels(&device, &name) {
                 Ok(4) => return Some((device, name)),
                 Ok(channels) => {
-                    tracing::debug!(name, channels, "haptics: skipping non-4-channel controller endpoint");
+                    tracing::debug!(
+                        name,
+                        channels,
+                        "haptics: skipping non-4-channel controller endpoint"
+                    );
                 }
                 Err(error) => {
                     tracing::debug!(name, %error, "haptics: skipping unavailable controller endpoint");
@@ -685,7 +697,10 @@ mod player {
             let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
             let format = client.GetMixFormat()?;
             if format.is_null() {
-                tracing::warn!(name, "haptics: controller returned null mix format; retrying");
+                tracing::warn!(
+                    name,
+                    "haptics: controller returned null mix format; retrying"
+                );
                 return Ok(());
             }
             let f = *format;
@@ -924,7 +939,10 @@ mod tests {
         assert_eq!(parse_haptics_setting(Some("FALSE")), HapticsSetting::Off);
         assert_eq!(parse_haptics_setting(Some("1")), HapticsSetting::ForceOn);
         assert_eq!(parse_haptics_setting(Some("1 ")), HapticsSetting::ForceOn);
-        assert_eq!(parse_haptics_setting(Some(" true ")), HapticsSetting::ForceOn);
+        assert_eq!(
+            parse_haptics_setting(Some(" true ")),
+            HapticsSetting::ForceOn
+        );
     }
 
     #[test]

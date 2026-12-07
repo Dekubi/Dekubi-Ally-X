@@ -158,7 +158,10 @@ extern "system" fn open_file(_: Factory, path: *const u16, iid: *const Guid, out
     // SAFETY: a handle we just opened and nobody else owns.
     let file = unsafe { std::fs::File::from_raw_handle(handle) };
     let id = store::FileId::of(&name, &file);
-    let file = Instance::create(Object::new("dstorage file", &FILE_VTABLE), File { file, id });
+    let file = Instance::create(
+        Object::new("dstorage file", &FILE_VTABLE),
+        File { file, id },
+    );
     put(out, file)
 }
 
@@ -564,7 +567,10 @@ fn work(scheduler: &'static Scheduler) {
     let mut lanes = scheduler.lock();
     loop {
         let Some(mut job) = lanes.start() else {
-            lanes = scheduler.work.wait(lanes).unwrap_or_else(|e| e.into_inner());
+            lanes = scheduler
+                .work
+                .wait(lanes)
+                .unwrap_or_else(|e| e.into_inner());
             continue;
         };
         drop(lanes);
@@ -701,7 +707,9 @@ impl Lanes {
     fn finish(&mut self, job: &Job, result: Result<(), HRESULT>) {
         self.staged -= job.staging;
         if let Some(lane) = self.lanes.get_mut(&job.lane) {
-            if let Some(dest) = lane.running.remove(&job.seq) { self.destinations.remove(dest); }
+            if let Some(dest) = lane.running.remove(&job.seq) {
+                self.destinations.remove(dest);
+            }
             if let Err(hr) = result {
                 lane.failures.insert(job.seq, hr);
             }
@@ -771,7 +779,11 @@ impl Lane {
     fn flush(&mut self) {
         while let Some(&(seq, _)) = self.statuses.front() {
             let waiting = self.reads.front().map(|r| r.0);
-            if waiting.into_iter().chain(self.running.first_key_value().map(|r| *r.0)).any(|s| s < seq) {
+            if waiting
+                .into_iter()
+                .chain(self.running.first_key_value().map(|r| *r.0))
+                .any(|s| s < seq)
+            {
                 return;
             }
             let Some((_, status)) = self.statuses.pop_front() else {
@@ -816,7 +828,11 @@ fn close_lane(id: u64) {
     };
     let mut dropped = Vec::new();
     let mut lanes = scheduler.lock();
-    let Lanes { lanes: queues, destinations, .. } = &mut *lanes;
+    let Lanes {
+        lanes: queues,
+        destinations,
+        ..
+    } = &mut *lanes;
     let Some(lane) = queues.get_mut(&id) else {
         return;
     };
@@ -877,7 +893,8 @@ impl Request {
     /// The range of title memory the read writes, if it names it by address
     /// (not with `PAGE_DESTINATION`).
     fn address_destination(&self) -> Option<(usize, usize)> {
-        (self.options & PAGE_DESTINATION == 0).then_some((self.destination as usize, self.destination_size as usize))
+        (self.options & PAGE_DESTINATION == 0)
+            .then_some((self.destination as usize, self.destination_size as usize))
     }
 }
 
@@ -916,7 +933,6 @@ enum Command {
     Read(Request, Option<Destination>),
     Status(Status),
 }
-
 
 /// A status entry to write, holding a reference on its array.
 struct Status {
@@ -1025,13 +1041,19 @@ fn queue(this: QueueRef, command: Command) {
             .wait(lanes)
             .unwrap_or_else(|e| e.into_inner());
     }
-    let Lanes { lanes: queues, destinations, .. } = &mut *lanes;
+    let Lanes {
+        lanes: queues,
+        destinations,
+        ..
+    } = &mut *lanes;
     let Some(lane) = queues.get_mut(&id) else {
         drop(lanes);
         drop_unrun(command);
         return;
     };
-    if let Command::Read(r, _) = &command { destinations.add(r.address_destination()); }
+    if let Command::Read(r, _) = &command {
+        destinations.add(r.address_destination());
+    }
     lane.unsubmitted.push(command);
 }
 
@@ -1122,22 +1144,33 @@ fn execute(request: &Request, into: Option<&Destination>) -> Result<Served, HRES
             let mut data = vec![0; size];
             read_into(request, &mut data).map_err(|hr| fail(hr, "reading the plain source"))?;
             Some(data)
-        } else { None };
+        } else {
+            None
+        };
         return stats::timed(Phase::Write, || {
             into_destination(request, into, size, |out| {
-                if let Some(data) = &bytes { out.copy_from_slice(data); }
-                else { read_into(request, out)?; }
+                if let Some(data) = &bytes {
+                    out.copy_from_slice(data);
+                } else {
+                    read_into(request, out)?;
+                }
                 Ok(size)
             })
         })
         .map(|()| Served::Plain)
         .map_err(|hr| fail(hr, "copying"));
     }
-    let tables = if bc != 0 { Some(bcpack_tables()?) } else { None };
+    let tables = if bc != 0 {
+        Some(bcpack_tables()?)
+    } else {
+        None
+    };
     // The store: a BCPack request from a file it holds is written from
     // there, through the same destination path as a decode.
     let wanted = store::wanted(request, file_id(request));
-    let stored = wanted.as_ref().and_then(|w| stats::timed(Phase::Store, || w.get()));
+    let stored = wanted
+        .as_ref()
+        .and_then(|w| stats::timed(Phase::Store, || w.get()));
     if let (Some(wanted), Some(stored)) = (&wanted, stored) {
         let bytes = stored.bytes();
         if store::check() {
@@ -1207,7 +1240,13 @@ fn unpacked_source(request: &Request, bc: u8) -> Result<Cow<'static, [u8]>, HRES
 
 /// The last stage into `out` (the destination's size): BCPack with
 /// `tables`, else zlib. Returns the bytes it produced.
-fn unpack(request: &Request, bc: u8, tables: Option<&Tables>, source: &[u8], out: &mut [u8]) -> Result<usize, HRESULT> {
+fn unpack(
+    request: &Request,
+    bc: u8,
+    tables: Option<&Tables>,
+    source: &[u8],
+    out: &mut [u8],
+) -> Result<usize, HRESULT> {
     match tables {
         Some(tables) => stats::timed(Phase::Unpack, || bcpack::decode(bc, source, out, tables))
             .map(|()| out.len())
@@ -1315,7 +1354,9 @@ fn read_into(request: &Request, out: &mut [u8]) -> Result<(), HRESULT> {
 fn read_from(request: &Request, out: &mut [u8]) -> Result<(), HRESULT> {
     if request.options & MEMORY_SOURCE != 0 {
         // SAFETY: the title's source holds `out.len()` bytes until completion.
-        out.copy_from_slice(unsafe { std::slice::from_raw_parts(request.source.cast(), out.len()) });
+        out.copy_from_slice(unsafe {
+            std::slice::from_raw_parts(request.source.cast(), out.len())
+        });
         return Ok(());
     }
     // SAFETY: a file object we created; the title keeps it open.
@@ -1356,7 +1397,8 @@ fn into_destination(
             // SAFETY: the buffer holds the request's `destination_size`
             // bytes, at least `len`, and the request's hold keeps them until
             // it has run.
-            let out = unsafe { std::slice::from_raw_parts_mut(request.destination.cast::<u8>(), len) };
+            let out =
+                unsafe { std::slice::from_raw_parts_mut(request.destination.cast::<u8>(), len) };
             return fill(out).map(drop);
         }
         // (None: a page destination, which `execute` fails before.)
@@ -1429,9 +1471,16 @@ mod queue_tests {
     #[test]
     fn the_staging_gate_charges_plain_files_and_the_overlapping_decode_buffers() {
         let base = Request {
-            options: 0, destination: std::ptr::null_mut(), _page_offset: 0, destination_size: 64 << 20,
-            source: std::ptr::null(), offset: 0, source_size: 8 << 20, intermediate_size: 24 << 20,
-            tag: 0, name: std::ptr::null(),
+            options: 0,
+            destination: std::ptr::null_mut(),
+            _page_offset: 0,
+            destination_size: 64 << 20,
+            source: std::ptr::null(),
+            offset: 0,
+            source_size: 8 << 20,
+            intermediate_size: 24 << 20,
+            tag: 0,
+            name: std::ptr::null(),
         };
         let size = |options| staging_bytes(&Request { options, ..base });
         assert_eq!(size(0) * 4, STAGING);
@@ -1442,9 +1491,18 @@ mod queue_tests {
     }
 
     fn queue_for_test() -> *mut Instance<Queue> {
-        let desc = QueueDesc { source_type: 0, capacity: 8, priority: 0, name: std::ptr::null(), unknown: 1 };
+        let desc = QueueDesc {
+            source_type: 0,
+            capacity: 8,
+            priority: 0,
+            name: std::ptr::null(),
+            unknown: 1,
+        };
         let mut raw = std::ptr::null_mut();
-        assert_eq!(create_queue(std::ptr::null(), &desc, std::ptr::null(), &mut raw), S_OK);
+        assert_eq!(
+            create_queue(std::ptr::null(), &desc, std::ptr::null(), &mut raw),
+            S_OK
+        );
         raw.cast()
     }
 
@@ -1455,12 +1513,26 @@ mod queue_tests {
         let source = [1u8; 32];
         let at = bytes.as_ptr() as usize;
         let r = Request {
-            options: MEMORY_SOURCE, destination: bytes.as_mut_ptr().cast(), _page_offset: 0, destination_size: 32,
-            source: source.as_ptr().cast(), offset: 0, source_size: 32, intermediate_size: 0, tag: 0, name: std::ptr::null(),
+            options: MEMORY_SOURCE,
+            destination: bytes.as_mut_ptr().cast(),
+            _page_offset: 0,
+            destination_size: 32,
+            source: source.as_ptr().cast(),
+            offset: 0,
+            source_size: 32,
+            intermediate_size: 0,
+            tag: 0,
+            name: std::ptr::null(),
         };
         enqueue_request(a, &r);
         enqueue_request(b, &r);
-        enqueue_request(b, &Request { destination: bytes[64..].as_mut_ptr().cast(), ..r });
+        enqueue_request(
+            b,
+            &Request {
+                destination: bytes[64..].as_mut_ptr().cast(),
+                ..r
+            },
+        );
         assert!(destination_in_flight(at + 64, 32));
 
         let scheduler = scheduler().unwrap();
@@ -1751,7 +1823,10 @@ mod queue_tests {
             "closing a queue with an unsubmitted mip read must land it failed"
         );
         assert!(
-            matches!(larp_gpu::mips::destination(ptr as usize, 64), Destination::Title),
+            matches!(
+                larp_gpu::mips::destination(ptr as usize, 64),
+                Destination::Title
+            ),
             "transient mip buffer must be removed after unsubmitted read is dropped"
         );
         larp_gpu::mips::release(handle);
@@ -1806,7 +1881,10 @@ mod queue_tests {
             "closing a queue with a submitted unstarted mip read must land it failed"
         );
         assert!(
-            matches!(larp_gpu::mips::destination(ptr as usize, 64), Destination::Title),
+            matches!(
+                larp_gpu::mips::destination(ptr as usize, 64),
+                Destination::Title
+            ),
             "transient mip buffer must be removed after queued read is dropped"
         );
         larp_gpu::mips::release(handle);
@@ -1838,7 +1916,10 @@ mod queue_tests {
             "enqueueing onto an already-closed queue must land the mip destination failed"
         );
         assert!(
-            matches!(larp_gpu::mips::destination(ptr as usize, 64), Destination::Title),
+            matches!(
+                larp_gpu::mips::destination(ptr as usize, 64),
+                Destination::Title
+            ),
             "transient mip buffer must be removed when enqueue drops a read on a closed queue"
         );
         larp_gpu::mips::release(handle);

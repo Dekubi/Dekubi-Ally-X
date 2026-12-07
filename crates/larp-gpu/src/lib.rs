@@ -15,84 +15,79 @@
 //! share, [`console`] which console model the title sees. Planned:
 //! `present` (swap chain).
 
-mod submitzones;
-pub mod framewaits;
 #[cfg(feature = "aftermath")]
 mod aftermath;
 mod allocators;
-mod askwhy;
-mod texheap;
-mod barriers;
-mod byteviews;
-mod pix;
-mod made;
-mod heaps;
-mod sparse;
-pub mod cardmem;
-mod hostmem;
-mod poolheap;
-mod ownedslab;
-pub mod heapfeed;
-/// What ends the host's render passes, counted.
-#[cfg(feature = "diagnostics")]
-mod passes;
-pub mod pager;
-pub mod pieces;
-/// Streamed mip levels on the card, under handles (in the title's memory's place).
-pub mod mips;
-mod bufobj;
-/// The title's freed view slots, held back from its pool while lists in flight can name them.
-pub mod slotfree;
-/// Diagnostics: what each host descriptor shows, and those that show a destroyed object.
-mod shows;
-/// Diagnostics: the slots a material's texture-index table names, by what each names.
-#[cfg(feature = "diagnostics")]
-pub mod tableslots;
-pub mod bvh;
-pub mod dlss;
-pub mod dlssfg;
-/// The programs of the title's depth of field, listed; nothing acts on them yet.
-pub mod dof;
-pub mod mfg;
-pub mod slfg;
-pub mod ffx;
-pub mod fsr;
-mod fsrfg;
-mod mvfg;
-pub mod capture;
-pub mod console;
 pub mod antilag;
-pub mod copyback;
+mod askwhy;
+mod barriers;
+mod bufobj;
+pub mod bvh;
+mod byteviews;
+pub mod capture;
+pub mod cardmem;
+pub mod cardzones;
+pub mod console;
 #[cfg(feature = "diagnostics")]
 mod constcheck;
-#[cfg(feature = "diagnostics")]
-pub mod passrec;
+pub mod copyback;
 #[cfg(feature = "diagnostics")]
 mod copystat;
 pub mod descriptor;
 pub mod device;
+pub mod dlss;
+pub mod dlssfg;
+/// The programs of the title's depth of field, listed; nothing acts on them yet.
+pub mod dof;
 mod draw;
-mod perf_flags;
 pub mod dxgi;
 pub mod fence;
-pub mod frame;
-mod finals;
-pub mod cardzones;
+pub mod ffx;
 mod fillclose;
+mod finals;
 mod formatviews;
+pub mod frame;
+pub mod framewaits;
+pub mod fsr;
+mod fsrfg;
 mod halves;
 pub mod hdr;
-pub(crate) mod hudless;
+pub mod heapfeed;
+mod heaps;
 mod host;
-pub mod nvapi;
+mod hostmem;
+pub(crate) mod hudless;
 mod indirect;
 pub mod list;
 #[cfg(feature = "diagnostics")]
 mod loopreport;
+mod made;
+mod memory;
+pub mod mfg;
+/// Streamed mip levels on the card, under handles (in the title's memory's place).
+pub mod mips;
+mod mvfg;
+#[cfg(feature = "diagnostics")]
+mod nullviews;
+pub mod nvapi;
 pub mod object;
-pub mod overlay;
 mod output_mode;
+pub mod overlay;
+mod ownedslab;
+pub mod pager;
+/// What ends the host's render passes, counted.
+#[cfg(feature = "diagnostics")]
+mod passes;
+#[cfg(feature = "diagnostics")]
+pub mod passrec;
+mod perf_flags;
+#[cfg(feature = "diagnostics")]
+mod pickwatch;
+pub mod pieces;
 pub mod pipeline;
+mod pix;
+pub mod planes;
+mod poolheap;
 mod primitive;
 pub mod query;
 pub mod queue;
@@ -104,41 +99,49 @@ pub mod resource;
 pub mod root;
 pub mod rootsize;
 mod rt;
+mod safecopy;
 mod sampler;
 pub mod shader_cache;
 pub mod shader_replace;
-pub mod sharpen;
-mod memory;
 mod shadow;
-mod safecopy;
-mod staging;
-#[cfg(feature = "diagnostics")]
-mod nullviews;
+pub mod sharpen;
+/// Diagnostics: what each host descriptor shows, and those that show a destroyed object.
+mod shows;
+pub mod signature;
 #[cfg(feature = "diagnostics")]
 mod skinstat;
-pub mod signature;
-pub mod texevents;
-#[cfg(feature = "diagnostics")]
-mod pickwatch;
-#[cfg(feature = "diagnostics")]
-mod texlevels;
-mod tdr;
-mod texture;
-mod titleviews;
-pub mod planes;
+pub mod slfg;
+/// The title's freed view slots, held back from its pool while lists in flight can name them.
+pub mod slotfree;
+mod sparse;
+mod staging;
 mod stall;
 pub mod streamed;
+mod submitzones;
 pub mod tablefill;
+/// Diagnostics: the slots a material's texture-index table names, by what each names.
+#[cfg(feature = "diagnostics")]
+pub mod tableslots;
+mod tdr;
+pub mod texevents;
+mod texheap;
+#[cfg(feature = "diagnostics")]
+mod texlevels;
+mod texture;
+mod titleviews;
 mod vmcalls;
 mod watch;
-pub mod wcheap;
 pub mod wcdemand;
+pub mod wcheap;
 #[cfg(feature = "diagnostics")]
 mod writers;
 
-pub use host::{alt_enter, on_alt_enter, on_every_report, on_failure, on_frame_thread, on_report, set_borderless};
-pub use output_mode::{set_default_present_cap, set_present_size};
+pub use host::{
+    alt_enter, on_alt_enter, on_every_report, on_failure, on_frame_thread, on_report,
+    set_borderless,
+};
 pub use hostmem::title_wc_heap;
+pub use output_mode::{set_default_present_cap, set_present_size};
 pub use titleviews::title_memory_view;
 /// For the runtime's changes of mapping (`larp-hle` xmem): `f`, a call
 /// that maps (`unmap` false) or takes away (true) a view of title memory,
@@ -149,7 +152,13 @@ pub fn mapping_call<T>(unmap: bool, f: impl FnOnce() -> T) -> T {
     } else {
         larp_tracy::zone!("title memory: map a view")
     };
-    vmcalls::timed(f, |_| if unmap { vmcalls::Vm::Unmap } else { vmcalls::Vm::Map })
+    vmcalls::timed(f, |_| {
+        if unmap {
+            vmcalls::Vm::Unmap
+        } else {
+            vmcalls::Vm::Map
+        }
+    })
 }
 /// The runtime's memory-map calls other than mapping a view into a
 /// placeholder and taking one away ([`mapping_call`]).
@@ -162,7 +171,11 @@ pub enum MappingCall {
 /// For the runtime's other memory-map calls: `f`, a call of kind `kind`,
 /// timed with our own memory-map calls in diagnostics builds; `ok` says
 /// whether it did what it was asked (a split that failed is counted apart).
-pub fn mapping_call_of<T>(kind: MappingCall, f: impl FnOnce() -> T, ok: impl FnOnce(&T) -> bool) -> T {
+pub fn mapping_call_of<T>(
+    kind: MappingCall,
+    f: impl FnOnce() -> T,
+    ok: impl FnOnce(&T) -> bool,
+) -> T {
     let _zone = match kind {
         MappingCall::Split => larp_tracy::zone!("title memory: split a placeholder"),
     };
@@ -202,8 +215,8 @@ pub fn mapping_change(origin: MappingOrigin, map: bool, pages: u64) {
 }
 pub use watch::{
     ViewShort, kernel_write_begins, kernel_wrote, title_memory_reading, title_memory_remapped,
-    title_memory_remapping,
-    title_memory_view_again, title_memory_view_call, title_memory_view_cut, title_memory_view_short,
+    title_memory_remapping, title_memory_view_again, title_memory_view_call, title_memory_view_cut,
+    title_memory_view_short,
 };
 
 pub mod hud_layout;
