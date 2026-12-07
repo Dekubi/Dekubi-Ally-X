@@ -222,6 +222,7 @@ fn resolve_mod_dll() -> Option<PathBuf> {
     let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
     [
         r"storymenu.dll",
+        r"SunshineMenu-Larp\storymenu.dll",
         r"SunshineMenu\storymenu.dll",
         r"mods\storymenu.dll",
     ]
