@@ -465,7 +465,10 @@ impl Pending {
                 if built.is_some() && self.release_unasked() {
                     let n = RELEASED.fetch_add(1, Ordering::Relaxed) + 1;
                     if n.is_power_of_two() {
-                        tracing::info!(released = n, "DEKUBI_PSO_RELEASE: graphics pipelines made with no draw asking released (kept in the library)");
+                        tracing::info!(
+                            released = n,
+                            "DEKUBI_PSO_RELEASE: graphics pipelines made with no draw asking released (kept in the library)"
+                        );
                     }
                     drop(built);
                 } else if !settle(&self.made, built, deferred) && self.made.get().is_none() {
