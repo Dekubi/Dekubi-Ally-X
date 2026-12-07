@@ -102,9 +102,12 @@ fn is_ampere_adapter_name(name: &str) -> bool {
     false
 }
 
-fn resolve_port_mode(raw: Option<&str>, adapter_name: Option<&str>) -> bool {
+/// `fed`: the graphics heap is to be fed (`DEKUBI_HEAPFEED=1`, not with
+/// `DEKUBI_RECOMP=1`): unset, port 1 is then off, since both claim the heap.
+fn resolve_port_mode(raw: Option<&str>, adapter_name: Option<&str>, fed: bool) -> bool {
     match parse_mode(raw) {
         Some(explicit) => explicit,
+        None if fed => false,
         None => !adapter_name.is_some_and(is_ampere_adapter_name),
     }
 }
@@ -115,7 +118,9 @@ pub(crate) fn on() -> bool {
     *ON.get_or_init(|| {
         let raw = std::env::var("DEKUBI_PORT_CONSTANTS").ok();
         let adapter_name = ally_shader::emit::host::hardware_adapter().map(|(_, name, _)| name);
-        resolve_port_mode(raw.as_deref(), adapter_name.as_deref())
+        let set = |name| std::env::var_os(name).is_some_and(|v| v == "1");
+        let fed = set("DEKUBI_HEAPFEED") && !set("DEKUBI_RECOMP");
+        resolve_port_mode(raw.as_deref(), adapter_name.as_deref(), fed)
     })
 }
 
@@ -591,19 +596,29 @@ mod tests {
 
     #[test]
     fn resolve_port_mode_disables_default_on_ampere_but_honors_explicit_override() {
-        assert!(!resolve_port_mode(None, Some("NVIDIA GeForce RTX 3090")));
+        assert!(!resolve_port_mode(None, Some("NVIDIA GeForce RTX 3090"), false));
         assert!(!resolve_port_mode(
             Some("auto"),
-            Some("NVIDIA GeForce RTX 3060 Ti")
+            Some("NVIDIA GeForce RTX 3060 Ti"),
+            false
         ));
         assert!(resolve_port_mode(
             Some("1"),
-            Some("NVIDIA GeForce RTX 3090")
+            Some("NVIDIA GeForce RTX 3090"),
+            false
         ));
         assert!(!resolve_port_mode(
             Some("0"),
-            Some("NVIDIA GeForce RTX 4090")
+            Some("NVIDIA GeForce RTX 4090"),
+            false
         ));
-        assert!(resolve_port_mode(None, Some("NVIDIA GeForce RTX 4090")));
+        assert!(resolve_port_mode(None, Some("NVIDIA GeForce RTX 4090"), false));
+    }
+
+    #[test]
+    fn resolve_port_mode_unset_is_off_when_the_heap_is_fed() {
+        assert!(!resolve_port_mode(None, Some("NVIDIA GeForce RTX 4090"), true));
+        assert!(!resolve_port_mode(Some("auto"), Some("AMD Radeon RX 7900"), true));
+        assert!(resolve_port_mode(Some("1"), Some("NVIDIA GeForce RTX 4090"), true));
     }
 }

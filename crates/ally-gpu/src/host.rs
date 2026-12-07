@@ -11197,6 +11197,13 @@ impl Host {
         for (shadow, at, len) in &picked.written {
             shadow.writing(*at, *len);
         }
+        // The fed heap's copies (`crate::heapfeed`), whichever threads queued
+        // them: to the copy lane, and the host queue behind them before this
+        // submission's lists run and its fence is signalled.
+        if crate::heapfeed::queued() {
+            crate::heapfeed::send(self, this_submission);
+            self.behind_copies();
+        }
         let declared = batch.take_declared();
         // Published: what goes up is taken here, before the next
         // submission's steps and refreshes write the CPU sides ([`send`]);
@@ -16169,6 +16176,8 @@ pub(crate) fn write_mapped(dst: *mut u8, src: *const u8, len: usize) {
         unsafe { WriteProcessMemory(GetCurrentProcess(), at as _, from.cast(), n, &mut done) != 0 }
     };
     if len == 0 || write(dst as usize, len) {
+        // In the heap fed in the card's memory: the bytes go up to it too.
+        crate::heapfeed::layer_wrote(dst as usize, len);
         return;
     }
     for_pieces(dst as usize, len, 64 << 10, |at, n| {
@@ -16187,6 +16196,7 @@ pub(crate) fn write_mapped(dst: *mut u8, src: *const u8, len: usize) {
             });
         }
     });
+    crate::heapfeed::layer_wrote(dst as usize, len);
 }
 
 /// Calls `f` with the pieces of `[start, start + len)` cut at multiples of
@@ -17722,6 +17732,7 @@ impl Meter {
             );
             crate::indirect::merge::line(frames);
             upq::line(frames);
+            crate::heapfeed::line(frames);
             crate::shadow::exact_line(frames);
             crate::descriptor::host::copy_memo_line(frames);
             crate::shadow::class_line(frames);

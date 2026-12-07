@@ -1287,6 +1287,8 @@ impl Written {
         }
         // A fence's value: the events waiting for it are set.
         crate::fence::written(at as usize, bytes);
+        // Into the heap fed in the card's memory: the bytes go up to it too.
+        crate::heapfeed::layer_wrote(at as usize, bytes);
     }
 }
 

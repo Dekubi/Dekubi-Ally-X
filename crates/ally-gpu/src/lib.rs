@@ -90,8 +90,6 @@ mod gpudetile;
 pub mod heap_hooks;
 #[cfg(windows)]
 mod heap_marks;
-// shortcut: no caller until heapfeed Stage 2b/3/4 land, then drop the allow.
-#[allow(dead_code)]
 pub mod heapfeed;
 #[cfg(windows)]
 mod host;
