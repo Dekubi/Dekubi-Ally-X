@@ -36,7 +36,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     AdjustWindowRect, BM_GETCHECK, BM_SETCHECK, BN_CLICKED, BS_AUTOCHECKBOX, BS_OWNERDRAW,
     CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, CBS_DROPDOWNLIST, CreateWindowExW, DefWindowProcW,
     DestroyWindow, DispatchMessageW, GetMessageW, GetScrollInfo, GetWindowTextW, IDC_ARROW,
-    IsDialogMessageW, LoadCursorW, LoadIconW, MB_ICONERROR, MB_OK, MSG, MessageBoxW, PostMessageW,
+    IDYES, IsDialogMessageW, LoadCursorW, LoadIconW, MB_ICONERROR, MB_ICONINFORMATION, MB_OK, MB_YESNO, MSG, MessageBoxW, PostMessageW,
     PostQuitMessage, RegisterClassW, SB_LINEDOWN, SB_LINEUP, SB_PAGEDOWN, SB_PAGEUP,
     SB_THUMBPOSITION, SB_THUMBTRACK, SB_VERT, SCROLLINFO, SIF_PAGE, SIF_POS, SIF_RANGE,
     SIF_TRACKPOS, SPI_GETWORKAREA, SW_ERASE, SW_INVALIDATE, SW_SCROLLCHILDREN, SW_SHOW,
@@ -395,6 +395,7 @@ const EMERALD_DIM: u32 = 0x0026_3318; // 0x00BBGGRR: #183326 emerald disabled
 const DARK_INK: u32 = 0x000D_1207; // 0x00BBGGRR: #07120D text on emerald button
 const WM_LINE: u32 = WM_APP + 1; // lparam: a Box<String> of preload's output
 const WM_DONE: u32 = WM_APP + 2; // wparam: 1 if preload ended well
+const WM_UPDATE: u32 = WM_APP + 3; // lparam: a Box<(String, String)> of a newer release's tag and page
 
 const MAIN_W: i32 = 520;
 const MAIN_H: i32 = 660;
@@ -733,6 +734,16 @@ pub fn run() -> Result<()> {
             .unwrap_or_default();
         build_controls(hwnd, instance, &load(&saved));
         ShowWindow(hwnd, SW_SHOW);
+        if crate::update::asked(read_value(&saved, "update_check").as_deref()) {
+            let target = hwnd as usize;
+            std::thread::spawn(move || {
+                if let Some(found) = crate::update::newer() {
+                    let boxed = Box::into_raw(Box::new(found));
+                    // SAFETY: the window frees the box on `WM_UPDATE`.
+                    PostMessageW(target as HWND, WM_UPDATE, 0, boxed as LPARAM);
+                }
+            });
+        }
 
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
@@ -2063,6 +2074,41 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     unsafe { DestroyWindow(hwnd) };
                 }
                 _ => {}
+            }
+            0
+        }
+        WM_UPDATE => {
+            // SAFETY: the box the update check made for this message.
+            let (tag, page) = *unsafe { Box::from_raw(lp as *mut (String, String)) };
+            set_text(
+                hwnd,
+                &format!("Dekubi X {} - update {tag} available", env!("CARGO_PKG_VERSION")),
+            );
+            // Asked once a release: the settings file remembers the last one shown.
+            let file = settings_file();
+            let text = file
+                .as_ref()
+                .and_then(|f| std::fs::read_to_string(f).ok())
+                .unwrap_or_default();
+            if read_value(&text, "update_seen").as_deref() != Some(tag.as_str()) {
+                let body = wide(&format!(
+                    "Dekubi X {tag} is out (you have {}).
+
+Open its release page?",
+                    env!("CARGO_PKG_VERSION")
+                ));
+                let caption = wide("Dekubi X update");
+                // SAFETY: NUL-terminated strings that outlive the call.
+                let answer = unsafe {
+                    MessageBoxW(hwnd, body.as_ptr(), caption.as_ptr(), MB_YESNO | MB_ICONINFORMATION)
+                };
+                if answer == IDYES {
+                    let _ = std::process::Command::new("explorer.exe").arg(&page).spawn();
+                }
+                if let Some(file) = file {
+                    let _ = std::fs::create_dir_all(file.parent().unwrap_or(Path::new(".")));
+                    let _ = std::fs::write(&file, merge(&text, &[("update_seen", tag)]));
+                }
             }
             0
         }

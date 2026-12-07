@@ -23,6 +23,8 @@ mod shader;
 mod single;
 mod translate;
 #[cfg(windows)]
+mod update;
+#[cfg(windows)]
 mod warm;
 
 use std::num::NonZeroUsize;
