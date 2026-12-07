@@ -60,6 +60,10 @@ try {
         # XeSS-FG needs Intel's XeLL beside it (crates/larp-gpu/src/xefg.rs load()).
         $xell = Join-Path $proj 'xess\libxell.dll'
         if (Test-Path $xell) { Copy-Item $xell (Join-Path $dir 'xess') }
+        # Intel's XeSS license travels with its DLLs.
+        $xlic = Join-Path $proj 'xess\LICENSE.txt'
+        if (Test-Path $xlic) { Copy-Item $xlic (Join-Path $dir 'xess') }
+        else { Write-Warning "xess\LICENSE.txt not found at ${xlic}: Intel's license must ship with the XeSS DLLs." }
         else { Write-Warning "xess\libxell.dll not found at ${xell}: XeSS-FG cannot start without it." }
     } else { Write-Warning "xess\libxess_fg.dll not found at ${xess}: XeSS-FG will be missing from the package." }
 
