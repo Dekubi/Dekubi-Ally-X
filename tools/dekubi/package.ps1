@@ -24,6 +24,11 @@ try {
     $target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
     $exe = Join-Path $target 'release\larp.exe'
     if (-not (Test-Path $exe)) { throw "No $exe; build first (cargo build --release -p larp)." }
+    # The replacement shaders the build compiles; larp refuses to start without them ("no replacement shaders").
+    $shaders = Join-Path $target 'shader-replace'
+    if (-not (Get-ChildItem $shaders -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1)) {
+        throw "No replacement shaders in $shaders (missing or empty); build first (cargo build --release -p larp)."
+    }
 
     if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
     New-Item -ItemType Directory -Force $dir | Out-Null
@@ -31,6 +36,7 @@ try {
     # One binary, two names: Dekubi X.exe for players, Larp.exe for SunshineMenu-Larp.
     Copy-Item $exe (Join-Path $dir 'Dekubi X.exe')
     Copy-Item $exe (Join-Path $dir 'Larp.exe')
+    Copy-Item $shaders (Join-Path $dir 'shader-replace') -Recurse
     Copy-Item (Join-Path $root 'LICENSE') (Join-Path $dir 'LICENSE.txt')
     Copy-Item (Join-Path $root 'WHATS_NEW.md') $dir
     foreach ($n in 'vcruntime140.dll', 'vcruntime140_1.dll') { Copy-Item (Join-Path $env:SystemRoot "System32\$n") $dir }
