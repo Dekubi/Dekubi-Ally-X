@@ -983,6 +983,11 @@ pub fn run(
         let s_hook: extern "system" fn(*mut u8) = ally_hle::title_settings_hook;
         // SAFETY: same as above; the hook does not unwind.
         unsafe { ally_loader::settings_hook::apply_asked(image.base(), size, s_hook as usize) };
+        // Heap-event hooks for the fed graphics heap (`DEKUBI_HEAPFEED=1`, off by
+        // default; refused with `DEKUBI_RECOMP=1`, which replaces two of the same functions).
+        if ally_gpu::heapfeed::asked() {
+            crate::heap_events::heap_events(hash.as_str(), image.base());
+        }
     }
     if !execute {
         println!("not executing (pass --execute to start the title)");

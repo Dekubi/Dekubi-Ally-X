@@ -29,8 +29,9 @@ pub mod camera_hook;
 pub mod console_insn;
 #[cfg(windows)]
 mod crash;
-#[cfg(windows)]
 pub mod descriptor_sites;
+#[cfg(windows)]
+pub mod detour;
 pub mod dynamic_fps;
 pub mod frame_rate;
 #[cfg(windows)]

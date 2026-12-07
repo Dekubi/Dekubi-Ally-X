@@ -92,7 +92,7 @@ pub mod heap_hooks;
 mod heap_marks;
 // shortcut: no caller until heapfeed Stage 2b/3/4 land, then drop the allow.
 #[allow(dead_code)]
-mod heapfeed;
+pub mod heapfeed;
 #[cfg(windows)]
 mod host;
 /// Dekubi X: the frame rate and video memory for the overlay and run summary.
