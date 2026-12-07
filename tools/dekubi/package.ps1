@@ -39,6 +39,12 @@ try {
     Copy-Item $shaders (Join-Path $dir 'shader-replace') -Recurse
     Copy-Item (Join-Path $root 'LICENSE') (Join-Path $dir 'LICENSE.txt')
     Copy-Item (Join-Path $root 'WHATS_NEW.md') $dir
+    # RenoDX (MIT): its notice ships with the grading code built into the exe.
+    $renodx = Join-Path $proj 'renodx\LICENSE'
+    if (Test-Path $renodx) {
+        New-Item -ItemType Directory -Force (Join-Path $dir 'licenses') | Out-Null
+        Copy-Item $renodx (Join-Path $dir 'licensesenodx-LICENSE.txt')
+    } else { Write-Warning "renodx\LICENSE not found at ${renodx}: RenoDX's MIT notice must ship with the package." }
     foreach ($n in 'vcruntime140.dll', 'vcruntime140_1.dll') { Copy-Item (Join-Path $env:SystemRoot "System32\$n") $dir }
 
     # Agility SDK 1.620.2 runtime (apps/larp/src/agility.rs expects D3D12\ beside the exe; redistributable).
