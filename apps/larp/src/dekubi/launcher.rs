@@ -38,14 +38,14 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AdjustWindowRect, BM_GETCHECK, BM_SETCHECK, BN_CLICKED, BS_AUTOCHECKBOX, BS_OWNERDRAW,
     CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, CBS_DROPDOWNLIST, CreateWindowExW, DefWindowProcW,
-    DestroyWindow, DispatchMessageW, GetMessageW, GetWindowTextW, IDC_ARROW, IDYES,
-    IsDialogMessageW, LoadCursorW, LoadIconW, MB_ICONERROR, MB_ICONINFORMATION, MB_OK, MB_YESNO,
-    MSG, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW, SPI_GETWORKAREA, SW_SHOW,
-    SendMessageW, SetWindowTextW, ShowWindow, SystemParametersInfoW, TranslateMessage, WM_APP,
-    WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC,
-    WM_DESTROY, WM_DRAWITEM, WM_PAINT, WM_SETFONT, WNDCLASSW, WS_CAPTION, WS_CHILD,
-    WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU, WS_TABSTOP,
-    WS_VISIBLE, WS_VSCROLL,
+    DestroyWindow, DispatchMessageW, GetMessageW, GetWindowTextW, ICON_BIG, ICON_SMALL, IDC_ARROW,
+    IDYES, IsDialogMessageW, LoadCursorW, LoadIconW, MB_ICONERROR, MB_ICONINFORMATION, MB_OK,
+    MB_YESNO, MSG, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW, SPI_GETWORKAREA,
+    SW_SHOW, SendMessageW, SetWindowTextW, ShowWindow, SystemParametersInfoW, TranslateMessage,
+    WM_APP, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX,
+    WM_CTLCOLORSTATIC, WM_DESTROY, WM_DRAWITEM, WM_PAINT, WM_SETFONT, WM_SETICON, WNDCLASSW,
+    WS_CAPTION, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_MINIMIZEBOX, WS_OVERLAPPED,
+    WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 
 const GAME: &str = "game_scarlett_master.exe";
@@ -169,28 +169,28 @@ const WM_DONE: u32 = WM_APP + 2; // wparam: 1 if preload ended well
 const WM_UPDATE: u32 = WM_APP + 3; // lparam: a Box<(String, String)> of a newer release's tag and page
 
 const MAIN_W: i32 = 520;
-const MAIN_H: i32 = 590;
+const MAIN_H: i32 = 624;
 const CARD1_RECT: RECT = RECT {
     left: 20,
     top: 76,
     right: 500,
-    bottom: 260,
+    bottom: 294,
 };
 const CARD2_RECT: RECT = RECT {
     left: 20,
-    top: 272,
+    top: 306,
     right: 500,
-    bottom: 368,
+    bottom: 402,
 };
 const CARD3_RECT: RECT = RECT {
     left: 20,
-    top: 380,
+    top: 414,
     right: 500,
-    bottom: 420,
+    bottom: 454,
 };
 
-const ID_COMBO: i32 = 101; // + 0..4
-const ID_CHECK: i32 = 111; // + 0..4
+const ID_COMBO: i32 = 101; // + 0..5
+const ID_CHECK: i32 = 111; // + 0..5
 const ID_PLAY: i32 = 131;
 const ID_PRECOMPILE: i32 = 132;
 const ID_QUIT: i32 = 133;
@@ -202,8 +202,8 @@ const CBN_SELCHANGE: u32 = 1;
 /// The controls, kept for the window procedure (the one thread that has a window).
 #[derive(Clone, Copy)]
 struct Ui {
-    combos: [HWND; 5],
-    checks: [HWND; 5],
+    combos: [HWND; 6],
+    checks: [HWND; 6],
     last_run: HWND,
     status: HWND,
     bar: HWND,
@@ -500,6 +500,10 @@ pub fn run() -> Result<()> {
         );
         anyhow::ensure!(!hwnd.is_null(), "creating the launcher window");
         apply_dark_frame(hwnd);
+        // The exe's icon resource 1 (dekubi.rc) for the title bar and the taskbar.
+        let icon = LoadIconW(instance, std::ptr::without_provenance(1));
+        SendMessageW(hwnd, WM_SETICON, ICON_BIG as WPARAM, icon as LPARAM);
+        SendMessageW(hwnd, WM_SETICON, ICON_SMALL as WPARAM, icon as LPARAM);
 
         let saved = settings_file()
             .and_then(|f| std::fs::read_to_string(f).ok())
@@ -560,8 +564,8 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
         let dark_cfd = wide("DarkMode_CFD");
         let none = [0u16];
         let mut ui = Ui {
-            combos: [std::ptr::null_mut(); 5],
-            checks: [std::ptr::null_mut(); 5],
+            combos: [std::ptr::null_mut(); 6],
+            checks: [std::ptr::null_mut(); 6],
             last_run: std::ptr::null_mut(),
             status: std::ptr::null_mut(),
             bar: std::ptr::null_mut(),
@@ -571,7 +575,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             font_body,
             font_bold,
         };
-        for i in 0..5 {
+        for i in 0..6 {
             let y = CARD1_RECT.top + 14 + 34 * i as i32;
             make(label.as_ptr(), LABELS[i], SS_LEFT, 0, 36, y + 4, 194, 22);
             let c = make(
@@ -597,6 +601,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             ("Borderless fullscreen", choice.borderless, 36, 2),
             ("Skip intro movie", choice.skip_intro, 264, 0),
             ("Skip logo movies", choice.skip_logos, 264, 1),
+            ("Dynamic FPS", choice.dynamic_fps, 264, 2),
         ];
         for (i, (text, on, x, row)) in checks.into_iter().enumerate() {
             let c = make(
@@ -631,11 +636,11 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             SS_LEFT,
             0,
             20,
-            430,
+            464,
             MAIN_W - 40,
             38,
         );
-        ui.bar = make(PROGRESS_CLASS, "", 0, 0, 20, 474, MAIN_W - 40, 12);
+        ui.bar = make(PROGRESS_CLASS, "", 0, 0, 20, 508, MAIN_W - 40, 12);
         SetWindowTheme(ui.bar, none.as_ptr(), none.as_ptr());
         SendMessageW(ui.bar, PBM_SETBKCOLOR, 0, SURFACE as LPARAM);
         SendMessageW(ui.bar, PBM_SETBARCOLOR, 0, EMERALD as LPARAM);
@@ -647,7 +652,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_PLAY,
             20,
-            498,
+            532,
             224,
             36,
         );
@@ -657,7 +662,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_PRECOMPILE,
             254,
-            498,
+            532,
             110,
             36,
         );
@@ -667,7 +672,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_QUIT,
             374,
-            498,
+            532,
             126,
             36,
         );
@@ -678,7 +683,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_LOCATE,
             20,
-            542,
+            576,
             126,
             32,
         );
@@ -688,7 +693,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_MOD_DLL,
             154,
-            542,
+            576,
             114,
             32,
         );
@@ -698,7 +703,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_PAGEFILE,
             276,
-            542,
+            576,
             106,
             32,
         );
@@ -711,7 +716,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
 fn read_choice(ui: &Ui) -> Choice {
     // SAFETY: messages to this window's own controls.
     let (combos, check) = unsafe {
-        let combos: [usize; 5] = std::array::from_fn(|i| {
+        let combos: [usize; 6] = std::array::from_fn(|i| {
             let n = SendMessageW(ui.combos[i], CB_GETCURSEL, 0, 0);
             usize::try_from(n)
                 .unwrap_or(DEFAULTS[i])
@@ -728,6 +733,7 @@ fn read_choice(ui: &Ui) -> Choice {
         borderless: check(2),
         skip_intro: check(3),
         skip_logos: check(4),
+        dynamic_fps: check(5),
     }
 }
 

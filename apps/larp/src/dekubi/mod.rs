@@ -23,6 +23,20 @@ pub fn as_dekubi() -> bool {
         .unwrap_or(false)
 }
 
+/// The command line, parsed. Run as `Dekubi X.exe` it names itself that in `--help` and
+/// `--version`; `larp.exe` and `Larp.exe` keep larp's own name (SunshineMenu-Larp and the
+/// upstream docs go by it).
+pub fn parse_cli<C: clap::Parser>() -> C {
+    if !as_dekubi() {
+        return C::parse();
+    }
+    let command = C::command()
+        .name("Dekubi X")
+        .bin_name("Dekubi X")
+        .about("Dekubi X — Xbox Series compatibility layer, based on larp");
+    C::from_arg_matches(&command.get_matches()).unwrap_or_else(|e| e.exit())
+}
+
 /// Dekubi X keeps its data (saves, settings) in `%LOCALAPPDATA%\DekubiX\data` where
 /// `LARP_DATA_DIR` does not say otherwise. Nothing is moved or copied. Call first thing in
 /// `main`, before any thread reads the environment.

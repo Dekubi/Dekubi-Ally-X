@@ -15271,6 +15271,24 @@ impl Headline {
     }
 }
 
+/// What the caption calls the layer: `Dekubi X <version>` when the program is `Dekubi X.exe`
+/// (the file name decides), else `larp`.
+fn caption_brand() -> &'static str {
+    static BRAND: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    BRAND.get_or_init(|| {
+        let dekubi = std::env::current_exe().ok().is_some_and(|p| {
+            p.file_stem().is_some_and(|s| {
+                s.eq_ignore_ascii_case("Dekubi X") || s.eq_ignore_ascii_case("dekubi-x")
+            })
+        });
+        if dekubi {
+            format!("Dekubi X {}", env!("CARGO_PKG_VERSION"))
+        } else {
+            "larp".to_owned()
+        }
+    })
+}
+
 /// The frame rate, shown in the window's caption every second and logged
 /// every few seconds.
 struct Meter {
@@ -15734,7 +15752,8 @@ impl Meter {
             self.caption = Some(buffer);
         }
         let Some(caption) = &self.caption else { return };
-        let text = format!(" | larp {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame");
+        let brand = caption_brand();
+        let text = format!(" | {brand} {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame");
         let mut text: Vec<u16> = caption.iter().copied().chain(text.encode_utf16()).collect();
         text.push(0);
         // Setting the text waits for the window's thread (a title thread,

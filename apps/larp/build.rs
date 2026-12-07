@@ -33,6 +33,15 @@ use std::time::SystemTime;
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    // The Dekubi X icon and the common-controls manifest on the executable (Windows only).
+    if std::env::var("CARGO_CFG_WINDOWS").is_ok() {
+        println!("cargo:rerun-if-changed=dekubi.rc");
+        println!("cargo:rerun-if-changed=dekubi.ico");
+        println!("cargo:rerun-if-changed=dekubi.manifest");
+        embed_resource::compile("dekubi.rc", embed_resource::NONE)
+            .manifest_optional()
+            .expect("the icon resource compiles");
+    }
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         println!("cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKVersion,DATA");
         println!("cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKPath,DATA");
