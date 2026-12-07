@@ -216,6 +216,14 @@ pub(crate) fn wrap_swap_chain(
         FALLBACK_ANR.store(true, Ordering::Relaxed);
         return swap_chain;
     };
+    // Swap chain re-created: the old context goes with its old proxy.
+    if let Some(old) = LIVE.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        ACTIVE.store(false, Ordering::Relaxed);
+        // SAFETY: the old context's proxy swap chain is being replaced.
+        unsafe {
+            (api.destroy)(old.handle);
+        }
+    }
     let mut handle: XefgHandle = std::ptr::null_mut();
     // SAFETY: valid D3D12 device pointer.
     let rc = unsafe { (api.create_context)(device.as_raw(), &mut handle) };

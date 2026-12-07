@@ -624,6 +624,9 @@ struct Batch {
     wrote: bool,
     /// A shader since that stores by address (`DEKUBI_INDIRECT_BATCH=3`).
     anywhere: bool,
+    /// Draws with buffer stores since (`DEKUBI_INDIRECT_BATCH>=2`): only a
+    /// title barrier makes them visible as arguments. (ReVIctory 9540d94.)
+    drew_stores: bool,
 }
 
 /// The host copies arguments were read from last: what a batch opens with,
@@ -5669,7 +5672,7 @@ impl State {
     /// (`crate::ambient`). Whether it recorded anything.
     fn ambient(&self, list: &HostList, p: &HostPipeline, role: crate::ambient::Role) -> bool {
         use crate::ambient::{
-            AIR, DEPTH, LIGHT, MISS_DEPTH, MISS_LIGHT, MissNote, RADIANCE, Role, Views,
+            AIR, DEPTH, LIGHT, MISS_DEPTH, MISS_LIGHT, MissNote, RADIANCE, ROUGH_SPEC, Role, Views,
         };
         let Some(t) = p.stages.first().map(|s| s.translated()) else {
             return false;
@@ -5947,6 +5950,7 @@ impl State {
                         size: [of.Width as u32, of.Height],
                         slices: 1,
                         depth_size: [of.Width as u32, of.Height],
+                        rough: None,
                     },
                 )
         };
@@ -6062,6 +6066,14 @@ impl State {
                 size: [of.Width as u32, of.Height],
                 slices: u32::from(of.DepthOrArraySize),
                 depth_size: [seen.Width as u32, seen.Height],
+                // The resolve's rough specular, where it is a 32-bit image of the light's size.
+                rough: (role == Role::Resolve)
+                    .then(|| entry(ResourceType::Uav, ROUGH_SPEC))
+                    .flatten()
+                    .filter(|(d, _)| {
+                        d.Width == of.Width && d.Height == of.Height && d.Format == of.Format
+                    })
+                    .map(|(_, h)| h),
             },
         );
         if ran && role == Role::Miss {
@@ -7561,7 +7573,10 @@ impl State {
             self.bar.other_work();
         }
         if p.is_none_or(|p| p.stages.iter().any(|stage| stage.translated().stores)) {
-            self.batch = None;
+            match &mut self.batch {
+                Some(batch) if batches() >= 2 => batch.drew_stores = true,
+                batch => *batch = None,
+            }
         }
         if p.is_none_or(|p| p.stages.iter().any(|stage| stage.translated().writes)) {
             self.quiet = false;
@@ -7616,12 +7631,17 @@ impl State {
 
     /// The title waits for earlier work (a barrier or a pipeline sync).
     pub(crate) fn synced(&mut self) {
+        self.synced_with(true);
+    }
+
+    /// [`State::synced`]; `stores`: draws' stores count (a title barrier).
+    fn synced_with(&mut self, stores: bool) {
         self.targets_synced = false;
         self.last_depth_state = 0;
         if self
             .batch
             .as_ref()
-            .is_some_and(|b| b.wrote && (batches() != 3 || b.anywhere))
+            .is_some_and(|b| b.wrote && (batches() != 3 || b.anywhere) || stores && b.drew_stores)
         {
             self.batch = None;
         }
@@ -7646,9 +7666,10 @@ impl State {
         if list.first_use(BATCH_USE) {
             self.batch = None;
         }
-        // A draw after dispatches waits for them.
+        // A draw after dispatches waits for them (not for draws' stores:
+        // those need a title barrier).
         if kind != DISPATCH {
-            self.synced();
+            self.synced_with(false);
         }
         if batches() == 3 && self.batch.is_some() && list.batch_written(arguments, len) {
             self.batch = None;
@@ -7675,6 +7696,7 @@ impl State {
             scratch: scratch.clone(),
             wrote: false,
             anywhere: false,
+            drew_stores: false,
         });
         if batches() == 3 {
             list.batch_opened();
@@ -11134,6 +11156,604 @@ void cs(uint3 tid : SV_DispatchThreadID) {
         // SAFETY: `base` came from `VirtualAlloc` and all GPU work has completed.
         unsafe {
             VirtualFree(base as *mut _, 0, MEM_RELEASE);
+        }
+    }
+}
+
+/// What the title set in a list, followed from its words without
+/// translating them (`DEKUBI_THIN_SPLIT`, `DEKUBI_THIN_SPLIT_CHECK`): a part
+/// of a list begun on another thread starts from this. [`TitleShadow`] keeps
+/// what [`State`] keeps of the title's calls, by the same rules;
+/// [`State::title_digest`] and [`TitleShadow::digest`] say it in the same 8
+/// hashes. (Port of ReVIctory 0a29302 / 663aedc, GPL-3.0+.)
+pub(crate) mod checkpoint {
+    use super::*;
+
+    pub(crate) const PARTS: usize = 8;
+    pub(crate) const NAMES: [&str; PARTS] = [
+        "pipeline/sample mask",
+        "heaps",
+        "graphics roots",
+        "compute roots",
+        "vertex/index buffers",
+        "targets",
+        "viewports/scissors",
+        "blend/stencil/bounds/topology",
+    ];
+
+    #[derive(Clone, Default)]
+    pub(crate) struct TitleShadow {
+        pipeline: usize,
+        /// The word last set (`None`: not since the words began; a reset
+        /// keeps the state's, [`State::reset`]).
+        sample_mask: Option<u64>,
+        heaps: [usize; 2],
+        roots: [Vec<Root>; 2],
+        vertex: [VertexView; 32],
+        index: IndexView,
+        /// The targets' records (none: no view), the depth's.
+        targets: Vec<Option<Vec<u8>>>,
+        depth: Option<Vec<u8>>,
+        topology: u32,
+        topology_set: bool,
+        viewports: Vec<D3D12_VIEWPORT>,
+        scissors: Vec<RECT>,
+        blend: Option<[f32; 4]>,
+        stencil: Option<u32>,
+        depth_bounds: Option<[f32; 2]>,
+        /// Occlusion queries begun and not ended: D3D12 wants both ends in
+        /// one host list, so no part may begin here.
+        queries: u32,
+    }
+
+    struct Fnv(u64);
+    impl Fnv {
+        fn new() -> Self {
+            Fnv(0xcbf2_9ce4_8422_2325)
+        }
+        fn bytes(&mut self, b: &[u8]) {
+            for &x in b {
+                self.0 = (self.0 ^ u64::from(x)).wrapping_mul(0x100_0000_01b3);
+            }
+        }
+        fn u64(&mut self, v: u64) {
+            self.bytes(&v.to_le_bytes());
+        }
+        fn pod<T: Copy>(&mut self, v: &[T]) {
+            // SAFETY: plain data, read as bytes.
+            self.bytes(unsafe {
+                std::slice::from_raw_parts(v.as_ptr().cast::<u8>(), std::mem::size_of_val(v))
+            });
+        }
+    }
+
+    fn roots_hash(roots: &[Root]) -> u64 {
+        let mut h = Fnv::new();
+        // (Trailing unset roots say nothing.)
+        let used = roots
+            .iter()
+            .rposition(|r| !matches!(r, Root::None))
+            .map_or(0, |i| i + 1);
+        for r in &roots[..used] {
+            match r {
+                Root::None => h.u64(0),
+                Root::Table(t) => {
+                    h.u64(1);
+                    h.u64(*t);
+                }
+                Root::Constants(c) => {
+                    h.u64(2);
+                    h.pod(c);
+                }
+                Root::View(a) => {
+                    h.u64(3);
+                    h.u64(*a);
+                }
+            }
+        }
+        h.0
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn digest_of(
+        pipeline: usize,
+        mask: Option<u64>,
+        heaps: [usize; 2],
+        roots: [&[Root]; 2],
+        vertex: &[VertexView; 32],
+        index: &IndexView,
+        targets: &[usize],
+        depth: usize,
+        viewports: &[D3D12_VIEWPORT],
+        scissors: &[RECT],
+        rest: (Option<[f32; 4]>, Option<u32>, Option<[f32; 2]>, u32, bool),
+    ) -> [u64; PARTS] {
+        let mut out = [0u64; PARTS];
+        let mut h = Fnv::new();
+        h.u64(pipeline as u64);
+        if let Some(mask) = mask {
+            h.u64(mask);
+        }
+        out[0] = h.0;
+        let mut h = Fnv::new();
+        h.pod(&heaps);
+        out[1] = h.0;
+        out[2] = roots_hash(roots[0]);
+        out[3] = roots_hash(roots[1]);
+        let mut h = Fnv::new();
+        h.pod(&vertex[..]);
+        h.pod(std::slice::from_ref(index));
+        out[4] = h.0;
+        let mut h = Fnv::new();
+        h.pod(targets);
+        h.u64(7);
+        h.u64(depth as u64);
+        out[5] = h.0;
+        let mut h = Fnv::new();
+        h.pod(viewports);
+        h.u64(9);
+        h.pod(scissors);
+        out[6] = h.0;
+        let mut h = Fnv::new();
+        let (blend, stencil, bounds, topology, topology_set) = rest;
+        h.pod(&[blend.unwrap_or([f32::NAN; 4])]);
+        h.u64(u64::from(blend.is_some()));
+        h.u64(stencil.map_or(u64::MAX, u64::from));
+        h.pod(&[bounds.unwrap_or([f32::NAN; 2])]);
+        h.u64(u64::from(bounds.is_some()));
+        h.u64(if topology_set {
+            u64::from(topology)
+        } else {
+            u64::MAX
+        });
+        out[7] = h.0;
+        out
+    }
+
+    /// The record of a render target or depth view behind `handle`.
+    fn record_bytes(handle: u64) -> Option<Vec<u8>> {
+        (handle != 0).then(|| {
+            let n = size_of::<crate::descriptor::RtvRecord>();
+            // SAFETY: a record in a list's words, as `State::set_targets` reads it.
+            unsafe { std::slice::from_raw_parts(handle as *const u8, n) }.to_vec()
+        })
+    }
+
+    impl TitleShadow {
+        pub(crate) fn reset(&mut self, pipeline: u64) {
+            *self = TitleShadow {
+                pipeline: pipeline as usize,
+                sample_mask: self.sample_mask,
+                ..TitleShadow::default()
+            };
+        }
+        pub(crate) fn clear_state(&mut self, pipeline: u64) {
+            *self = TitleShadow {
+                pipeline: pipeline as usize,
+                sample_mask: Some(u64::MAX),
+                queries: self.queries,
+                ..TitleShadow::default()
+            };
+        }
+        pub(crate) fn set_pipeline(&mut self, pipeline: u64) {
+            self.pipeline = pipeline as usize;
+        }
+        pub(crate) fn set_sample_mask(&mut self, mask: u64) {
+            self.sample_mask = Some(mask);
+        }
+        pub(crate) fn query(&mut self, begin: bool, kind: u32) {
+            if kind <= 1 {
+                self.queries = if begin {
+                    self.queries.saturating_add(1)
+                } else {
+                    self.queries.saturating_sub(1)
+                };
+            }
+        }
+        /// Whether a part may begin here (no occlusion query open).
+        pub(crate) fn splittable(&self) -> bool {
+            self.queries == 0
+        }
+
+        /// Sets `state`, just reset with host list `list`, to what the title
+        /// set (`DEKUBI_THIN_SPLIT`; `inherited`: the sample mask if the
+        /// words never set one). Whether the state then says what this says
+        /// ([`State::title_digest`]). Target records are read during the
+        /// call only: the state keeps resources and host views, not handles.
+        pub(crate) fn apply(&self, list: &HostList, state: &mut State, inherited: u64) -> bool {
+            state.set_pipeline(self.pipeline as This);
+            let mask = self.sample_mask.unwrap_or(inherited);
+            state.set_sample_mask(mask);
+            let heaps: Vec<This> = self
+                .heaps
+                .iter()
+                .filter(|&&h| h != 0)
+                .map(|&h| h as This)
+                .collect();
+            state.set_heaps(&heaps);
+            for (compute, roots) in [(false, &self.roots[0]), (true, &self.roots[1])] {
+                for (slot, root) in roots.iter().enumerate() {
+                    let slot = slot as u32;
+                    match root {
+                        Root::None => {}
+                        Root::Table(h) => state.set_table(compute, slot, *h),
+                        Root::View(a) => state.set_view(compute, slot, *a),
+                        Root::Constants(c) => state.set_constants(compute, slot, c, 0),
+                    }
+                }
+            }
+            state.set_vertex_buffers(0, &self.vertex);
+            state.set_index_buffer(Some(&self.index));
+            if self.topology_set {
+                state.set_topology(list, self.topology);
+            }
+            if !self.targets.is_empty() || self.depth.is_some() {
+                let words = size_of::<crate::descriptor::RtvRecord>().div_ceil(8);
+                let all: Vec<&Vec<u8>> = self
+                    .targets
+                    .iter()
+                    .flatten()
+                    .chain(self.depth.as_ref())
+                    .collect();
+                let mut buffer = vec![0u64; all.len() * words];
+                for (k, bytes) in all.iter().enumerate() {
+                    // SAFETY: room for the record's bytes in its words.
+                    unsafe {
+                        std::ptr::copy_nonoverlapping(
+                            bytes.as_ptr(),
+                            buffer[k * words..].as_mut_ptr().cast::<u8>(),
+                            bytes.len(),
+                        )
+                    };
+                }
+                let mut k = 0;
+                let mut handles = Vec::with_capacity(self.targets.len());
+                for t in &self.targets {
+                    handles.push(match t {
+                        Some(_) => {
+                            k += 1;
+                            buffer[(k - 1) * words..].as_ptr() as u64
+                        }
+                        None => 0,
+                    });
+                }
+                let depth = if self.depth.is_some() {
+                    buffer[k * words..].as_ptr() as u64
+                } else {
+                    0
+                };
+                state.set_targets(list, &handles, depth);
+            }
+            if !self.viewports.is_empty() {
+                state.set_viewports(list, &self.viewports);
+            }
+            if !self.scissors.is_empty() {
+                state.set_scissors(list, &self.scissors);
+            }
+            if let Some(b) = self.blend {
+                state.set_blend_factor(list, Some(&b));
+            }
+            if let Some(s) = self.stencil {
+                state.set_stencil_ref(list, s);
+            }
+            if let Some([min, max]) = self.depth_bounds {
+                state.set_depth_bounds(list, min, max);
+            }
+            state.title_digest(true) == self.digest_with(Some(mask))
+        }
+        pub(crate) fn set_heaps(&mut self, heaps: &[u64]) {
+            self.heaps = [0; 2];
+            for &h in heaps {
+                if h != 0 {
+                    let samplers = crate::descriptor::heap(h as This).samplers();
+                    self.heaps[usize::from(samplers)] = h as usize;
+                }
+            }
+        }
+        pub(crate) fn set_table(&mut self, compute: bool, slot: u32, handle: u64) {
+            set(
+                &mut self.roots[usize::from(compute)],
+                slot,
+                Root::Table(handle),
+            );
+        }
+        pub(crate) fn set_view(&mut self, compute: bool, slot: u32, address: u64) {
+            set(
+                &mut self.roots[usize::from(compute)],
+                slot,
+                Root::View(address),
+            );
+        }
+        pub(crate) fn set_constants(
+            &mut self,
+            compute: bool,
+            slot: u32,
+            values: &[u32],
+            offset: u32,
+        ) {
+            let roots = &mut self.roots[usize::from(compute)];
+            let s = slot as usize;
+            if !matches!(roots.get(s), Some(Root::Constants(_))) {
+                set(roots, slot, Root::Constants(Vec::new()));
+            }
+            if let Root::Constants(c) = &mut roots[s] {
+                let end = offset as usize + values.len();
+                if c.len() < end {
+                    c.resize(end, 0);
+                }
+                c[offset as usize..end].copy_from_slice(values);
+            }
+        }
+        pub(crate) fn set_vertex_buffers(
+            &mut self,
+            start: u32,
+            views: Option<&[VertexView]>,
+            count: u32,
+        ) {
+            match views {
+                Some(views) => {
+                    for (i, v) in views.iter().enumerate() {
+                        if let Some(slot) = self.vertex.get_mut(start as usize + i) {
+                            *slot = *v;
+                        }
+                    }
+                }
+                None => {
+                    for slot in self
+                        .vertex
+                        .iter_mut()
+                        .skip(start as usize)
+                        .take(count as usize)
+                    {
+                        *slot = VertexView::default();
+                    }
+                }
+            }
+        }
+        pub(crate) fn set_index_buffer(&mut self, view: Option<&IndexView>) {
+            self.index = view.copied().unwrap_or_default();
+        }
+        pub(crate) fn set_targets(&mut self, handles: &[u64], depth: u64) {
+            if crate::host::host().is_none() {
+                return;
+            }
+            self.targets = handles.iter().map(|&h| record_bytes(h)).collect();
+            self.depth = record_bytes(depth);
+        }
+        pub(crate) fn set_topology(&mut self, topology: u32) {
+            self.topology = topology;
+            self.topology_set = true;
+        }
+        pub(crate) fn set_viewports(&mut self, viewports: &[D3D12_VIEWPORT]) {
+            self.viewports.clear();
+            self.viewports.extend_from_slice(viewports);
+        }
+        pub(crate) fn set_scissors(&mut self, rects: &[RECT]) {
+            self.scissors.clear();
+            self.scissors.extend_from_slice(rects);
+        }
+        pub(crate) fn set_blend_factor(&mut self, factor: Option<&[f32; 4]>) {
+            self.blend = factor.copied();
+        }
+        pub(crate) fn set_stencil_ref(&mut self, reference: u32) {
+            self.stencil = Some(reference);
+        }
+        pub(crate) fn set_depth_bounds(&mut self, min: f32, max: f32) {
+            self.depth_bounds = Some([min, max]);
+        }
+
+        /// Whether the words set a sample mask.
+        pub(crate) fn mask_known(&self) -> bool {
+            self.sample_mask.is_some()
+        }
+
+        pub(crate) fn digest(&self) -> [u64; PARTS] {
+            self.digest_with(self.sample_mask)
+        }
+
+        fn digest_with(&self, mask: Option<u64>) -> [u64; PARTS] {
+            // The resources as `State::set_targets` keeps them: those with a
+            // host copy.
+            let targets: Vec<usize> = self
+                .targets
+                .iter()
+                .flatten()
+                .filter_map(|b| crate::descriptor::rtv_record(b.as_ptr() as u64))
+                .filter(|r| crate::resource::host_resource(r.resource).is_some())
+                .map(|r| r.resource as usize)
+                .collect();
+            let depth = self
+                .depth
+                .as_ref()
+                .and_then(|b| crate::descriptor::dsv_record(b.as_ptr() as u64))
+                .filter(|r| crate::resource::host_resource(r.resource).is_some())
+                .map_or(0, |r| r.resource as usize);
+            digest_of(
+                self.pipeline,
+                mask,
+                self.heaps,
+                [&self.roots[0], &self.roots[1]],
+                &self.vertex,
+                &self.index,
+                &targets,
+                depth,
+                &self.viewports,
+                &self.scissors,
+                (
+                    self.blend,
+                    self.stencil,
+                    self.depth_bounds,
+                    self.topology,
+                    self.topology_set,
+                ),
+            )
+        }
+    }
+
+    impl State {
+        /// What the title set, as [`TitleShadow::digest`] says it (with the
+        /// sample mask if `mask_known`).
+        pub(crate) fn title_digest(&self, mask_known: bool) -> [u64; PARTS] {
+            digest_of(
+                self.pipeline,
+                mask_known.then(|| self.sample_mask_word()),
+                self.heaps,
+                [&self.graphics, &self.compute],
+                &self.vertex,
+                &self.index,
+                &self.targets,
+                self.depth,
+                &self.viewports,
+                &self.scissors,
+                (
+                    self.blend,
+                    self.stencil,
+                    self.depth_bounds,
+                    self.topology,
+                    self.topology_set,
+                ),
+            )
+        }
+
+        /// The sample mask as the title set it (`u64::MAX`: all samples).
+        pub(crate) fn sample_mask_word(&self) -> u64 {
+            self.sample_mask.unwrap_or(u64::MAX)
+        }
+    }
+
+    /// Since the last line: pieces checked, found the same, not checked (the
+    /// following threads behind), and by part found different.
+    pub(crate) static COUNTS: [AtomicU64; 3 + PARTS] = [const { AtomicU64::new(0) }; 3 + PARTS];
+
+    pub(crate) fn compared(shadow: [u64; PARTS], state: [u64; PARTS]) {
+        COUNTS[0].fetch_add(1, Ordering::Relaxed);
+        if shadow == state {
+            COUNTS[1].fetch_add(1, Ordering::Relaxed);
+            return;
+        }
+        for (k, (a, b)) in shadow.iter().zip(&state).enumerate() {
+            if a != b {
+                COUNTS[3 + k].fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        static SAID: AtomicU64 = AtomicU64::new(0);
+        if SAID.fetch_add(1, Ordering::Relaxed) < 8 {
+            let parts: Vec<&str> = (0..PARTS)
+                .filter(|&k| shadow[k] != state[k])
+                .map(|k| NAMES[k])
+                .collect();
+            tracing::info!(
+                ?parts,
+                "split check: what the words say the title set differs from the translating thread's state (DEKUBI_THIN_SPLIT_CHECK)"
+            );
+        }
+    }
+
+    pub(crate) fn line(frames: f64) -> String {
+        let v = COUNTS.each_ref().map(|c| c.swap(0, Ordering::Relaxed));
+        let diff: Vec<String> = (0..PARTS)
+            .filter(|&k| v[3 + k] > 0)
+            .map(|k| format!("{} {:.1}", NAMES[k], v[3 + k] as f64 / frames))
+            .collect();
+        format!(
+            "pieces checked {:.1}, the same {:.1}, not checked (followed late or begun before the check) {:.1}, different in: {}",
+            v[0] as f64 / frames,
+            v[1] as f64 / frames,
+            v[2] as f64 / frames,
+            if diff.is_empty() {
+                String::from("none")
+            } else {
+                diff.join(", ")
+            },
+        )
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// The title's calls, kept by the translating thread's state and by a
+        /// state followed from the words, say the same; a call one of them
+        /// missed is told apart, in its part.
+        #[test]
+        fn a_followed_state_says_what_the_translating_state_says() {
+            let mut state = State::default();
+            let mut shadow = TitleShadow::default();
+            state.reset(0x1000 as This);
+            shadow.reset(0x1000);
+            assert_eq!(state.title_digest(shadow.mask_known()), shadow.digest());
+            let vertex = VertexView {
+                address: 0x8000,
+                size: 256,
+                stride: 16,
+            };
+            let index = IndexView {
+                address: 0x9000,
+                size: 64,
+                format: 42,
+            };
+            state.set_pipeline(0x2000 as This);
+            shadow.set_pipeline(0x2000);
+            state.set_table(false, 2, 0xabc0);
+            shadow.set_table(false, 2, 0xabc0);
+            state.set_view(true, 1, 0x5000);
+            shadow.set_view(true, 1, 0x5000);
+            state.set_constants(false, 0, &[1, 2, 3], 1);
+            shadow.set_constants(false, 0, &[1, 2, 3], 1);
+            state.set_constants(false, 0, &[9], 0);
+            shadow.set_constants(false, 0, &[9], 0);
+            state.set_vertex_buffers(3, &[vertex, vertex]);
+            shadow.set_vertex_buffers(3, Some(&[vertex, vertex]), 2);
+            state.clear_vertex_buffers(4, 1);
+            shadow.set_vertex_buffers(4, None, 1);
+            state.set_index_buffer(Some(&index));
+            shadow.set_index_buffer(Some(&index));
+            state.set_sample_mask(u64::MAX);
+            shadow.set_sample_mask(u64::MAX);
+            assert_eq!(state.title_digest(true), shadow.digest());
+
+            shadow.set_table(true, 0, 0x40);
+            let (a, b) = (state.title_digest(true), shadow.digest());
+            assert_ne!(a[3], b[3], "compute roots");
+            assert_eq!(
+                (a[0], a[1], a[2], a[4]),
+                (b[0], b[1], b[2], b[4]),
+                "the other parts"
+            );
+
+            // A reset leaves what was set behind, in both, but the mask.
+            state.reset(0x1000 as This);
+            shadow.reset(0x1000);
+            assert_eq!(state.title_digest(true), shadow.digest());
+            state.clear_state(0x3000 as This);
+            shadow.clear_state(0x3000);
+            assert_eq!(state.title_digest(true), shadow.digest());
+        }
+
+        /// Roots never set after the last one set say nothing; one unset
+        /// before a set one does.
+        #[test]
+        fn unset_roots_at_the_end_say_nothing() {
+            assert_eq!(
+                roots_hash(&[Root::Table(1)]),
+                roots_hash(&[Root::Table(1), Root::None, Root::None])
+            );
+            assert_ne!(
+                roots_hash(&[Root::Table(1)]),
+                roots_hash(&[Root::None, Root::Table(1)])
+            );
+            assert_ne!(roots_hash(&[Root::Table(1)]), roots_hash(&[Root::View(1)]));
+        }
+
+        /// A part never begins inside an occlusion query.
+        #[test]
+        fn no_part_begins_inside_a_query() {
+            let mut shadow = TitleShadow::default();
+            shadow.query(true, 0);
+            assert!(!shadow.splittable());
+            shadow.query(true, 2);
+            shadow.query(false, 0);
+            assert!(shadow.splittable());
         }
     }
 }

@@ -22,9 +22,12 @@ const TRAILER: u32 = 0xFFFF_ACE1;
 
 /// A complex radix-2 FFT of 2048 points.
 struct Fft {
-    cos: Vec<f32>,
-    sin: Vec<f32>,
     rev: Vec<u16>,
+    /// Per-stage twiddles, contiguous: stage `half` at `half - 1..2 * half - 1`
+    /// (`cos[k * N / len]`), so a stage reads them sequentially instead of
+    /// strided. (MiniVI 5136689, larp #1585, GPL-3.0+.)
+    stage_cos: Vec<f32>,
+    stage_sin: Vec<f32>,
 }
 
 fn fft() -> &'static Fft {
@@ -40,7 +43,20 @@ fn fft() -> &'static Fft {
                 (a.cos() as f32, a.sin() as f32)
             })
             .unzip();
-        Fft { cos, sin, rev }
+        let (cos, sin): (Vec<f32>, Vec<f32>) = (cos, sin);
+        let (mut stage_cos, mut stage_sin) = (Vec::with_capacity(N), Vec::with_capacity(N));
+        let mut half = 1;
+        while half < N {
+            let step = N / (2 * half);
+            stage_cos.extend((0..half).map(|k| cos[k * step]));
+            stage_sin.extend((0..half).map(|k| sin[k * step]));
+            half *= 2;
+        }
+        Fft {
+            rev,
+            stage_cos,
+            stage_sin,
+        }
     })
 }
 
@@ -55,13 +71,22 @@ impl Fft {
             }
         }
         let sign = if inverse { -1.0 } else { 1.0 };
-        let mut len = 2;
+        // First stage: the twiddle is exactly (1, 0), so no multiplies.
+        for (r, i) in re.chunks_exact_mut(2).zip(im.chunks_exact_mut(2)) {
+            let (tr, ti) = (r[1], i[1]);
+            r[1] = r[0] - tr;
+            i[1] = i[0] - ti;
+            r[0] += tr;
+            i[0] += ti;
+        }
+        let mut len = 4;
         while len <= N {
             let half = len / 2;
-            let step = N / len;
+            let wc = &self.stage_cos[half - 1..2 * half - 1];
+            let ws = &self.stage_sin[half - 1..2 * half - 1];
             for start in (0..N).step_by(len) {
                 for k in 0..half {
-                    let (wr, wi) = (self.cos[k * step], sign * self.sin[k * step]);
+                    let (wr, wi) = (wc[k], sign * ws[k]);
                     let (a, b) = (start + k, start + k + half);
                     let (br, bi) = (re[b] * wr - im[b] * wi, re[b] * wi + im[b] * wr);
                     re[b] = re[a] - br;

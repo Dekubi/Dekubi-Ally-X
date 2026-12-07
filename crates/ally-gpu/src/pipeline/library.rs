@@ -774,6 +774,18 @@ fn load_cache(root: &Path, scoped: Option<PathBuf>) -> (Blob, Option<PathBuf>, b
     }
 }
 
+thread_local! {
+    /// The last pipeline this thread made went through the library ([`pipeline`]).
+    static VIA_LIBRARY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the pipeline this thread made last is in the library and loads
+/// from it again by its name ([`pipeline`]): what `DEKUBI_PSO_RELEASE`
+/// needs. Read once (cleared).
+pub(super) fn stores() -> bool {
+    VIA_LIBRARY.replace(false) && !never_load()
+}
+
 fn library() -> Option<&'static Library> {
     static LIBRARY: OnceLock<Option<Library>> = OnceLock::new();
     LIBRARY
@@ -1088,6 +1100,7 @@ pub(crate) fn pipeline(
         ));
     }
     let wide = HSTRING::from(name);
+    VIA_LIBRARY.set(false);
     let Some(library) = library().filter(|_| !STATIC_SAMPLERS.get()) else {
         // The driver's compiler takes gigabytes for a big program, and where
         // it finds no memory it ends the process: not started while the PC is
@@ -1099,6 +1112,7 @@ pub(crate) fn pipeline(
         MADE.fetch_add(1, Ordering::Relaxed);
         return create();
     };
+    VIA_LIBRARY.set(true);
     let began = std::time::Instant::now();
     let (loaded, named, held, during_save) = if never_load() {
         let none = std::time::Duration::ZERO;

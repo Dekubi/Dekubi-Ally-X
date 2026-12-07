@@ -253,6 +253,8 @@ mod tdr;
 #[cfg(windows)]
 mod texback;
 #[cfg(windows)]
+mod texheap;
+#[cfg(windows)]
 mod texture;
 pub mod timeline;
 #[cfg(windows)]

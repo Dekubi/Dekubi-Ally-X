@@ -1339,6 +1339,22 @@ pub(crate) fn refresh_tlas_views(
     }
 }
 
+/// Every heap's TLAS views pointed again at what [`crate::hwrt::tlas_for_descriptor`]
+/// gives now (live RT paused or resumed). (ReVIctory 99f6c33.)
+#[cfg(windows)]
+pub(crate) fn refresh_all_tlas_views() {
+    let heaps = SHADER_HEAPS.read().unwrap_or_else(|e| e.into_inner());
+    for &(_, _, at) in heaps.iter() {
+        // SAFETY: as in `refresh_tlas_views`.
+        let heap = unsafe { &*(at as *const Heap) };
+        if !heap.samplers()
+            && let Some(Some(host)) = heap.host.get()
+        {
+            host.refresh_all_tlas();
+        }
+    }
+}
+
 #[cfg(windows)]
 impl Drop for Heap {
     fn drop(&mut self) {

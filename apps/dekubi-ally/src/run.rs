@@ -978,6 +978,11 @@ pub fn run(
         // SAFETY: same as above; per-frame camera viewport hook for live FOV & Free-Cam.
         unsafe { ally_loader::camera_hook::apply_asked(image.base(), size, c_hook as usize) };
         ally_hle::sync_camera_hook_state();
+        // Settings-update hook (`DEKUBI_SETTINGS_HOOK`, on unless `0`): cheats run on
+        // the game's update thread even when a mod DLL turns the queue hook off.
+        let s_hook: extern "system" fn(*mut u8) = ally_hle::title_settings_hook;
+        // SAFETY: same as above; the hook does not unwind.
+        unsafe { ally_loader::settings_hook::apply_asked(image.base(), size, s_hook as usize) };
     }
     if !execute {
         println!("not executing (pass --execute to start the title)");

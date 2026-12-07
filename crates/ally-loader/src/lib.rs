@@ -45,6 +45,8 @@ pub mod queue_hook;
 pub mod range_allocator;
 pub mod resolve;
 pub mod scenes;
+#[cfg(windows)]
+pub mod settings_hook;
 #[cfg(all(windows, feature = "diagnostics"))]
 mod stacks;
 #[cfg(windows)]

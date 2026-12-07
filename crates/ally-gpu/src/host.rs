@@ -609,8 +609,9 @@ pub(crate) fn with_copy_queue_sync(
     Ok(())
 }
 
-/// Whether new memory the card writes is given a high residency priority
-/// (`DEKUBI_RESIDENCY_PRIORITY=1`; off otherwise, all of it normal).
+/// Whether new memory is given a tiered residency priority
+/// (`DEKUBI_RESIDENCY_PRIORITY`: on by default since larp `6308c71` (#1450,
+/// GPL-3.0), except with under 24 GB of RAM (see below); `0` off, `1` on).
 ///
 /// What it does: `D3D12_RESIDENCY_PRIORITY_HIGH` on committed render targets,
 /// depth and unordered-access memory on the card, and on the heaps aliased
@@ -637,28 +638,48 @@ pub(crate) fn with_copy_queue_sync(
 /// A hint only: nothing reads or writes differently, and a card under its
 /// budget pages nothing.
 fn residency_priority_on() -> bool {
-    let on = crate::asked_for!("DEKUBI_RESIDENCY_PRIORITY");
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let on = *ON.get_or_init(|| {
+        match std::env::var("DEKUBI_RESIDENCY_PRIORITY")
+            .as_deref()
+            .map(str::trim)
+        {
+            Ok("0") => false,
+            Ok("1") => true,
+            _ => !crate::residency::small_host_ram(),
+        }
+    });
     static SAID: std::sync::Once = std::sync::Once::new();
     if on {
-        SAID.call_once(|| tracing::info!("DEKUBI_RESIDENCY_PRIORITY=1: render targets, depth and memory shaders write get a high residency priority"));
+        SAID.call_once(|| tracing::info!("DEKUBI_RESIDENCY_PRIORITY: render targets and depth high, unordered access elevated, upload/read-back low"));
     }
     on
 }
 
 /// The residency priority [`residency_priority_on`] gives a resource of
-/// `flags` in a heap of `kind` and memory pool `pool`, if not normal: high
-/// for render targets, depth and unordered access in the card's own memory.
+/// `flags` in a heap of `kind` and memory pool `pool`, if not normal (larp
+/// `6308c71` tiers): high for render targets and depth in the card's own
+/// memory, elevated for unordered access there, low for upload and read-back.
 fn residency_priority(
     flags: D3D12_RESOURCE_FLAGS,
     kind: D3D12_HEAP_TYPE,
     pool: D3D12_MEMORY_POOL,
 ) -> Option<D3D12_RESIDENCY_PRIORITY> {
-    let written = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET
-        | D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL
-        | D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+    let target = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET | D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
     let on_card = kind == D3D12_HEAP_TYPE_DEFAULT
         || (kind == D3D12_HEAP_TYPE_CUSTOM && pool == D3D12_MEMORY_POOL_L1);
-    (on_card && (flags & written).0 != 0).then_some(D3D12_RESIDENCY_PRIORITY_HIGH)
+    if kind == D3D12_HEAP_TYPE_UPLOAD || kind == D3D12_HEAP_TYPE_READBACK {
+        Some(D3D12_RESIDENCY_PRIORITY_LOW)
+    } else if !on_card {
+        None
+    } else if (flags & target).0 != 0 {
+        Some(D3D12_RESIDENCY_PRIORITY_HIGH)
+    } else if (flags & D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS).0 != 0 {
+        // Midpoint of normal (0x7800_0000) and high (0xA001_0000).
+        Some(D3D12_RESIDENCY_PRIORITY(0x9000_0000_u32 as i32))
+    } else {
+        None
+    }
 }
 
 /// Gives new memory its residency priority ([`residency_priority`]): only
@@ -2515,11 +2536,15 @@ mod tests {
     fn memory_the_card_writes_is_kept_first() {
         use windows::Win32::Graphics::Direct3D12::*;
         let high = Some(D3D12_RESIDENCY_PRIORITY_HIGH);
+        let elevated = Some(D3D12_RESIDENCY_PRIORITY(0x9000_0000_u32 as i32));
         let own = (D3D12_HEAP_TYPE_DEFAULT, D3D12_MEMORY_POOL_UNKNOWN);
+        assert_eq!(
+            super::residency_priority(D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, own.0, own.1),
+            elevated
+        );
         for flags in [
             D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
             D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL,
-            D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
             D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL | D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE,
         ] {
             assert_eq!(super::residency_priority(flags, own.0, own.1), high);
@@ -2541,12 +2566,12 @@ mod tests {
                 D3D12_HEAP_TYPE_UPLOAD,
                 D3D12_MEMORY_POOL_UNKNOWN
             ),
-            None
+            Some(D3D12_RESIDENCY_PRIORITY_LOW)
         );
         // The card's own memory named as a custom heap.
         assert_eq!(
             super::residency_priority(uav, D3D12_HEAP_TYPE_CUSTOM, D3D12_MEMORY_POOL_L1),
-            high
+            elevated
         );
     }
 

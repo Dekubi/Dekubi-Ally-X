@@ -341,6 +341,9 @@ pub(crate) struct HostHeap {
     /// is built or made again elsewhere. (Ported from
     /// Leslie-d-a/VIctory-NVIDIA-HWRT 61e389e0; original by dakisback2 ecc49d5b.)
     has_tlas_slots: std::sync::atomic::AtomicBool,
+    /// Bitset mirror of `tlas_slots`' keys: other commits skip its lock.
+    /// (ReVIctory 9540d94, GPL-3.0+.)
+    tlas_marked: Slots,
     tlas_slots: Mutex<std::collections::HashMap<u32, u64>>,
 }
 
@@ -3870,6 +3873,7 @@ impl HostHeap {
             spanned: Slots::new((count + extra) as usize),
             remap_cursor: Mutex::new(REMAPPED.lock().unwrap_or_else(|e| e.into_inner()).latest),
             has_tlas_slots: std::sync::atomic::AtomicBool::new(false),
+            tlas_marked: Slots::new(if sampler { 0 } else { count as usize }),
             tlas_slots: Mutex::default(),
         };
         // A slot never written is undefined: shaders reading one (a slot
@@ -6914,13 +6918,15 @@ impl HostHeap {
     /// [`HostHeap::refresh_tlas`]. Only with hardware ray tracing.
     fn note_tlas_slot(&self, index: u32, console_va: Option<u64>) {
         use std::sync::atomic::Ordering::{Acquire, Release};
-        if let Some(va) = console_va.filter(|_| crate::hwrt::active()) {
+        if let Some(va) = console_va.filter(|_| crate::hwrt::ready()) {
             let mut slots = self.tlas_slots.lock().unwrap_or_else(|e| e.into_inner());
             slots.insert(index, va);
+            self.tlas_marked.put(index);
             self.has_tlas_slots.store(true, Release);
-        } else if self.has_tlas_slots.load(Acquire) {
+        } else if self.has_tlas_slots.load(Acquire) && self.tlas_marked.contains(index) {
             let mut slots = self.tlas_slots.lock().unwrap_or_else(|e| e.into_inner());
             slots.remove(&index);
+            self.tlas_marked.remove(index);
             if slots.is_empty() {
                 self.has_tlas_slots.store(false, Release);
             }
@@ -6969,6 +6975,26 @@ impl HostHeap {
             };
             self.put(index);
             self.keep(index, Some(kept.clone()));
+        }
+    }
+
+    /// [`HostHeap::refresh_tlas`] for every structure this heap's slots name.
+    pub(crate) fn refresh_all_tlas(&self) {
+        if self.sampler
+            || !self
+                .has_tlas_slots
+                .load(std::sync::atomic::Ordering::Acquire)
+        {
+            return;
+        }
+        let vas: std::collections::HashSet<u64> = {
+            let slots = self.tlas_slots.lock().unwrap_or_else(|e| e.into_inner());
+            slots.values().copied().collect()
+        };
+        for va in vas {
+            if let Some((host_va, kept)) = crate::hwrt::tlas_for_descriptor(va) {
+                self.refresh_tlas(va, host_va, &kept);
+            }
         }
     }
 
@@ -8365,7 +8391,7 @@ fn make_twinned(
             // of the host structure built for it (an empty one until then).
             // Never a raw twin: a shader picks it from the heap as a structure.
             if let Some(console_va) = tlas_view_va(view)
-                && crate::hwrt::active()
+                && crate::hwrt::ready()
             {
                 let (host_va, kept) = crate::hwrt::tlas_for_descriptor(console_va)?;
                 // SAFETY: a slot of our heap and a live host structure.

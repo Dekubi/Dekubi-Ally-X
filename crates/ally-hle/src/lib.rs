@@ -45,6 +45,16 @@ pub extern "system" fn title_queue_hook(phase: i32, closure: usize) {
     let _ = (phase, closure);
 }
 
+/// What the title's settings update calls first (`ally_loader::settings_hook`),
+/// on the game's update thread: runs the Cheats tab's waiting clicks there.
+/// Must not unwind.
+#[cfg(windows)]
+pub extern "system" fn title_settings_hook(manager: *mut u8) {
+    let _ = manager;
+    #[cfg(target_arch = "x86_64")]
+    let _ = std::panic::catch_unwind(title_cheats::update_point);
+}
+
 /// What the title's per-frame camera viewport builder calls first
 /// (`ally_loader::camera_hook`): live FOV override and Free-Cam. Must not unwind.
 #[cfg(windows)]

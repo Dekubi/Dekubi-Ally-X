@@ -5967,6 +5967,9 @@ fn try_host_texture(
         }
     }
     let mut texture: Option<ID3D12Resource> = None;
+    // Placed in a heap of `crate::texheap`: the heap is resident, the
+    // texture is no allocation of its own to make resident or count.
+    let mut in_texheap = false;
     let made = if reserved {
         // The card's own layout of 64 KiB tiles, which a reserved texture
         // must have.
@@ -5983,6 +5986,22 @@ fn try_host_texture(
                 &mut texture,
             )
         }
+    } else if desc.flags & UNORDERED == 0
+        && crate::texheap::on()
+        && let Some(t) = crate::texheap::texture(
+            host,
+            (&raw const d).cast(),
+            D3D12_RESOURCE_STATES(
+                crate::host::legal_for(d.flags, crate::host::texture_state(state)) as i32,
+            ),
+            clear_value.as_ref().map(|v| std::ptr::from_ref(v).cast()),
+        )
+    {
+        // `DEKUBI_TEXHEAP=1` (Darner, GPL-3.0-or-later): a piece of a heap that
+        // stays, not a committed texture of its own.
+        texture = Some(t);
+        in_texheap = true;
+        Ok(())
     } else {
         // Never without zeros: unordered access (`DEKUBI_NOT_ZEROED`).
         let level = if fills(desc) {
@@ -6014,6 +6033,7 @@ fn try_host_texture(
         return Err(e);
     }
     if !reserved
+        && !in_texheap
         && let Some(t) = &texture
         && let Err(e) = crate::host::resident_soon(&host.device, t, true)
     {
@@ -6027,7 +6047,7 @@ fn try_host_texture(
                 d.width, d.height, d.format, d.flags
             )
         });
-        if !reserved && d.flags & (TARGET | DEPTH | UNORDERED) != 0 {
+        if !reserved && !in_texheap && d.flags & (TARGET | DEPTH | UNORDERED) != 0 {
             crate::host::hot(&host.device, t);
         }
     }

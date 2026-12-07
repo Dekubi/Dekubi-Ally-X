@@ -145,6 +145,10 @@ struct List {
 struct Part {
     waits: Vec<ValueWait>,
     host: crate::host::HostList,
+    /// The draw state the part was translated with, if not the list's own
+    /// (the first of a list split across threads, [`join_split`]): its
+    /// dynamic slots go with the part.
+    state: Option<crate::draw::State>,
 }
 const _: () = assert!(offset_of!(List, put) == 0x18);
 const _: () = assert!(offset_of!(List, pipeline_shadow) + 32 == 0x560);
@@ -604,7 +608,11 @@ fn cut(this: This, wait: ValueWait) {
     }
     if let Some(done) = list.host.replace(fresh) {
         let waits = std::mem::replace(&mut list.gate, vec![wait]);
-        list.earlier.push(Part { waits, host: done });
+        list.earlier.push(Part {
+            waits,
+            host: done,
+            state: None,
+        });
     }
     // What the title set so far, on the new host list.
     if let Some(host) = list.host.as_ref() {
@@ -613,6 +621,115 @@ fn cut(this: This, wait: ValueWait) {
             .unwrap_or_else(|e| e.into_inner())
             .replay(host);
     }
+}
+
+/// List `second` translated the later pieces of a recording whose earlier
+/// ones went to `first` (`DEKUBI_THIN_SPLIT`): `first`'s host list so far is
+/// closed and becomes a part of it, with its own draw state, and `second`'s
+/// parts, host list, draw state, upload memory and waits follow, in order,
+/// as if one thread had translated them all into `first`. `second` is left
+/// with nothing. (Port of ReVIctory 0a29302 / 663aedc, GPL-3.0+.)
+#[cfg(windows)]
+pub(crate) fn join_split(first: This, second: This) {
+    if first.is_null() || second.is_null() || first == second {
+        return;
+    }
+    // SAFETY: two of our lists, translated and not recorded into by anyone.
+    let (a, b) = unsafe {
+        (
+            &mut *first.cast_mut().cast::<List>(),
+            &mut *second.cast_mut().cast::<List>(),
+        )
+    };
+    let state = std::mem::take(&mut *a.state.lock().unwrap_or_else(|e| e.into_inner()));
+    if let Some(host) = a.host.take() {
+        host.close();
+        let waits = std::mem::take(&mut a.gate);
+        a.earlier.push(Part {
+            waits,
+            host,
+            state: Some(state),
+        });
+    }
+    a.earlier.append(&mut b.earlier);
+    a.gate = std::mem::take(&mut b.gate);
+    a.host = b.host.take();
+    *a.state.lock().unwrap_or_else(|e| e.into_inner()) =
+        std::mem::take(&mut *b.state.lock().unwrap_or_else(|e| e.into_inner()));
+    let mut moved = std::mem::take(&mut *b.uploads.lock().unwrap_or_else(|e| e.into_inner()));
+    a.uploads
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .append(&mut moved);
+    a.closed
+        .store(b.closed.load(Ordering::Relaxed), Ordering::Relaxed);
+    // Waits not cut into parts are found by list (`waits_by_list`): `second`
+    // goes back to the pool and must not take them along.
+    for (list, _) in VALUE_WAITS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter_mut()
+    {
+        if *list == second as usize {
+            *list = first as usize;
+        }
+    }
+}
+
+/// Begins list `this` (a list of ours nobody records into) where a split
+/// recording's later pieces start: reset, then given what the title set
+/// there, with `mask` the sample mask if the words never set one
+/// (`DEKUBI_THIN_SPLIT`). Whether its state then says that.
+#[cfg(windows)]
+pub(crate) fn begin_split(
+    this: This,
+    at: &crate::draw::checkpoint::TitleShadow,
+    mask: u64,
+) -> bool {
+    let allocator: This = std::ptr::NonNull::<u64>::dangling()
+        .as_ptr()
+        .cast_const()
+        .cast();
+    reset(this, allocator, std::ptr::null());
+    let mut same = false;
+    with_state(this, |host, state| same = at.apply(host, state, mask));
+    same
+}
+
+/// What the title set in list `this`, as [`crate::draw::State::title_digest`]
+/// says it (`DEKUBI_THIN_SPLIT_CHECK`).
+#[cfg(windows)]
+pub(crate) fn title_digest(
+    this: This,
+    mask_known: bool,
+) -> Option<[u64; crate::draw::checkpoint::PARTS]> {
+    if this.is_null() {
+        return None;
+    }
+    // SAFETY: one of our lists.
+    let state = unsafe { &(*this.cast::<List>()).state };
+    Some(
+        state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .title_digest(mask_known),
+    )
+}
+
+/// The sample mask list `this`'s draw state has (`u64::MAX`: all samples).
+/// A reset keeps it ([`crate::draw::State::reset`]), so a split part takes
+/// it from the part before when the words never set one.
+#[cfg(windows)]
+pub(crate) fn sample_mask_of(this: This) -> u64 {
+    if this.is_null() {
+        return u64::MAX;
+    }
+    // SAFETY: one of our lists.
+    let state = unsafe { &(*this.cast::<List>()).state };
+    state
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .sample_mask_word()
 }
 
 /// Whether list `this` recorded a wait for a memory value (with waits cut
@@ -703,7 +820,7 @@ pub(crate) fn detach_parts(lists: &[This]) -> Parts {
                     Detached {
                         host: part.host,
                         _uploads: Vec::new(),
-                        _state: Default::default(),
+                        _state: part.state.unwrap_or_default(),
                     },
                 )
             })
@@ -4601,7 +4718,11 @@ fn value_written(this: This, address: u64, value: u64) {
             // The part so far keeps its waits; nothing stands before the
             // next one but this part itself.
             let waits = std::mem::take(&mut list.gate);
-            list.earlier.push(Part { waits, host: done });
+            list.earlier.push(Part {
+                waits,
+                host: done,
+                state: None,
+            });
         }
         if let Some(host) = list.host.as_ref() {
             list.state

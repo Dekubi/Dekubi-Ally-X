@@ -509,6 +509,10 @@ fn resume_carry(context: ContextWords, channels: usize, rate: u32) -> Option<xma
 struct Voice {
     decoder: Option<xma::Decoder>,
     pcm: VecDeque<i16>,
+    /// Reusable per-frame decode output and bit-gathering buffers.
+    /// (MiniVI 5136689, larp #1585, GPL-3.0+.)
+    scratch: Vec<i16>,
+    frame_buf: Vec<u8>,
     /// Samples per channel still to drop (start or loop subframe skips).
     skip: usize,
     ended: bool,
@@ -695,6 +699,8 @@ impl Xma {
         *voice = Some(Voice {
             decoder,
             pcm: VecDeque::new(),
+            scratch: Vec::new(),
+            frame_buf: Vec::new(),
             skip: words.field(1, 24, 3) as usize * xma::SUBFRAME_SAMPLES,
             ended: false,
             trace: Trace {
@@ -812,11 +818,25 @@ fn step(context: Context, voice: &mut Voice, ring: &Mutex<Taken>) -> bool {
     let Some(out) = heap_bytes(address as u32, BLOCK_BYTES) else {
         return false;
     };
-    for pair in out.as_chunks_mut::<2>().0 {
-        let sample = voice.pcm.pop_front().unwrap_or(0);
-        voice.trace.peak = voice.trace.peak.max(sample.saturating_abs());
-        pair.copy_from_slice(&sample.to_le_bytes());
+    // Copy from the ring's two slices, then drain once, instead of a
+    // pop_front per sample. (MiniVI 5136689, larp #1585, GPL-3.0+.)
+    let take = voice.pcm.len().min(SAMPLES_PER_BLOCK);
+    let (s0, s1) = voice.pcm.as_slices();
+    let n0 = take.min(s0.len());
+    let n1 = take - n0;
+    let dst = out.as_chunks_mut::<2>().0;
+    let mut peak = voice.trace.peak;
+    for (pair, &sample) in dst[..n0].iter_mut().zip(&s0[..n0]) {
+        peak = peak.max(sample.saturating_abs());
+        *pair = sample.to_le_bytes();
     }
+    for (pair, &sample) in dst[n0..take].iter_mut().zip(&s1[..n1]) {
+        peak = peak.max(sample.saturating_abs());
+        *pair = sample.to_le_bytes();
+    }
+    dst[take..].fill([0, 0]);
+    voice.trace.peak = peak;
+    voice.pcm.drain(..take);
     voice.trace.produced += SAMPLES_PER_BLOCK / decoding.channels();
     publish(context, size, (write + 1) % size, ring);
     true
@@ -884,7 +904,8 @@ fn decode(context: &mut DecoderContext<'_>, voice: &mut Voice) -> bool {
     if at < 32 {
         at = 32 + xma::packet(data, 0).map_or(0, |p| p.first_frame_bit as usize);
     }
-    let Some(frame) = xma::read_frame(data, at) else {
+    let Some((frame_bits, frame_next)) = xma::read_frame_into(data, at, &mut voice.frame_buf)
+    else {
         // This input is used up.
         context.set_field(0, 20 + current, 1, 0);
         return true;
@@ -892,26 +913,27 @@ fn decode(context: &mut DecoderContext<'_>, voice: &mut Voice) -> bool {
     let decoder = voice
         .decoder
         .get_or_insert_with(|| xma::Decoder::new(channels, context.rate()));
-    let mut pcm = Vec::with_capacity(xma::FRAME_SAMPLES * channels);
+    let mut pcm = std::mem::take(&mut voice.scratch);
+    pcm.clear();
+    pcm.reserve(xma::FRAME_SAMPLES * channels);
     voice.trace.frames += 1;
-    if let Err(e) = decoder.decode(&frame.data, frame.bits, &mut pcm) {
+    if let Err(e) = decoder.decode(&voice.frame_buf, frame_bits, &mut pcm) {
         voice.trace.bad_frames += 1;
         if voice.trace.bad_frames <= 2 {
             tracing::debug!(
                 at,
-                bits = frame.bits,
-                head = ?&frame.data[..frame.data.len().min(8)],
+                bits = frame_bits,
+                head = ?&voice.frame_buf[..voice.frame_buf.len().min(8)],
                 %e,
                 "XMA frame did not decode"
             );
         }
     }
-    let mut next = frame.next.unwrap_or(0);
+    let mut next = frame_next.unwrap_or(0);
     let loops = context.field(0, 12, 8);
     let loop_end = context.field(4, 0, 26) as usize;
     let ends_loop = loop_end != 0
-        && (frame.start == loop_end
-            || (frame.start < loop_end && frame.next.is_none_or(|n| loop_end < n)));
+        && (at == loop_end || (at < loop_end && frame_next.is_none_or(|n| loop_end < n)));
     let looping = loops > 0 && ends_loop;
     if looping {
         let keep = (context.field(1, 12, 2) as usize + 1) * xma::SUBFRAME_SAMPLES * channels;
@@ -926,6 +948,7 @@ fn decode(context: &mut DecoderContext<'_>, voice: &mut Voice) -> bool {
     let skip = (voice.skip * channels).min(pcm.len());
     voice.skip -= skip / channels;
     voice.pcm.extend(&pcm[skip..]);
+    voice.scratch = pcm;
     if looping {
         // The loop's own skip is of its first frame, decoded next: not of
         // this one, its last.
@@ -1233,10 +1256,14 @@ extern "system" fn submit(
     data: *const c_void,
     notification: u32,
 ) -> HRESULT {
-    static SEEN: Mutex<u64> = Mutex::new(0);
-    if command < 64 && *lock(&SEEN) & 1 << command == 0 {
-        *lock(&SEEN) |= 1 << command;
-        tracing::info!(command, "first coprocessor command of this kind");
+    // Lock-free first-seen flags. (MiniVI 5136689, larp #1585, GPL-3.0+.)
+    static SEEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    if command < 64 {
+        let bit = 1u64 << command;
+        let relaxed = std::sync::atomic::Ordering::Relaxed;
+        if SEEN.load(relaxed) & bit == 0 && SEEN.fetch_or(bit, relaxed) & bit == 0 {
+            tracing::info!(command, "first coprocessor command of this kind");
+        }
     }
     let mut state = state(this);
     let word = |at: usize| -> Option<u32> {
@@ -1731,6 +1758,8 @@ mod tests {
         let mut voice = Voice {
             decoder: None,
             pcm: VecDeque::new(),
+            scratch: Vec::new(),
+            frame_buf: Vec::new(),
             skip: 0,
             ended: false,
             trace: Trace {
@@ -1807,6 +1836,8 @@ mod tests {
         let mut voice = Voice {
             decoder: None,
             pcm: VecDeque::new(),
+            scratch: Vec::new(),
+            frame_buf: Vec::new(),
             skip: 0,
             ended: false,
             trace: Trace {

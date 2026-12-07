@@ -728,6 +728,9 @@ fn settings(
     let fg_type = saved("DEKUBI_MENU_FG_TYPE")
         .filter(|t| FG_TYPES.contains(t))
         .unwrap_or(&o.fg_type);
+    // shortcut: XeSS-FG is unfinished (no motion vector/depth tags, no XeLL), so a saved or
+    // passed `xess` runs ANR-FG; drop this when xess_fg.rs is finished (larp-amd xefg.rs).
+    let fg_type: &str = if fg_type == "xess" { "anr" } else { fg_type };
     let pc_fsr = fg_type == "fsr4";
     let fps = saved("DEKUBI_MENU_FPS")
         .and_then(|f| f.parse::<u32>().ok())

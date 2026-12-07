@@ -1162,7 +1162,7 @@ fn scheduler() -> Option<&'static Scheduler> {
             Some(n) if n > 0 => n as usize,
             _ => match std::env::var("DEKUBI_DSTORAGE_THREADS").ok().as_deref() {
                 Some(setting) => dstorage_worker_count(Some(setting), processors),
-                None => ally_gpu::off_the_frames_cores(),
+                None => default_workers(ally_gpu::off_the_frames_cores()),
             },
         };
         let priority = number("DEKUBI_DSTORAGE_PRIORITY").map_or(-1, |p| p.clamp(-2, 2));
@@ -1199,6 +1199,27 @@ fn scheduler() -> Option<&'static Scheduler> {
         true
     });
     started.then_some(scheduler)
+}
+
+/// Default workers: half the cores off the frames, 2..=6, 4 at most with
+/// 16 GB or less (fewer reads in flight, less staging RAM, fewer threads
+/// beside the frame's). (MiniVI 5136689, larp #1549, GPL-3.0+.)
+fn default_workers(cores: usize) -> usize {
+    #[cfg(windows)]
+    let small = {
+        use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+        let mut m = MEMORYSTATUSEX {
+            dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+            ..Default::default()
+        };
+        // SAFETY: `dwLength` is set for this structure.
+        (unsafe { GlobalMemoryStatusEx(&mut m) } != 0) && m.ullTotalPhys <= 16 << 30
+    };
+    #[cfg(not(windows))]
+    let small = false;
+    (cores / 2)
+        .clamp(2, if small { 4 } else { 6 })
+        .min(cores.max(1))
 }
 
 /// Resolves `DEKUBI_DSTORAGE_THREADS` (`mandy e1be896b2`, GPL-3.0): `"quarter"`

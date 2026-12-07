@@ -222,7 +222,7 @@ float4 ps_lsfg(VSOut i) : SV_Target {
     }
 
     float3 sPrev = prevTex.SampleLevel(lin, saturate(i.uv - bestMv * alpha), 0).rgb;
-    float3 sCurr = prevTex.SampleLevel(lin, saturate(i.uv + bestMv * (1.0 - alpha)), 0).rgb;
+    float3 sCurr = currTex.SampleLevel(lin, saturate(i.uv + bestMv * (1.0 - alpha)), 0).rgb;
     float3 base = lerp(sPrev, sCurr, alpha);
 
     // Subtle adaptive sharpen to counteract bilinear interpolation softness.
@@ -244,7 +244,9 @@ pub(crate) struct AnrFg {
     srv_heap: ID3D12DescriptorHeap,
     rtv_heap: ID3D12DescriptorHeap,
     srv_step: u32,
-    alloc: ID3D12CommandAllocator,
+    /// Ring of allocators, each with the fence value of its last submission.
+    allocs: Vec<(ID3D12CommandAllocator, u64)>,
+    ring: usize,
     list: ID3D12GraphicsCommandList,
     fence: ID3D12Fence,
     fence_val: u64,
@@ -255,6 +257,11 @@ pub(crate) struct AnrFg {
     size: [u32; 2],
     format: DXGI_FORMAT,
     last_real: Option<Instant>,
+    /// Which of the two SRV pairs this frame uses, and each pair's last fence value.
+    parity: usize,
+    srv_used: [u64; 2],
+    /// Smoothed real-frame interval in seconds (0 until measured).
+    ema: f32,
 }
 
 // SAFETY: D3D12 objects are free-threaded; AnrFg is owned exclusively by the presenter.
@@ -263,6 +270,8 @@ unsafe impl Send for AnrFg {}
 impl Drop for AnrFg {
     fn drop(&mut self) {
         if !self.event.is_invalid() {
+            // Our textures and heaps must outlive the GPU work that reads them.
+            self.wait_for(self.fence_val);
             // SAFETY: event handle owned by self.
             let _ = unsafe { CloseHandle(self.event) };
         }
@@ -314,7 +323,7 @@ impl AnrFg {
             let srv_heap: ID3D12DescriptorHeap =
                 device.CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
                     Type: D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
-                    NumDescriptors: 2,
+                    NumDescriptors: 4,
                     Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
                     NodeMask: 0,
                 })?;
@@ -327,10 +336,18 @@ impl AnrFg {
                 })?;
             let srv_step =
                 device.GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-            let alloc: ID3D12CommandAllocator =
-                device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)?;
+            // Up to 5 submissions a frame (4x): 8 keeps reuse at least a frame old.
+            let allocs = (0..8)
+                .map(|_| {
+                    device
+                        .CreateCommandAllocator::<ID3D12CommandAllocator>(
+                            D3D12_COMMAND_LIST_TYPE_DIRECT,
+                        )
+                        .map(|a| (a, 0))
+                })
+                .collect::<windows::core::Result<Vec<_>>>()?;
             let list: ID3D12GraphicsCommandList =
-                device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &alloc, None)?;
+                device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocs[0].0, None)?;
             let _ = list.Close();
             let fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE)?;
             let event = CreateEventW(None, false, false, None)?;
@@ -348,7 +365,8 @@ impl AnrFg {
                 srv_heap,
                 rtv_heap,
                 srv_step,
-                alloc,
+                allocs,
+                ring: 0,
                 list,
                 fence,
                 fence_val: 0,
@@ -359,6 +377,9 @@ impl AnrFg {
                 size: [0, 0],
                 format,
                 last_real: None,
+                parity: 0,
+                srv_used: [0, 0],
+                ema: 0.0,
             })
         }
     }
@@ -372,20 +393,45 @@ impl AnrFg {
         self.last_real = None;
     }
 
-    fn wait_gpu(&mut self, queue: &ID3D12CommandQueue) {
-        self.fence_val = self.fence_val.wrapping_add(1);
+    /// Waits until our fence reaches `val` (no-op when it already has).
+    fn wait_for(&self, val: u64) {
         // SAFETY: owned fence and Win32 auto-reset event.
         unsafe {
-            if queue.Signal(&self.fence, self.fence_val).is_ok()
-                && self.fence.GetCompletedValue() < self.fence_val
-                && self
-                    .fence
-                    .SetEventOnCompletion(self.fence_val, self.event)
-                    .is_ok()
+            if self.fence.GetCompletedValue() < val
+                && self.fence.SetEventOnCompletion(val, self.event).is_ok()
             {
                 WaitForSingleObject(self.event, INFINITE);
             }
         }
+    }
+
+    /// Resets the list on the next ring allocator, waiting only for that
+    /// allocator's last submission (no full queue drain).
+    fn begin(&mut self, pso: Option<&ID3D12PipelineState>) -> bool {
+        self.ring = (self.ring + 1) % self.allocs.len();
+        let (alloc, used) = &self.allocs[self.ring];
+        self.wait_for(*used);
+        // SAFETY: the allocator's last submission has completed.
+        unsafe { alloc.Reset().is_ok() && self.list.Reset(alloc, pso).is_ok() }
+    }
+
+    /// Closes and submits the list and signals our fence; no CPU wait, the
+    /// queue runs our work and the following Present in order.
+    fn submit(&mut self, queue: &ID3D12CommandQueue) -> bool {
+        // SAFETY: list recorded since `begin`; owned fence.
+        unsafe {
+            let _ = self.list.Close();
+            let Ok(list) = self.list.cast::<ID3D12CommandList>() else {
+                return false;
+            };
+            queue.ExecuteCommandLists(&[Some(list)]);
+            let next = self.fence_val + 1;
+            if queue.Signal(&self.fence, next).is_ok() {
+                self.fence_val = next;
+                self.allocs[self.ring].1 = next;
+            }
+        }
+        true
     }
 
     fn ensure_textures(
@@ -432,6 +478,8 @@ impl AnrFg {
             }
             out.ok_or_else(|| windows::core::Error::from_hresult(windows::core::HRESULT(-1)))
         };
+        // The old textures may still be read by submitted work.
+        self.wait_for(self.fence_val);
         self.prev = Some(make()?);
         self.curr = Some(make()?);
         self.size = [width, height];
@@ -439,7 +487,9 @@ impl AnrFg {
         Ok(())
     }
 
-    fn write_srvs(&self, device: &ID3D12Device) {
+    fn write_srvs(&mut self, device: &ID3D12Device) {
+        self.parity ^= 1;
+        self.wait_for(self.srv_used[self.parity]);
         let (Some(prev), Some(curr)) = (&self.prev, &self.curr) else {
             return;
         };
@@ -456,7 +506,8 @@ impl AnrFg {
         };
         // SAFETY: 2-descriptor shader-visible SRV heap owned by self.
         unsafe {
-            let base = self.srv_heap.GetCPUDescriptorHandleForHeapStart();
+            let mut base = self.srv_heap.GetCPUDescriptorHandleForHeapStart();
+            base.ptr += 2 * self.parity * self.srv_step as usize;
             device.CreateShaderResourceView(prev, Some(&srv_desc), base);
             let second = D3D12_CPU_DESCRIPTOR_HANDLE {
                 ptr: base.ptr + self.srv_step as usize,
@@ -483,24 +534,40 @@ impl AnrFg {
         if width < 16 || height < 16 {
             return;
         }
+        if skip_gen {
+            // Menus / videos: no capture, no GPU work.
+            self.reset_history();
+            return;
+        }
         if let Err(e) = self.ensure_textures(&host.device, width, height, self.format) {
             tracing::warn!(error = %e, "anr_fg: could not allocate history textures");
             return;
         }
         let now = Instant::now();
-        let frame_dt = self
+        // Smoothed interval (after Fritchii's FrameGenPacer, GPL-3.0-or-later):
+        // hitches over 100 ms are left out so one stall does not stretch the pacing.
+        if let Some(dt) = self
             .last_real
-            .map(|t| now.saturating_duration_since(t))
-            .unwrap_or(Duration::from_millis(33));
+            .map(|t| now.saturating_duration_since(t).as_secs_f32())
+            && dt > 0.0
+            && dt < 0.1
+        {
+            self.ema = if self.ema > 0.0 {
+                self.ema + (dt - self.ema) * 0.1
+            } else {
+                dt
+            };
+        }
         self.last_real = Some(now);
+        let frame_dt = Duration::from_secs_f32(if self.ema > 0.0 { self.ema } else { 0.033 });
 
         // 1. Snapshot real frame into `curr`.
         let Some(curr) = self.curr.clone() else {
             return;
         };
-        // SAFETY: dedicated command allocator & list, synchronized via host.wait_idle() below.
+        // SAFETY: own ring allocator & list; same-queue order covers the GPU side.
         unsafe {
-            if self.alloc.Reset().is_err() || self.list.Reset(&self.alloc, None).is_err() {
+            if !self.begin(None) {
                 return;
             }
             self.list.ResourceBarrier(&[
@@ -528,10 +595,9 @@ impl AnrFg {
                     D3D12_RESOURCE_STATE_PRESENT,
                 ),
             ]);
-            let _ = self.list.Close();
-            host.queue()
-                .ExecuteCommandLists(&[Some(self.list.cast().unwrap())]);
-            self.wait_gpu(host.queue());
+            if !self.submit(host.queue()) {
+                return;
+            }
         }
 
         // 2. If we have a previous frame and generation is active, emit intermediate frames.
@@ -561,9 +627,8 @@ impl AnrFg {
                 ];
                 // SAFETY: valid D3D12 resources and owned heaps.
                 unsafe {
-                    if self.alloc.Reset().is_err()
-                        || self.list.Reset(&self.alloc, Some(&self.pso)).is_err()
-                    {
+                    let pso = self.pso.clone();
+                    if !self.begin(Some(&pso)) {
                         break;
                     }
                     let rtv = self.rtv_heap.GetCPUDescriptorHandleForHeapStart();
@@ -579,7 +644,10 @@ impl AnrFg {
                         .SetGraphicsRoot32BitConstants(0, 4, constants.as_ptr().cast(), 0);
                     self.list.SetGraphicsRootDescriptorTable(
                         1,
-                        self.srv_heap.GetGPUDescriptorHandleForHeapStart(),
+                        D3D12_GPU_DESCRIPTOR_HANDLE {
+                            ptr: self.srv_heap.GetGPUDescriptorHandleForHeapStart().ptr
+                                + 2 * self.parity as u64 * u64::from(self.srv_step),
+                        },
                     );
                     self.list.RSSetViewports(&[D3D12_VIEWPORT {
                         TopLeftX: 0.0,
@@ -605,13 +673,13 @@ impl AnrFg {
                         D3D12_RESOURCE_STATE_RENDER_TARGET,
                         D3D12_RESOURCE_STATE_PRESENT,
                     )]);
-                    let _ = self.list.Close();
-                    host.queue()
-                        .ExecuteCommandLists(&[Some(self.list.cast().unwrap())]);
-                    self.wait_gpu(host.queue());
+                    if !self.submit(host.queue()) {
+                        break;
+                    }
                     let _ = swap_chain.Present(0, flags);
                 }
-                std::thread::sleep(pace);
+                // Deadline from the frame's start, so submit/Present time is not added on top.
+                wait_until(now + pace * step);
                 // Fetch the next swap-chain backbuffer for the next generated or real frame.
                 // SAFETY: valid swap chain index.
                 let next_idx = unsafe { swap_chain.GetCurrentBackBufferIndex() };
@@ -622,9 +690,9 @@ impl AnrFg {
             }
 
             // Copy the real frame `curr` into the final `target_back` so host.rs's Present shows it.
-            // SAFETY: valid D3D12 resources, drained before host.rs calls Present.
+            // SAFETY: valid D3D12 resources; queued before host.rs calls Present.
             unsafe {
-                if self.alloc.Reset().is_ok() && self.list.Reset(&self.alloc, None).is_ok() {
+                if self.begin(None) {
                     self.list.ResourceBarrier(&[
                         transition(
                             &curr,
@@ -650,17 +718,27 @@ impl AnrFg {
                             D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
                         ),
                     ]);
-                    let _ = self.list.Close();
-                    host.queue()
-                        .ExecuteCommandLists(&[Some(self.list.cast().unwrap())]);
-                    self.wait_gpu(host.queue());
+                    let _ = self.submit(host.queue());
                 }
+                self.srv_used[self.parity] = self.fence_val;
             }
         }
 
         // 3. Rotate history: `curr` becomes `prev` for the next real frame.
         std::mem::swap(&mut self.prev, &mut self.curr);
         self.has_prev = true;
+    }
+}
+
+/// Sleeps until about 1 ms before `deadline`, then spins the rest (Windows
+/// sleeps are coarse); returns at once when it has passed.
+fn wait_until(deadline: Instant) {
+    let left = deadline.saturating_duration_since(Instant::now());
+    if left > Duration::from_millis(1) {
+        std::thread::sleep(left - Duration::from_millis(1));
+    }
+    while Instant::now() < deadline {
+        std::hint::spin_loop();
     }
 }
 
@@ -674,5 +752,15 @@ mod tests {
         assert_eq!(Mode::Lsfg.label(), "LSFG");
         assert_eq!(Mode::Anr.entry(), "ps_anr");
         assert_eq!(Mode::Lsfg.entry(), "ps_lsfg");
+    }
+
+    #[test]
+    fn wait_until_reaches_the_deadline_and_skips_past_ones() {
+        let deadline = Instant::now() + Duration::from_millis(3);
+        wait_until(deadline);
+        assert!(Instant::now() >= deadline);
+        let t = Instant::now();
+        wait_until(t.checked_sub(Duration::from_millis(5)).unwrap_or(t));
+        assert!(t.elapsed() < Duration::from_millis(2));
     }
 }

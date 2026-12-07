@@ -11,6 +11,7 @@ Read these, nothing else by default:
 - `.claude/COMMON_MISTAKES.md` (first)
 - `.claude/QUICK_START.md`
 - `.claude/ARCHITECTURE_MAP.md`
+- Latest `.claude/HANDOFF-YYYY-MM-DD.md`
 
 On demand only: `docs/INDEX.md` lists topic files in `docs/learnings/`.
 Never auto-load `.claude/completions/`, `.claude/sessions/`, `docs/archive/`.
@@ -32,6 +33,14 @@ package. No big code blocks yourself; few-line fixes OK. Max 3 Gemini,
 - Each release: update What's New + release notes.
 - Commit only when asked; commit before a WSL build.
 - Re-ask the owner before widening data sharing.
+- Between major phases (or when told it changed), check if `.claude/HANDOFF-*.md`
+  was modified and re-read it only if updated (the owner/Gemini edit it live).
+  Read a `docs/plans/*.md` file only when starting that specific feature.
+- **Batch proven upstream ports (5–10 at a time):** patches from `larp`,
+  `ReVIctory`, and `MiniVI` are already proven upstream. Use fast `cargo check`
+  mid-batch, do not write new tests or re-benchmark proven upstream ports, and
+  run full `cargo test` + `cargo clippy` + `cargo build --release` once at the
+  end of the batch.
 - Owner wants terse replies ending in a list of changed files.
 
 ## Task end

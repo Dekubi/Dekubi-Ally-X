@@ -283,6 +283,21 @@ fn main() {
         hash.update(bytes.as_bytes());
     }
     println!("cargo:rerun-if-changed=build.rs");
+    // D3D12 Memory Allocator and our C functions over it (`d3d12ma/`), for
+    // `src/texheap.rs` (`DEKUBI_TEXHEAP`; ported from Darner, GPL-3.0-or-later).
+    println!("cargo:rerun-if-changed=d3d12ma");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        cc::Build::new()
+            .cpp(true)
+            .std("c++17")
+            .include(here.join("d3d12ma"))
+            // Older MSVCP140 in game folders crashes on the newer constexpr mutex constructor.
+            .define("_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR", None)
+            .file(here.join("d3d12ma/D3D12MemAlloc.cpp"))
+            .file(here.join("d3d12ma/shim.cpp"))
+            .warnings(false)
+            .compile("ally_d3d12ma");
+    }
     // The build the F3 panel names: `DEKUBI_BUILD_NAME` when set, else the
     // release tag it was built at (v2026.11.28.03), with the commits since
     // when it was built later (v2026.11.28.03-290), else the commit.

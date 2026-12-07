@@ -41,6 +41,10 @@ pub(crate) struct Pending {
     was_slow: AtomicBool,
     /// Taken by a worker from the early or the slow list ([`keep_free`]).
     was_unasked: AtomicBool,
+    /// Made with no draw asking and released, its compiled form left in the
+    /// host's pipeline library (`DEKUBI_PSO_RELEASE=1`, [`Pending::release_unasked`]):
+    /// only a draw queues it again.
+    warmed: AtomicBool,
     /// A compute one taken by a worker from [`Queue::early`] or
     /// [`Queue::slow`] while [`compute_kept`] is on.
     was_early_compute: AtomicBool,
@@ -384,6 +388,7 @@ impl Pending {
             queue_state: AtomicU8::new(NOT_QUEUED),
             was_slow: AtomicBool::new(false),
             was_unasked: AtomicBool::new(false),
+            warmed: AtomicBool::new(false),
             was_early_compute: AtomicBool::new(false),
             asked_frame: AtomicU64::new(0),
             screen_dropped: AtomicU64::new(u64::MAX),
@@ -457,7 +462,13 @@ impl Pending {
                             (None, false)
                         }
                     };
-                if !settle(&self.made, built, deferred) && self.made.get().is_none() {
+                if built.is_some() && self.release_unasked() {
+                    let n = RELEASED.fetch_add(1, Ordering::Relaxed) + 1;
+                    if n.is_power_of_two() {
+                        tracing::info!(released = n, "DEKUBI_PSO_RELEASE: graphics pipelines made with no draw asking released (kept in the library)");
+                    }
+                    drop(built);
+                } else if !settle(&self.made, built, deferred) && self.made.get().is_none() {
                     self.defer(driver_oom);
                 }
             }
@@ -465,6 +476,39 @@ impl Pending {
         let (lock, done) = &DONE;
         let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
         done.notify_all();
+    }
+}
+
+/// Graphics pipelines made with no draw asking and released ([`Pending::release_unasked`]).
+static RELEASED: AtomicU64 = AtomicU64::new(0);
+
+/// `DEKUBI_PSO_RELEASE=1` (off by default; port of larp's release of warmed
+/// pipelines, `pipeline/make.rs`): a graphics pipeline made before any draw
+/// asked for it is released once the library holds it, and made again from
+/// the library at its first draw. Kept alive, each held its driver code in
+/// the process's memory for the whole run, for the few thousand drawn.
+fn pso_release() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("DEKUBI_PSO_RELEASE").is_some_and(|v| v == "1"))
+}
+
+impl Pending {
+    /// Whether this one, just made, is released instead of kept: a graphics
+    /// pipeline no draw has asked for, with a library that holds it. Under
+    /// the queue lock, so an ask racing it either finds it kept or queues it
+    /// again (`start`); one that went by while it was being made waits out
+    /// its budget at most, and the next frame's ask queues it.
+    fn release_unasked(&self) -> bool {
+        if self.graphics.is_none() || !pso_release() || !super::library::stores() {
+            return false;
+        }
+        let _queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+        if self.used.load(Ordering::Relaxed) {
+            return false;
+        }
+        self.warmed.store(true, Ordering::Relaxed);
+        self.queue_state.store(NOT_QUEUED, Ordering::Relaxed);
+        true
     }
 }
 
@@ -1489,7 +1533,7 @@ impl Queue {
 
     fn push_as(&mut self, p: &Arc<Pending>, priority: u8, slow: bool) -> Option<bool> {
         let prev = p.queue_state.load(Ordering::Relaxed);
-        if prev >= priority {
+        if prev >= priority || (priority != REQUESTED && p.warmed.load(Ordering::Relaxed)) {
             return None;
         }
         p.queue_state.store(priority, Ordering::Relaxed);

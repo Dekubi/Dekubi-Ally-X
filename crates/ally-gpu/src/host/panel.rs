@@ -271,7 +271,15 @@ fn build_rows(
     let idle = (c[1] / 1e3).min(ms);
     let fps = 1e3 / ms.max(0.001);
     let (fg_lbl, fg_val, fg_col) = match crate::streamline::framegen_reading() {
-        crate::streamline::FramegenReading::Off => ("FG", "OFF".to_owned(), theme::MUTED),
+        // Native ANR-FG / LSFG (`crate::anr_fg`) runs outside Streamline.
+        crate::streamline::FramegenReading::Off => match crate::anr_fg::active_config() {
+            Some((mode, x)) => (
+                mode.label(),
+                format!("{x}X {:.1} FPS", fps * f64::from(x)),
+                theme::MINT,
+            ),
+            None => ("FG", "OFF".to_owned(), theme::MUTED),
+        },
         crate::streamline::FramegenReading::Dlss(None) => ("FG", "WAIT".to_owned(), theme::AMBER),
         crate::streamline::FramegenReading::Dlss(Some(per)) => {
             let lbl = match per {
@@ -293,6 +301,8 @@ fn build_rows(
     };
     let (rt_val, rt_col, rt_bold) = if crate::hwrt::active() {
         ("DXR".to_owned(), theme::PINK, true)
+    } else if crate::hwrt::ready() {
+        ("STANDBY".to_owned(), theme::AMBER, false)
     } else if std::env::var_os("DEKUBI_BVH_BUILDER").is_some_and(|v| v == "1") {
         ("ON".to_owned(), theme::PINK, true)
     } else {
@@ -405,7 +415,7 @@ fn build_rows(
         },
         StatRow::Metric {
             label: "COPY BACK",
-            value: format!("{:.1} ms", c[6] / 1e3),
+            value: format!("{:.1} ms", c[5] / 1e3),
             color: theme::MUTED,
             bold: false,
             small: false,
@@ -1317,7 +1327,8 @@ impl Advisor {
             cap: cap.unwrap_or(0.0),
             rays: std::env::var_os("DEKUBI_BVH_BUILDER").is_some_and(|v| v == "1"),
             dlss,
-            framegen: crate::streamline::shown_per_frame(),
+            framegen: crate::streamline::shown_per_frame()
+                .max(crate::anr_fg::active_config().map_or(0, |(_, x)| x)),
         };
         self.lines = advice(&sample);
         self.changed = true;

@@ -100,6 +100,20 @@ impl Cursor<'_> {
     }
 
     fn bits(&mut self, n: u32) -> Option<u32> {
+        // Fast path: n bits wholly inside one packet payload are contiguous, so
+        // one 4-byte load replaces n bit() calls. (MiniVI 5136689, larp #1585, GPL-3.0+.)
+        let in_packet = self.pos % PACKET_BITS;
+        if n > 0
+            && n <= 24
+            && in_packet > 0
+            && in_packet + n as usize <= PACKET_BITS
+            && let Some(c) = self.data.get((self.pos >> 3)..(self.pos >> 3) + 4)
+        {
+            let raw = u32::from_be_bytes([c[0], c[1], c[2], c[3]]);
+            let v = (raw << (self.pos & 7)) >> (32 - n);
+            self.pos += n as usize;
+            return Some(v);
+        }
         (0..n).try_fold(0, |v, _| Some(v << 1 | self.bit()?))
     }
 
@@ -127,12 +141,31 @@ impl Cursor<'_> {
 /// Reads the frame starting at bit `start` (a frame start inside a packet's
 /// payload) of `data`, a buffer of whole packets of one stream.
 pub fn read_frame(data: &[u8], start: usize) -> Option<Frame> {
+    let mut out = Vec::new();
+    let (bits, next) = read_frame_into(data, start, &mut out)?;
+    Some(Frame {
+        data: out,
+        bits,
+        start,
+        next,
+    })
+}
+
+/// [`read_frame`] into a caller's scratch `out` (cleared, capacity reused, so
+/// a decode loop allocates no Vec per frame); returns `(bits, next)`.
+/// (MiniVI 5136689, larp #1585, GPL-3.0+.)
+pub fn read_frame_into(
+    data: &[u8],
+    start: usize,
+    out: &mut Vec<u8>,
+) -> Option<(usize, Option<usize>)> {
+    out.clear();
     let mut cursor = Cursor { data, pos: start };
     let bits = cursor.bits(LENGTH_BITS)? as usize;
     if bits <= LENGTH_BITS as usize || bits == 0x7fff {
         return None;
     }
-    let mut out = Vec::with_capacity(bits.div_ceil(8));
+    out.reserve(bits.div_ceil(8));
     let mut cursor = Cursor { data, pos: start };
     let mut rem_bytes = bits / 8;
     while rem_bytes > 0 {
@@ -174,12 +207,7 @@ pub fn read_frame(data: &[u8], start: usize) -> Option<Frame> {
     }
     let end = cursor.pos;
     let next = next_frame(data, start, end);
-    Some(Frame {
-        data: out,
-        bits,
-        start,
-        next,
-    })
+    Some((bits, next))
 }
 
 /// Where the frame after the one at `start`..`end` begins: right after it,

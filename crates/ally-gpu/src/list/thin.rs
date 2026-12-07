@@ -29,8 +29,8 @@
 
 use super::*;
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::*};
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::*};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
 
 use crate::descriptor::RtvRecord;
 use crate::draw::{IndexView, VertexView};
@@ -130,6 +130,9 @@ impl Front {
             && !self.submitted
         {
             recording.abandoned.store(true, Release);
+            for later in recording.later_parts() {
+                later.abandoned.store(true, Release);
+            }
         }
         self.words.clear();
         self.last = None;
@@ -181,6 +184,9 @@ impl Front {
         }
         recording.caught_up();
         STATS[5].fetch_add(began.elapsed().as_micros() as u64, Relaxed);
+        // Words translated here are never followed ahead: no checkpoint of
+        // this recording can be trusted from now on.
+        recording.went_here.store(true, Release);
         self.here = true;
     }
 
@@ -263,12 +269,28 @@ impl Front {
         let words = std::mem::replace(&mut self.words, fresh);
         self.last = None;
         CHUNKS.fetch_add(1, Relaxed);
-        let schedule = {
-            let mut inner = held(&recording.inner);
-            inner.chunks.push_back(words);
-            inner.handed += 1;
-            !std::mem::replace(&mut inner.scheduled, true)
+        let seq = recording.pieces.fetch_add(1, Relaxed);
+        if split_on() || split_check() {
+            ahead_hand(recording, seq, words.clone());
+        }
+        // Once split, what follows goes to the last part (`Recording::split`);
+        // a part gets a later one under its own lock, once.
+        let mut target = recording.clone();
+        let schedule = loop {
+            let next = {
+                let mut inner = held(&target.inner);
+                match inner.child.clone() {
+                    Some(child) => child,
+                    None => {
+                        inner.chunks.push_back(words);
+                        inner.handed += 1;
+                        break !std::mem::replace(&mut inner.scheduled, true);
+                    }
+                }
+            };
+            target = next;
         };
+        let recording = &target;
         if schedule {
             {
                 let mut ready = held(&READY);
@@ -288,12 +310,203 @@ impl Front {
         }
         self.put(CLOSE, &[]);
         self.closed = true;
+        if let Some(recording) = &self.recording {
+            recording.front_closed.store(true, Release);
+        }
         self.hand_over();
     }
 }
 
 /// Streams' memory to use again.
 static WORDS: Mutex<Vec<Vec<u64>>> = Mutex::new(Vec::new());
+
+/// Whether a big direct list is split across translating threads
+/// (`DEKUBI_THIN_SPLIT=1`, off by default). (Port of ReVIctory 0a29302 /
+/// 663aedc, GPL-3.0+.)
+fn split_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("DEKUBI_THIN_SPLIT").is_some_and(|v| v == "1"))
+}
+
+/// Whether the state followed from the words is compared with the
+/// translating thread's at every piece (`DEKUBI_THIN_SPLIT_CHECK=1`, off).
+fn split_check() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("DEKUBI_THIN_SPLIT_CHECK").is_some_and(|v| v == "1"))
+}
+
+/// A recording's words followed ahead of its translation: copies of its
+/// pieces not read yet (by number), whether one of [`AHEAD`]'s threads has
+/// it.
+#[derive(Default)]
+struct Ahead {
+    pieces: VecDeque<(u64, Vec<u64>)>,
+    scheduled: bool,
+    /// What the title set, followed from piece 0 on (`shadow_from_start`:
+    /// piece 0 was read), and its digest where each piece began
+    /// (`DEKUBI_THIN_SPLIT_CHECK`), with whether the words set a sample mask.
+    shadow: crate::draw::checkpoint::TitleShadow,
+    shadow_from_start: bool,
+    marks: VecDeque<(u64, [u64; crate::draw::checkpoint::PARTS], bool)>,
+    /// The same, whole, where pieces not taken yet begin: where a later part
+    /// can begin.
+    snaps: VecDeque<(u64, crate::draw::checkpoint::TitleShadow)>,
+}
+
+/// Recordings with words to read ahead, and their threads' wake-up.
+static AHEAD: Mutex<VecDeque<Arc<Recording>>> = Mutex::new(VecDeque::new());
+static AHEAD_WORK: Condvar = Condvar::new();
+
+/// A copy of piece `seq` of `recording` for [`AHEAD`]'s threads.
+fn ahead_hand(recording: &Arc<Recording>, seq: u64, words: Vec<u64>) {
+    static STARTED: OnceLock<()> = OnceLock::new();
+    STARTED.get_or_init(|| {
+        let default = if std::thread::available_parallelism().map_or(4, |n| n.get()) >= 16 {
+            8usize
+        } else {
+            4
+        };
+        let threads = std::env::var("DEKUBI_THIN_FOLLOW_THREADS")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(default)
+            .clamp(1, 32);
+        for i in 0..threads {
+            if let Err(e) = std::thread::Builder::new()
+                .name(format!("dekubi-ahead-{i}"))
+                .spawn(ahead_worker)
+            {
+                tracing::warn!(error = %e, "a thread reading lists ahead was not made");
+            }
+        }
+        tracing::info!(
+            threads,
+            "list words followed ahead by threads of ours, for where a list can be split (DEKUBI_THIN_SPLIT)"
+        );
+    });
+    let schedule = {
+        let mut ahead = held(&recording.ahead);
+        ahead.pieces.push_back((seq, words));
+        !std::mem::replace(&mut ahead.scheduled, true)
+    };
+    if schedule {
+        held(&AHEAD).push_back(recording.clone());
+        AHEAD_WORK.notify_one();
+    }
+}
+
+fn ahead_worker() {
+    loop {
+        let recording = {
+            let mut queue = held(&AHEAD);
+            loop {
+                if let Some(r) = queue.pop_front() {
+                    break r;
+                }
+                queue = AHEAD_WORK.wait(queue).unwrap_or_else(|e| e.into_inner());
+            }
+        };
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| recording.read_ahead()))
+            .is_err()
+        {
+            tracing::warn!("a thread reading a list ahead panicked");
+        }
+    }
+}
+
+/// What words of a stream set that [`crate::draw::State`] keeps of the
+/// title's calls, followed into `shadow` as [`translate`] reads them.
+fn follow_words(stream: &[u64], shadow: &mut crate::draw::checkpoint::TitleShadow) {
+    fn items<T>(w: &[u64], from: usize, count: usize) -> &[T] {
+        let p: *const T = at(w, from, count);
+        if p.is_null() {
+            return &[];
+        }
+        // SAFETY: the stream holds them, as `translate` reads them.
+        unsafe { std::slice::from_raw_parts(p, count) }
+    }
+    let mut i = 0;
+    while i < stream.len() {
+        let (op, len) = (stream[i] & 0xffff, (stream[i] >> 16) as usize);
+        let Some(w) = stream.get(i + 1..i + 1 + len) else {
+            return;
+        };
+        i += 1 + len;
+        let word = |k: usize| w.get(k).copied().unwrap_or(0);
+        let n = word(0) as usize;
+        match op {
+            RESET => shadow.reset(word(0)),
+            o if o == Plain::SET_PIPELINE as u64 => shadow.set_pipeline(word(0)),
+            o if o == Plain::CLEAR_STATE as u64 => shadow.clear_state(word(0)),
+            o if o == Plain::SAMPLE_MASK as u64 => shadow.set_sample_mask(word(0)),
+            o if o == Plain::TOPOLOGY as u64 => shadow.set_topology(word(0) as u32),
+            o if o == Plain::STENCIL_REF as u64 => shadow.set_stencil_ref(word(0) as u32),
+            o if o == Plain::DEPTH_BOUNDS as u64 => {
+                shadow.set_depth_bounds(Word::unword(word(0)), Word::unword(word(1)))
+            }
+            o if o == Plain::GRAPHICS_TABLE as u64 => {
+                shadow.set_table(false, word(0) as u32, word(1))
+            }
+            o if o == Plain::COMPUTE_TABLE as u64 => {
+                shadow.set_table(true, word(0) as u32, word(1))
+            }
+            o if o == Plain::GRAPHICS_VIEW as u64 => {
+                shadow.set_view(false, word(0) as u32, word(1))
+            }
+            o if o == Plain::COMPUTE_VIEW as u64 => shadow.set_view(true, word(0) as u32, word(1)),
+            o if o == Plain::GRAPHICS_CONSTANT as u64 => {
+                shadow.set_constants(false, word(0) as u32, &[word(1) as u32], word(2) as u32)
+            }
+            o if o == Plain::COMPUTE_CONSTANT as u64 => {
+                shadow.set_constants(true, word(0) as u32, &[word(1) as u32], word(2) as u32)
+            }
+            o if o == Plain::BEGIN_QUERY as u64 => shadow.query(true, word(1) as u32),
+            o if o == Plain::END_QUERY as u64 => shadow.query(false, word(1) as u32),
+            VIEWPORTS => shadow.set_viewports(items::<D3D12_VIEWPORT>(w, 1, n)),
+            SCISSORS => shadow.set_scissors(items::<RECT>(w, 1, n)),
+            BLEND_FACTOR => shadow.set_blend_factor(items::<[f32; 4]>(w, 1, n).first()),
+            HEAPS => shadow.set_heaps(items::<u64>(w, 1, n)),
+            COMPUTE_CONSTANTS => shadow.set_constants(
+                true,
+                word(0) as u32,
+                items::<u32>(w, 2, word(1) as usize),
+                (word(0) >> 32) as u32,
+            ),
+            GRAPHICS_CONSTANTS => shadow.set_constants(
+                false,
+                word(0) as u32,
+                items::<u32>(w, 2, word(1) as usize),
+                (word(0) >> 32) as u32,
+            ),
+            INDEX_BUFFER => shadow.set_index_buffer(items::<IndexView>(w, 1, n).first()),
+            VERTEX_BUFFERS => {
+                let (start, count) = (word(0) as u32, (word(0) >> 32) as u32);
+                if word(1) != 0 {
+                    shadow.set_vertex_buffers(
+                        start,
+                        Some(items::<VertexView>(w, 2, count as usize)),
+                        count,
+                    );
+                } else {
+                    shadow.set_vertex_buffers(start, None, count);
+                }
+            }
+            TARGETS => {
+                let mut handles = [0u64; 8];
+                let place = |k: usize| w[3 + k * RECORD..].as_ptr() as u64;
+                let n = n.min(8);
+                for (k, h) in handles.iter_mut().enumerate().take(n) {
+                    if w[1] >> k & 1 != 0 {
+                        *h = place(k);
+                    }
+                }
+                let depth = if w[2] != 0 { place(n) } else { 0 };
+                shadow.set_targets(&handles[..n], depth);
+            }
+            _ => {}
+        }
+    }
+}
 /// Recordings with words to translate.
 static READY: Mutex<VecDeque<Arc<Recording>>> = Mutex::new(VecDeque::new());
 static WORK: Condvar = Condvar::new();
@@ -321,6 +534,30 @@ pub(crate) struct Recording {
     done: AtomicBool,
     moved: Condvar,
     abandoned: AtomicBool,
+    /// Pieces handed over (numbered in the whole recording), and pieces of
+    /// this part taken to translate (`DEKUBI_THIN_SPLIT`).
+    pieces: AtomicU64,
+    taken: AtomicU64,
+    /// Its words read ahead of its translation ([`ahead_hand`]).
+    ahead: Mutex<Ahead>,
+    /// Of a later part of a split recording: the part before it.
+    parent: OnceLock<Weak<Recording>>,
+    /// Of a split part: its own part and its later one, not translated to
+    /// their ends yet.
+    segments_left: AtomicU32,
+    /// Of a later part: the number its first piece has in the whole
+    /// recording, and which part it is (1: the first later one).
+    base: AtomicU64,
+    part: AtomicU32,
+    /// Work of ours (`EXTERNAL`: ray-tracing builds, upscaling) was written
+    /// down: it changes global state in recording order, so the recording
+    /// is never split (663aedc).
+    has_external: AtomicBool,
+    /// Some of it was translated at the call ([`Front::here`]): those words
+    /// were not followed ahead, so it is never split.
+    went_here: AtomicBool,
+    /// The title closed it: nothing more is written down (663aedc).
+    front_closed: AtomicBool,
 }
 
 #[derive(Default)]
@@ -340,6 +577,10 @@ struct Inner {
     translated: u64,
     /// Threads waiting in [`Recording::caught_up`].
     waiters: u32,
+    /// The part a later thread translates, once split
+    /// ([`Recording::split`]), and whether this one's part is translated.
+    child: Option<Arc<Recording>>,
+    first_done: bool,
     /// Microseconds of translation so far.
     #[cfg(feature = "diagnostics")]
     us: u64,
@@ -353,6 +594,16 @@ impl Recording {
             done: AtomicBool::new(false),
             moved: Condvar::new(),
             abandoned: AtomicBool::new(false),
+            pieces: AtomicU64::new(0),
+            taken: AtomicU64::new(0),
+            ahead: Mutex::default(),
+            parent: OnceLock::new(),
+            segments_left: AtomicU32::new(0),
+            base: AtomicU64::new(0),
+            part: AtomicU32::new(0),
+            has_external: AtomicBool::new(false),
+            went_here: AtomicBool::new(false),
+            front_closed: AtomicBool::new(false),
         }
     }
 
@@ -374,19 +625,33 @@ impl Recording {
     }
 
     /// Translates what there is.
-    fn run(&self) {
+    fn run(self: &Arc<Self>) {
         loop {
-            let (chunk, back) = {
+            let (chunk, back, seq, left) = {
                 let mut inner = held(&self.inner);
+                // Pieces queued behind the one taken now.
+                let left = inner.chunks.len().saturating_sub(1) as u64;
                 let Some(chunk) = inner.chunks.pop_front() else {
                     inner.scheduled = false;
+                    // (Split: this part is all there is of it.)
+                    if inner.child.is_some() && !std::mem::replace(&mut inner.first_done, true) {
+                        drop(inner);
+                        self.segment_done();
+                    }
                     return;
                 };
+                let seq = self.taken.fetch_add(1, Relaxed);
                 if inner.back == 0 {
                     inner.back = back_list(self.kind) as usize;
                 }
-                (chunk, inner.back as This)
+                (chunk, inner.back as This, seq, left)
             };
+            if seq > 0 && split_check() && self.parent.get().is_none() {
+                self.check(seq, back);
+            }
+            if left >= SPLIT_MIN && split_on() && self.kind == 0 {
+                self.split(seq, left, back);
+            }
             let closed = self.translate_on(back, &chunk);
             self.translated(chunk, closed, true);
         }
@@ -397,10 +662,16 @@ impl Recording {
         let mut inner = held(&self.inner);
         let target = inner.handed;
         inner.waiters += 1;
-        while inner.translated < target {
+        // (A split moves pieces handed to the later part: `handed` drops.)
+        while inner.translated < target.min(inner.handed) {
             inner = self.moved.wait(inner).unwrap_or_else(|e| e.into_inner());
         }
         inner.waiters -= 1;
+        let child = inner.child.clone();
+        drop(inner);
+        if let Some(child) = child {
+            child.caught_up();
+        }
     }
 
     /// Translates `words` here: nothing of it is handed over nor being
@@ -447,26 +718,283 @@ impl Recording {
             }
         }
         if closed {
+            self.whole(inner);
+        }
+    }
+
+    /// Translated to its end: a later part tells the one before it
+    /// ([`Recording::segment_done`]); otherwise the recording is done.
+    fn whole(&self, mut inner: std::sync::MutexGuard<'_, Inner>) {
+        if let Some(parent) = self.parent.get().and_then(Weak::upgrade) {
             inner.closed = true;
             let kept = std::mem::take(&mut inner.kept);
-            crate::timeline::point("recording closed", std::ptr::from_ref(self) as u64);
-            #[cfg(feature = "diagnostics")]
-            let us = std::mem::take(&mut inner.us);
             self.done.store(true, Release);
             self.moved.notify_all();
             drop(inner);
-            #[cfg(feature = "diagnostics")]
-            if repeat::on() {
-                repeat::closed(&kept, us);
-            }
             give_back(kept);
-            STATS[2].fetch_add(1, Relaxed);
-            // (Not in the tests, which have no line.)
-            #[cfg(test)]
-            let _ = crate::queue::line_moved;
-            #[cfg(not(test))]
-            crate::queue::line_moved();
+            parent.segment_done();
+            return;
         }
+        self.complete(inner);
+    }
+
+    /// Translated to its end (all parts of a split one, joined).
+    fn complete(&self, mut inner: std::sync::MutexGuard<'_, Inner>) {
+        inner.closed = true;
+        let kept = std::mem::take(&mut inner.kept);
+        crate::timeline::point("recording closed", std::ptr::from_ref(self) as u64);
+        #[cfg(feature = "diagnostics")]
+        let us = std::mem::take(&mut inner.us);
+        self.done.store(true, Release);
+        self.moved.notify_all();
+        drop(inner);
+        #[cfg(feature = "diagnostics")]
+        if repeat::on() {
+            repeat::closed(&kept, us);
+        }
+        give_back(kept);
+        STATS[2].fetch_add(1, Relaxed);
+        // (Not in the tests, which have no line.)
+        #[cfg(test)]
+        let _ = crate::queue::line_moved;
+        #[cfg(not(test))]
+        crate::queue::line_moved();
+    }
+}
+
+/// Pieces queued behind a translating thread from which a later thread takes
+/// some (`DEKUBI_THIN_SPLIT`).
+const SPLIT_MIN: u64 = 4;
+/// Since the last line: recordings split, pieces moved to later parts'
+/// threads, later parts begun with a state not the title's, splits not made
+/// for want of where to begin, the most parts of one recording.
+static SPLITS: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
+
+/// How many queued pieces past the current one a part keeps before the rest
+/// goes to a later part: spread over the parts still allowed (at least
+/// [`SPLIT_MIN`], at most half), so a long list splits into even parts.
+fn split_keep(left: u64, part: u32, max_parts: u32) -> u64 {
+    let remaining_parts = u64::from(max_parts.saturating_sub(part)).max(2);
+    (left / remaining_parts).max(SPLIT_MIN).min(left / 2)
+}
+
+/// The most parts a recording is split into (`DEKUBI_THIN_SPLIT_PARTS`; 8 on
+/// machines with 16 or more logical processors, else 4; 2 to 16).
+fn split_parts() -> u32 {
+    static PARTS: OnceLock<u32> = OnceLock::new();
+    *PARTS.get_or_init(|| {
+        let default = if std::thread::available_parallelism().map_or(4, |n| n.get()) >= 16 {
+            8u32
+        } else {
+            4
+        };
+        std::env::var("DEKUBI_THIN_SPLIT_PARTS")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(default)
+            .clamp(2, 16)
+    })
+}
+
+impl Recording {
+    /// Whether it may be split, as its first part says: closed by the title,
+    /// with no work of ours and nothing translated at the call.
+    fn splittable(&self) -> bool {
+        self.front_closed.load(Acquire)
+            && !self.has_external.load(Acquire)
+            && !self.went_here.load(Acquire)
+    }
+
+    /// Follows its pieces handed to [`AHEAD`], in order: what the title
+    /// set where each begins ([`Ahead::marks`], [`Ahead::snaps`]).
+    fn read_ahead(&self) {
+        loop {
+            let (seq, words) = {
+                let mut ahead = held(&self.ahead);
+                let Some(piece) = ahead.pieces.pop_front() else {
+                    ahead.scheduled = false;
+                    return;
+                };
+                piece
+            };
+            let (check, split) = (split_check(), split_on());
+            let mut ahead = held(&self.ahead);
+            let ahead = &mut *ahead;
+            if seq == 0 {
+                ahead.shadow = Default::default();
+                ahead.shadow_from_start = true;
+            }
+            if !ahead.shadow_from_start {
+                continue;
+            }
+            let trusted = !self.has_external.load(Acquire) && !self.went_here.load(Acquire);
+            if check && trusted && seq > 0 && ahead.marks.len() < 4096 {
+                let mark = (seq, ahead.shadow.digest(), ahead.shadow.mask_known());
+                ahead.marks.push_back(mark);
+            }
+            if split
+                && trusted
+                && self.kind == 0
+                && seq > self.taken.load(Relaxed)
+                && ahead.shadow.splittable()
+            {
+                let taken = self.taken.load(Relaxed);
+                while ahead.snaps.front().is_some_and(|s| s.0 < taken) || ahead.snaps.len() >= 256 {
+                    ahead.snaps.pop_front();
+                }
+                ahead.snaps.push_back((seq, ahead.shadow.clone()));
+            }
+            follow_words(&words, &mut ahead.shadow);
+        }
+    }
+
+    /// Before piece `seq` is translated into `back`: what the words before
+    /// it say the title set, against the state they left
+    /// (`DEKUBI_THIN_SPLIT_CHECK`).
+    fn check(&self, seq: u64, back: This) {
+        use crate::draw::checkpoint::{COUNTS, compared};
+        let mark = {
+            let mut ahead = held(&self.ahead);
+            while ahead.marks.front().is_some_and(|m| m.0 < seq) {
+                ahead.marks.pop_front();
+            }
+            ahead
+                .marks
+                .front()
+                .filter(|m| m.0 == seq)
+                .map(|m| (m.1, m.2))
+        };
+        let Some((mark, known)) = mark else {
+            COUNTS[2].fetch_add(1, Relaxed);
+            return;
+        };
+        let Some(state) = super::title_digest(back, known) else {
+            COUNTS[2].fetch_add(1, Relaxed);
+            return;
+        };
+        compared(mark, state);
+    }
+
+    /// With [`SPLIT_MIN`] or more pieces queued behind this thread after
+    /// piece `seq` (`left` of them), translated into `back`: a later thread
+    /// takes those past [`split_keep`], and what follows, into a list of ours
+    /// of its own begun where they begin (what the title set there, followed
+    /// from the words: [`Ahead::snaps`]). Its host lists run after this
+    /// one's ([`super::join_split`]). Once per part.
+    fn split(self: &Arc<Self>, seq: u64, left: u64, back: This) {
+        if self.abandoned.load(Acquire) || held(&self.inner).child.is_some() {
+            return;
+        }
+        let part = self.part.load(Relaxed);
+        if part + 1 >= split_parts() {
+            return;
+        }
+        // Only once the title closed it and wrote no work of ours into it
+        // (663aedc: such work changes global state in recording order).
+        let Some(root) = self.root() else { return };
+        if !root.splittable() {
+            return;
+        }
+        // (Pieces are numbered in the whole recording.)
+        let seq = seq + self.base.load(Relaxed);
+        let target = seq + 1 + split_keep(left, part, split_parts());
+        let snap = {
+            let ahead = held(&root.ahead);
+            ahead
+                .snaps
+                .iter()
+                .filter(|(s, _)| *s > seq + 1 && *s <= seq + left)
+                .min_by_key(|(s, _)| s.abs_diff(target))
+                .map(|(s, shadow)| (*s, shadow.clone()))
+        };
+        let Some((at, shadow)) = snap else {
+            SPLITS[3].fetch_add(1, Relaxed);
+            return;
+        };
+        let child = Arc::new(Recording::new(self.kind));
+        let _ = child.parent.set(Arc::downgrade(self));
+        child.base.store(at, Relaxed);
+        child.part.store(part + 1, Relaxed);
+        let later_back = back_list(self.kind);
+        held(&child.inner).back = later_back as usize;
+        // (The words may not have set a sample mask: a reset keeps the
+        // list's, which this part's state still has.)
+        if !super::begin_split(later_back, &shadow, super::sample_mask_of(back)) {
+            SPLITS[2].fetch_add(1, Relaxed);
+            static SAID: std::sync::Once = std::sync::Once::new();
+            SAID.call_once(|| {
+                tracing::warn!(
+                    "a split list's later part began with a state other than the title's; not split (DEKUBI_THIN_SPLIT)"
+                )
+            });
+            return;
+        }
+        self.segments_left.store(2, Release);
+        let moved = {
+            let mut inner = held(&self.inner);
+            let from = (at - seq - 1) as usize;
+            if from >= inner.chunks.len() {
+                drop(inner);
+                self.segments_left.store(0, Release);
+                return;
+            }
+            let mut later = held(&child.inner);
+            later.chunks = inner.chunks.split_off(from);
+            let moved = later.chunks.len() as u64;
+            later.handed = moved;
+            later.scheduled = true;
+            drop(later);
+            inner.handed = inner.handed.saturating_sub(moved);
+            inner.child = Some(child.clone());
+            moved
+        };
+        if self.abandoned.load(Acquire) {
+            child.abandoned.store(true, Release);
+        }
+        SPLITS[0].fetch_add(1, Relaxed);
+        SPLITS[1].fetch_add(moved, Relaxed);
+        SPLITS[4].fetch_max(u64::from(part) + 2, Relaxed);
+        held(&READY).push_back(child);
+        WORK.notify_one();
+    }
+
+    /// One part of a split recording is translated to its end: with both,
+    /// the later one's host lists join this one's, and it is whole.
+    fn segment_done(&self) {
+        if self.segments_left.fetch_sub(1, AcqRel) != 1 {
+            return;
+        }
+        let (first, child) = {
+            let inner = held(&self.inner);
+            (inner.back as This, inner.child.clone())
+        };
+        let Some(child) = child else { return };
+        let second = held(&child.inner).back as This;
+        #[cfg(not(test))]
+        super::join_split(first, second);
+        #[cfg(test)]
+        let _ = (first, second);
+        self.whole(held(&self.inner));
+    }
+
+    /// The first part of a recording (itself if it is not a later one).
+    fn root(self: &Arc<Self>) -> Option<Arc<Recording>> {
+        let mut at = self.clone();
+        while let Some(parent) = at.parent.get() {
+            at = parent.upgrade()?;
+        }
+        Some(at)
+    }
+
+    /// Its later parts, in order.
+    fn later_parts(&self) -> Vec<Arc<Recording>> {
+        let mut out: Vec<Arc<Recording>> = Vec::new();
+        let mut next = held(&self.inner).child.clone();
+        while let Some(c) = next {
+            next = held(&c.inner).child.clone();
+            out.push(c);
+        }
+        out
     }
 }
 
@@ -612,6 +1140,24 @@ pub(crate) fn line(frames: f64) {
         in_order(),
         REPEATS.swap(0, Relaxed) as f64 / frames
     );
+    if split_on() || split_check() {
+        let v = SPLITS.each_ref().map(|c| c.swap(0, Relaxed));
+        tracing::info!(
+            "list split across threads (DEKUBI_THIN_SPLIT={}): {:.2} splits, {:.1} pieces to later parts' threads, later parts begun wrong {}, not split for want of a checkpoint {:.2}, at most {} parts of one list (of {}); split check (DEKUBI_THIN_SPLIT_CHECK): {}",
+            u8::from(split_on()),
+            v[0] as f64 / frames,
+            v[1] as f64 / frames,
+            v[2],
+            v[3] as f64 / frames,
+            v[4],
+            split_parts(),
+            if split_check() {
+                crate::draw::checkpoint::line(frames)
+            } else {
+                String::from("off")
+            }
+        );
+    }
     #[cfg(feature = "diagnostics")]
     if repeat::on() {
         repeat::line(frames);
@@ -811,9 +1357,13 @@ pub(super) fn put_external(this: This, work: super::External) -> Result<(), supe
         return Err(work);
     }
     let front = front(this);
-    if front.closed || front.recording.is_none() {
+    let Some(recording) = &front.recording else {
+        return Err(work);
+    };
+    if front.closed {
         return Err(work);
     }
+    recording.has_external.store(true, Release);
     front.put(EXTERNAL, &[Box::into_raw(Box::new(work)) as u64]);
     Ok(())
 }
@@ -1893,5 +2443,110 @@ mod tests {
         std::hint::black_box(&mut slot)[1] = 99;
         assert_eq!(kept[1], 2);
         assert_eq!(record(0), [0; RECORD]);
+    }
+
+    /// What the words of a stream set, followed as a split part begins from,
+    /// is what the same calls set directly. (Port of ReVIctory 0a29302.)
+    #[test]
+    fn following_a_stream_gives_what_the_title_set() {
+        use crate::draw::checkpoint::TitleShadow;
+        let mut f = Front::default();
+        f.recording = Some(Arc::new(Recording::new(0)));
+        f.put(RESET, &[0x1000]);
+        f.put(Plain::SET_PIPELINE as u64, &[0x2000]);
+        f.put(Plain::GRAPHICS_TABLE as u64, &[2, 0xabc0]);
+        f.put(Plain::COMPUTE_VIEW as u64, &[1, 0x5000]);
+        f.put(Plain::GRAPHICS_CONSTANT as u64, &[0, 7, 3]);
+        f.put_with(
+            GRAPHICS_CONSTANTS,
+            &[1 | 2 << 32, 3],
+            &[bytes_of([4u32, 5, 6].as_ptr(), 3)],
+        );
+        f.put(Plain::TOPOLOGY as u64, &[4]);
+        f.put(Plain::STENCIL_REF as u64, &[9]);
+        let viewport = [1.0f32, 2.0, 3.0, 4.0, 0.0, 1.0];
+        f.put_with(VIEWPORTS, &[1], &[bytes_of(viewport.as_ptr(), 6)]);
+        f.put_with(VERTEX_BUFFERS, &[3 | 1 << 32, 0], &[]);
+        let words = std::mem::take(&mut f.words);
+
+        let mut followed = TitleShadow::default();
+        follow_words(&words, &mut followed);
+
+        let mut direct = TitleShadow::default();
+        direct.reset(0x1000);
+        direct.set_pipeline(0x2000);
+        direct.set_table(false, 2, 0xabc0);
+        direct.set_view(true, 1, 0x5000);
+        direct.set_constants(false, 0, &[7], 3);
+        direct.set_constants(false, 1, &[4, 5, 6], 2);
+        direct.set_topology(4);
+        direct.set_stencil_ref(9);
+        // SAFETY: plain data of the same layout.
+        direct
+            .set_viewports(&[unsafe { std::mem::transmute::<[f32; 6], D3D12_VIEWPORT>(viewport) }]);
+        direct.set_vertex_buffers(3, None, 1);
+        assert_eq!(followed.digest(), direct.digest());
+
+        // A call left out is told apart: the stream without its last two
+        // (the viewports, 5 words, and the vertex buffers cleared, 3 words).
+        let mut short = TitleShadow::default();
+        follow_words(&words[..words.len() - 8], &mut short);
+        assert_ne!(short.digest(), direct.digest());
+        f.recording = None;
+    }
+
+    /// Once a recording is split, what the title hands over goes to its last
+    /// part, not to the part before it.
+    #[test]
+    fn hand_over_goes_to_the_last_part() {
+        let first = Arc::new(Recording::new(0));
+        let second = Arc::new(Recording::new(0));
+        let third = Arc::new(Recording::new(0));
+        held(&first.inner).child = Some(second.clone());
+        held(&second.inner).child = Some(third.clone());
+        // (Scheduled: nothing goes among `READY`.)
+        for r in [&first, &second, &third] {
+            held(&r.inner).scheduled = true;
+        }
+        let mut f = Front::default();
+        f.recording = Some(first.clone());
+        f.put(Plain::TOPOLOGY as u64, &[4]);
+        f.hand_over();
+        assert!(held(&first.inner).chunks.is_empty());
+        assert!(held(&second.inner).chunks.is_empty());
+        assert_eq!(held(&third.inner).chunks.len(), 1);
+        assert_eq!(held(&third.inner).handed, 1);
+        let later: Vec<_> = first.later_parts().iter().map(Arc::as_ptr).collect();
+        assert_eq!(later, [Arc::as_ptr(&second), Arc::as_ptr(&third)]);
+        f.recording = None;
+    }
+
+    /// A part keeps an even share of what is queued, at least `SPLIT_MIN`
+    /// and at most half. (Port of ReVIctory 9540d94.)
+    #[test]
+    fn split_keep_balances_parts_for_long_lists() {
+        assert_eq!(split_keep(70, 0, 8), 8);
+        assert_eq!(split_keep(61, 1, 8), 8);
+        assert_eq!(split_keep(52, 2, 8), 8);
+        assert_eq!(split_keep(16, 6, 8), 8);
+        assert_eq!(split_keep(10, 0, 8), 4);
+        assert_eq!(split_keep(6, 0, 8), 3);
+        assert_eq!(split_keep(4, 0, 8), 2);
+    }
+
+    /// A recording with work of ours written down, or translated at the
+    /// call, or not closed yet, is never split (663aedc).
+    #[test]
+    fn only_closed_plain_recordings_split() {
+        let r = Recording::new(0);
+        assert!(!r.splittable());
+        r.front_closed.store(true, Relaxed);
+        assert!(r.splittable());
+        r.has_external.store(true, Relaxed);
+        assert!(!r.splittable());
+        let r = Recording::new(0);
+        r.front_closed.store(true, Relaxed);
+        r.went_here.store(true, Relaxed);
+        assert!(!r.splittable());
     }
 }

@@ -76,6 +76,10 @@ gave permission to reuse their code; each project's license still applies.
 | [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA) | trustno1-coder and contributors | GPL-3.0-or-later | The engine since 0.1.36 (0.1.38: `5fabb46e`) |
 | [foxhound](https://github.com/readmet3xt-lab/foxhound) | readmet3xt-lab | GPL-3.0-or-later | First-start picture hold (`DEKUBI_FIRST_HOLD`) |
 | [mandy](https://github.com/ProjectLeonida/mandy) | ProjectLeonida | GPL-3.0-or-later | mimalloc as the process allocator |
+| [Darner](https://git.gtahub.st/TrustNo1/Darner) | TrustNo1 | GPL-3.0-or-later | Texture heaps (`texheap.rs`, `d3d12ma/shim.cpp`, `DEKUBI_TEXHEAP`), from larp-amd/CNF |
+| [larp-amd](https://github.com/iceboerg00/larp-amd) | iceboerg00 | GPL-3.0-or-later | Origin of the texture-heap design |
+| [ReVIctory](https://github.com/ReTerryDavis/ReVIctory) | ReTerryDavis (zeex64) | GPL-3.0-or-later | Settings update hook, TLAS slot bitset, indirect batching across draw stores |
+| [D3D12 Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/D3D12MemoryAllocator) | Advanced Micro Devices, Inc. | MIT | v3.3.0, vendored in `crates/ally-gpu/d3d12ma/` (see its `LICENSE.txt`) |
 | [XCL](https://github.com/xcl-dev/xcl) | xcl-dev / ivall and contributors | GPL-2.0-only | Reference only, see below |
 
 XCL is GPL-2.0-only, which cannot be combined with GPL-3.0 code. This private

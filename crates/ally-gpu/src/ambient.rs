@@ -120,6 +120,9 @@ fn is_miss(container: &[u8]) -> bool {
 /// and reads the scene's depth, and where the other writes the light of
 /// visible surfaces: root parameter and place in its table, in dwords.
 pub(crate) const LIGHT: (u8, u32) = (1, 176);
+/// Where the resolve writes rough-surface specular light (R9G9B9E5 as 32-bit
+/// integers, the light's size; ReVIctory `cfd60a5`).
+pub(crate) const ROUGH_SPEC: (u8, u32) = (1, 160);
 pub(crate) const DEPTH: (u8, u32) = (0, 464);
 pub(crate) const RADIANCE: (u8, u32) = (1, 16);
 /// Where the light the air scatters is.
@@ -338,8 +341,8 @@ fn air() -> f32 {
     })
 }
 
-/// Opt-in chromatic probe-garbage scrub (`DEKUBI_AMBIENT_CHROMA_SCRUB=1`; off
-/// by default): drops acid-green and electric-cyan spikes left by unbuilt or
+/// Chromatic probe-garbage scrub (default on, as MiniVI `a86f871` #401;
+/// `DEKUBI_AMBIENT_CHROMA_SCRUB=0` turns it off) in `raise` and the reflections: drops acid-green and electric-cyan spikes left by unbuilt or
 /// stale screen probes on thin foliage edges while preserving neutral daylight,
 /// blue sky, coastal/deep water tones, warm lighting, and natural foliage
 /// bounce.
@@ -349,7 +352,7 @@ fn chroma_scrub() -> bool {
 }
 
 fn chroma_scrub_for(env: Option<&std::ffi::OsStr>) -> bool {
-    env.is_some_and(|v| v == "1")
+    env.is_none_or(|v| v.to_str().map(str::trim) != Some("0"))
 }
 
 /// Strength and radius of the creases' shade.
@@ -368,7 +371,7 @@ fn shade() -> [f32; 2] {
 }
 
 const SOURCE: &str = r#"
-#define RS "RootConstants(num32BitConstants=14, b0), DescriptorTable(SRV(t0, flags=DESCRIPTORS_VOLATILE)), DescriptorTable(UAV(u0)), UAV(u1), UAV(u2)"
+#define RS "RootConstants(num32BitConstants=15, b0), DescriptorTable(SRV(t0, flags=DESCRIPTORS_VOLATILE)), DescriptorTable(UAV(u0)), UAV(u1), UAV(u2), DescriptorTable(UAV(u3))"
 #define CX 64
 #define CY 36
 #define CELLS (CX * CY)
@@ -380,6 +383,7 @@ cbuffer Set : register(b0) {
     float follow; float most; float air; float once;
     uint chroma_scrub;
     float least;
+    uint has_rough;
 };
 Texture2D<float> depth : register(t0);
 // Cells: the light they send out (then, at CELLS, the slow mean), from
@@ -489,9 +493,17 @@ void clear_air(uint3 at : SV_DispatchThreadID) {
     float3 seen_there = float3(points[at0].w, points[at0 + 1].w, points[at0 + 2].w);
     float far = float(at.z) / float(d);
     float cap = air * lerp(dot(cells[CELLS].rgb, LUMA), dot(seen_there, LUMA), far);
+    // NaN/Inf scrub + chroma-aware cap (MiniVI 4aaa32d #470, GPL-3.0-or-later): a NaN
+    // passed `has > cap`, and a saturated hue passed a luma-only cap (rainbow reflections).
     float3 c = scattered[at];
-    float has = dot(c, LUMA);
-    if (has > cap) scattered[at] = c * (cap / has);
+    if (any(isnan(c)) || any(isinf(c))) {
+        scattered[at] = 0.0;
+        return;
+    }
+    c = max(c, 0.0);
+    float has = max(dot(c, LUMA), 0.65 * max(c.r, max(c.g, c.b)));
+    if (has > cap) c *= cap / has;
+    scattered[at] = c;
 }
 #endif
 
@@ -539,12 +551,21 @@ void reflect_light(uint3 at : SV_DispatchThreadID) {
     float3 all = float3(sr.w, sg.w, sb.w) / sum;
     // Radiance from the first moments: three times the direction's share
     // for an even spread of directions, a little less for a smooth image.
-    float3 found = all + 2.0 * float3(dot(sr.xyz, ray), dot(sg.xyz, ray), dot(sb.xyz, ray)) / sum;
-    found = clamp(found, 0.1 * all, 3.0 * all);
+    // One scale for all channels: clamping each channel's moment alone gave
+    // neon red/green blotches on RT-off reflective floors; the hue stays `all`'s.
+    all = max(all, 0.0);
+    float all_luma = max(dot(all, LUMA), 1e-6);
+    float toward = dot(2.0 * float3(dot(sr.xyz, ray), dot(sg.xyz, ray), dot(sb.xyz, ray)) / sum, LUMA);
+    float3 found = all * clamp((all_luma + toward) / all_luma, 0.1, 3.0);
     found = lerp(found, cells[CELLS].rgb, 0.2) * level;
     found = any(isnan(found)) || any(isinf(found)) ? 0.0 : max(found, 0.0);
     float3 was = reflected[at.xy];
     was = any(isnan(was)) || any(isinf(was)) ? 0.0 : max(was, 0.0);
+#ifdef CHROMA_SCRUB
+    // Acid-green / electric-cyan probe garbage in the title's reflection (MiniVI `a86f871`).
+    if (was.g > 2.5 * max(was.r, was.b) && was.g > 0.02) was = 0.0;
+    if (was.r < 0.35 * min(was.g, was.b) && max(was.g, was.b) > 0.02) was = 0.0;
+#endif
     float has = dot(was, LUMA);
     was *= min(1.0, dot(found, LUMA) / max(has, 1e-6));
     reflected[at.xy] = lerp(found, was, constant);
@@ -575,6 +596,11 @@ void bound_light(uint3 at : SV_DispatchThreadID) {
     found = any(isnan(found)) || any(isinf(found)) ? 0.0 : max(found, 0.0);
     float3 was = reflected[at.xy];
     was = any(isnan(was)) || any(isinf(was)) ? 0.0 : max(was, 0.0);
+#ifdef CHROMA_SCRUB
+    // Acid-green / electric-cyan probe garbage in the title's reflection (MiniVI `a86f871`).
+    if (was.g > 2.5 * max(was.r, was.b) && was.g > 0.02) was = 0.0;
+    if (was.r < 0.35 * min(was.g, was.b) && max(was.g, was.b) > 0.02) was = 0.0;
+#endif
     float has = dot(was, LUMA);
     was *= min(1.0, dot(found, LUMA) / max(has, 1e-6));
     reflected[at.xy] = lerp(found, was, constant);
@@ -583,6 +609,8 @@ void bound_light(uint3 at : SV_DispatchThreadID) {
 
 #ifdef RAISE
 RWTexture2D<uint> light : register(u0);
+// The resolve's rough-surface specular (R9G9B9E5 as 32-bit integers, `ROUGH_SPEC`).
+RWTexture2D<uint> rough : register(u3);
 float3 unpack(uint v) {
     return float3(v & 511, (v >> 9) & 511, (v >> 18) & 511) * exp2(float(v >> 27) - 24.0);
 }
@@ -650,8 +678,11 @@ void raise(uint3 at : SV_DispatchThreadID) {
         sum += w;
     }
     float3 all = float3(sr.w, sg.w, sb.w) / sum;
-    found = all + 1.2 * float3(dot(sr.xyz, n), dot(sg.xyz, n), dot(sb.xyz, n)) / sum;
-    found = clamp(found, 0.2 * all, 2.5 * all);
+    // One scale for all channels, as in `reflect_light` (keeps `all`'s hue).
+    all = max(all, 0.0);
+    float all_luma = max(dot(all, LUMA), 1e-6);
+    float toward = dot(1.2 * float3(dot(sr.xyz, n), dot(sg.xyz, n), dot(sb.xyz, n)) / sum, LUMA);
+    found = all * clamp((all_luma + toward) / all_luma, 0.2, 2.5);
     found = lerp(found, cells[CELLS].rgb, 0.2) * level * open;
     found = (isnan(found) || isinf(found)) ? 0.0 : max(found, 0.0);
     float3 was = unpack(light[p]);
@@ -666,7 +697,7 @@ void raise(uint3 at : SV_DispatchThreadID) {
     // 0.4x blue, sunsets keep blue low, so neither is touched.
     if (was.b > 2.5 * was.g && was.b > was.r && was.b > 0.02) was = 0.0;
     if (chroma_scrub != 0) {
-        // Opt-in chromatic probe-garbage scrub (`DEKUBI_AMBIENT_CHROMA_SCRUB=1`):
+        // Chromatic probe-garbage scrub (default on; `DEKUBI_AMBIENT_CHROMA_SCRUB=0` off):
         // acid-green (> 2.5x max(r, b)) and electric-cyan (r < 0.35 * min(g, b))
         // spikes left by unbuilt/stale screen probes on thin foliage edges.
         // Daylight, blue sky, coastal/deep water tones, warm sunset/lamp light,
@@ -682,6 +713,28 @@ void raise(uint3 at : SV_DispatchThreadID) {
     // Never under `least` times the estimate (1 without rays; the band's with them).
     float3 now = max(was, found * least);
     light[p] = pack(now);
+    // Rough-surface specular the resolve wrote beside the diffuse light: shiny
+    // floors read it, matte walls do not, so probe garbage there showed only on
+    // floors (neon red/green blotches, RT off). From ReVIctory `cfd60a5`
+    // (`raise_ext`, GPL-3.0): garbage dropped, then bounded by the estimate here
+    // and tinted toward its hue. shortcut: without its 3x3 firefly and
+    // window-ceiling parts; port those if bright window floors look dimmed.
+    if (has_rough != 0) {
+        float3 sp = unpack(rough[p]);
+        bool bad = any(isnan(sp)) || any(isinf(sp))
+            || (sp.g < 0.5 * min(sp.r, sp.b) && max(sp.r, sp.b) > 0.02)
+            || (sp.g > 2.5 * max(sp.r, sp.b) && sp.g > 0.02)
+            || (sp.r < 0.35 * min(sp.g, sp.b) && max(sp.g, sp.b) > 0.02);
+        sp = bad ? 0.0 : max(sp, 0.0);
+        float sp_e = max(dot(sp, LUMA), 0.65 * max(sp.r, max(sp.g, sp.b)));
+        float f_l = max(dot(found, LUMA), 1e-5);
+        float top = max(most * 0.85 * f_l, 0.04);
+        if (bad || sp_e > top) {
+            float scale = min(top / max(sp_e, 1e-6), 1.0);
+            float3 tint = found * (min(sp_e, top) / f_l);
+            rough[p] = pack(lerp(sp * scale, tint, smoothstep(0.5, 0.1, scale)));
+        }
+    }
     if (once > 0.0) {
         // At the places the next keep reads, the share of the light that is
         // the title's own.
@@ -700,7 +753,9 @@ void raise(uint3 at : SV_DispatchThreadID) {
 
 /// The passes' root constants (the `Set` cbuffer of [`SOURCE`]), and the
 /// places in them of the band's top and floor (`most`, `least`).
-const WORDS: usize = 14;
+const WORDS: usize = 15;
+/// Whether [`Views::rough`] is bound (`u3`).
+const ROUGH: usize = 14;
 const MOST: usize = 9;
 const LEAST: usize = 13;
 
@@ -734,7 +789,16 @@ fn make(
 ) -> windows::core::Result<Pass> {
     let mut root: Option<ID3D12RootSignature> = None;
     let mut pipeline = |part: &str, entry| -> windows::core::Result<ID3D12PipelineState> {
-        let code = crate::host::compile(&format!("#define {part}\n{SOURCE}"), entry, s!("cs_5_1"))?;
+        let scrub = if chroma_scrub() {
+            "#define CHROMA_SCRUB\n"
+        } else {
+            ""
+        };
+        let code = crate::host::compile(
+            &format!("#define {part}\n{scrub}{SOURCE}"),
+            entry,
+            s!("cs_5_1"),
+        )?;
         // SAFETY: the root signature is inside the shader; plain creations.
         unsafe {
             if root.is_none() {
@@ -983,9 +1047,23 @@ pub(crate) fn neutral_after(
 /// to begin with.
 static KEPT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Whether the points have been gathered once (by either stand-in): what
-/// [`without_depth`] may read of them.
-static GATHERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The frame the points were last gathered on (by either stand-in;
+/// `u64::MAX` before the first): [`without_depth`] reads them only when fresh.
+/// From MiniVI `b3c4e18` (#409, GPL-3.0): a once-only flag let it blend stale points.
+static GATHERED_FRAME: AtomicU64 = AtomicU64::new(u64::MAX);
+
+/// Points gathered on this frame or the one before.
+fn gathered_points_fresh(gathered_frame: u64, current_frame: u64) -> bool {
+    gathered_frame != u64::MAX && current_frame.saturating_sub(gathered_frame) <= 1
+}
+
+/// Whether [`Role::Miss`] needs to run `place` + `gather` before `reflect`
+/// (MiniVI `4aaa32d` #470, GPL-3.0-or-later). In `Set::Estimate` mode, reuses
+/// `cells`/`points` gathered on the current or immediately preceding frame so
+/// `Role::Miss` does not wipe interior state or burn a redundant gather pass.
+fn miss_needs_gather(set: Set, gathered_frame: u64, current_frame: u64) -> bool {
+    !(matches!(set, Set::Estimate(_)) && gathered_points_fresh(gathered_frame, current_frame))
+}
 
 /// `DEKUBI_AMBIENT_SPECULAR_BOUND=1` (off by default): a dispatch of the miss
 /// program whose tables hold the rays' image and no depth of the picture is
@@ -1013,6 +1091,8 @@ pub(crate) struct Views {
     pub(crate) slices: u32,
     /// The size of the depth (the image's but for [`Role::Miss`]).
     pub(crate) depth_size: [u32; 2],
+    /// [`Role::Resolve`]'s rough-surface specular ([`ROUGH_SPEC`]), if it writes one.
+    pub(crate) rough: Option<D3D12_GPU_DESCRIPTOR_HANDLE>,
 }
 
 /// For the line every ten seconds: what the stand-in for reflections did.
@@ -1154,7 +1234,10 @@ pub(crate) fn without_depth(list: &HostList, views: &Views) -> bool {
     });
     list.keep(&pass.cells);
     list.keep(&pass.points);
-    let gathered = if GATHERED.load(Ordering::Relaxed) {
+    let gathered = if gathered_points_fresh(
+        GATHERED_FRAME.load(Ordering::Relaxed),
+        crate::frame::current(),
+    ) {
         1.0f32
     } else {
         0.0
@@ -1236,6 +1319,7 @@ pub(crate) fn after(list: &HostList, role: Role, views: &Views) -> bool {
     words[11] = if once() { 1.0f32 } else { 0.0 }.to_bits();
     words[12] = u32::from(chroma_scrub());
     words[LEAST] = least.to_bits();
+    words[ROUGH] = u32::from(views.rough.is_some());
     let l = &list.list;
     // SAFETY: an open list with the heap of the views set; the title's
     // program has just used both views, so their textures are in the states
@@ -1248,6 +1332,8 @@ pub(crate) fn after(list: &HostList, role: Role, views: &Views) -> bool {
         l.SetComputeRootDescriptorTable(2, views.image);
         l.SetComputeRootUnorderedAccessView(3, pass.cells.GetGPUVirtualAddress());
         l.SetComputeRootUnorderedAccessView(4, pass.points.GetGPUVirtualAddress());
+        // Read only when `has_rough`; else any table of the heap stands.
+        l.SetComputeRootDescriptorTable(5, views.rough.unwrap_or(views.image));
         let run = |pso: &ID3D12PipelineState, x, y, z| {
             l.SetPipelineState(pso);
             l.Dispatch(x, y, z);
@@ -1269,7 +1355,7 @@ pub(crate) fn after(list: &HostList, role: Role, views: &Views) -> bool {
                 if constant == 0.0 {
                     run(&pass.place, 8, 9, 1);
                     run(&pass.gather, 20, 45, 1);
-                    GATHERED.store(true, Ordering::Relaxed);
+                    GATHERED_FRAME.store(crate::frame::current(), Ordering::Relaxed);
                 }
                 run(
                     &pass.raise,
@@ -1279,11 +1365,15 @@ pub(crate) fn after(list: &HostList, role: Role, views: &Views) -> bool {
                 );
             }
             Role::Miss => {
-                // The points afresh, from this frame's depth: the diffuse
-                // stand-in makes them later in the frame.
-                run(&pass.place, 8, 9, 1);
-                run(&pass.gather, 20, 45, 1);
-                GATHERED.store(true, Ordering::Relaxed);
+                // Reuse `cells`/`points` gathered within 1 frame in `Set::Estimate`
+                // mode (MiniVI `4aaa32d` #470) to preserve interior state and skip
+                // a redundant `place` + `gather` pass; refresh if stale or non-Estimate.
+                let frame = crate::frame::current();
+                if miss_needs_gather(set(), GATHERED_FRAME.load(Ordering::Relaxed), frame) {
+                    run(&pass.place, 8, 9, 1);
+                    run(&pass.gather, 20, 45, 1);
+                    GATHERED_FRAME.store(frame, Ordering::Relaxed);
+                }
                 run(
                     &pass.reflect,
                     views.size[0].div_ceil(8),
@@ -1300,6 +1390,14 @@ pub(crate) fn after(list: &HostList, role: Role, views: &Views) -> bool {
 mod tests {
     use super::*;
 
+    #[test]
+    fn gathered_points_fresh_only_one_frame_back() {
+        assert!(!gathered_points_fresh(u64::MAX, 0));
+        assert!(gathered_points_fresh(42, 42));
+        assert!(gathered_points_fresh(41, 42));
+        assert!(!gathered_points_fresh(40, 42));
+    }
+
     /// Every pass compiles: one that did not would take the stand-in away
     /// at the first frame (and the one without a depth, itself alone).
     #[test]
@@ -1314,16 +1412,25 @@ mod tests {
             ("REFLECT", s!("reflect_light")),
             ("BOUND", s!("bound_light")),
         ];
-        for (part, entry) in passes {
+        for ((part, entry), scrub) in passes.into_iter().flat_map(|p| {
+            [
+                (p, ""),
+                (
+                    p,
+                    "#define CHROMA_SCRUB
+",
+                ),
+            ]
+        }) {
             let code = crate::host::compile(
                 &format!(
                     "#define {part}
-{SOURCE}"
+{scrub}{SOURCE}"
                 ),
                 entry,
                 s!("cs_5_1"),
             );
-            assert!(code.is_ok(), "{part}: {:?}", code.err());
+            assert!(code.is_ok(), "{part} {scrub}: {:?}", code.err());
         }
     }
 
@@ -1787,13 +1894,13 @@ mod tests {
     }
 
     #[test]
-    fn chroma_scrub_is_opt_in() {
+    fn chroma_scrub_is_default_on() {
         use std::ffi::OsStr;
         let s = OsStr::new;
-        assert!(!chroma_scrub_for(None));
-        assert!(!chroma_scrub_for(Some(s(""))));
+        assert!(chroma_scrub_for(None));
+        assert!(chroma_scrub_for(Some(s(""))));
         assert!(!chroma_scrub_for(Some(s("0"))));
-        assert!(!chroma_scrub_for(Some(s("off"))));
+        assert!(!chroma_scrub_for(Some(s(" 0 "))));
         assert!(chroma_scrub_for(Some(s("1"))));
     }
 

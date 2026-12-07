@@ -261,7 +261,7 @@ const ITEMS: &[Item] = &[
     Item { var: "DEKUBI_MENU_DLSS", label: "DLSS", values: &[("quality", "QUALITY"), ("balanced", "BALANCED"), ("performance", "PERFORMANCE"), ("ultraperformance", "ULTRA PERFORMANCE"), ("dlaa", "DLAA (NATIVE)"), ("off", "OFF")], live: false },
     Item { var: "DEKUBI_MENU_FRAMEGEN", label: "FRAME GENERATION", values: &[("0", "OFF"), ("2", "2X"), ("3", "3X"), ("4", "4X"), ("5", "5X"), ("6", "6X (MOST)")], live: false },
     Item { var: "DEKUBI_REFLEX", label: "NVIDIA REFLEX", values: &[("off", "OFF"), ("on", "ON"), ("boost", "ON + BOOST")], live: false },
-    Item { var: "DEKUBI_MENU_FG_TYPE", label: "FRAME GEN TYPE", values: &[("auto", "AUTO"), ("dlss", "DLSS"), ("fsr", "FSR 3 (OLDER CARDS)"), ("fsr4", "FSR 4 (EXPERIMENTAL)"), ("xess", "XESS-FG (INTEL)"), ("anr", "ANR-FG (ANY GPU)"), ("lsfg", "LSFG (ANY GPU)")], live: false },
+    Item { var: "DEKUBI_MENU_FG_TYPE", label: "FRAME GEN TYPE", values: &[("auto", "AUTO"), ("dlss", "DLSS"), ("fsr", "FSR 3 (OLDER CARDS)"), ("fsr4", "FSR 4 (EXPERIMENTAL)"), ("anr", "ANR-FG (ANY GPU)"), ("lsfg", "LSFG (ANY GPU)")], live: false },
     Item { var: "DEKUBI_MOVIE_GATE", label: "FRAME GEN PAUSED IN MOVIES", values: UNSET_ON, live: false },
     Item { var: MFG, label: "MFG UNLOCKER (MOD, RTX 20/30)", values: UNSET_ON, live: false },
     Item { var: FORCE_MFG, label: "FORCE 3X ON RTX 40 (MOD)", values: UNSET_ON, live: false },
@@ -292,7 +292,7 @@ const ITEMS: &[Item] = &[
     Item { var: "DEKUBI_AMBIENT_SPECULAR", label: "REFLECTION ESTIMATE", values: ON_UNSET, live: false },
     Item { var: "DEKUBI_AMBIENT_AIR", label: "FOG CAP", values: &[("1", "1"), ("1.5", "1.5"), ("2", "2"), ("", "NONE")], live: false },
     Item { var: "DEKUBI_BVH_BUILDER", label: "RAY TRACING", values: UNSET_ON, live: false },
-    Item { var: "DEKUBI_HW_RT", label: "HARDWARE RAY TRACING", values: UNSET_ON, live: false },
+    Item { var: "DEKUBI_HW_RT", label: "HARDWARE RAY TRACING", values: &[("", "OFF"), ("standby", "STANDBY"), ("1", "ON")], live: false },
     Item { var: "DEKUBI_WATER_LIGHT", label: "WATER LIGHT", values: UNSET_ON, live: false },
     Item { var: "DEKUBI_LEAVE_OUT", label: "FACE RELOCATION AND HEAT HAZE", values: &[("02384a60fda6f2d0,731a39171b568298", "LEFT OUT"), ("", "RUN (SLOWER, SMEARS)")], live: false },
     Item { var: "DEKUBI_EARLY_DEPTH", label: "EARLY DEPTH TEST", values: ON_UNSET, live: false },
@@ -439,7 +439,7 @@ fn about_item(var: &str) -> [&'static str; 3] {
         "DEKUBI_HW_RT" => [
             "THE RAYS OF THE GAME ON THE RAY TRACING CORES OF THE CARD.",
             "A TRIAL: IN PLACE OF RAY TRACING ABOVE, NOT WITH IT.",
-            "THE RAY TRACING SHADERS ARE TRANSLATED AGAIN.",
+            "STANDBY: READY, SWITCHED ON HERE IN GAME WITHOUT A RESTART.",
         ],
         "DEKUBI_WATER_LIGHT" => [
             "ON: THE WATER GETS THE LIGHT OF ITS OWN DEPTH. OFF: THE",
@@ -685,6 +685,7 @@ fn live(item: &Item) -> bool {
     item.live
         || (item.var == "DEKUBI_MENU_FRAMEGEN" && crate::streamline::framegen_live())
         || (item.var == "DEKUBI_REFLEX" && crate::streamline::reflex_live())
+        || (item.var == "DEKUBI_HW_RT" && crate::hwrt::ready())
 }
 
 fn fps_line_on() -> &'static AtomicBool {
@@ -1743,6 +1744,7 @@ impl Menu {
         match var {
             "DEKUBI_MENU_FRAMEGEN" => crate::streamline::set_framegen(value.parse().unwrap_or(0)),
             "DEKUBI_REFLEX" => crate::streamline::set_reflex_mode(value),
+            "DEKUBI_HW_RT" => crate::hwrt::set_live(value == "1"),
             v if v.starts_with("DEKUBI_RENODX") => crate::compose::refresh_renodx(),
             "DEKUBI_FPS_LINE" => fps_line_on().store(value != "0", Ordering::Relaxed),
             "DEKUBI_PANEL" => super::panel::shown().store(value == "1", Ordering::Relaxed),

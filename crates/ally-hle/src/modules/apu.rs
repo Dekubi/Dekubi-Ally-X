@@ -11,6 +11,7 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 use std::alloc::Layout;
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::ffi::c_void;
 use std::sync::Mutex;
@@ -404,14 +405,20 @@ impl Stream {
         let bytes = unsafe { std::slice::from_raw_parts(input, input_length as usize) };
         let frames: Vec<f32> = match &mut self.decoder {
             Some(decoder) => {
-                let mut pcm = vec![0f32; MAX_FRAMES * channels];
-                let Ok(decoded) = decoder.decode(bytes, MAX_FRAMES, &mut pcm) else {
+                let Some(kept) = with_pcm_scratch(|pcm| {
+                    decode_into_scratch(
+                        decoder,
+                        bytes,
+                        pcm,
+                        command.first_frame,
+                        command.frame_count as usize,
+                    )
+                    .map(<[f32]>::to_vec)
+                }) else {
                     result.error = BAD_PACKET;
                     return;
                 };
-                let first = (command.first_frame as usize).min(decoded);
-                let count = (decoded - first).min(command.frame_count as usize);
-                pcm[first * channels..(first + count) * channels].to_vec()
+                kept
             }
             None => {
                 let samples: Vec<f32> = bytes
@@ -430,7 +437,7 @@ impl Stream {
                 }
             }
         };
-        let unconverted_before = converter.input.len() / channels;
+        let unconverted_before = converter.input_frames();
         converter.input.extend_from_slice(&frames);
         let used = converter.run(command.target_pitch, command.pitch_ramp);
         let used_here = used.min(unconverted_before + frames.len() / channels);
@@ -489,7 +496,7 @@ impl Stream {
             };
         // As u16s: converted frames kept, input frames converted by this
         // command, an internal value, input frames kept unconverted.
-        let kept = (converter.input.len() / channels) as u64;
+        let kept = converter.input_frames() as u64;
         result.state_data = (left as u64).min(0xffff)
             | (used_here as u64).min(0xffff) << 16
             | kept.min(0xffff) << 48;
@@ -514,6 +521,9 @@ struct Converter {
     /// Input frames not used up yet (interleaved), and where in them the
     /// next output frame is read.
     input: Vec<f32>,
+    /// Consumed prefix of `input` (in samples), compacted lazily so a command
+    /// does not shift the whole buffer. (MiniVI 5136689, larp #1585, GPL-3.0+.)
+    input_head: usize,
     pos: f64,
     /// Converted frames not given out yet (interleaved).
     output: VecDeque<f32>,
@@ -531,8 +541,27 @@ impl Converter {
             start_pitch,
             pitch: start_pitch,
             input: Vec::new(),
+            input_head: 0,
             pos: 0.0,
             output: VecDeque::new(),
+        }
+    }
+
+    fn input_frames(&self) -> usize {
+        (self.input.len() - self.input_head) / self.channels
+    }
+
+    /// Clears when fully consumed, shifts once at least half is consumed.
+    fn compact_input(&mut self) {
+        if self.input_head == 0 {
+            return;
+        }
+        if self.input_head == self.input.len() {
+            self.input.clear();
+            self.input_head = 0;
+        } else if self.input_head * 2 >= self.input.len() {
+            self.input.drain(..self.input_head);
+            self.input_head = 0;
         }
     }
 
@@ -545,7 +574,8 @@ impl Converter {
     // shortcut: linear interpolation, not the hardware's filter.
     fn run(&mut self, target: f32, ramp: f32) -> usize {
         let channels = self.channels;
-        let frames = self.input.len() / channels;
+        let frames = self.input_frames();
+        let head = self.input_head;
         let target = if target.is_finite() {
             target.clamp(*PITCHES.start(), *PITCHES.end())
         } else {
@@ -557,8 +587,8 @@ impl Converter {
             let t = (self.pos - i as f64) as f32;
             for c in 0..channels {
                 let (a, b) = (
-                    self.input[i * channels + c],
-                    self.input[(i + 1) * channels + c],
+                    self.input[head + i * channels + c],
+                    self.input[head + (i + 1) * channels + c],
                 );
                 self.output.push_back(a + (b - a) * t);
             }
@@ -573,8 +603,9 @@ impl Converter {
             };
         }
         let used = (self.pos as usize).min(frames);
-        self.input.drain(..used * channels);
+        self.input_head += used * channels;
         self.pos -= used as f64;
+        self.compact_input();
         used
     }
 }
@@ -611,6 +642,38 @@ fn opus_log(connection: *const Connection, stream: usize, frames: Option<u32>) {
     }
 }
 
+thread_local! {
+    /// Opus decode scratch, reused per thread instead of a 46 KB vec per packet.
+    /// (MiniVI 5136689, larp #1585, GPL-3.0+.)
+    static PCM_SCRATCH: RefCell<Vec<f32>> = const { RefCell::new(Vec::new()) };
+}
+
+fn with_pcm_scratch<R>(f: impl FnOnce(&mut Vec<f32>) -> R) -> R {
+    PCM_SCRATCH.with(|cell| f(&mut cell.borrow_mut()))
+}
+
+/// Decodes one Opus packet into `pcm`; the kept frames (`first_frame..`, at
+/// most `max_frames`), or `None` on a bad packet.
+fn decode_into_scratch<'a>(
+    decoder: &mut OpusDecoder,
+    packet: &[u8],
+    pcm: &'a mut Vec<f32>,
+    first_frame: u32,
+    max_frames: usize,
+) -> Option<&'a [f32]> {
+    let channels = decoder.channels();
+    let needed = MAX_FRAMES * channels;
+    if pcm.len() < needed {
+        pcm.resize(needed, 0.0);
+    }
+    let decoded = decoder
+        .decode(packet, MAX_FRAMES, &mut pcm[..needed])
+        .ok()?;
+    let first = (first_frame as usize).min(decoded);
+    let count = (decoded - first).min(max_frames);
+    Some(&pcm[first * channels..(first + count) * channels])
+}
+
 /// Decodes one packet into the command's output buffer, keeping the frames
 /// from `first_frame` on, at most `frame_count` of them.
 fn process(decoder: &mut OpusDecoder, options: u32, command: &Process, result: &mut ApuResult) {
@@ -626,40 +689,36 @@ fn process(decoder: &mut OpusDecoder, options: u32, command: &Process, result: &
     }
     // SAFETY: the title's packet in its connection memory.
     let packet = unsafe { std::slice::from_raw_parts(input, input_length as usize) };
-    let mut pcm = vec![0f32; MAX_FRAMES * channels];
-    let decoded = match decoder.decode(packet, MAX_FRAMES, &mut pcm) {
-        Ok(n) => n,
-        Err(_) => {
+    let max_frames = (command.frame_count as usize).min(output_length as usize / (4 * channels));
+    with_pcm_scratch(|pcm| {
+        let Some(kept) = decode_into_scratch(decoder, packet, pcm, command.first_frame, max_frames)
+        else {
             result.error = BAD_PACKET;
             return;
-        }
-    };
-    let first = (command.first_frame as usize).min(decoded);
-    let frames = (decoded - first)
-        .min(command.frame_count as usize)
-        .min(output_length as usize / (4 * channels));
-    let kept = &pcm[first * channels..(first + frames) * channels];
-    let bytes = frames * channels * 4;
-    if bytes > 0 {
-        // SAFETY: `output` is non-null and holds at least `bytes <= output_length` bytes;
-        // writing raw bytes avoids requiring 4-byte alignment on the title's `*mut u8`.
-        let out = unsafe { std::slice::from_raw_parts_mut(output, bytes) };
-        if options & DEINTERLEAVED_OUTPUT != 0 && channels == 2 {
-            let (left, right) = out.split_at_mut(frames * 4);
-            let (left, _) = left.as_chunks_mut::<4>();
-            let (right, _) = right.as_chunks_mut::<4>();
-            for (i, frame) in kept.as_chunks::<2>().0.iter().enumerate() {
-                left[i] = frame[0].to_le_bytes();
-                right[i] = frame[1].to_le_bytes();
-            }
-        } else {
-            for (dst, &sample) in out.as_chunks_mut::<4>().0.iter_mut().zip(kept) {
-                *dst = sample.to_le_bytes();
+        };
+        let frames = kept.len() / channels;
+        let bytes = kept.len() * 4;
+        if bytes > 0 {
+            // SAFETY: `output` is non-null and holds at least `bytes <= output_length` bytes;
+            // writing raw bytes avoids requiring 4-byte alignment on the title's `*mut u8`.
+            let out = unsafe { std::slice::from_raw_parts_mut(output, bytes) };
+            if options & DEINTERLEAVED_OUTPUT != 0 && channels == 2 {
+                let (left, right) = out.split_at_mut(frames * 4);
+                let (left, _) = left.as_chunks_mut::<4>();
+                let (right, _) = right.as_chunks_mut::<4>();
+                for (i, frame) in kept.as_chunks::<2>().0.iter().enumerate() {
+                    left[i] = frame[0].to_le_bytes();
+                    right[i] = frame[1].to_le_bytes();
+                }
+            } else {
+                for (dst, &sample) in out.as_chunks_mut::<4>().0.iter_mut().zip(kept) {
+                    *dst = sample.to_le_bytes();
+                }
             }
         }
-    }
-    result.frames = frames as u32;
-    result.output_length = bytes as u32;
+        result.frames = frames as u32;
+        result.output_length = bytes as u32;
+    });
 }
 
 pub extern "system" fn XApuDequeueResult(handle: *mut Connection, out: *mut ApuResult) -> HRESULT {

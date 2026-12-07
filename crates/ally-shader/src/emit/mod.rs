@@ -340,7 +340,7 @@ pub fn hw_rt() -> bool {
         return on;
     }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("DEKUBI_HW_RT").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("DEKUBI_HW_RT").is_some_and(|v| v == "1" || v == "standby"))
 }
 
 #[cfg(test)]

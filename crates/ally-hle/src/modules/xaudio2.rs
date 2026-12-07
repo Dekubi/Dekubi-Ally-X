@@ -368,11 +368,12 @@ fn decode(voice: &mut Xma, data: &[u8]) -> Vec<i16> {
     let mut bad = 0;
     for (s, (decoder, _)) in voice.decoders.iter_mut().enumerate() {
         let mut out = Vec::new();
+        let mut frame_buf = Vec::new(); // reused per frame (MiniVI 5136689, larp #1585, GPL-3.0+.)
         if let Some(packet) = xma::packet(data, s) {
             let mut at = s * xma::PACKET_BYTES * 8 + 32 + packet.first_frame_bit as usize;
-            while let Some(frame) = xma::read_frame(data, at) {
-                bad += usize::from(decoder.decode(&frame.data, frame.bits, &mut out).is_err());
-                match frame.next {
+            while let Some((bits, next)) = xma::read_frame_into(data, at, &mut frame_buf) {
+                bad += usize::from(decoder.decode(&frame_buf, bits, &mut out).is_err());
+                match next {
                     Some(next) if next > at => at = next,
                     _ => break,
                 }

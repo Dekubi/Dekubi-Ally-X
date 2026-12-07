@@ -22,6 +22,8 @@ ally-shader = { workspace = true, features = ["host"] }
 
 [build-dependencies]
 blake3.workspace = true
+# D3D12 Memory Allocator for `DEKUBI_TEXHEAP` (src/texheap.rs, d3d12ma/).
+cc = "1"
 
 [features]
 # Debugging switches (frame capture, the host debug layer, per-draw data).

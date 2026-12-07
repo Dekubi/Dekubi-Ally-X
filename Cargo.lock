@@ -50,6 +50,7 @@ dependencies = [
  "ally-shader",
  "anyhow",
  "blake3",
+ "cc",
  "libmimalloc-sys",
  "mimalloc",
  "tempfile",

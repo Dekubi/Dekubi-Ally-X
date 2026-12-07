@@ -34,7 +34,7 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use windows::Win32::Graphics::Direct3D12::*;
@@ -55,7 +55,7 @@ use crate::object::{E_INVALIDARG, HRESULT, S_OK, This};
 pub fn requested() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = std::env::var_os("DEKUBI_HW_RT").is_some_and(|v| v == "1");
+        let on = std::env::var_os("DEKUBI_HW_RT").is_some_and(|v| v == "1" || v == "standby");
         if on && std::env::var_os("DEKUBI_BVH_BUILDER").is_some_and(|v| v == "1") {
             tracing::warn!(
                 "DEKUBI_HW_RT=1 with DEKUBI_BVH_BUILDER=1: hardware ray tracing kept, the title's structure builder off"
@@ -112,9 +112,35 @@ pub(crate) fn supported(device: &ID3D12Device) -> bool {
         && device.cast::<ID3D12Device5>().is_ok()
 }
 
-/// Whether hardware RT is both requested and active on the host GPU.
-pub(crate) fn active() -> bool {
+/// Whether hardware RT is requested and set up on the host GPU, live or not.
+pub(crate) fn ready() -> bool {
     requested() && manager().is_some()
+}
+
+/// Live RT (`DEKUBI_HW_RT=1`, or switched on in F1); `standby` starts paused:
+/// shaders lifted, no structure built, every TLAS the empty one.
+/// (Port of ReVIctory 99f6c33, GPL-3.0+.)
+fn live_flag() -> &'static AtomicBool {
+    static LIVE: OnceLock<AtomicBool> = OnceLock::new();
+    LIVE.get_or_init(|| AtomicBool::new(std::env::var_os("DEKUBI_HW_RT").is_some_and(|v| v == "1")))
+}
+
+fn live_enabled() -> bool {
+    live_flag().load(Ordering::Acquire)
+}
+
+/// Whether hardware RT is both requested and active (live) on the host GPU.
+pub(crate) fn active() -> bool {
+    ready() && live_enabled()
+}
+
+/// Pauses or resumes live RT (F1), pointing every TLAS view at the right one.
+pub(crate) fn set_live(on: bool) {
+    let on = on && ready();
+    if live_flag().swap(on, Ordering::AcqRel) != on {
+        crate::descriptor::refresh_all_tlas_views();
+        tracing::info!(on, "hardware ray tracing live switched (DEKUBI_HW_RT)");
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -996,6 +1022,44 @@ impl BlasLru {
         recipe.source_va = 0;
         recipe.postbuild = Vec::new();
         self.recipes.insert(key, recipe);
+    }
+
+    /// A BLAS asked for while live RT is paused: only its full-build recipe,
+    /// built on demand after resuming. (ReVIctory 99f6c33.)
+    fn record_paused(&mut self, b: &OwnedBuild, frame: u64) {
+        let key = b.dest_va;
+        self.last.insert(key, frame);
+        self.recipes.remove(&key);
+        self.rebuilding.remove(&key);
+        self.wanted.retain(|&k| k != key);
+        let mut recipe = b.clone();
+        recipe.flags &=
+            !(D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PERFORM_UPDATE.0 as u32);
+        recipe.source_va = 0;
+        recipe.postbuild = Vec::new();
+        self.evicted.insert(key, recipe);
+    }
+
+    /// `dest` copied from an unbuilt `src` while paused: it takes the recipe.
+    fn copied_paused(&mut self, dest: u64, src: u64, frame: u64) {
+        let recipe = self
+            .recipes
+            .get(&src)
+            .or_else(|| self.evicted.get(&src))
+            .cloned();
+        self.recipes.remove(&dest);
+        self.rebuilding.remove(&dest);
+        self.wanted.retain(|&k| k != dest);
+        match recipe {
+            Some(mut r) => {
+                r.dest_va = dest;
+                self.evicted.insert(dest, r);
+            }
+            None => {
+                self.evicted.remove(&dest);
+            }
+        }
+        self.last.insert(dest, frame);
     }
 
     /// `dest` is a copy of `src` at `frame`.
@@ -2738,7 +2802,7 @@ impl HwRtManager {
         }
         if kind == AsKind::Blas {
             self.as_map_version.fetch_add(1, Ordering::Release);
-        } else {
+        } else if live_enabled() {
             crate::descriptor::refresh_tlas_views(console_va, entry.gpu_va, &entry.buffer);
         }
         Some(entry)
@@ -4726,6 +4790,13 @@ pub(crate) fn execute_op(list: &HostList, op: HwRtOp) -> bool {
     let Some(mgr) = manager() else { return false };
     let mut bound = false;
     let _span = crate::timeline::span("hwrt: an op");
+    if !live_enabled() {
+        match op {
+            HwRtOp::Build(builds) => mgr.pause_builds(list, &mut bound, builds),
+            HwRtOp::Copy { dest, src, mode } => mgr.pause_copy(dest, src, mode),
+        }
+        return bound;
+    }
     match op {
         HwRtOp::Build(builds) => {
             // A marker before each piece of our own work on the card
@@ -4761,11 +4832,87 @@ pub(crate) fn execute_op(list: &HostList, op: HwRtOp) -> bool {
     bound
 }
 
+impl HwRtManager {
+    /// Builds asked for while live RT is paused: TLAS builds and refits
+    /// skipped, new BLASes kept as recipes, postbuild queries still answered
+    /// (the title must never read sizes never written). (ReVIctory 99f6c33.)
+    fn pause_builds(&self, list: &HostList, bound: &mut bool, builds: Vec<OwnedBuild>) {
+        let frame = crate::frame::current();
+        let (need_postbuild, deferred): (Vec<OwnedBuild>, Vec<OwnedBuild>) =
+            builds.into_iter().partition(|b| !b.postbuild.is_empty());
+        let mut dropped: Vec<Arc<HostAs>> = Vec::new();
+        {
+            // Lock order: `queue`, `lru`, `as_map`.
+            let mut q = self.queue.lock().unwrap_or_else(|e| e.into_inner());
+            let mut lru = self.lru.lock().unwrap_or_else(|e| e.into_inner());
+            let mut map = self.as_map.write().unwrap_or_else(|e| e.into_inner());
+            for b in deferred.iter().filter(|b| !b.is_tlas && b.dest_va != 0) {
+                let update = b.flags
+                    & D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PERFORM_UPDATE.0 as u32
+                    != 0;
+                if update && map.contains_key(&b.dest_va) {
+                    continue;
+                }
+                q.waiting.remove(b.dest_va);
+                lru.record_paused(b, frame);
+                dropped.extend(map.remove(&b.dest_va));
+            }
+        }
+        if !dropped.is_empty() {
+            drop(dropped);
+            self.as_map_version.fetch_add(1, Ordering::Release);
+        }
+        let mut run: Vec<OwnedBuild> = Vec::new();
+        for b in need_postbuild {
+            if b.is_tlas {
+                // (Not empty: `blas_work` would take up earlier frames' waiting BLASes.)
+                if !run.is_empty() {
+                    self.blas_work(list, bound, std::mem::take(&mut run));
+                }
+                self.execute_build(list, bound, &b);
+            } else {
+                run.push(b);
+            }
+        }
+        if !run.is_empty() {
+            self.blas_work(list, bound, run);
+        }
+    }
+
+    /// A copy asked for while paused: of a built structure as usual (no card
+    /// work), else the recipe follows it.
+    fn pause_copy(&self, dest: u64, src: u64, mode: u32) {
+        let built = self
+            .as_map
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains_key(&src);
+        if built {
+            self.execute_copy(dest, src, mode);
+            return;
+        }
+        let frame = crate::frame::current();
+        let dropped = {
+            // Lock order: `queue`, `lru`, `as_map`.
+            let mut q = self.queue.lock().unwrap_or_else(|e| e.into_inner());
+            let mut lru = self.lru.lock().unwrap_or_else(|e| e.into_inner());
+            let mut map = self.as_map.write().unwrap_or_else(|e| e.into_inner());
+            q.waiting.remove(dest);
+            lru.copied_paused(dest, src, frame);
+            map.remove(&dest)
+        };
+        if dropped.is_some() {
+            drop(dropped);
+            self.as_map_version.fetch_add(1, Ordering::Release);
+        }
+    }
+}
+
 /// Returns the host DXR TLAS GPU VA for `console_tlas_va` (keeping its buffer
 /// alive on `list`), or the valid empty dummy TLAS if not built yet.
 pub(crate) fn tlas_gpu_va(list: &HostList, console_tlas_va: u64) -> u64 {
     let Some(mgr) = manager() else { return 0 };
-    if console_tlas_va != 0 {
+    if live_enabled() && console_tlas_va != 0 {
         let map = mgr.as_map.read().unwrap_or_else(|e| e.into_inner());
         if let Some(entry) = map.get(&console_tlas_va)
             && entry.kind == AsKind::Tlas
@@ -4783,7 +4930,7 @@ pub(crate) fn tlas_gpu_va(list: &HostList, console_tlas_va: u64) -> u64 {
 /// Returns `(host_tlas_gpu_va, kept_resource)` for a host descriptor heap SRV.
 pub(crate) fn tlas_for_descriptor(console_tlas_va: u64) -> Option<(u64, ID3D12Resource)> {
     let mgr = manager()?;
-    if console_tlas_va != 0 {
+    if live_enabled() && console_tlas_va != 0 {
         let map = mgr.as_map.read().unwrap_or_else(|e| e.into_inner());
         if let Some(entry) = map.get(&console_tlas_va)
             && entry.kind == AsKind::Tlas
