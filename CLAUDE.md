@@ -31,7 +31,12 @@ package. No big code blocks yourself; few-line fixes OK. Max 3 Gemini,
 - Versions never `N.0` / `N.0.0`.
 - Each release: update `NOTES.toml`, `WHATS_NEW.md`, `docs/release-notes/<ver>.md`.
 - Each release: update What's New + release notes.
-- Commit only when asked; commit before a WSL build.
+- Commit/publish when asked; commit before a WSL build.
+- **Repo & GitHub access (`https://github.com/Dekubi/Dekubi-Ally-X` only):**
+  Owner grants permission to reorganize files/modules and publish (commit, tag,
+  push to `origin`, PRs, releases) in `Dekubi-Ally-X-merge` /
+  `https://github.com/Dekubi/Dekubi-Ally-X`. Never touch or push to any other
+  repository.
 - Re-ask the owner before widening data sharing.
 - Between major phases (or when told it changed), check if `.claude/HANDOFF-*.md`
   was modified and re-read it only if updated (the owner/Gemini edit it live).
