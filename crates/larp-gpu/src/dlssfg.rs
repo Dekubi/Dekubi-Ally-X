@@ -1695,6 +1695,14 @@ impl Presenting {
                         );
                     }
                 }
+                // RenoDX tonemapping of the finished picture ([`crate::renodx`]): generated frames and the title's, the
+                // interface planes in them, before the layer's panel; nothing here unless `DEKUBI_RENODX` asks.
+                if crate::renodx::active() {
+                    to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                    if crate::renodx::record(list, &back, format, size) {
+                        state = D3D12_RESOURCE_STATE_COPY_DEST;
+                    }
+                }
                 if crate::overlay::shown() {
                     to(&mut state, D3D12_RESOURCE_STATE_COPY_DEST);
                     panel = crate::overlay::record(host, list, &back, format, size[0], size[1]);
