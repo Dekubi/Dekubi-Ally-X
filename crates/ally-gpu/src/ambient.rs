@@ -121,8 +121,9 @@ fn is_miss(container: &[u8]) -> bool {
 /// visible surfaces: root parameter and place in its table, in dwords.
 pub(crate) const LIGHT: (u8, u32) = (1, 176);
 /// Where the resolve writes rough-surface specular light (R9G9B9E5 as 32-bit
-/// integers, the light's size; ReVIctory `cfd60a5`).
+/// integers, the light's size; ReVIctory `cfd60a5`), and its `_CB` variant.
 pub(crate) const ROUGH_SPEC: (u8, u32) = (1, 160);
+pub(crate) const ROUGH_SPEC_CB: (u8, u32) = (1, 168);
 pub(crate) const DEPTH: (u8, u32) = (0, 464);
 pub(crate) const RADIANCE: (u8, u32) = (1, 16);
 /// Where the light the air scatters is.
@@ -609,8 +610,10 @@ void bound_light(uint3 at : SV_DispatchThreadID) {
 
 #ifdef RAISE
 RWTexture2D<uint> light : register(u0);
-// The resolve's rough-surface specular (R9G9B9E5 as 32-bit integers, `ROUGH_SPEC`).
+// The resolve's rough-surface specular (R9G9B9E5 as 32-bit integers, `ROUGH_SPEC` / `ROUGH_SPEC_CB`).
 RWTexture2D<uint> rough : register(u3);
+groupshared float gs_dluma[100];
+groupshared float gs_sluma[100];
 float3 unpack(uint v) {
     return float3(v & 511, (v >> 9) & 511, (v >> 18) & 511) * exp2(float(v >> 27) - 24.0);
 }
@@ -623,9 +626,80 @@ uint pack(float3 c) {
     uint3 m = min(uint3(c * scale + 0.5), 511u);
     return m.r | (m.g << 9) | (m.b << 18) | (uint(e) << 27);
 }
+bool is_bad_probe(float3 c) {
+    if (any(isnan(c)) || any(isinf(c))) return true;
+    // Magenta/violet and hyper-blue probe garbage (VIctory-Belobug-AMD).
+    if (c.g < 0.5 * min(c.r, c.b) && max(c.r, c.b) > 0.02) return true;
+    if (c.b > 2.5 * c.g && c.b > c.r && c.b > 0.02) return true;
+    if (chroma_scrub != 0) {
+        // Acid-green and electric-cyan spikes (MiniVI `a86f871`).
+        if (c.g > 2.5 * max(c.r, c.b) && c.g > 0.02) return true;
+        if (c.r < 0.35 * min(c.g, c.b) && max(c.g, c.b) > 0.02) return true;
+    }
+    return false;
+}
+float probe_energy(float3 c) {
+    return max(dot(c, LUMA), 0.65 * max(c.r, max(c.g, c.b)));
+}
+// 3rd-brightest of the 8 surrounding neighbors in a 10x10 groupshared tile
+// (ReVIctory `cfd60a5`, GPL-3.0): kills isolated 1-3 px white firefly dots
+// while preserving thin edges and real highlights.
+float tile_hi3_diffuse(uint2 gtid) {
+    float m1 = 0.0, m2 = 0.0, m3 = 0.0;
+    uint cx = gtid.x + 1u;
+    uint cy = gtid.y + 1u;
+    [unroll] for (int dy = -1; dy <= 1; dy++) {
+        [unroll] for (int dx = -1; dx <= 1; dx++) {
+            if (dx == 0 && dy == 0) continue;
+            float v = gs_dluma[(int(cy) + dy) * 10 + (int(cx) + dx)];
+            if (v > m1) { m3 = m2; m2 = m1; m1 = v; }
+            else if (v > m2) { m3 = m2; m2 = v; }
+            else if (v > m3) { m3 = v; }
+        }
+    }
+    return m3;
+}
+float tile_hi3_spec(uint2 gtid) {
+    float m1 = 0.0, m2 = 0.0, m3 = 0.0;
+    uint cx = gtid.x + 1u;
+    uint cy = gtid.y + 1u;
+    [unroll] for (int dy = -1; dy <= 1; dy++) {
+        [unroll] for (int dx = -1; dx <= 1; dx++) {
+            if (dx == 0 && dy == 0) continue;
+            float v = gs_sluma[(int(cy) + dy) * 10 + (int(cx) + dx)];
+            if (v > m1) { m3 = m2; m2 = m1; m1 = v; }
+            else if (v > m2) { m3 = m2; m2 = v; }
+            else if (v > m3) { m3 = v; }
+        }
+    }
+    return m3;
+}
+float3 suppress_firefly_hi3(float3 center, float hi3, bool is_spec) {
+    float ce = probe_energy(center);
+    float min_e = is_spec ? 0.03 : 0.04;
+    if (ce < min_e) return center;
+    float cap = is_spec ? (2.2 * hi3 + 0.035) : (2.3 * hi3 + 0.045);
+    if (ce > cap) {
+        return center * (cap / max(ce, 1e-6));
+    }
+    return center;
+}
 [RootSignature(RS)]
 [numthreads(8, 8, 1)]
-void raise(uint3 at : SV_DispatchThreadID) {
+void raise(uint3 at : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint gi : SV_GroupIndex) {
+    // Race-free load of 10x10 neighborhood energies before any thread writes or returns.
+    int2 lim = int2(max(width, 1u) - 1u, max(height, 1u) - 1u);
+    int2 tile_base = int2(gid.xy) * 8 - 1;
+    for (uint s = gi; s < 100u; s += 64u) {
+        int2 tp = clamp(tile_base + int2(int(s % 10u), int(s / 10u)), int2(0, 0), lim);
+        float3 dc = unpack(light[tp]);
+        gs_dluma[s] = is_bad_probe(dc) ? 0.0 : probe_energy(max(dc, 0.0));
+        if (has_rough != 0) {
+            float3 sc = unpack(rough[tp]);
+            gs_sluma[s] = is_bad_probe(sc) ? 0.0 : probe_energy(max(sc, 0.0));
+        }
+    }
+    GroupMemoryBarrierWithGroupSync();
     float2 size = float2(width, height);
     if (at.x >= width || at.y >= height) return;
     int2 p = int2(at.xy);
@@ -678,33 +752,15 @@ void raise(uint3 at : SV_DispatchThreadID) {
         sum += w;
     }
     float3 all = float3(sr.w, sg.w, sb.w) / sum;
-    // One scale for all channels, as in `reflect_light` (keeps `all`'s hue).
-    all = max(all, 0.0);
-    float all_luma = max(dot(all, LUMA), 1e-6);
-    float toward = dot(1.2 * float3(dot(sr.xyz, n), dot(sg.xyz, n), dot(sb.xyz, n)) / sum, LUMA);
-    found = all * clamp((all_luma + toward) / all_luma, 0.2, 2.5);
+    // Keep per-channel directional SH color in diffuse `raise` so skin and
+    // warm/cool indoor bounce stay natural (unified-luma stays in `reflect_light`).
+    found = all + 1.2 * float3(dot(sr.xyz, n), dot(sg.xyz, n), dot(sb.xyz, n)) / sum;
+    found = clamp(found, 0.2 * all, 2.5 * all);
     found = lerp(found, cells[CELLS].rgb, 0.2) * level * open;
     found = (isnan(found) || isinf(found)) ? 0.0 : max(found, 0.0);
     float3 was = unpack(light[p]);
-    was = (isnan(was) || isinf(was)) ? 0.0 : max(was, 0.0);
-    // Magenta/violet garbage the probes' memory held (green far under red and
-    // blue): dropped, as VIctory-Belobug-AMD does (ambient.rs, "Filter magenta
-    // garbage probes"). Seen on an RTX 5080 as a purple-blue glow on a lit
-    // sheet of paper in the prison cell; not an AMD-only fault.
-    if (was.g < 0.5 * min(was.r, was.b) && max(was.r, was.b) > 0.02) was = 0.0;
-    // And the bluer kind of it (blue over 2.5x green and over red): left as
-    // a faint violet by the line above. The sky's light keeps green above
-    // 0.4x blue, sunsets keep blue low, so neither is touched.
-    if (was.b > 2.5 * was.g && was.b > was.r && was.b > 0.02) was = 0.0;
-    if (chroma_scrub != 0) {
-        // Chromatic probe-garbage scrub (default on; `DEKUBI_AMBIENT_CHROMA_SCRUB=0` off):
-        // acid-green (> 2.5x max(r, b)) and electric-cyan (r < 0.35 * min(g, b))
-        // spikes left by unbuilt/stale screen probes on thin foliage edges.
-        // Daylight, blue sky, coastal/deep water tones, warm sunset/lamp light,
-        // and natural foliage bounce stay within these channel ratios.
-        if (was.g > 2.5 * max(was.r, was.b) && was.g > 0.02) was = 0.0;
-        if (was.r < 0.35 * min(was.g, was.b) && max(was.g, was.b) > 0.02) was = 0.0;
-    }
+    was = is_bad_probe(was) ? 0.0 : max(was, 0.0);
+    was = suppress_firefly_hi3(was, tile_hi3_diffuse(gtid.xy), false);
     // What the program left counts as far as it can be true: the sky's light
     // outdoors, not the blocks of other memory.
     float top = max(dot(found, LUMA) * most, 1e-6);
@@ -713,26 +769,24 @@ void raise(uint3 at : SV_DispatchThreadID) {
     // Never under `least` times the estimate (1 without rays; the band's with them).
     float3 now = max(was, found * least);
     light[p] = pack(now);
-    // Rough-surface specular the resolve wrote beside the diffuse light: shiny
-    // floors read it, matte walls do not, so probe garbage there showed only on
-    // floors (neon red/green blotches, RT off). From ReVIctory `cfd60a5`
-    // (`raise_ext`, GPL-3.0): garbage dropped, then bounded by the estimate here
-    // and tinted toward its hue. shortcut: without its 3x3 firefly and
-    // window-ceiling parts; port those if bright window floors look dimmed.
+    // Rough-surface specular (`ROUGH_SPEC` / `ROUGH_SPEC_CB`, ReVIctory `cfd60a5`):
+    // drop NaN/neon-chroma garbage, run 3x3 hi3 firefly suppression, and cap
+    // extreme spikes while preserving natural hue (no grey tinting on skin).
     if (has_rough != 0) {
         float3 sp = unpack(rough[p]);
-        bool bad = any(isnan(sp)) || any(isinf(sp))
-            || (sp.g < 0.5 * min(sp.r, sp.b) && max(sp.r, sp.b) > 0.02)
-            || (sp.g > 2.5 * max(sp.r, sp.b) && sp.g > 0.02)
-            || (sp.r < 0.35 * min(sp.g, sp.b) && max(sp.g, sp.b) > 0.02);
+        bool bad = is_bad_probe(sp);
         sp = bad ? 0.0 : max(sp, 0.0);
-        float sp_e = max(dot(sp, LUMA), 0.65 * max(sp.r, max(sp.g, sp.b)));
+        float3 sp_ff = suppress_firefly_hi3(sp, tile_hi3_spec(gtid.xy), true);
+        bool clipped = any(sp_ff != sp);
+        sp = sp_ff;
+        float sp_e = probe_energy(sp);
         float f_l = max(dot(found, LUMA), 1e-5);
-        float top = max(most * 0.85 * f_l, 0.04);
-        if (bad || sp_e > top) {
-            float scale = min(top / max(sp_e, 1e-6), 1.0);
-            float3 tint = found * (min(sp_e, top) / f_l);
-            rough[p] = pack(lerp(sp * scale, tint, smoothstep(0.5, 0.1, scale)));
+        float sp_top = max(most * 1.5 * f_l, 0.12);
+        if (bad || clipped || sp_e > sp_top) {
+            if (sp_e > sp_top) {
+                sp *= sp_top / max(sp_e, 1e-6);
+            }
+            rough[p] = pack(sp);
         }
     }
     if (once > 0.0) {

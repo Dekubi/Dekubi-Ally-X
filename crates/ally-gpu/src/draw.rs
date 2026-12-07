@@ -5492,7 +5492,8 @@ impl State {
     /// (`crate::ambient`). Whether it recorded anything.
     fn ambient(&self, list: &HostList, p: &HostPipeline, role: crate::ambient::Role) -> bool {
         use crate::ambient::{
-            AIR, DEPTH, LIGHT, MISS_DEPTH, MISS_LIGHT, MissNote, RADIANCE, ROUGH_SPEC, Role, Views,
+            AIR, DEPTH, LIGHT, MISS_DEPTH, MISS_LIGHT, MissNote, RADIANCE, ROUGH_SPEC,
+            ROUGH_SPEC_CB, Role, Views,
         };
         let Some(t) = p.stages.first().map(|s| s.translated()) else {
             return false;
@@ -5888,7 +5889,10 @@ impl State {
                 depth_size: [seen.Width as u32, seen.Height],
                 // The resolve's rough specular, where it is a 32-bit image of the light's size.
                 rough: (role == Role::Resolve)
-                    .then(|| entry(ResourceType::Uav, ROUGH_SPEC))
+                    .then(|| {
+                        entry(ResourceType::Uav, ROUGH_SPEC)
+                            .or_else(|| entry(ResourceType::Uav, ROUGH_SPEC_CB))
+                    })
                     .flatten()
                     .filter(|(d, _)| {
                         d.Width == of.Width && d.Height == of.Height && d.Format == of.Format
