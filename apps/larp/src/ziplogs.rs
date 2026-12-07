@@ -9,15 +9,49 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
 
+// Wine's Windows user can differ from the host account. Match the profile
+// directory itself, including mixed separators and escaped log paths.
 fn sanitize_text(input: &str) -> String {
-    let mut out = input.to_owned();
-    if let Ok(user) = std::env::var("USERNAME")
-        && user.len() >= 2
-    {
-        out = out.replace(&format!("C:\\Users\\{user}"), "C:\\Users\\<user>");
-        out = out.replace(&format!("c:\\users\\{user}"), "c:\\users\\<user>");
-        out = out.replace(&format!("C:/Users/{user}"), "C:/Users/<user>");
+    let mut out = String::with_capacity(input.len());
+    let mut copied = 0;
+    let sep = ['/', '\\'];
+    for (i, _) in input.match_indices(sep) {
+        if i < copied {
+            continue;
+        }
+        // Only absolute paths. Leave ordinary asset folders like data/users/ intact.
+        if input[..i]
+            .ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | '/' | '\\'))
+        {
+            continue;
+        }
+        if input[i..].starts_with("//")
+            && (input[..i].ends_with("http:") || input[..i].ends_with("https:"))
+        {
+            continue;
+        }
+        let path = input[i..].trim_start_matches(sep);
+        let Some(end) = path.find(sep) else { continue };
+        let root = &path[..end];
+        if !root.eq_ignore_ascii_case("Users") && !root.eq_ignore_ascii_case("home") {
+            continue;
+        }
+        let rest = path[end..].trim_start_matches(sep);
+        let user = rest
+            .split(['/', '\\', '"', '\r', '\n', '\t', '\0'])
+            .next()
+            .unwrap_or_default();
+        // Preserve a trailing diagnostic. A space alone can be part of the name.
+        let user = user.split_once(": ").map_or(user, |(name, _)| name);
+        if user.is_empty() || matches!(user, "." | ".." | "<user>") {
+            continue;
+        }
+        let start = input.len() - rest.len();
+        out.push_str(&input[copied..start]);
+        out.push_str("<user>");
+        copied = start + user.len();
     }
+    out.push_str(&input[copied..]);
     out
 }
 
@@ -490,10 +524,7 @@ fn controls_file(
     bin_dir: &Path,
     cwd: Option<&Path>,
 ) -> Option<PathBuf> {
-    let explicit = explicit
-        .map(str::trim)
-        .filter(|p| !p.is_empty())
-        .map(PathBuf::from);
+    let explicit = explicit.map(str::trim).filter(|p| !p.is_empty()).map(PathBuf::from);
     explicit
         .into_iter()
         .chain([
@@ -510,11 +541,7 @@ fn controls_file(
 /// (`configured`, `larp_core::Config`'s: `LARP_DATA_DIR`, else the user's
 /// folder) as `data`, and without the variable (`env_set`) the folder beside
 /// larp as well, which the launchers point the variable at.
-fn data_dirs(
-    configured: Option<PathBuf>,
-    env_set: bool,
-    root: &Path,
-) -> Vec<(&'static str, PathBuf)> {
+fn data_dirs(configured: Option<PathBuf>, env_set: bool, root: &Path) -> Vec<(&'static str, PathBuf)> {
     let beside = root.join("data");
     match configured {
         Some(dir) if env_set || dir == beside => vec![("data", dir)],
@@ -531,11 +558,10 @@ fn add_logs(entries: &mut Vec<(String, Vec<u8>)>, root: &Path, bin_dir: &Path) {
         if let Ok(rd) = fs::read_dir(&dir) {
             for ent in rd.flatten() {
                 let p = ent.path();
-                if p.is_file()
-                    && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("log"))
-                    && let Some(name) = p.file_name().map(|n| n.to_string_lossy().into_owned())
-                {
-                    add_text_file(entries, format!("{prefix}/{name}"), &p);
+                if p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("log")) {
+                    if let Some(name) = p.file_name().map(|n| n.to_string_lossy().into_owned()) {
+                        add_text_file(entries, format!("{prefix}/{name}"), &p);
+                    }
                 }
             }
         }
@@ -557,12 +583,7 @@ pub fn run() -> Result<()> {
         add_file("options.ini".to_owned(), &options);
     }
     let explicit = std::env::var("LARP_CONTROLS_INI").ok();
-    if let Some(controls) = controls_file(
-        explicit.as_deref(),
-        root,
-        bin_dir,
-        std::env::current_dir().ok().as_deref(),
-    ) {
+    if let Some(controls) = controls_file(explicit.as_deref(), root, bin_dir, std::env::current_dir().ok().as_deref()) {
         add_file("controls.ini".to_owned(), &controls);
     }
 
@@ -605,10 +626,8 @@ pub fn run() -> Result<()> {
     let kb = fs::metadata(&zip_path)
         .map_or(0, |m| m.len())
         .div_ceil(1024);
-    println!(
-        "Logs zipped ({kb} KB, Windows username stripped): {}",
-        zip_path.display()
-    );
+    println!("Logs zipped ({kb} KB): {}", zip_path.display());
+    println!("Review the ZIP before sharing. File names and other personal information may remain.");
     Ok(())
 }
 
@@ -843,10 +862,7 @@ mod encoding_tests {
         std::fs::remove_file(dest).unwrap();
         let central = 30 + name.len();
         for (flags, filename) in [(6, 30), (central + 8, central + 46)] {
-            assert_ne!(
-                u16::from_le_bytes([zip[flags], zip[flags + 1]]) & (1 << 11),
-                0
-            );
+            assert_ne!(u16::from_le_bytes([zip[flags], zip[flags + 1]]) & (1 << 11), 0);
             assert_eq!(&zip[filename..filename + name.len()], name.as_bytes());
         }
     }
@@ -876,9 +892,7 @@ mod encoding_tests {
     /// out before: `fs::read_to_string` refused it and nothing said so.
     #[test]
     fn a_utf16_play_log_is_included_and_redacted() {
-        let user = std::env::var("USERNAME").expect("USERNAME, which the redaction reads");
-        assert!(user.len() >= 2, "a USERNAME the redaction acts on");
-        let text = format!(r"INFO mods: C:\Users\{user}\Larp\bin\larp.exe")
+        let text = r"INFO mods: C:\Users\Example Name\Larp\bin\larp.exe".to_owned()
             + "\r\nERROR device removed\r\n";
         let mut bytes = vec![0xFF, 0xFE];
         bytes.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
@@ -951,42 +965,21 @@ mod place_tests {
         let cwd = root.join("cwd");
         std::fs::create_dir_all(&cwd).unwrap();
         std::fs::write(cwd.join("controls.ini"), "w").unwrap();
-        assert_eq!(
-            controls_file(None, &root, &bin, Some(&cwd)),
-            Some(cwd.join("controls.ini"))
-        );
+        assert_eq!(controls_file(None, &root, &bin, Some(&cwd)), Some(cwd.join("controls.ini")));
         std::fs::write(bin.join("controls.ini"), "a").unwrap();
-        assert_eq!(
-            controls_file(None, &root, &bin, None),
-            Some(bin.join("controls.ini"))
-        );
-        assert_eq!(
-            controls_file(None, &root, &bin, Some(&cwd)),
-            Some(bin.join("controls.ini"))
-        );
+        assert_eq!(controls_file(None, &root, &bin, None), Some(bin.join("controls.ini")));
+        assert_eq!(controls_file(None, &root, &bin, Some(&cwd)), Some(bin.join("controls.ini")));
         std::fs::write(title.join("controls.ini"), "b").unwrap();
-        assert_eq!(
-            controls_file(None, &root, &bin, None),
-            Some(title.join("controls.ini"))
-        );
+        assert_eq!(controls_file(None, &root, &bin, None), Some(title.join("controls.ini")));
         std::fs::write(root.join("controls.ini"), "c").unwrap();
-        assert_eq!(
-            controls_file(None, &root, &bin, None),
-            Some(root.join("controls.ini"))
-        );
+        assert_eq!(controls_file(None, &root, &bin, None), Some(root.join("controls.ini")));
         let elsewhere = root.join("mine.ini");
         std::fs::write(&elsewhere, "d").unwrap();
         let given = format!(" {} ", elsewhere.display());
-        assert_eq!(
-            controls_file(Some(&given), &root, &bin, None),
-            Some(elsewhere.clone())
-        );
+        assert_eq!(controls_file(Some(&given), &root, &bin, None), Some(elsewhere.clone()));
         // A path given that is not there: larp goes on to its own places.
         let missing = root.join("missing.ini").display().to_string();
-        assert_eq!(
-            controls_file(Some(&missing), &root, &bin, None),
-            Some(root.join("controls.ini"))
-        );
+        assert_eq!(controls_file(Some(&missing), &root, &bin, None), Some(root.join("controls.ini")));
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -999,24 +992,12 @@ mod place_tests {
         let user = PathBuf::from("U:/AppData/Local/larp/data");
         assert_eq!(
             data_dirs(Some(user.clone()), false, root),
-            vec![
-                ("data", user.clone()),
-                ("data-beside-larp", root.join("data"))
-            ]
+            vec![("data", user.clone()), ("data-beside-larp", root.join("data"))]
         );
         let set = PathBuf::from("D:/saves");
-        assert_eq!(
-            data_dirs(Some(set.clone()), true, root),
-            vec![("data", set)]
-        );
+        assert_eq!(data_dirs(Some(set.clone()), true, root), vec![("data", set)]);
         // The launchers point the variable beside larp: one folder, once.
-        assert_eq!(
-            data_dirs(Some(root.join("data")), false, root),
-            vec![("data", root.join("data"))]
-        );
-        assert_eq!(
-            data_dirs(None, false, root),
-            vec![("data", root.join("data"))]
-        );
+        assert_eq!(data_dirs(Some(root.join("data")), false, root), vec![("data", root.join("data"))]);
+        assert_eq!(data_dirs(None, false, root), vec![("data", root.join("data"))]);
     }
 }
