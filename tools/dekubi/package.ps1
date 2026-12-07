@@ -40,7 +40,7 @@ try {
     if (Test-Path $xess) {
         New-Item -ItemType Directory -Force (Join-Path $dir 'xess') | Out-Null
         Copy-Item $xess (Join-Path $dir 'xess')
-    } else { Write-Warning "xess\libxess_fg.dll not found at $xess: XeSS-FG will be missing from the package." }
+    } else { Write-Warning "xess\libxess_fg.dll not found at ${xess}: XeSS-FG will be missing from the package." }
 
     # A clean SunshineMenu-Larp: never the personal menu.log or online.cfg.
     $menu = Join-Path $proj 'SunshineMenu-Larp\SunshineMenu-Larp'
@@ -49,7 +49,7 @@ try {
         $into = Join-Path $dir 'SunshineMenu-Larp'
         Copy-Item $menu $into -Recurse
         Get-ChildItem $into -Recurse -File | Where-Object { $_.Name -in 'menu.log', 'online.cfg' } | Remove-Item -Force
-    } else { Write-Warning "SunshineMenu-Larp (storymenu.dll) not found under $proj: left out." }
+    } else { Write-Warning "SunshineMenu-Larp (storymenu.dll) not found under ${proj}: left out." }
 
     Set-Content (Join-Path $dir 'Play Multiplayer.cmd') -Encoding ascii -Value @'
 @echo off
@@ -86,7 +86,7 @@ xcopy /Y /I /Q "%~dp0nvidia-sdk\Streamline\bin\x64\*" "%~dp0streamline\" >nul
 echo.
 pause
 '@
-    } else { Write-Warning "get-nvidia-sdks.ps1 not found at $sdks: 'Get NVIDIA DLSS.cmd' left out." }
+    } else { Write-Warning "get-nvidia-sdks.ps1 not found at ${sdks}: 'Get NVIDIA DLSS.cmd' left out." }
 
     if (Test-Path $zip) { Remove-Item $zip -Force }
     Compress-Archive -Path $dir -DestinationPath $zip
