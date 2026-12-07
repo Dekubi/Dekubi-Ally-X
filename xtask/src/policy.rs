@@ -18,13 +18,15 @@ const MAX_ENCODED_RUN: usize = 512;
 
 const ALLOWED_EXTENSIONS: &[&str] = &[
     "rs", "toml", "md", "txt", "lock", "yml", "yaml", "json", "hlsl", "hlsli", "ps1", "cmd", "sh",
-    "py",
+    "py", "ico", "rc", "manifest", "cpp", "h",
 ];
 const ALLOWED_NAMES: &[&str] = &[
     ".gitignore",
     ".gitattributes",
     ".editorconfig",
     ".dekubi-root",
+    ".gitkeep",
+    ".claudeignore",
     "pre-commit",
     "LICENSE",
     "LICENSE-MIT",
@@ -33,6 +35,10 @@ const ALLOWED_NAMES: &[&str] = &[
 
 /// Paths explicitly exempted, with a reason. Keep this empty if at all possible.
 const EXCEPTIONS: &[(&str, &str)] = &[
+    (
+        "apps/dekubi-ally/dekubi.ico",
+        "the exe's icon (a standard ICO, 7 sizes 16-256 px) embedded by dekubi.rc; an icon is binary by nature (owner's decision, 2026-12-07)",
+    ),
     (
         "crates/ally-formats/src/bcpack-tables.bin",
         "the BCPack format's constant tables: nothing decodes without them and they cannot be derived (owner's decision, 2026-11-23; docs/asset-policy.md)",
