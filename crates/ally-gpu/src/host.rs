@@ -7808,6 +7808,9 @@ pub(crate) mod two_queues;
 mod uav_pool;
 pub(crate) mod upcheck;
 mod upq;
+// shortcut: no caller until heapfeed Stage 4 (`heapfeed::send`), then drop the allow.
+#[allow(dead_code)]
+pub(crate) mod copylane;
 #[cfg(feature = "diagnostics")]
 pub(crate) use stamps::{timeline_ready, timeline_restart, timeline_stamps};
 

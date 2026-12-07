@@ -254,6 +254,9 @@ mod tdr;
 mod texback;
 #[cfg(windows)]
 mod texheap;
+// shortcut: no caller until heapfeed Stage 2 lands, then drop the allow.
+#[allow(dead_code)]
+mod staging;
 #[cfg(windows)]
 mod texture;
 pub mod timeline;
