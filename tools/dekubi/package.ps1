@@ -35,6 +35,12 @@ try {
     Copy-Item (Join-Path $root 'WHATS_NEW.md') $dir
     foreach ($n in 'vcruntime140.dll', 'vcruntime140_1.dll') { Copy-Item (Join-Path $env:SystemRoot "System32\$n") $dir }
 
+    # Agility SDK 1.620.2 runtime (apps/larp/src/agility.rs expects D3D12\ beside the exe; redistributable).
+    $d3d = Join-Path $proj 'D3D12'
+    if (Test-Path (Join-Path $d3d 'D3D12Core.dll')) {
+        Copy-Item $d3d $dir -Recurse
+    } else { Write-Warning "D3D12\D3D12Core.dll not found at ${d3d}: Windows' own D3D12 runtime will be used." }
+
     # Intel XeSS frame generation (not in the repository).
     $xess = Join-Path $proj 'xess\libxess_fg.dll'
     if (Test-Path $xess) {
