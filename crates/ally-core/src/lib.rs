@@ -1,19 +1,15 @@
-//! Shared types and helpers for Dekubi-Ally-X.
+//! Shared plumbing for every VIctory crate and tool.
+//!
+//! * [`config`]: where the user's files live (never inside the repository).
+//! * [`policy`]: the runtime half of rule #1, refusing to write
+//!   game-derived data into the source tree.
+//! * [`logging`]: one tracing setup for all binaries.
+//! * [`pad`]: the keys of the keyboard's stand-in gamepad.
 
-/// Version of the Dekubi-Ally-X workspace.
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub mod config;
+pub mod logging;
+pub mod pad;
+pub mod policy;
 
-#[cfg(test)]
-mod tests {
-    use super::VERSION;
-
-    #[test]
-    fn version_is_not_n_dot_zero() {
-        // The updater rejects `N.0` and `N.0.0`.
-        let parts: Vec<&str> = VERSION.split('.').collect();
-        assert!(
-            !(parts.len() >= 2 && parts[1..].iter().all(|p| *p == "0")),
-            "{VERSION}"
-        );
-    }
-}
+pub use config::Config;
+pub use policy::{PolicyError, ensure_outside_repo};
