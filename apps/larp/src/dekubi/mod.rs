@@ -75,4 +75,64 @@ mod tests {
         assert!(parts[2] != "0" || parts[1] != "0", "never N.0.0: {v}");
         assert!(parts[1] != "0" || parts[2] == "0", "never N.0: {v}");
     }
+
+    #[test]
+    fn packaging_scripts_parse_cleanly() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("tools")
+            .join("dekubi");
+        let scripts: Vec<_> = std::fs::read_dir(&dir)
+            .expect("tools/dekubi directory must exist")
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("ps1")))
+            .collect();
+        assert!(
+            !scripts.is_empty(),
+            "expected at least one .ps1 script in {}",
+            dir.display()
+        );
+
+        for script in &scripts {
+            let bytes = std::fs::read(script)
+                .unwrap_or_else(|e| panic!("failed to read {}: {e}", script.display()));
+            for (idx, &b) in bytes.iter().enumerate() {
+                if b == b'\r' {
+                    assert_eq!(
+                        bytes.get(idx + 1).copied(),
+                        Some(b'\n'),
+                        "{} has a stray bare CR at byte {idx}",
+                        script.display()
+                    );
+                } else if b < 0x20 && b != b'\t' && b != b'\n' {
+                    panic!(
+                        "{} has a stray control byte 0x{b:02x} at byte {idx}",
+                        script.display()
+                    );
+                }
+            }
+
+            #[cfg(windows)]
+            {
+                let out = std::process::Command::new("powershell.exe")
+                    .args([
+                        "-NoProfile",
+                        "-NonInteractive",
+                        "-Command",
+                        "$e=$null;$t=$null;[System.Management.Automation.Language.Parser]::ParseFile($env:DEKUBI_PS1_CHECK,[ref]$t,[ref]$e)|Out-Null;if($e.Count -gt 0){$e|ForEach-Object{$_.Message+' @ '+$_.Extent.Text};exit 1}",
+                    ])
+                    .env("DEKUBI_PS1_CHECK", script)
+                    .output()
+                    .unwrap_or_else(|e| panic!("failed to run powershell.exe: {e}"));
+                assert!(
+                    out.status.success(),
+                    "PowerShell parse errors in {}:\n{}{}",
+                    script.display(),
+                    String::from_utf8_lossy(&out.stdout),
+                    String::from_utf8_lossy(&out.stderr)
+                );
+            }
+        }
+    }
 }
