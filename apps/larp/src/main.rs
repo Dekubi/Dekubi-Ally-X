@@ -7,6 +7,7 @@ mod advisor;
 mod agility;
 mod census;
 mod copyback;
+mod dekubi;
 mod heap_events;
 mod hooks;
 mod host_name;
@@ -38,8 +39,9 @@ struct Cli {
     /// Display language (e.g. en, de, fr, es, pl, pt-BR, ru, tr, zh-CN, zh-TW, auto).
     #[arg(long, global = true, value_name = "TAG")]
     lang: Option<String>,
+    /// Without a command (a double click) the launcher window opens on Windows.
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
 }
 
 #[derive(Subcommand)]
@@ -140,6 +142,9 @@ enum Command {
     /// Bundle the latest logs and settings into a `.zip` with the Windows
     /// username stripped out for safe bug reports.
     ZipLogs,
+    /// Open the Dekubi X launcher window (what a double click shows).
+    #[cfg(windows)]
+    Launcher,
     /// Inspect or set NVIDIA's shader heap (driver setting `0x001ABC0F`) to
     /// 1024 or 2048 MiB to prevent `0x887A0005` Device Lost crashes.
     #[cfg(windows)]
@@ -184,13 +189,24 @@ fn parse_budget_mb(value: &str) -> Result<u64, String> {
 }
 
 fn main() -> Result<()> {
+    // Before any thread: Dekubi X keeps its data (saves) where it always has.
+    dekubi::apply_data_dir_default();
     agility::choose();
     larp_core::logging::init();
     larp_tracy::thread_name("larp-main");
     larp_tracy::wait_for_profiler();
     let cli = Cli::parse();
     larp_core::i18n::initialize(cli.lang.as_deref());
-    match cli.command {
+    let Some(command) = cli.command else {
+        #[cfg(windows)]
+        return dekubi::launcher::run();
+        #[cfg(not(windows))]
+        {
+            <Cli as clap::CommandFactory>::command().print_help()?;
+            return Ok(());
+        }
+    };
+    match command {
         Command::Inspect {
             file,
             imports,
@@ -244,6 +260,10 @@ fn main() -> Result<()> {
             // `DllMain`, so `LARP_HOST_NAME` (see `host_name::apply`) has to
             // be in place by then, or a patch gated on that name stays off.
             let host = execute.then(host_name::apply);
+            // After the host name is in place: SCSKiller loads `nvapi64.dll`.
+            if execute {
+                dekubi::on_execute();
+            }
             // The start options chosen in the settings menu, where the
             // environment and the command line leave them.
             let (stream_budget, card_budget) = run::menu_choices(&exe, stream_budget, card_budget);
@@ -264,6 +284,8 @@ fn main() -> Result<()> {
         }
         Command::Config => show_config(),
         Command::ZipLogs => ziplogs::run(),
+        #[cfg(windows)]
+        Command::Launcher => dekubi::launcher::run(),
         #[cfg(windows)]
         Command::NvProfile { mb, remove, exes } => {
             let own = std::env::current_exe()
