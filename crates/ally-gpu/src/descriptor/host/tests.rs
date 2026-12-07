@@ -359,15 +359,17 @@ fn a_short_filling_is_looked_at_again_a_few_times() {
 /// wind field), and is 2D when the title names none.
 #[test]
 fn null_uavs_keep_the_titles_dimension() {
-    let d = null_uav_desc(Some(8));
+    let d = null_uav_desc(Some(8), None);
     assert_eq!(d.ViewDimension, D3D12_UAV_DIMENSION_TEXTURE3D);
+    assert_eq!(d.Format, DXGI_FORMAT_R32_UINT);
     // SAFETY: the member the dimension names.
     assert_eq!(unsafe { d.Anonymous.Texture3D.WSize }, u32::MAX);
-    let d = null_uav_desc(Some(5));
+    let d = null_uav_desc(Some(5), Some(10)); // R16G16B16A16_FLOAT -> R32_FLOAT
     assert_eq!(d.ViewDimension, D3D12_UAV_DIMENSION_TEXTURE2DARRAY);
+    assert_eq!(d.Format, DXGI_FORMAT_R32_FLOAT);
     // SAFETY: the member the dimension names.
     assert_eq!(unsafe { d.Anonymous.Texture2DArray.ArraySize }, 1);
-    let dimension = |d| null_uav_desc(d).ViewDimension;
+    let dimension = |d| null_uav_desc(d, None).ViewDimension;
     assert_eq!(dimension(Some(2)), D3D12_UAV_DIMENSION_TEXTURE1D);
     assert_eq!(dimension(Some(4)), D3D12_UAV_DIMENSION_TEXTURE2D);
     assert_eq!(dimension(None), D3D12_UAV_DIMENSION_TEXTURE2D);
