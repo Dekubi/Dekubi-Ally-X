@@ -71,14 +71,14 @@ fn mfg_candidates() -> Vec<PathBuf> {
     }
     let mut dirs = Vec::new();
     let mut bin_winmm = None;
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(bin_dir) = exe.parent() {
-            dirs.push(bin_dir.join("mfg"));
-            if let Some(root) = bin_dir.parent() {
-                dirs.push(root.join("mfg"));
-            }
-            bin_winmm = Some(bin_dir.join("winmm.dll"));
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(bin_dir) = exe.parent()
+    {
+        dirs.push(bin_dir.join("mfg"));
+        if let Some(root) = bin_dir.parent() {
+            dirs.push(root.join("mfg"));
         }
+        bin_winmm = Some(bin_dir.join("winmm.dll"));
     }
     if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
         dirs.push(local.join("larp").join("mfg"));
@@ -319,13 +319,13 @@ pub fn load_mods() {
         return;
     }
     let mut dirs = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(bin_dir) = exe.parent() {
-            if let Some(root) = bin_dir.parent() {
-                dirs.push(root.join("mods"));
-            }
-            dirs.push(bin_dir.join("mods"));
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(bin_dir) = exe.parent()
+    {
+        if let Some(root) = bin_dir.parent() {
+            dirs.push(root.join("mods"));
         }
+        dirs.push(bin_dir.join("mods"));
     }
     if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
         dirs.push(local.join("larp").join("mods"));
@@ -353,10 +353,9 @@ pub fn load_mods() {
             if let Some(file_name) = path
                 .file_name()
                 .map(|n| n.to_string_lossy().to_ascii_lowercase())
+                && seen_names.insert(file_name)
             {
-                if seen_names.insert(file_name) {
-                    dlls.push(path);
-                }
+                dlls.push(path);
             }
         }
     }

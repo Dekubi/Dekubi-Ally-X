@@ -18,11 +18,11 @@ pub fn check() {
         .ok()
         .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
         .unwrap_or_else(|| "larp.exe".to_owned());
-    if let Some(heap_mb) = crate::nvprofile::query_heap_mb(&own) {
-        if heap_mb.is_none_or(|mb| mb < 1024) {
-            eprintln!("{}", larp_core::i18n::text("advisor.nv_heap_warn"));
-            eprintln!("{}", larp_core::i18n::text("advisor.nv_heap_fix"));
-        }
+    if let Some(heap_mb) = crate::nvprofile::query_heap_mb(&own)
+        && heap_mb.is_none_or(|mb| mb < 1024)
+    {
+        eprintln!("{}", larp_core::i18n::text("advisor.nv_heap_warn"));
+        eprintln!("{}", larp_core::i18n::text("advisor.nv_heap_fix"));
     }
 
     // 2. SMBIOS Type 17 RAM speed vs rated speed check (XMP/EXPO off detection)

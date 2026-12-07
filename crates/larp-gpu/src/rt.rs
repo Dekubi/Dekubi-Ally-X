@@ -775,7 +775,6 @@ fn count(hash: &str, what: usize) {
         .and_then(larp_shader::emit::sites::program)
     {
         P[k][what].fetch_add(1, Ordering::Relaxed);
-        return;
     }
     #[cfg(feature = "diagnostics")]
     if what < 3 {

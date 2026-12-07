@@ -550,10 +550,10 @@ fn parse_vk(name: &str) -> Option<u8> {
             return Some(b);
         }
     }
-    if let Some(hex) = s.strip_prefix("0X") {
-        if let Ok(v) = u8::from_str_radix(hex, 16) {
-            return Some(v);
-        }
+    if let Some(hex) = s.strip_prefix("0X")
+        && let Ok(v) = u8::from_str_radix(hex, 16)
+    {
+        return Some(v);
     }
     match s.as_str() {
         "MOUSE1" | "LMB" | "LEFTMOUSE" => Some(0x01),
@@ -775,17 +775,17 @@ fn default_controls_save_path() -> PathBuf {
             return PathBuf::from(trimmed);
         }
     }
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(bin) = exe.parent() {
-            if bin
-                .file_name()
-                .is_some_and(|n| n.eq_ignore_ascii_case("bin"))
-                && let Some(root) = bin.parent()
-            {
-                return root.join("controls.ini");
-            }
-            return bin.join("controls.ini");
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(bin) = exe.parent()
+    {
+        if bin
+            .file_name()
+            .is_some_and(|n| n.eq_ignore_ascii_case("bin"))
+            && let Some(root) = bin.parent()
+        {
+            return root.join("controls.ini");
         }
+        return bin.join("controls.ini");
     }
     PathBuf::from("controls.ini")
 }
@@ -1062,11 +1062,9 @@ fn store() -> &'static Mutex<LiveStore> {
             .get("sensitivity")
             .or_else(|| custom.get("mouse_sensitivity"))
             .and_then(|s| s.parse::<f32>().ok())
-        {
-            if v.is_finite() && v >= 0.01 {
+            && v.is_finite() && v >= 0.01 {
                 sens = v;
             }
-        }
         if let Some(v) = custom.get("invert_y") {
             invert_y = v == "1" || v.eq_ignore_ascii_case("true") || v.eq_ignore_ascii_case("on");
         }
@@ -2427,7 +2425,7 @@ pub fn handle_window_message(
             };
             if got != u32::MAX {
                 let raw = unsafe { raw.assume_init() };
-                if raw.header.dwType == RIM_TYPEMOUSE as u32 {
+                if raw.header.dwType == RIM_TYPEMOUSE {
                     let m = unsafe { raw.data.mouse };
                     if (m.usFlags & 1) == 0 {
                         // Relative motion
@@ -2884,9 +2882,7 @@ pub(super) fn mnk_pad(keys: &[KeyState]) -> PadState {
     // is not itself bound to a mouse button, so rebinding a trigger frees
     // the mouse button it used to own.
     let bound_trigger = |vk: u8, hard_bit: u32| -> f32 {
-        if bound_vk_held(keys, mb, vk) {
-            1.0
-        } else if !is_mouse_vk(vk) && mb & hard_bit != 0 {
+        if bound_vk_held(keys, mb, vk) || (!is_mouse_vk(vk) && mb & hard_bit != 0) {
             1.0
         } else {
             0.0

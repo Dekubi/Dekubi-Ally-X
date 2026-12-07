@@ -57,6 +57,18 @@ manual_clamp = "allow"
 implicit_saturating_sub = "allow"
 min_max = "allow"
 undocumented_unsafe_blocks = "allow"
+# Structural lints larpcity/larp main already trips on the pinned 1.98.1
+# toolchain (its CI runs no clippy); allowed, as above, rather than reshaping
+# upstream APIs. Mechanical ones were fixed instead (Dekubi-Larp baseline).
+too_many_arguments = "allow"
+not_unsafe_ptr_arg_deref = "allow"
+items_after_test_module = "allow"
+result_large_err = "allow"
+redundant_allocation = "allow"
+vec_box = "allow"
+enum_variant_names = "allow"
+missing_transmute_annotations = "allow"
+map_entry = "allow"
 
 [profile.dev.package."*"]
 # Dependencies (hashing, parsing) are hot paths when chewing through

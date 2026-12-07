@@ -10,12 +10,12 @@ use anyhow::{Context, Result};
 
 fn sanitize_text(input: &str) -> String {
     let mut out = input.to_owned();
-    if let Ok(user) = std::env::var("USERNAME") {
-        if user.len() >= 2 {
-            out = out.replace(&format!("C:\\Users\\{user}"), "C:\\Users\\<user>");
-            out = out.replace(&format!("c:\\users\\{user}"), "c:\\users\\<user>");
-            out = out.replace(&format!("C:/Users/{user}"), "C:/Users/<user>");
-        }
+    if let Ok(user) = std::env::var("USERNAME")
+        && user.len() >= 2
+    {
+        out = out.replace(&format!("C:\\Users\\{user}"), "C:\\Users\\<user>");
+        out = out.replace(&format!("c:\\users\\{user}"), "c:\\users\\<user>");
+        out = out.replace(&format!("C:/Users/{user}"), "C:/Users/<user>");
     }
     out
 }
@@ -235,10 +235,11 @@ fn add_logs(entries: &mut Vec<(String, Vec<u8>)>, root: &Path, bin_dir: &Path) {
         if let Ok(rd) = fs::read_dir(&dir) {
             for ent in rd.flatten() {
                 let p = ent.path();
-                if p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("log")) {
-                    if let Some(name) = p.file_name().map(|n| n.to_string_lossy().into_owned()) {
-                        add_text_file(entries, format!("{prefix}/{name}"), &p);
-                    }
+                if p.is_file()
+                    && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("log"))
+                    && let Some(name) = p.file_name().map(|n| n.to_string_lossy().into_owned())
+                {
+                    add_text_file(entries, format!("{prefix}/{name}"), &p);
                 }
             }
         }

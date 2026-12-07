@@ -662,7 +662,11 @@ pub(crate) fn locked(rb: &Readback, read: bool) {
 pub(crate) fn closing(rb: &Readback) {
     add(CLOSES, 1);
     let seq = rb.seq.load(Relaxed);
-    let now = if seq % 2 == 0 { title_hash(rb) } else { None };
+    let now = if seq.is_multiple_of(2) {
+        title_hash(rb)
+    } else {
+        None
+    };
     let Some(now) = now.filter(|_| rb.seq.load(Relaxed) == seq) else {
         add(CLOSE_NOT_JUDGED, 1);
         return;

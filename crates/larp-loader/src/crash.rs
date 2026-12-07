@@ -626,33 +626,33 @@ unsafe fn report(what: &str, info: *const EXCEPTION_POINTERS, to_file: bool) {
     // read from the thread's static block (the texture-request job's lists
     // at +0x188 to +0x1C8): the words
     // there say how wide the write that spoiled it was.
-    if code as u32 == 0x8000_0003 {
-        if let Some(index) = crate::tls::title_tls_index() {
-            let array: usize;
-            // SAFETY: the thread's TLS array pointer, a plain load.
-            unsafe {
-                std::arch::asm!("mov {}, gs:[0x58]", out(reg) array, options(nostack, readonly, preserves_flags))
-            };
-            // SAFETY: the array has the title's slot; its block, if the
-            // thread has one, is larger than the words read.
-            let block = if array == 0 {
-                0
-            } else {
-                unsafe { ((array + index as usize * 8) as *const usize).read() }
-            };
-            if block != 0 {
-                // SAFETY: as above.
-                let words: Vec<String> = (0x180..0x1D0)
-                    .step_by(8)
-                    .map(|at| format!("{:#x}", unsafe { ((block + at) as *const u64).read() }))
-                    .collect();
-                line(format!(
-                    "  the title's thread-local block at {block:#x}, +0x180 to +0x1c8: {}",
-                    words.join(" ")
-                ));
-                #[cfg(feature = "diagnostics")]
-                line(crate::tls_watch::at_assertion(block));
-            }
+    if code as u32 == 0x8000_0003
+        && let Some(index) = crate::tls::title_tls_index()
+    {
+        let array: usize;
+        // SAFETY: the thread's TLS array pointer, a plain load.
+        unsafe {
+            std::arch::asm!("mov {}, gs:[0x58]", out(reg) array, options(nostack, readonly, preserves_flags))
+        };
+        // SAFETY: the array has the title's slot; its block, if the
+        // thread has one, is larger than the words read.
+        let block = if array == 0 {
+            0
+        } else {
+            unsafe { ((array + index as usize * 8) as *const usize).read() }
+        };
+        if block != 0 {
+            // SAFETY: as above.
+            let words: Vec<String> = (0x180..0x1D0)
+                .step_by(8)
+                .map(|at| format!("{:#x}", unsafe { ((block + at) as *const u64).read() }))
+                .collect();
+            line(format!(
+                "  the title's thread-local block at {block:#x}, +0x180 to +0x1c8: {}",
+                words.join(" ")
+            ));
+            #[cfg(feature = "diagnostics")]
+            line(crate::tls_watch::at_assertion(block));
         }
     }
     if to_file {

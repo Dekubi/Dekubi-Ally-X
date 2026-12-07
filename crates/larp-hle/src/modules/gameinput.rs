@@ -1975,7 +1975,7 @@ mod host {
 
         #[test]
         fn key_states_preserve_order_and_virtual_keys() {
-            let keys = key_states([b'A', b'B', b'Z'].into_iter());
+            let keys = key_states(b"ABZ".iter().copied());
 
             assert_eq!(
                 keys.iter().map(|key| key.virtual_key).collect::<Vec<_>>(),

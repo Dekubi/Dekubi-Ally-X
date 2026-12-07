@@ -3084,10 +3084,10 @@ impl Shadow {
         }
         // Final ranges there (`crate::finals`): taken once per generation,
         // never asked about; the rest as below.
-        if crate::finals::touches(from, to) {
-            if let Some(bytes) = self.update_final(&outside(from, to, busy.clone())) {
-                return bytes;
-            }
+        if crate::finals::touches(from, to)
+            && let Some(bytes) = self.update_final(&outside(from, to, busy.clone()))
+        {
+            return bytes;
         }
         if !busy.is_empty() {
             // Around ranges shaders are writing: the gaps, each as below
@@ -5494,7 +5494,7 @@ mod tests {
         }
 
         // Single-byte diff at every offset 0..72 and unaligned sub-slice offsets 0..32.
-        let base = vec![0x11u8; 104];
+        let base = [0x11u8; 104];
         for start in 0..32 {
             let a = &base[start..start + 72];
             for pos in 0..72 {
@@ -5608,8 +5608,8 @@ mod window_reach_tests {
     #[test]
     fn a_view_beside_a_taken_buffer_does_not_reach_it() {
         const BASE: u64 = 0x7e00_0000_0000;
-        let (window, window_end) = (BASE + 0x15cc0_0000, BASE + 0x15cc0_0000 + 0x40_0000);
-        let taken = BASE + 0x15cc2_b980;
+        let (window, window_end) = (BASE + 0x1_5cc0_0000, BASE + 0x1_5cc0_0000 + 0x40_0000);
+        let taken = BASE + 0x1_5cc2_b980;
         assert!(take(taken as usize, 0x158));
         // The window as a whole meets the taken buffer.
         assert!(touches_taken(
@@ -5617,7 +5617,7 @@ mod window_reach_tests {
             (window_end - window) as usize
         ));
         // The view does not: it reads 0x15cc2d5d0+2048.
-        let view = BASE + 0x15cc2_d5d0;
+        let view = BASE + 0x1_5cc2_d5d0;
         assert!(!reaches_taken(view, view + 2048, window_end, false));
         // A view over the taken buffer's end does.
         assert!(reaches_taken(
@@ -5660,7 +5660,10 @@ mod grid_start_tests {
     /// buffer from `from`, and inside the copy.
     fn on_grid(offset: u64, element: u64, from: u64) -> bool {
         let at = LEAD + offset;
-        from != LEAD && from % LINE == 0 && from <= at && (at - from) % element == 0
+        from != LEAD
+            && from.is_multiple_of(LINE)
+            && from <= at
+            && (at - from).is_multiple_of(element)
     }
 
     /// The two views two play runs left null: 12-byte elements in the

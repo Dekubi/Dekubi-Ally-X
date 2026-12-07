@@ -1206,9 +1206,7 @@ impl HostHeap {
         // of its card buffer, from the heap's title buffer's start. Its
         // callers ask only for bytes of a fed copy, so the card buffer is
         // made; none if it is not (a later ask makes the view).
-        let Some((buffer, from, len)) = crate::heapfeed::card_buffer() else {
-            return None;
-        };
+        let (buffer, from, len) = crate::heapfeed::card_buffer()?;
         *tried = true;
         let len = len.min(larp_shader::emit::CONSTANTS_REACH);
         self.raw_at(self.dynamic_base, &buffer, 0, len);
@@ -3165,9 +3163,7 @@ pub(super) fn fed_bytes(resource: &[u32; 14], desc: &[u32; 16]) -> Result<(u64, 
     let base = u64::from(desc[10]) | u64::from(desc[11]) << 32;
     let width = u64::from(resource[4]) | u64::from(resource[5]) << 32;
     let element = element_size(&desc_host);
-    let read = base
-        .checked_add(b.FirstElement.saturating_mul(element))
-        .unwrap_or(u64::MAX);
+    let read = base.saturating_add(b.FirstElement.saturating_mul(element));
     let bytes = u64::from(b.NumElements) * element;
     match u32::try_from(bytes) {
         Ok(len)
@@ -3247,7 +3243,7 @@ fn buffer_srv_on(
     let mut on_grid: Option<(ID3D12Resource, u64)> = None;
     if window.is_none() {
         let mut start = offset;
-        if element == 0 || offset % element != 0 {
+        if element == 0 || !offset.is_multiple_of(element) {
             let grid = (element > 0)
                 .then(|| shadow.on_element(address, element))
                 .flatten();
