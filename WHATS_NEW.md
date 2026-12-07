@@ -15,6 +15,7 @@ Dekubi X moves onto the larp codebase (`larp-*` crates, based on larp/larpcity).
   GitHub; it never downloads or installs anything. Off with `DEKUBI_UPDATE_CHECK=0`.
 - **SCSKiller** runs automatically before the title starts (`DEKUBI_SCS_AUTO=0` skips it).
 - **Icon and name.** `Dekubi X.exe` carries the Dekubi X icon (also on the launcher window); the launcher, the game window caption and `--help` / `--version` say "Dekubi X" when run under that name (`Larp.exe` / `larp.exe` keep `larp`).
+- **Less CPU time (AMD and Intel alike).** From upstream larp (2026-12-07): mimalloc as the allocator, warmer pipeline catalog with cached root signatures, a faster present path, deduplicated state calls, and no empty command-list submits.
 - **Launcher.** New "Dynamic FPS" checkbox and "HDR / RenoDX" choice (Off, RenoDX SDR, RenoDX HDR, Native HDR10).
 - Portable package: `tools\dekubi\package.ps1`.
 
