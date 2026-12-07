@@ -31,12 +31,17 @@ macro_rules! assert_layout {
 pub mod firstperson;
 mod host;
 pub mod mapmouse;
+pub mod mod_menu;
 pub mod modules;
 pub mod mousehook;
 pub mod rainrange;
 mod registry;
 pub mod runtime;
 pub mod settings;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod title_cheats;
+#[cfg(all(windows, target_arch = "x86_64"))]
+pub mod title_hooks;
 pub mod vehicle;
 
 pub use host::HostPolicy;

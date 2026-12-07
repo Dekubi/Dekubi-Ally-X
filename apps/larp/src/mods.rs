@@ -333,6 +333,19 @@ pub fn load_mods() {
 
     let mut seen_names: HashSet<String> = HashSet::new();
     let mut dlls: Vec<PathBuf> = Vec::new();
+    // `DEKUBI_MOD_DLL=<path>`: one more mod, first (it also turns the Dekubi task-queue
+    // hook off, `larp_loader::queue_hook`, so the mod sees the title's retail bytes).
+    if let Some(explicit) = std::env::var_os("DEKUBI_MOD_DLL")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+    {
+        seen_names.extend(
+            explicit
+                .file_name()
+                .map(|n| n.to_string_lossy().to_ascii_lowercase()),
+        );
+        dlls.push(explicit);
+    }
 
     for dir in dirs {
         let Ok(entries) = std::fs::read_dir(&dir) else {

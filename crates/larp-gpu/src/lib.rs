@@ -27,6 +27,7 @@ mod byteviews;
 pub mod capture;
 pub mod cardmem;
 pub mod cardzones;
+pub mod cheats_feed;
 pub mod console;
 #[cfg(feature = "diagnostics")]
 mod constcheck;

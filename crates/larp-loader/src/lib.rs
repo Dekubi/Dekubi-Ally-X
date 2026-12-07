@@ -23,15 +23,18 @@
 
 mod after;
 pub mod callhook;
+pub mod camera_hook;
 mod console_insn;
 mod crash;
 mod detour;
 mod hooks;
 pub mod prepare;
 pub mod ps5_rumble;
+pub mod queue_hook;
 mod relocate;
 mod replay;
 pub mod resolve;
+pub mod settings_hook;
 mod stacks;
 mod threads;
 mod thunks;
@@ -56,7 +59,7 @@ pub use resolve::{ImportResolver, Provenance, Resolution};
 pub use stacks::{dump_stacks, dump_stacks_on_schedule};
 pub use threads::disable_thread_calls;
 pub use thunks::UnimplementedPolicy;
-pub use tls::title_tls_index;
+pub use tls::{redirect_code, same_code, title_tls_index};
 #[cfg(feature = "diagnostics")]
 pub use tls_watch::{TlsWatchCounts, tls_watch_counts};
 pub use windows::{

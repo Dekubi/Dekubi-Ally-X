@@ -2371,7 +2371,11 @@ pub fn handle_window_message(
                     MENU_CAPTURE.store(MENU_CAP_F10_PENDING, Ordering::Relaxed);
                 }
             } else if !is_repeat && !menu_open && !REBIND_CAPTURING.load(Ordering::Relaxed) {
-                if wparam == 0x74
+                // F5 opens the Mod Menu page (`crate::mod_menu`) while the cheats are on:
+                // the force on-foot toggle is Shift+F5 then.
+                if wparam == 0x74 /* VK_F5 */ && crate::mod_menu::available() && !shift_down() {
+                    return false;
+                } else if wparam == 0x74
                 /* VK_F5 */
                 {
                     let next = !FORCE_ON_FOOT_MODE.fetch_xor(true, Ordering::SeqCst);
@@ -3019,6 +3023,12 @@ pub(super) fn mnk_pad(keys: &[KeyState]) -> PadState {
         right_x: rx,
         right_y: ry,
     }
+}
+
+/// Whether Shift is held (`GetKeyState`: the state as of the message being handled).
+fn shift_down() -> bool {
+    // SAFETY: a plain query of the keyboard state.
+    unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyState(0x10) < 0 }
 }
 
 #[cfg(test)]
