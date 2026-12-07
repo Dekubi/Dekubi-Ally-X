@@ -21,6 +21,8 @@ pub const K_SKIP_LOGOS: &str = "DEKUBI_SKIP_LOGOS";
 pub const K_BORDERLESS: &str = "DEKUBI_LAUNCHER_BORDERLESS";
 pub const K_MOD_DLL: &str = "DEKUBI_MOD_DLL";
 pub const K_GAME: &str = "DEKUBI_LAUNCHER_GAME";
+pub const K_HDR: &str = "DEKUBI_MENU_HDR";
+pub const K_DYNFPS: &str = "DEKUBI_LAUNCHER_DYNFPS";
 
 /// (saved value, shown text) of each combo box.
 pub const CONSOLES: [(&str, &str); 2] = [("series-x", "Series X"), ("series-s", "Series S")];
@@ -51,17 +53,32 @@ pub const FG_TYPES: [(&str, &str); 7] = [
     ("lsfg", "LSFG (Any GPU)"),
 ];
 
-pub const TABLES: [&[(&str, &str)]; 5] =
-    [&CONSOLES, &RESOLUTIONS, &UPSCALING, &FRAMEGEN, &FG_TYPES];
-pub const LABELS: [&str; 5] = [
+/// HDR / RenoDX: what the title is given for its colour (see `launch_env`).
+pub const HDR: [(&str, &str); 4] = [
+    ("off", "Off"),
+    ("renodx-sdr", "RenoDX SDR"),
+    ("renodx-hdr", "RenoDX HDR"),
+    ("hdr10", "Native HDR10"),
+];
+
+pub const TABLES: [&[(&str, &str)]; 6] = [
+    &CONSOLES,
+    &RESOLUTIONS,
+    &UPSCALING,
+    &FRAMEGEN,
+    &FG_TYPES,
+    &HDR,
+];
+pub const LABELS: [&str; 6] = [
     "Console",
     "Resolution",
     "Upscaling",
     "Frame generation",
     "Frame gen type",
+    "HDR / RenoDX",
 ];
 /// Where each combo starts when nothing is saved (an index into its table).
-pub const DEFAULTS: [usize; 5] = [0, 0, 2, 0, 0];
+pub const DEFAULTS: [usize; 6] = [0, 0, 2, 0, 0, 0];
 
 /// The console combo's default (an index into `CONSOLES`) by the card's dedicated memory in MB:
 /// Series S on 8 GB cards and smaller, whose memory the Series X profile overruns; else Series X.
@@ -98,12 +115,13 @@ fn vram_mb() -> Option<u64> {
 /// What the window shows: an index into each of `TABLES`, and the five check boxes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Choice {
-    pub combos: [usize; 5],
+    pub combos: [usize; 6],
     pub precompile: bool,
     pub mods: bool,
     pub skip_intro: bool,
     pub skip_logos: bool,
     pub borderless: bool,
+    pub dynamic_fps: bool,
 }
 
 /// The value of `key`: the last line that names it, trimmed.
@@ -152,7 +170,7 @@ pub fn merge(text: &str, updates: &[(&str, String)]) -> String {
 /// The window's choices from the saved file (the defaults where a key is missing or has a
 /// value the window does not offer).
 pub fn load(text: &str) -> Choice {
-    let keys = [K_CONSOLE, K_RES, K_UPSCALE, K_FRAMEGEN, K_FG_TYPE];
+    let keys = [K_CONSOLE, K_RES, K_UPSCALE, K_FRAMEGEN, K_FG_TYPE, K_HDR];
     let mut combos = DEFAULTS;
     combos[0] = default_console(vram_mb());
     for (i, key) in keys.iter().enumerate() {
@@ -172,6 +190,7 @@ pub fn load(text: &str) -> Choice {
         skip_intro: on(K_SKIP_INTRO, false),
         skip_logos: on(K_SKIP_LOGOS, false),
         borderless: on(K_BORDERLESS, true),
+        dynamic_fps: on(K_DYNFPS, false),
     }
 }
 
@@ -185,11 +204,13 @@ pub fn updates(c: &Choice) -> Vec<(&'static str, String)> {
         (K_UPSCALE, value(2)),
         (K_FRAMEGEN, value(3)),
         (K_FG_TYPE, value(4)),
+        (K_HDR, value(5)),
         (K_PRECOMPILE, flag(c.precompile)),
         (K_MODS, flag(c.mods)),
         (K_SKIP_INTRO, flag(c.skip_intro)),
         (K_SKIP_LOGOS, flag(c.skip_logos)),
         (K_BORDERLESS, flag(c.borderless)),
+        (K_DYNFPS, flag(c.dynamic_fps)),
     ]
 }
 
@@ -233,6 +254,17 @@ pub fn launch_env(text: &str, preload: bool) -> Vec<(&'static str, Option<String
     env.push(("LARP_UPSCALER", upscaler));
     env.push(("LARP_UPSCALER_SCALE", scale));
     env.extend(frame_gen_env(value(4), value(3).parse().unwrap_or(0)));
+    // Dynamic FPS and HDR / RenoDX: read by their own stages; Off sets nothing.
+    env.push(("DEKUBI_DYNAMIC_FPS", flag(c.dynamic_fps)));
+    match value(5) {
+        "renodx-sdr" => env.push(("DEKUBI_RENODX", some("sdr"))),
+        "renodx-hdr" => {
+            env.push(("DEKUBI_RENODX", some("hdr")));
+            env.push(("LARP_HDR", some("1")));
+        }
+        "hdr10" => env.push(("LARP_HDR", some("1"))),
+        _ => {}
+    }
     // The mod DLL the launcher picked (the F10/F5 menu of a later stage loads it).
     if let Some(dll) = read_value(text, K_MOD_DLL).filter(|v| !v.is_empty()) {
         env.push((K_MOD_DLL, Some(dll)));
@@ -432,6 +464,35 @@ mod tests {
     }
 
     #[test]
+    fn hdr_and_dynamic_fps_map_to_the_environment() {
+        let env = |text: &str| launch_env(text, false);
+        let e = env("");
+        assert_eq!(get(&e, "DEKUBI_DYNAMIC_FPS"), None);
+        assert!(
+            e.iter()
+                .all(|(k, _)| *k != "LARP_HDR" && *k != "DEKUBI_RENODX")
+        );
+        let e = env("DEKUBI_LAUNCHER_DYNFPS=1
+DEKUBI_MENU_HDR=renodx-sdr
+");
+        assert_eq!(get(&e, "DEKUBI_DYNAMIC_FPS").as_deref(), Some("1"));
+        assert_eq!(get(&e, "DEKUBI_RENODX").as_deref(), Some("sdr"));
+        assert_eq!(get(&e, "LARP_HDR"), None);
+        let e = env("DEKUBI_MENU_HDR=renodx-hdr");
+        assert_eq!(get(&e, "DEKUBI_RENODX").as_deref(), Some("hdr"));
+        assert_eq!(get(&e, "LARP_HDR").as_deref(), Some("1"));
+        let e = env("DEKUBI_MENU_HDR=hdr10");
+        assert_eq!(get(&e, "DEKUBI_RENODX"), None);
+        assert_eq!(get(&e, "LARP_HDR").as_deref(), Some("1"));
+        // A value the window does not offer is Off.
+        assert!(
+            env("DEKUBI_MENU_HDR=bogus")
+                .iter()
+                .all(|(k, _)| *k != "LARP_HDR")
+        );
+    }
+
+    #[test]
     fn choices_map_to_the_environment() {
         let text = "DEKUBI_MENU_RES=4k\r\nDEKUBI_MENU_DLSS=ultraperformance\r\nDEKUBI_MENU_FRAMEGEN=2\r\n\
                     DEKUBI_MENU_FG_TYPE=mvfg\r\nDEKUBI_LAUNCHER_MODS=0\r\nDEKUBI_SKIP_INTRO=1\r\n\
@@ -492,7 +553,8 @@ mod tests {
         );
         // What the window writes, it reads back.
         let mut c = load("");
-        c.combos = [1, 2, 4, 2, 6];
+        c.combos = [1, 2, 4, 2, 6, 3];
+        c.dynamic_fps = true;
         c.precompile = false;
         c.skip_logos = true;
         assert_eq!(load(&merge(&out, &updates(&c))), c);
