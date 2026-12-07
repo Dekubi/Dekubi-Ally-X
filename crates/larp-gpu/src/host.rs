@@ -17732,6 +17732,11 @@ static ON_ALT_ENTER: OnceLock<fn(bool)> = OnceLock::new();
 pub fn on_alt_enter(switched: fn(bool)) {
     let _ = ON_ALT_ENTER.set(switched);
 }
+/// Whether the shown window is borderless now ([`set_borderless`]'s state).
+pub fn is_borderless() -> bool {
+    WINDOWED.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+}
+
 /// The window back as it was, if it is borderless ([`set_borderless`]).
 const WM_APP_WINDOWED: u32 = 0x8000 + 0x4D;
 

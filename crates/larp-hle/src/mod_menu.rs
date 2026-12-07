@@ -7,7 +7,9 @@
 //! left and right cycle, Enter applies, Escape or F5 closes; a pad's d-pad,
 //! A and B do the same.
 
-use std::sync::Mutex;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use larp_gpu::cheats_feed::{self, Cheat, Outcome};
@@ -61,6 +63,7 @@ enum Kind {
     Weather,
     Hour,
     Fov,
+    LoadMod,
 }
 
 const fn toggle(label: &'static str, f: fn(bool) -> Cheat) -> (&'static str, Kind) {
@@ -125,6 +128,7 @@ const ROWS: &[(&str, Kind)] = &[
     action("CAMERA: TELEPORT TO CAM", Cheat::TeleportToFreeCam),
     ("CAMERA: LIVE FOV", Kind::Fov),
     action("CATALOGS: REFRESH LISTS", Cheat::RefreshCatalogs),
+    ("MULTIPLAYER / MOD DLL", Kind::LoadMod),
 ];
 
 struct State {
@@ -169,6 +173,100 @@ pub fn is_open() -> bool {
     state().open
 }
 
+/// Loads a DLL by its path (`apps/larp`'s `mods.rs`' own path), `Err`: the Windows error.
+pub type Loader = fn(&Path) -> Result<(), u32>;
+static LOADER: OnceLock<Loader> = OnceLock::new();
+static LOADED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+static MOD_STATUS: Mutex<Option<String>> = Mutex::new(None);
+
+/// Sets how the page loads its DLL.
+pub fn set_loader(load: Loader) {
+    let _ = LOADER.set(load);
+}
+
+/// Takes `name` (case ignored) for loading: false if it was taken before.
+fn claim(set: &mut HashSet<String>, name: &str) -> bool {
+    set.insert(name.to_ascii_lowercase())
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || "mod.dll".to_owned(),
+        |n| n.to_string_lossy().into_owned(),
+    )
+}
+
+/// Records that `path` is loaded already (by the start's mod loading), so the page never loads it again.
+pub fn mark_loaded(path: &Path) {
+    claim(
+        LOADED
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get_or_insert_with(HashSet::new),
+        &file_name(path),
+    );
+}
+
+fn mod_status() -> Option<String> {
+    MOD_STATUS.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// `DEKUBI_MOD_DLL`, else `storymenu.dll` beside the program, as Dekubi-Ally-X looked.
+fn resolve_mod_dll() -> Option<PathBuf> {
+    if let Some(p) = std::env::var_os("DEKUBI_MOD_DLL").filter(|v| !v.is_empty()) {
+        let p = PathBuf::from(p);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    [
+        r"storymenu.dll",
+        r"SunshineMenu\storymenu.dll",
+        r"mods\storymenu.dll",
+    ]
+    .iter()
+    .map(|rel| dir.join(rel))
+    .find(|p| p.is_file())
+}
+
+/// Enter on the row: loads the DLL once, on a thread of its own; the row says how it went.
+fn load_mod_dll() -> String {
+    let Some(path) = resolve_mod_dll() else {
+        return "NO MOD DLL: SET DEKUBI_MOD_DLL".into();
+    };
+    let Some(load) = LOADER.get().copied() else {
+        return "NO LOADER".into();
+    };
+    let name = file_name(&path);
+    let mut loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
+    if !claim(loaded.get_or_insert_with(HashSet::new), &name) {
+        return format!("{} ALREADY LOADED THIS RUN", name.to_ascii_uppercase());
+    }
+    drop(loaded);
+    *MOD_STATUS.lock().unwrap_or_else(|e| e.into_inner()) = Some(format!("LOADING {name}..."));
+    let shown = name.clone();
+    let spawned = std::thread::Builder::new()
+        .name("dekubi-mod-dll".into())
+        .spawn(move || {
+            let status = match load(&path) {
+                Ok(()) => format!("LOADED {name}"),
+                Err(code) => {
+                    // A failed load may be tried again.
+                    if let Some(set) = LOADED.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                        set.remove(&name.to_ascii_lowercase());
+                    }
+                    format!("FAILED {name}: WINDOWS ERROR {code}")
+                }
+            };
+            *MOD_STATUS.lock().unwrap_or_else(|e| e.into_inner()) = Some(status);
+        });
+    if spawned.is_err() {
+        return format!("COULD NOT START THE LOAD OF {shown}");
+    }
+    format!("LOADING {shown}...")
+}
+
 fn step(i: usize, n: usize, dir: isize) -> usize {
     (i as isize + dir).rem_euclid(n as isize) as usize
 }
@@ -202,7 +300,7 @@ impl State {
             Kind::Vehicle => self.pick(cheats_feed::vehicles().len(), dir),
             Kind::Weapon => self.pick(cheats_feed::weapons().len(), dir),
             Kind::Weather => self.pick(cheats_feed::weathers().entries.len(), dir),
-            Kind::Toggle(_) | Kind::Action(_) => self.apply(),
+            Kind::Toggle(_) | Kind::Action(_) | Kind::LoadMod => self.apply(),
         }
     }
 
@@ -254,6 +352,7 @@ impl State {
                 }),
                 None => self.note = "LOAD INTO WORLD OR PRESS REFRESH CATALOGS".into(),
             },
+            Kind::LoadMod => self.note = load_mod_dll(),
             Kind::Weather => match cheats_feed::weathers().entries.get(v) {
                 Some(e) => self.send(Cheat::SetWeather {
                     index: e.index,
@@ -282,6 +381,14 @@ impl State {
                 };
                 (text, v != 0)
             }
+            Kind::LoadMod => match (mod_status(), resolve_mod_dll()) {
+                (Some(status), _) => {
+                    let on = status.starts_with("LOADED");
+                    (status, on)
+                }
+                (None, Some(path)) => (format!("[ENTER: {}]", file_name(&path)), false),
+                (None, None) => ("(SET DEKUBI_MOD_DLL)".to_owned(), false),
+            },
             Kind::Hour => (format!("< {v:02}:00 >"), false),
             Kind::Fov => {
                 let fov = FOVS[v];
@@ -535,6 +642,14 @@ mod tests {
         assert!(ROWS.len() > VISIBLE);
         let hour = ROWS.iter().position(|r| matches!(r.1, Kind::Hour)).unwrap();
         assert_eq!(state().vals[hour], 12);
+    }
+
+    #[test]
+    fn a_dll_is_claimed_once() {
+        let mut set = HashSet::new();
+        assert!(claim(&mut set, "StoryMenu.dll"));
+        assert!(!claim(&mut set, "storymenu.DLL"), "the same name, any case");
+        assert!(claim(&mut set, "other.dll"));
     }
 
     #[test]

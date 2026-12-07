@@ -462,6 +462,37 @@ fn perf_key(mut keys: Vec<KeyState>) -> Vec<KeyState> {
     keys
 }
 
+/// F11 (the Dekubi key, `VK_F11`): the mode to switch to on a press, given
+/// whether the key was held at the last poll, is now, and whether the window
+/// is borderless: borderless fullscreen and windowed take turns.
+fn fullscreen_press(was_held: bool, held: bool, borderless: bool) -> Option<bool> {
+    (held && !was_held).then_some(!borderless)
+}
+
+/// F11 switches the shown window between borderless fullscreen and windowed
+/// (`larp_gpu::set_borderless`, posted to the window's own thread, so the poll
+/// never waits on it). The title is not given the key.
+fn fullscreen_key(mut keys: Vec<KeyState>) -> Vec<KeyState> {
+    const F11: u8 = 0x7A;
+    static WAS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let held = keys.iter().any(|k| k.virtual_key == F11);
+    let was = WAS.swap(held, Ordering::Relaxed);
+    if let Some(to) = fullscreen_press(was, held, larp_gpu::is_borderless()) {
+        larp_gpu::set_borderless(to);
+    }
+    keys.retain(|k| k.virtual_key != F11);
+    keys
+}
+
+#[cfg(test)]
+#[test]
+fn f11_switches_on_the_press_only() {
+    assert_eq!(fullscreen_press(false, true, false), Some(true));
+    assert_eq!(fullscreen_press(false, true, true), Some(false));
+    assert_eq!(fullscreen_press(true, true, false), None, "held");
+    assert_eq!(fullscreen_press(true, false, false), None, "released");
+}
+
 /// Diagnostics: F7 captures the next frame with its targets
 /// (`larp_gpu::capture::key`); F8, while the pass recorder is on
 /// (`larp_gpu::passrec`), starts or stops its continuous recording. The
@@ -1027,6 +1058,7 @@ impl Hub {
         #[cfg(feature = "diagnostics")]
         let keys = record_keys(keys);
         let keys = perf_key(keys);
+        let keys = fullscreen_key(keys);
         // Neutralise mapped mouse buttons as well as host keys/pads while
         // the settings overlay or pipeline prewarm owns input.
         let blocked = menu_input(&pads, &keys) || larp_gpu::pipeline::holding_input();
