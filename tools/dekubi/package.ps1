@@ -43,7 +43,7 @@ try {
     $renodx = Join-Path $proj 'renodx\LICENSE'
     if (Test-Path $renodx) {
         New-Item -ItemType Directory -Force (Join-Path $dir 'licenses') | Out-Null
-        Copy-Item $renodx (Join-Path $dir 'licensesenodx-LICENSE.txt')
+        Copy-Item $renodx (Join-Path $dir 'licenses\renodx-LICENSE.txt')
     } else { Write-Warning "renodx\LICENSE not found at ${renodx}: RenoDX's MIT notice must ship with the package." }
     foreach ($n in 'vcruntime140.dll', 'vcruntime140_1.dll') { Copy-Item (Join-Path $env:SystemRoot "System32\$n") $dir }
 
