@@ -89,6 +89,7 @@ pub mod list;
 #[cfg(feature = "diagnostics")]
 mod loopreport;
 pub mod object;
+pub mod cheats_feed;
 pub mod overlay;
 mod output_mode;
 pub mod pipeline;

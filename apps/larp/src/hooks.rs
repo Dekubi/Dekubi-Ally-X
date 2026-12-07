@@ -2048,6 +2048,8 @@ extern "system" fn settings_applied(manager: usize, settings: usize, flag: u32) 
 extern "system" fn settings_updated(manager: usize) -> u64 {
     // SAFETY: the title's settings manager.
     unsafe { larp_hle::settings::updating(manager) };
+    // The Dekubi cheats' call-in (`larp_hle::title_hooks`), on the update thread.
+    larp_hle::title_hooks::title_settings_hook(manager as *mut u8);
     // SAFETY: the function as it was, with its argument.
     let original: extern "system" fn(usize) -> u64 = unsafe { std::mem::transmute(SETTINGS_UPDATE.load(Ordering::Acquire)) };
     original(manager)
