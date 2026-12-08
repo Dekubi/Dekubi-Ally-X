@@ -270,7 +270,7 @@ fn lower_budget() {
         // them before a hand-out.
         unsafe {
             c[0] = at.read_volatile();
-            c[1] = ((u128::from(c[0]) * u128::from(asked) / u128::from(own)) as u64) & !0xFFFF;
+            c[1] = scaled_category(c[0], asked, own);
             at.write_volatile(c[1]);
         }
     }
@@ -301,6 +301,16 @@ fn lower_budget() {
 /// The pool and category budgets [`lower_budget`] set; 0 when it set none
 /// (then [`follow_card`] does nothing).
 static BASE: AtomicU64 = AtomicU64::new(0);
+/// A category budget lowered in the pool's ratio `to / from`; categories of 32 MiB or less keep theirs:
+/// lowered they gained some 20 MB and starved what the map and the interface stream (larp-amd 730235c,
+/// issue 376, oloStar1337's analysis).
+fn scaled_category(c: u64, to: u64, from: u64) -> u64 {
+    if c <= 32 << 20 {
+        return c;
+    }
+    ((u128::from(c) * u128::from(to) / u128::from(from)) as u64) & !0xFFFF
+}
+
 static BASE_CATEGORIES: [AtomicU64; CATEGORIES] = [const { AtomicU64::new(0) }; CATEGORIES];
 
 /// The pool budget for the card's memory this look: when the card's memory
@@ -340,7 +350,7 @@ fn follow_card() {
     unsafe {
         (t.0.budget as *mut u64).write_volatile(next);
         for (i, b) in BASE_CATEGORIES.iter().enumerate() {
-            let c = ((u128::from(b.load(Relaxed)) * u128::from(next) / u128::from(base)) as u64) & !0xFFFF;
+            let c = scaled_category(b.load(Relaxed), next, base);
             ((t.0.categories + i * 8) as *mut u64).write_volatile(c);
         }
     }
@@ -1444,6 +1454,15 @@ pub(crate) fn line(frames: f64) {
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn small_categories_keep_their_budget() {
+        const MIB: u64 = 1 << 20;
+        assert_eq!(scaled_category(16 * MIB, 2375 * MIB, 3977 * MIB), 16 * MIB);
+        assert_eq!(scaled_category(32 * MIB, 1, 2), 32 * MIB);
+        let big = scaled_category(1029 * MIB, 2375 * MIB, 3977 * MIB);
+        assert!(big / MIB == 614 && big.is_multiple_of(0x10000), "{big}");
+    }
 
     #[test]
     fn follow_step_lowers_on_overrun_and_recovers_slowly() {
