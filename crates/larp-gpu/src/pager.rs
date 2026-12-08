@@ -276,6 +276,10 @@ fn lower_budget() {
     }
     // SAFETY: the title's pool budget, as above.
     unsafe { (t.budget as *mut u64).write_volatile(asked) };
+    for (b, c) in BASE_CATEGORIES.iter().zip(&categories) {
+        b.store(c[1], Relaxed);
+    }
+    BASE.store(asked, Relaxed);
     BUDGET_FROM.store(from, Relaxed);
     let mb = |i: usize| {
         categories
@@ -291,6 +295,62 @@ fn lower_budget() {
         source,
         mb(0),
         mb(1)
+    );
+}
+
+/// The pool and category budgets [`lower_budget`] set; 0 when it set none
+/// (then [`follow_card`] does nothing).
+static BASE: AtomicU64 = AtomicU64::new(0);
+static BASE_CATEGORIES: [AtomicU64; CATEGORIES] = [const { AtomicU64::new(0) }; CATEGORIES];
+
+/// The pool budget for the card's memory this look: when the card's memory
+/// in use passes the system's budget (another program took some, and the
+/// system would page the title's out to RAM: 200 ms frames), lower it by the
+/// overrun and [`FOLLOW_MARGIN`], never under half of `base`; with
+/// [`FOLLOW_ROOM`] free again, raise it [`FOLLOW_STEP`] a look back toward
+/// `base`. The title's fit evicts down to a lowered budget itself.
+fn follow_step(cur: u64, base: u64, used: u64, system: u64) -> u64 {
+    let next = if used > system {
+        cur.saturating_sub(used - system + FOLLOW_MARGIN).max(base / 2)
+    } else if used + FOLLOW_ROOM < system {
+        cur.saturating_add(FOLLOW_STEP).min(base)
+    } else {
+        cur
+    };
+    next.min(cur.max(base)) & !0xFFFF
+}
+const FOLLOW_MARGIN: u64 = 128 << 20;
+const FOLLOW_ROOM: u64 = 512 << 20;
+const FOLLOW_STEP: u64 = 64 << 20;
+
+/// [`follow_step`] applied to the title's budgets, from the frame line.
+fn follow_card() {
+    let base = BASE.load(Relaxed);
+    let Some(f) = (base != 0).then(crate::cardmem::figures).flatten() else {
+        return;
+    };
+    let t = Locked::take();
+    let cur = t.budget();
+    let next = follow_step(cur, base, f.used, f.system);
+    if next == cur {
+        return;
+    }
+    // SAFETY: the title's budgets, eight bytes each in its image, written
+    // under its lock, which `t` holds.
+    unsafe {
+        (t.0.budget as *mut u64).write_volatile(next);
+        for (i, b) in BASE_CATEGORIES.iter().enumerate() {
+            let c = ((u128::from(b.load(Relaxed)) * u128::from(next) / u128::from(base)) as u64) & !0xFFFF;
+            ((t.0.categories + i * 8) as *mut u64).write_volatile(c);
+        }
+    }
+    drop(t);
+    tracing::info!(
+        from_mb = cur >> 20,
+        to_mb = next >> 20,
+        card_used_mb = f.used >> 20,
+        card_budget_mb = f.system >> 20,
+        "streamed memory: pool budget follows the card's budget"
     );
 }
 
@@ -1323,6 +1383,7 @@ pub(crate) fn line(frames: f64) {
         let from = budget_from(BUDGET_FROM.load(Relaxed));
         tracing::info!("{}", refusals_line(r, since, used, budget, from));
     }
+    follow_card();
     // The registry walk and allocator lock below are only for the debug
     // line. Do not stop a title present or streaming worker for a hidden line.
     if !tracing::enabled!(tracing::Level::DEBUG) {
@@ -1383,6 +1444,20 @@ pub(crate) fn line(frames: f64) {
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn follow_step_lowers_on_overrun_and_recovers_slowly() {
+        let mb = |m: u64| m << 20;
+        // 2026-12-08 log: 6860 MB in use of a 6779 MB budget, pool at 2375.
+        assert_eq!(follow_step(mb(2375), mb(2375), mb(6860), mb(6779)), mb(2375 - 81 - 128));
+        // Never under half the base.
+        assert_eq!(follow_step(mb(1300), mb(2400), mb(8000), mb(6000)), mb(1200));
+        // Room again: one step up, capped at the base.
+        assert_eq!(follow_step(mb(2000), mb(2375), mb(6000), mb(7045)), mb(2064));
+        assert_eq!(follow_step(mb(2350), mb(2375), mb(6000), mb(7045)), mb(2375));
+        // Close to the budget: held.
+        assert_eq!(follow_step(mb(2000), mb(2375), mb(6800), mb(7045)), mb(2000));
+    }
 
     #[test]
     fn auto_stream_budget_only_lowers_small_cards_without_an_asked_budget() {
