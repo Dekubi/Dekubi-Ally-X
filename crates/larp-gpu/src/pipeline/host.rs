@@ -402,6 +402,9 @@ pub(crate) struct Stage {
     pub(crate) heap_structures: bool,
     /// The stage runs its program's quad mask variant (`Shader::quad_translated`).
     pub(crate) quad: bool,
+    /// The root parameter of the layer's constants (`crate::tonemap`), where
+    /// its replacement binds them.
+    pub(crate) layer_constants: Option<u32>,
     /// What a bind reads of the stage's program ([`Plan`]).
     pub(crate) plan: Plan,
 }
@@ -778,8 +781,23 @@ impl HostPipeline {
                         .is_ok_and(larp_shader::emit::sites::listed),
                 heap_structures: crate::shader_replace::heap_structures(&shader.hash),
                 quad,
+                layer_constants: None,
                 plan: Plan::of(translated),
             };
+            if crate::shader_replace::layer_constants(&shader.hash) {
+                stage.layer_constants = Some(params.len() as u32);
+                params.push(D3D12_ROOT_PARAMETER1 {
+                    ParameterType: D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
+                    Anonymous: D3D12_ROOT_PARAMETER1_0 {
+                        Constants: D3D12_ROOT_CONSTANTS {
+                            ShaderRegister: crate::tonemap::LAYER_CONSTANTS_REGISTER,
+                            RegisterSpace: crate::tonemap::LAYER_CONSTANTS_SPACE,
+                            Num32BitValues: crate::tonemap::LAYER_CONSTANTS_DWORDS,
+                        },
+                    },
+                    ShaderVisibility: visibility,
+                });
+            }
             let dwords = t.user_data_dwords();
             if dwords > 0 {
                 stage.user_data = Some((params.len() as u32, dwords));

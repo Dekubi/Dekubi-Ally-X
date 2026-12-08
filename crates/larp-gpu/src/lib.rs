@@ -138,6 +138,7 @@ mod texheap;
 mod texlevels;
 mod texture;
 mod titleviews;
+pub mod tonemap;
 mod vmcalls;
 mod watch;
 pub mod wcdemand;

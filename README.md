@@ -144,6 +144,9 @@ See **[CONTRIBUTING.md](CONTRIBUTING.md)** for PR rules, CI checks, and how to j
 - **[Darner](https://github.com/tyr0nsur/Darner)** and contributors (`GPL-3.0-or-later`) for DualSense HID, button prompts, `nv-profile`, HDR10, exposure, AMD `amdxc64` fixes, phone audio, direct mouse camera, and Z-ROX controller hold.
 - **[XCL](https://github.com/ivall/xcl)** by ivall and contributors (`GPL-2.0-only`) as behavioral reference.
 - **DropItLikeItsHot** (`GPL-3.0-or-later`) for DLSS Ray Reconstruction (`LARP_UPSCALER=dlss-rr`, off by default; `crates/larp-gpu/src/gbuffer.rs`, `rrdecode.rs` and the RR path of `dlss.rs`, from its `larp-dilih` 1.2.4.2). NGX feature and parameter names are from NVIDIA's public DLSS SDK headers; nothing of NVIDIA's is in the repository.
+- **DropItLikeItsHot** (`GPL-3.0-or-later`) for the native pre-HUD HDR tone mapping plumbing (`crates/larp-gpu/src/tonemap.rs`: the `b13 space50` layer constants, the `.hdr.dxil` replacements; `LARP_HDR_TONEMAP` / `hdr_tonemap`, off by default).
+- **[hdr-larp](https://github.com/sov87/hdr-larp)** by sov87 (`GPL-3.0-or-later`, f3fff1b / v1.1.0) for the tone mapping shaders in `shaders/replace-hdr/` (the `PS_Composite` RenoDX tone mapper and the PQ output shoulder bypass).
+- **[RenoDX](https://github.com/clshortfuse/renodx)** by clshortfuse (`MIT`) for RenoDRT and the tone mapping and grading math used by hdr-larp and by `crates/larp-gpu/src/renodx.rs`.
 
 ### Community Contributors & Maintainers
 Huge thanks to everyone whose PRs, debugging, DRED/RGD captures, and hardware testing made this fork possible:

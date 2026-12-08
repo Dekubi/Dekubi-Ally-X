@@ -132,7 +132,18 @@ fn config() -> &'static Config {
 /// Whether the pass is asked for at all (one load once read): where it is not, nothing here runs or allocates.
 #[inline]
 pub(crate) fn active() -> bool {
-    config().mode != Mode::Off
+    if config().mode == Mode::Off {
+        return false;
+    }
+    // The pre-HUD tone mapping (`crate::tonemap`) already maps the scene: one tone mapper only.
+    if crate::tonemap::wanted() {
+        static SAID: std::sync::Once = std::sync::Once::new();
+        SAID.call_once(|| {
+            tracing::warn!("RenoDX pass skipped: the HDR tone mapping before the interface is on (LARP_HDR_TONEMAP / hdr_tonemap)")
+        });
+        return false;
+    }
+    true
 }
 
 /// The shader's flag bits.

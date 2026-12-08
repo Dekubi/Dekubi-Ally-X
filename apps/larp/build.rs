@@ -73,6 +73,8 @@ const STAGES: [(&str, &str); 4] = [
 /// extension); `None` for any other name.
 fn profile(name: &str) -> Option<&'static str> {
     let (hash, stage) = name.split_once('.')?;
+    // `<hash>.<stage>.hdr`: the HDR tone mapping's replacement (`larp_gpu::tonemap`).
+    let stage = stage.strip_suffix(".hdr").unwrap_or(stage);
     if hash.len() != 16
         || !hash
             .bytes()
@@ -148,6 +150,10 @@ fn compile(
         "-Qstrip_reflect",
         "-Qstrip_debug",
     ]);
+    // `shaders/replace`, for the includes of a source in a folder beside it (`replace-hdr`).
+    if let Some(shaders) = from.parent().and_then(Path::parent) {
+        command.arg("-I").arg(shaders.join("replace"));
+    }
     if let Some(size) = heap_size {
         // No -validator-version pin: dxc 1.8 (the current Windows SDK) rejects
         // 1.9, and the DXIL it emits is what every existing replacement uses.
@@ -201,6 +207,13 @@ fn replacements() {
             "{e}; include `shaders/replace` (also in sparse checkouts); refusing incomplete build"
         )
     });
+    // The HDR tone mapping's replacements (`<hash>.pixel.hdr.hlsl`, `larp_gpu::tonemap`), read
+    // by the layer only in a run that has it on; compiled into the same folder.
+    files.extend(
+        source_files(&shaders.join("replace-hdr")).unwrap_or_else(|e| {
+            panic!("{e}; include `shaders/replace-hdr`; refusing incomplete build")
+        }),
+    );
     files.sort();
     std::fs::create_dir_all(&out).unwrap_or_else(|e| panic!("{}: {e}", out.display()));
     let mut include = None;

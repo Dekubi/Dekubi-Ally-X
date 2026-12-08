@@ -51,6 +51,13 @@ pub fn run(
         cfg.cache_subdir("shaders")?,
         pipelines_dir(&cfg, &settings)?,
     );
+    // The settings file's HDR tone mapper, before the replacements are read (`larp_gpu::tonemap::wanted`).
+    if let Some(v) = larp_hle::settings::layer_value(&settings, "hdr_tonemap")
+        .as_deref()
+        .and_then(larp_gpu::tonemap::tone_mapper_of)
+    {
+        larp_gpu::tonemap::ask(0, Some(v.into()));
+    }
     // Our replacement shaders, before the title starts.
     larp_hle::modules::d3d12x::shader_replace::open().map_err(anyhow::Error::msg)?;
     // DirectStorage's decoded results, beside the translations.
