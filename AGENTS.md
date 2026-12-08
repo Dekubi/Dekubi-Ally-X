@@ -32,7 +32,6 @@ Keep work focused, verified, and lightweight. All AI agents (Claude Code, Codex,
   8. `goal:security-ci` — Supply-chain hardening, CI speed/reliability, and anti-malware defenses
 - **Explicit Non-Goals (will be declined or parked):**
   - **Env-var sprawl:** No new `LARP_*` environment variables or `options.ini` switches unless the PR states a concrete plan to either promote it to default or remove it.
-  - **Game mods / DMCA risk:** This repo is strictly a compatibility layer. Requests or PRs involving game content mods, copyrighted assets, trademarked icons/logos, or third-party repacks are off the table.
   - **Unmeasured micro-optimizations:** Perf PRs that add locks, `unsafe`, or code complexity without real before/after benchmarks or frame-time p99 numbers will be parked/declined.
   - **Blind prompt-driven PRs (no issue or reproduction):** Do not open PRs from vague prompts (e.g., "fix audio cracks", "optimize CPU") without a linked GitHub issue and concrete reproduction steps, log evidence, or a profiler hotspot on current `main`.
   - **Mega-PR bundles & speculative refactors:** One focused change per PR so `git bisect` stays clean.
