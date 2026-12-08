@@ -180,11 +180,12 @@ pub fn wanted() -> bool {
             Ok(v) => tone_mapper_of(&v).is_some(),
             Err(_) => FILE_ON.load(Relaxed),
         };
-        let on = crate::hdr::hdr_enabled() && asked;
+        // `display_info` is None unless Windows presents HDR10: an SDR desktop keeps the plain composite.
+        let on = asked && crate::hdr::hdr_enabled() && crate::hdr::display_info().is_some();
         if asked {
             tracing::info!(
                 on,
-                "HDR tone mapping before the interface: asked for; on only with HDR (LARP_HDR=1)"
+                "HDR tone mapping before the interface: asked for; on only with HDR (LARP_HDR=1 and Windows HDR on)"
             );
         }
         on
