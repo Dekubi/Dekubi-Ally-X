@@ -4,7 +4,7 @@
 
 - **More streaming detail on 8 GB cards.** The small texture categories (map, interface and similar,
   16, 8, 16 and 1 MB) keep the game's own budget instead of being halved with the rest of the
-  streaming pool on cards under 10 GB.
+  streaming pool on cards under 10 GB. This also fixes the in-game TV showing flat green.
 - **Precompile after an update.** The first Play of a new Dekubi X version precompiles shaders once,
   even with Precompile shaders off, so an update doesn't stall the game while it builds new pipelines.
 - **AMD.** At most 8 pipeline workers by default (AMD's shader compiler could crash under heavy
