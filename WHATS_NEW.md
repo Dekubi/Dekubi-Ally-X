@@ -1,5 +1,15 @@
 # What's New
 
+## 0.2.7
+
+- **Dekubi Online: rooms no longer close by themselves.** A host who opened a room before being in the
+  world (or whose position could not be read) sent nothing, and the server dropped them after a minute,
+  closing the room. Now a small keep-alive is sent until the position is there.
+- **Dekubi Online: the real reason in F5.** When the server ends a session, F5 says why: "room full",
+  "no such room (wrong/old code)", "dropped: silent for a minute" or "dropped: too many messages".
+- **Dekubi Online: log line** when our position starts or stops being sent, with the reason.
+- **SunshineMenu-Larp beta** (new `storymenu.dll`, with its GPL-3.0 license) is the bundled copy.
+
 ## 0.2.6
 
 - **More streaming detail on 8 GB cards.** The small texture categories (map, interface and similar,
