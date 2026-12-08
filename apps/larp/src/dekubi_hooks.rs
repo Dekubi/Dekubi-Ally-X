@@ -28,6 +28,11 @@ pub fn install(image: &larp_loader::LoadedImage) {
             size,
             larp_hle::title_hooks::title_settings_hook as *const () as usize,
         );
+        larp_loader::script_hook::apply_asked(
+            base,
+            size,
+            larp_hle::title_hooks::title_script_hook as *const () as usize,
+        );
         larp_loader::camera_hook::apply_asked(
             base,
             size,

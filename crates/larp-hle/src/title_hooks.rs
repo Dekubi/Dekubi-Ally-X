@@ -21,6 +21,11 @@ pub fn frame_ask_point() {
     crate::title_cheats::frame_ask_point();
 }
 
+/// What the title's script interpreter calls first (`larp_loader::script_hook`). Must not unwind.
+pub extern "system" fn title_script_hook() {
+    crate::title_cheats::script_point();
+}
+
 /// What the title's camera viewport builder calls first: live FOV override
 /// and Free-Cam. Must not unwind.
 pub extern "system" fn title_camera_hook(cam_frame: *mut u8, cam_mgr: usize, viewport: usize) {

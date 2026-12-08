@@ -2396,7 +2396,7 @@ fn block_has_queues(tls: usize, index: u32, fallback: Option<i32>) -> bool {
 
 /// How often the game called each of our points, how often a point left for want of the game's
 /// task queues, and how many ticks ran: logged every 30 s while they change (`report_points`).
-static CALLS: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
+static CALLS: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
 const UPDATE: usize = 0;
 const QUEUE: usize = 1;
 const THREAD: usize = 2;
@@ -2404,6 +2404,7 @@ const NO_QUEUES: usize = 3;
 const TICKS: usize = 4;
 const CAMERA: usize = 5;
 const ASK: usize = 6;
+const SCRIPT: usize = 7;
 
 fn count(what: usize) {
     CALLS[what].fetch_add(1, Relaxed);
@@ -2411,20 +2412,21 @@ fn count(what: usize) {
 
 /// Logs the counts of [`CALLS`] every 30 s, from its own thread, so a point the game stops calling shows.
 fn report_points() {
-    let mut last = [0u64; 7];
+    let mut last = [0u64; 8];
     loop {
         std::thread::sleep(Duration::from_secs(30));
-        let now: [u64; 7] = std::array::from_fn(|i| CALLS[i].load(Relaxed));
+        let now: [u64; 8] = std::array::from_fn(|i| CALLS[i].load(Relaxed));
         if now == last {
             continue;
         }
-        let d: [u64; 7] = std::array::from_fn(|i| now[i] - last[i]);
+        let d: [u64; 8] = std::array::from_fn(|i| now[i] - last[i]);
         tracing::info!(
             update = d[UPDATE],
             queue = d[QUEUE],
             thread = d[THREAD],
             camera = d[CAMERA],
             ask = d[ASK],
+            script = d[SCRIPT],
             no_queues = d[NO_QUEUES],
             ticks = d[TICKS],
             ticking = any_ticking(),
@@ -2440,6 +2442,15 @@ fn report_points() {
 pub(crate) fn frame_ask_point() {
     if feed::cheat_wants_thread() {
         count(ASK);
+        let _ = std::panic::catch_unwind(|| point(false));
+    }
+}
+
+/// The script interpreter's entry (`larp_loader::script_hook`): every script thread's run, every
+/// frame in the world, on the script thread.
+pub(crate) fn script_point() {
+    if feed::cheat_wants_thread() {
+        count(SCRIPT);
         let _ = std::panic::catch_unwind(|| point(false));
     }
 }

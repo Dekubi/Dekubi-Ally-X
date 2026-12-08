@@ -115,7 +115,7 @@ pub const HEAD: [u8; 14] = [
 ];
 
 /// `rel32` from the end of an instruction at `end` to `to`.
-fn rel(end: usize, to: usize) -> Option<[u8; 4]> {
+pub(crate) fn rel(end: usize, to: usize) -> Option<[u8; 4]> {
     Some(i32::try_from(to as i64 - end as i64).ok()?.to_le_bytes())
 }
 

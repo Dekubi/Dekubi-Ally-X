@@ -35,6 +35,7 @@ pub mod queue_hook;
 mod relocate;
 mod replay;
 pub mod resolve;
+pub mod script_hook;
 pub mod settings_hook;
 mod stacks;
 mod threads;
