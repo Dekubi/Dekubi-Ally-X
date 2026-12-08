@@ -2396,12 +2396,13 @@ fn block_has_queues(tls: usize, index: u32, fallback: Option<i32>) -> bool {
 
 /// How often the game called each of our points, how often a point left for want of the game's
 /// task queues, and how many ticks ran: logged every 30 s while they change (`report_points`).
-static CALLS: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
+static CALLS: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
 const UPDATE: usize = 0;
 const QUEUE: usize = 1;
 const THREAD: usize = 2;
 const NO_QUEUES: usize = 3;
 const TICKS: usize = 4;
+const CAMERA: usize = 5;
 
 fn count(what: usize) {
     CALLS[what].fetch_add(1, Relaxed);
@@ -2409,18 +2410,19 @@ fn count(what: usize) {
 
 /// Logs the counts of [`CALLS`] every 30 s, from its own thread, so a point the game stops calling shows.
 fn report_points() {
-    let mut last = [0u64; 5];
+    let mut last = [0u64; 6];
     loop {
         std::thread::sleep(Duration::from_secs(30));
-        let now: [u64; 5] = std::array::from_fn(|i| CALLS[i].load(Relaxed));
+        let now: [u64; 6] = std::array::from_fn(|i| CALLS[i].load(Relaxed));
         if now == last {
             continue;
         }
-        let d: [u64; 5] = std::array::from_fn(|i| now[i] - last[i]);
+        let d: [u64; 6] = std::array::from_fn(|i| now[i] - last[i]);
         tracing::info!(
             update = d[UPDATE],
             queue = d[QUEUE],
             thread = d[THREAD],
+            camera = d[CAMERA],
             no_queues = d[NO_QUEUES],
             ticks = d[TICKS],
             ticking = any_ticking(),
@@ -5473,6 +5475,14 @@ fn freecam_refresh_cursor(hwnd: windows_sys::Win32::Foundation::HWND) {
 /// Applies live vertical FOV override and Free-Cam transform cleanly with near-zero
 /// overhead when both features are off.
 pub(crate) fn camera_point(cam_frame: *mut u8, _cam_mgr: usize, viewport: usize) {
+    // The game's settings update (our `update_point`) stops once the world is in, and the
+    // task-queue hook is off beside SunshineMenu: the camera builder runs every frame in the
+    // world, so the Cheats tab's clicks and ticks are handed to the game from here too
+    // (`point` hands them to the game's queue only on a thread that has one).
+    if feed::cheat_wants_thread() {
+        count(CAMERA);
+        let _ = std::panic::catch_unwind(|| point(false));
+    }
     if cam_frame.is_null() {
         return;
     }
