@@ -1,13 +1,7 @@
 # What's New
 
-## 0.2.3
+## 0.2.4
 
-- **Dekubi Online (first test build).** Play together over the internet through Dekubi's own server
-  (no port forwarding, no IP addresses shown to other players). In the F5 menu: **ONLINE: HOST ROOM**
-  (left/right: public or private; the 8-character room code goes to your clipboard), **ONLINE: JOIN
-  CODE FROM CLIPBOARD**, **ONLINE: LEAVE ROOM**. Other players appear in your world and move with them.
-  Set your name with `DEKUBI_ONLINE_NICK` (otherwise "Player"). Not synced yet: animations, vehicles,
-  time/weather, NPCs and traffic (coming in later updates). SunshineMenu multiplayer is unchanged.
 - **larp 1.2.5 fixes.** 82 upstream fixes from larp 1.2.5-rc.1 that do not touch Dekubi's own code:
   vehicle headlights on Xbox X, safer save-container recovery, a `settings.ini` that is not UTF-8 is
   no longer wiped, readback memory counted, sparse-texture and copy-queue ordering, pipeline cache
@@ -18,6 +12,15 @@
   even when Windows reports no video memory budget; fewer GPU errors from malformed barriers; a
   readback race and an oversized rectangle draw fixed; correct driver memory sizes; faster first-time
   shader builds.
+
+## 0.2.3
+
+- **Dekubi Online (first test build).** Play together over the internet through Dekubi's own server
+  (no port forwarding, no IP addresses shown to other players). In the F5 menu: **ONLINE: HOST ROOM**
+  (left/right: public or private; the 8-character room code goes to your clipboard), **ONLINE: JOIN
+  CODE FROM CLIPBOARD**, **ONLINE: LEAVE ROOM**. Other players appear in your world and move with them.
+  Set your name with `DEKUBI_ONLINE_NICK` (otherwise "Player"). Not synced yet: animations, vehicles,
+  time/weather, NPCs and traffic (coming in later updates). SunshineMenu multiplayer is unchanged.
 
 ## 0.2.2
 
