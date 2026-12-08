@@ -2396,13 +2396,14 @@ fn block_has_queues(tls: usize, index: u32, fallback: Option<i32>) -> bool {
 
 /// How often the game called each of our points, how often a point left for want of the game's
 /// task queues, and how many ticks ran: logged every 30 s while they change (`report_points`).
-static CALLS: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
+static CALLS: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
 const UPDATE: usize = 0;
 const QUEUE: usize = 1;
 const THREAD: usize = 2;
 const NO_QUEUES: usize = 3;
 const TICKS: usize = 4;
 const CAMERA: usize = 5;
+const ASK: usize = 6;
 
 fn count(what: usize) {
     CALLS[what].fetch_add(1, Relaxed);
@@ -2410,19 +2411,20 @@ fn count(what: usize) {
 
 /// Logs the counts of [`CALLS`] every 30 s, from its own thread, so a point the game stops calling shows.
 fn report_points() {
-    let mut last = [0u64; 6];
+    let mut last = [0u64; 7];
     loop {
         std::thread::sleep(Duration::from_secs(30));
-        let now: [u64; 6] = std::array::from_fn(|i| CALLS[i].load(Relaxed));
+        let now: [u64; 7] = std::array::from_fn(|i| CALLS[i].load(Relaxed));
         if now == last {
             continue;
         }
-        let d: [u64; 6] = std::array::from_fn(|i| now[i] - last[i]);
+        let d: [u64; 7] = std::array::from_fn(|i| now[i] - last[i]);
         tracing::info!(
             update = d[UPDATE],
             queue = d[QUEUE],
             thread = d[THREAD],
             camera = d[CAMERA],
+            ask = d[ASK],
             no_queues = d[NO_QUEUES],
             ticks = d[TICKS],
             ticking = any_ticking(),
@@ -2430,6 +2432,15 @@ fn report_points() {
             "title cheats: calls in the last 30 s"
         );
         last = now;
+    }
+}
+
+/// The settings manager's per-frame "needs update?" (larp's `hooks::settings_asked`): asked every
+/// frame from the game's frame job graph, also in the world, where the update itself stops.
+pub(crate) fn frame_ask_point() {
+    if feed::cheat_wants_thread() {
+        count(ASK);
+        let _ = std::panic::catch_unwind(|| point(false));
     }
 }
 

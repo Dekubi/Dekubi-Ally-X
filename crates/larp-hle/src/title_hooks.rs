@@ -14,6 +14,13 @@ pub extern "system" fn title_settings_hook(manager: *mut u8) {
     let _ = std::panic::catch_unwind(crate::title_cheats::update_point);
 }
 
+/// What the settings manager's per-frame update condition calls first (larp's
+/// `frame_settings_mgr_needs_update` hook): the Cheats tab's clicks and ticks in the world.
+#[cfg(all(windows, target_arch = "x86_64"))]
+pub fn frame_ask_point() {
+    crate::title_cheats::frame_ask_point();
+}
+
 /// What the title's camera viewport builder calls first: live FOV override
 /// and Free-Cam. Must not unwind.
 pub extern "system" fn title_camera_hook(cam_frame: *mut u8, cam_mgr: usize, viewport: usize) {
