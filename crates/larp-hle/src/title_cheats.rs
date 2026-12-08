@@ -2362,6 +2362,7 @@ pub(crate) fn start(base: usize) {
             let _ = ALLOWED.set(allowed);
             // Enable ticking briefly so catalogs auto-populate once in world.
             sync_ticking();
+            report_points();
         });
     });
 }
@@ -2393,7 +2394,45 @@ fn block_has_queues(tls: usize, index: u32, fallback: Option<i32>) -> bool {
     tls != 0 && ready().unwrap_or(false)
 }
 
+/// How often the game called each of our points, how often a point left for want of the game's
+/// task queues, and how many ticks ran: logged every 30 s while they change (`report_points`).
+static CALLS: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
+const UPDATE: usize = 0;
+const QUEUE: usize = 1;
+const THREAD: usize = 2;
+const NO_QUEUES: usize = 3;
+const TICKS: usize = 4;
+
+fn count(what: usize) {
+    CALLS[what].fetch_add(1, Relaxed);
+}
+
+/// Logs the counts of [`CALLS`] every 30 s, from its own thread, so a point the game stops calling shows.
+fn report_points() {
+    let mut last = [0u64; 5];
+    loop {
+        std::thread::sleep(Duration::from_secs(30));
+        let now: [u64; 5] = std::array::from_fn(|i| CALLS[i].load(Relaxed));
+        if now == last {
+            continue;
+        }
+        let d: [u64; 5] = std::array::from_fn(|i| now[i] - last[i]);
+        tracing::info!(
+            update = d[UPDATE],
+            queue = d[QUEUE],
+            thread = d[THREAD],
+            no_queues = d[NO_QUEUES],
+            ticks = d[TICKS],
+            ticking = any_ticking(),
+            catalogs_loaded = CATALOGS_LOADED.load(Relaxed),
+            "title cheats: calls in the last 30 s"
+        );
+        last = now;
+    }
+}
+
 fn thread_point() {
+    count(THREAD);
     point(false);
 }
 
@@ -2402,6 +2441,7 @@ fn speedo_thread_point() {
 }
 
 pub(crate) fn update_point() {
+    count(UPDATE);
     let _ = std::panic::catch_unwind(online_world::tick);
     if feed::speedo_enabled() {
         sample_vehicle_telemetry_point(true);
@@ -2425,6 +2465,7 @@ pub(crate) fn queue_point(_phase: i32, _closure: usize) {
     if INSIDE.with(|i| i.replace(true)) {
         return;
     }
+    count(QUEUE);
     let _ = std::panic::catch_unwind(|| {
         if want_speedo {
             sample_vehicle_telemetry_point(false);
@@ -2643,6 +2684,7 @@ fn point(on_update: bool) {
         say_queues(on_update, has_queues);
     }
     if !has_queues && !on_update {
+        count(NO_QUEUES);
         static SAID: AtomicBool = AtomicBool::new(false);
         if feed::cheat_request_age().is_some_and(|age| age > Duration::from_secs(5))
             && !SAID.swap(true, Relaxed)
@@ -2724,6 +2766,7 @@ extern "system" fn run(ticket: *const u32) {
     let ticket = unsafe { ticket.read() };
     let base = BASE.load(Relaxed);
     if ticket == TICK_SENTINEL {
+        count(TICKS);
         let _ = std::panic::catch_unwind(|| periodic_tick(base));
         return;
     }
