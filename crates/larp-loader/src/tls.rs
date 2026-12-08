@@ -83,7 +83,7 @@ pub fn same_code(live: &[u8], expected: &[u8]) -> bool {
 /// `at`; for tests of code that checks title bytes. Returns the loads patched.
 pub fn redirect_code(code: &mut [u8], at: usize, index: u32) -> Result<usize> {
     let thunks = thunks(near(at, code.len())?, index)?;
-    Ok(patch(code, at, thunks))
+    patch(code, at, thunks)
 }
 
 /// Redirects the image's TLS-array loads if the OS gave it an index other
