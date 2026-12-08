@@ -1,5 +1,15 @@
 # What's New
 
+## 0.2.12
+
+- **DLSS Ray Reconstruction** (launcher: Upscaling > Ray Reconstruction, Quality or Performance; F10: upscaler
+  `dlss-rr`). Cleaner ray-traced reflections and lighting. Needs NVIDIA's `nvngx_dlssd.dll` in a `dlss` folder
+  beside `Larp.exe` (with `nvngx_dlss.dll`); without it, normal DLSS is used. Off by default.
+- **HDR tone mapping before the HUD** (launcher: HDR / RenoDX > HDR10 + RenoDRT). The picture is tone mapped to
+  your display's peak while the HUD stays untouched. Needs Windows HDR on (Win + Alt + B). Off by default.
+- **RenoDX HDR** now rolls off at your display's peak brightness unless you set one.
+- **Phone photos are no longer black**, and textures still loading show grey instead of flashing green.
+
 ## 0.2.11
 
 - **Reflections no longer break into 4x4 blocks** (screen-space reflections, upstream fix).
