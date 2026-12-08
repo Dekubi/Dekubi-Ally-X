@@ -79,6 +79,20 @@ struct Proxy {
 
 static PROXIES: Mutex<Option<HashMap<u8, Proxy>>> = Mutex::new(None);
 
+/// Logs when the reason our state is not sent changes ("" = sent again): once per change, not per frame.
+fn not_sent(why: &'static str) {
+    static LAST: Mutex<&str> = Mutex::new("");
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if *last != why {
+        if why.is_empty() {
+            tracing::info!("online: sending our position");
+        } else {
+            tracing::info!("online: our position is not sent: {why}");
+        }
+        *last = why;
+    }
+}
+
 /// One update: send ours, place theirs. Does nothing outside a session.
 pub(super) fn tick() {
     let base = BASE.load(Relaxed);
@@ -95,6 +109,7 @@ pub(super) fn tick() {
     let spawner_ok = ALLOWED.get().is_some_and(|a| a.iter().any(|(c, ok)| matches!(c, Cheat::SpawnPed { .. }) && ok.is_ok()));
     let ped = peek(base + PLAYER_PED, 8).unwrap_or(0) as usize;
     if !spawner_ok || ped == 0 {
+        not_sent(if spawner_ok { "no player in the world yet" } else { "game functions not verified" });
         return;
     }
     let mut pos = [0.0f32; 4];
@@ -106,6 +121,9 @@ pub(super) fn tick() {
     let mine = PlayerState { pos: [pos[0], pos[1], pos[2]], fwd, model };
     if decode(&encode(&mine)).is_some() {
         crate::online::set_local(&encode(&mine));
+        not_sent("");
+    } else {
+        not_sent("the position read is not a world position");
     }
 
     let proxies = proxies.get_or_insert_with(HashMap::new);

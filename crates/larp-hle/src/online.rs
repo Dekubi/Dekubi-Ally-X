@@ -14,6 +14,8 @@ use windows_sys::Win32::Networking::WinHttp::*;
 const DEFAULT_SERVER: &str = "dekubi-online.dekubi-ally.workers.dev";
 /// The game's state is sent this often (the server drops a player sending over 60/s).
 const SEND_EVERY: Duration = Duration::from_millis(33);
+/// A bare keep-alive is sent this often while there is no state to send.
+const KEEP_ALIVE: Duration = Duration::from_secs(2);
 /// Largest state payload the server forwards.
 pub const MAX_PAYLOAD: usize = 256;
 /// Snapshots kept per remote player (for interpolation).
@@ -44,6 +46,17 @@ pub fn decode(m: &[u8]) -> Option<Event> {
         0x87 if m.len() == 2 => Some(Event::Left { id: m[1] }),
         0x03 if m.len() >= 2 && m.len() <= 2 + MAX_PAYLOAD => Some(Event::State { id: m[1], payload: m[2..].to_vec() }),
         _ => None,
+    }
+}
+
+/// Why the room ended the session, from its close code (`tools/dekubi-online-cf`), short for the F5 row.
+fn close_text(code: u16) -> String {
+    match code {
+        4001 => "no such room (wrong/old code)".into(),
+        4002 => "room full".into(),
+        4004 => "dropped: too many messages".into(),
+        4005 => "dropped: silent for a minute".into(),
+        c => format!("closed by the room ({c})"),
     }
 }
 
@@ -201,15 +214,20 @@ fn run(ws: Arc<Ws>, shared: Arc<Mutex<Shared>>, session_gen: u64) {
     let sender = {
         let (ws, shared) = (ws.clone(), shared.clone());
         std::thread::spawn(move || {
+            let mut last = Instant::now();
             while GENERATION.load(Relaxed) == session_gen {
                 let local = shared.lock().unwrap_or_else(|e| e.into_inner()).local.clone();
-                if let Some(p) = local {
-                    let mut m = Vec::with_capacity(p.len() + 1);
-                    m.push(0x03);
-                    m.extend_from_slice(&p);
+                // No state yet (menu, loading): a bare keep-alive every 2 s, or the room drops us
+                // after a minute of silence (close 4005).
+                let m = match local {
+                    Some(p) => Some([&[0x03][..], &p].concat()),
+                    None => (last.elapsed() >= KEEP_ALIVE).then(|| vec![0x03]),
+                };
+                if let Some(m) = m {
                     if ws.send(&m).is_err() {
                         break;
                     }
+                    last = Instant::now();
                 }
                 std::thread::sleep(SEND_EVERY);
             }
@@ -220,7 +238,7 @@ fn run(ws: Arc<Ws>, shared: Arc<Mutex<Shared>>, session_gen: u64) {
     let end = loop {
         let n = match ws.recv(&mut buf) {
             Ok(Some(n)) => n,
-            Ok(None) => break "the room closed the connection".to_owned(),
+            Ok(None) => break close_text(ws.close_code()),
             Err(e) => break format!("connection lost ({e})"),
         };
         if GENERATION.load(Relaxed) != session_gen {
@@ -241,6 +259,8 @@ fn run(ws: Arc<Ws>, shared: Arc<Mutex<Shared>>, session_gen: u64) {
             Event::Left { id } => {
                 st.players.remove(&id);
             }
+            // An empty one is another player's keep-alive.
+            Event::State { payload, .. } if payload.is_empty() => {}
             Event::State { id, payload } => {
                 if let Some(r) = st.players.get_mut(&id) {
                     if r.states.len() >= KEEP {
@@ -357,6 +377,14 @@ impl Ws {
         }
     }
 
+    /// The close code the server sent (0 if none).
+    fn close_code(&self) -> u16 {
+        let (mut code, mut used) = (0u16, 0u32);
+        // SAFETY: an open socket that received a close frame; no reason buffer asked for.
+        unsafe { WinHttpWebSocketQueryCloseStatus(self.socket, &mut code, std::ptr::null_mut(), 0, &mut used) };
+        code
+    }
+
     /// Sends the close frame without waiting for the server's (a blocked receive then ends).
     fn close(&self) {
         // SAFETY: an open socket; a second shutdown just fails.
@@ -380,6 +408,15 @@ impl Drop for Ws {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn close_codes_say_why_and_fit_the_f5_row() {
+        assert_eq!(close_text(4005), "dropped: silent for a minute");
+        assert_eq!(close_text(1000), "closed by the room (1000)");
+        for c in [4001, 4002, 4004, 4005, 1006] {
+            assert!(close_text(c).len() <= 30, "{c}");
+        }
+    }
 
     #[test]
     fn decodes_server_messages_and_refuses_bad_ones() {
