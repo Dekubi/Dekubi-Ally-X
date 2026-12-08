@@ -1,5 +1,13 @@
 # What's New
 
+## 0.2.9
+
+- **Cheats work in the world again.** Cheats tab clicks now take effect while you play (they used to
+  wait forever once the world had loaded when SunshineMenu was also loaded), and the weapon, outfit
+  and item lists fill again (empty since 0.2.3).
+- **Dekubi Online sends your position in the world** and shows the other players.
+- Works with SunshineMenu loaded; `DEKUBI_SCRIPT_HOOK=0` turns the new hook off.
+
 ## 0.2.8
 
 - **Stream budget: No limit.** Full texture streaming detail (the game's own budget). On 8 GB cards it

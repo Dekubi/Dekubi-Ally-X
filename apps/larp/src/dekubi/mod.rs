@@ -69,7 +69,7 @@ mod tests {
     #[test]
     fn the_version_is_a_release_one() {
         let v = env!("CARGO_PKG_VERSION");
-        assert_eq!(v, "0.2.8");
+        assert_eq!(v, "0.2.9");
         let parts: Vec<&str> = v.split('.').collect();
         assert_eq!(parts.len(), 3, "{v}");
         assert!(parts[2] != "0" || parts[1] != "0", "never N.0.0: {v}");
