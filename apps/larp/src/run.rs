@@ -23,7 +23,7 @@ pub fn run(
     let cfg = larp_core::Config::load()?;
     let original = std::fs::read(exe).with_context(|| format!("reading {}", exe.display()))?;
     let prepared = larp_loader::prepare(&original)?;
-    let original_hash = prepared.original_hash.clone();
+    let original_hash = prepared.original_hash;
     let hash = prepared.original_hash.to_hex();
     let build = larp_game::identify(&hash);
     match build {
