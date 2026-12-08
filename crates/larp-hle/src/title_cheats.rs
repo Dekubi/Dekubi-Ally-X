@@ -2396,7 +2396,16 @@ fn block_has_queues(tls: usize, index: u32, fallback: Option<i32>) -> bool {
 /// The script interpreter's entry (`larp_loader::script_hook`): every script thread's run, about
 /// 5,500 calls a second in the world, where the settings update (`update_point`) no longer comes.
 /// Dekubi Online's update runs here every 50 ms; the Cheats tab's clicks and ticks go to the game's
-/// queue from a thread that has one, and a click waiting over a second is made at once here.
+/// queue from a thread that has one; a click waiting over [`DIRECT_AFTER`] and a due tick are made here.
+/// How long a click waits for a thread with task queues before a script thread makes it (0.2.9: 1 s,
+/// ~50 clicks made that way without a crash; queue threads call in only ~5 times in 30 s).
+const DIRECT_AFTER: Duration = Duration::from_millis(150);
+
+thread_local! {
+    /// Inside `script_point`'s direct `point(true)`: the catalogs' refresh waits for another thread.
+    static ON_SCRIPT_THREAD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 pub(crate) fn script_point() {
     static LAST_ONLINE_MS: AtomicU64 = AtomicU64::new(0);
     let now = millis_since_start();
@@ -2414,9 +2423,15 @@ pub(crate) fn script_point() {
         return;
     }
     // Script threads mostly have no task queues; SunshineMenu makes its natives on them too.
+    // A click waiting DIRECT_AFTER, or a due tick (catalogs loaded: their refresh stays on the
+    // queue threads), is made here at once, one thread at a time.
     static DIRECT: AtomicBool = AtomicBool::new(false);
-    if feed::cheat_request_age().is_some_and(|age| age > Duration::from_secs(1)) && !DIRECT.swap(true, Relaxed) {
+    let late_click = feed::cheats_pending() && feed::cheat_request_age().is_some_and(|age| age > DIRECT_AFTER);
+    let due_tick = CATALOGS_LOADED.load(Relaxed) && any_ticking() && tick_due();
+    if (late_click || due_tick) && !DIRECT.swap(true, Relaxed) {
+        ON_SCRIPT_THREAD.with(|o| o.set(true));
         let _ = std::panic::catch_unwind(|| point(true));
+        ON_SCRIPT_THREAD.with(|o| o.set(false));
         DIRECT.store(false, Relaxed);
     }
 }
@@ -2703,8 +2718,12 @@ fn point(on_update: bool) {
             Err(why) => feed::cheat_outcome(cheat, Outcome::Refused, why),
         }
     }
-    if want_tick {
-        TICK_LAST.store(millis_since_start(), Relaxed);
+    // Claimed once: a queue thread and a script thread may both find the same tick due.
+    let last = TICK_LAST.load(Relaxed);
+    if want_tick
+        && tick_due()
+        && TICK_LAST.compare_exchange(last, millis_since_start(), Relaxed, Relaxed).is_ok()
+    {
         hand(TICK_SENTINEL);
     }
 }
@@ -2752,7 +2771,13 @@ extern "system" fn run(ticket: *const u32) {
     let ticket = unsafe { ticket.read() };
     let base = BASE.load(Relaxed);
     if ticket == TICK_SENTINEL {
+        // A queued tick run late and a script thread's must not overlap; a skipped one comes again.
+        static TICKING: AtomicBool = AtomicBool::new(false);
+        if TICKING.swap(true, Relaxed) {
+            return;
+        }
         let _ = std::panic::catch_unwind(|| periodic_tick(base));
+        TICKING.store(false, Relaxed);
         return;
     }
     if ticket == SPEEDO_SENTINEL {
@@ -3575,6 +3600,7 @@ fn periodic_tick(base: usize) {
     };
     let switched_char = ped_model != 0 && ped_model != LAST_PED_MODEL_HASH.load(Relaxed);
     if (!CATALOGS_LOADED.load(Relaxed) || switched_char)
+        && !ON_SCRIPT_THREAD.with(|o| o.get())
         && now_ms.saturating_sub(LAST_CATALOG_CHECK_MS.load(Relaxed)) >= 1500
     {
         LAST_CATALOG_CHECK_MS.store(now_ms, Relaxed);

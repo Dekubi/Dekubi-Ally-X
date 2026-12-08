@@ -334,7 +334,7 @@ static BASE_CATEGORIES: [AtomicU64; CATEGORIES] = [const { AtomicU64::new(0) }; 
 /// system would page the title's out to RAM: 200 ms frames), lower it by the
 /// overrun and [`FOLLOW_MARGIN`], never under half of `base`; with
 /// [`FOLLOW_ROOM`] free again, raise it [`FOLLOW_STEP`] a look back toward
-/// `base`. The title's fit evicts down to a lowered budget itself.
+/// `base`. The title's fit does not always evict down to a lowered budget ([`follow_card`]).
 fn follow_step(cur: u64, base: u64, used: u64, system: u64) -> u64 {
     let next = if used > system {
         cur.saturating_sub(used - system + FOLLOW_MARGIN).max(base / 2)
@@ -360,6 +360,11 @@ fn follow_card() {
     };
     let t = Locked::take();
     let cur = t.budget();
+    // The pool still above a lowered budget: the title's fit has not thinned to it (0.2.9 log: 8 min at
+    // 1266 MB of 1187, ~50 M refusals a minute), so lowering further frees no card memory.
+    if f.used > f.system.saturating_sub(GUARD.load(Relaxed)) && t.used() > cur {
+        return;
+    }
     let next = follow_step(cur, base, f.used, f.system.saturating_sub(GUARD.load(Relaxed)));
     if next == cur {
         return;
@@ -845,7 +850,8 @@ impl State {
             }
         }
         let asked = u64::from(n) * SLOT as u64;
-        if t.used() == t.budget() {
+        // `>`: after a follow_card cut the count can stand above the budget.
+        if t.used() + PAGE as u64 > t.budget() {
             refuse(REFUSED_BUDGET, asked);
             return None;
         }

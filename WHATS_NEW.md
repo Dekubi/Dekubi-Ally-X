@@ -1,5 +1,13 @@
 # What's New
 
+## 0.2.10
+
+- **Faster cheats in the world.** A Cheats tab click now takes effect in about 0.15 s instead of 1 s.
+- **Steadier god mode and other always-on cheats.** Refills (health, ammo, wanted level and so on) now run
+  every 0.12 s in the world, not only every few seconds.
+- **Less streaming churn when the card is nearly full.** The stream budget no longer keeps shrinking when
+  that frees no video memory, and small streamed pages no longer go past the budget.
+
 ## 0.2.9
 
 - **Cheats work in the world again.** Cheats tab clicks now take effect while you play (they used to
