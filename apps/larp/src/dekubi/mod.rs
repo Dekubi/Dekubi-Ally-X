@@ -1,7 +1,7 @@
 // Ported from Dekubi-Ally-X (github.com/Dekubi/Dekubi-Ally-X, GPL-3.0-or-later), based on
 // larp/larpcity (GPL-3.0-or-later).
 //! The Dekubi X shell around `larp`: the launcher window (a double click on `Dekubi X.exe`),
-//! the environment and data folder it hands the title, a notify-only update check, and
+//! the environment and data folder it hands the title, the update check and "Update now", and
 //! SCSKiller's pre-launch checks. Everything Dekubi-specific lives here; the rest of the
 //! program is larp's own.
 
@@ -69,7 +69,7 @@ mod tests {
     #[test]
     fn the_version_is_a_release_one() {
         let v = env!("CARGO_PKG_VERSION");
-        assert_eq!(v, "0.2.4");
+        assert_eq!(v, "0.2.5");
         let parts: Vec<&str> = v.split('.').collect();
         assert_eq!(parts.len(), 3, "{v}");
         assert!(parts[2] != "0" || parts[1] != "0", "never N.0.0: {v}");

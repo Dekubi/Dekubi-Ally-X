@@ -121,6 +121,11 @@ pause
 
     if (Test-Path $zip) { Remove-Item $zip -Force }
     Compress-Archive -Path $dir -DestinationPath $zip
+    # The launcher's "Update now" refuses a zip whose size or SHA-256 differs from this line (update.rs `expected`).
+    $sums = Join-Path $dist 'SHA256SUMS.txt'
+    $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+    Set-Content $sums -Encoding ascii -Value "$hash $((Get-Item $zip).Length) $(Split-Path $zip -Leaf)"
+    Write-Host "Sums:   $sums"
     Write-Host "Folder: $dir"
     Write-Host "Zip:    $zip"
 } finally { Pop-Location }

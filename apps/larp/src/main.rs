@@ -175,6 +175,11 @@ enum Command {
     /// Open the Dekubi X launcher window (what a double click shows).
     #[cfg(windows)]
     Launcher,
+    /// Finish an update the launcher downloaded and checked (it runs this itself, from a
+    /// copy of the exe): swap `staged` in for `install`, keeping the user's files.
+    #[cfg(windows)]
+    #[command(hide = true)]
+    ApplyUpdate { install: PathBuf, staged: PathBuf },
     /// Inspect or set NVIDIA's shader heap (driver setting `0x001ABC0F`) to
     /// 1024 or 2048 MiB to prevent `0x887A0005` Device Lost crashes.
     #[cfg(windows)]
@@ -316,6 +321,10 @@ fn main() -> Result<()> {
         Command::ZipLogs => ziplogs::run(),
         #[cfg(windows)]
         Command::Launcher => dekubi::launcher::run(),
+        #[cfg(windows)]
+        Command::ApplyUpdate { install, staged } => {
+            dekubi::update::apply_and_report(&install, &staged)
+        }
         #[cfg(windows)]
         Command::NvProfile { mb, remove, exes } => {
             let own = std::env::current_exe()

@@ -41,11 +41,11 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     DestroyWindow, DispatchMessageW, GetMessageW, GetWindowTextW, ICON_BIG, ICON_SMALL, IDC_ARROW,
     IDYES, IsDialogMessageW, LoadCursorW, LoadIconW, MB_ICONERROR, MB_ICONINFORMATION, MB_OK,
     MB_YESNO, MSG, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW, SPI_GETWORKAREA,
-    SW_SHOW, SendMessageW, SetWindowTextW, ShowWindow, SystemParametersInfoW, TranslateMessage,
-    WM_APP, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX,
-    WM_CTLCOLORSTATIC, WM_DESTROY, WM_DRAWITEM, WM_PAINT, WM_SETFONT, WM_SETICON, WNDCLASSW,
-    WS_CAPTION, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_MINIMIZEBOX, WS_OVERLAPPED,
-    WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+    SW_HIDE, SW_SHOW, SendMessageW, SetWindowTextW, ShowWindow, SystemParametersInfoW,
+    TranslateMessage, WM_APP, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT,
+    WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DRAWITEM, WM_PAINT, WM_SETFONT,
+    WM_SETICON, WNDCLASSW, WS_CAPTION, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_MINIMIZEBOX,
+    WS_OVERLAPPED, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 
 const GAME: &str = "game_scarlett_master.exe";
@@ -197,6 +197,7 @@ const ID_QUIT: i32 = 133;
 const ID_LOCATE: i32 = 134;
 const ID_PAGEFILE: i32 = 136;
 const ID_MOD_DLL: i32 = 137;
+const ID_UPDATE: i32 = 138;
 const CBN_SELCHANGE: u32 = 1;
 
 /// The controls, kept for the window procedure (the one thread that has a window).
@@ -208,6 +209,8 @@ struct Ui {
     status: HWND,
     bar: HWND,
     buttons: [HWND; 4],
+    /// "Update now", hidden until the update check finds a newer release.
+    update: HWND,
     font_title: HFONT,
     font_sub: HFONT,
     font_body: HFONT,
@@ -227,6 +230,8 @@ thread_local! {
     static BRUSH: Cell<HBRUSH> = const { Cell::new(std::ptr::null_mut()) };
     static SURFACE_BRUSH: Cell<HBRUSH> = const { Cell::new(std::ptr::null_mut()) };
     static RUN: RefCell<Run> = RefCell::new(Run::default());
+    /// The newer release's tag "Update now" installs.
+    static UPDATE_TAG: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
 fn wide(s: &str) -> Vec<u16> {
@@ -510,6 +515,9 @@ pub fn run() -> Result<()> {
             .unwrap_or_default();
         build_controls(hwnd, instance, &load(&saved));
         ShowWindow(hwnd, SW_SHOW);
+        if let Some(install) = update::install_dir() {
+            update::clean_after_update(&install);
+        }
         if update::asked(read_value(&saved, "update_check").as_deref()) {
             let target = hwnd as usize;
             std::thread::spawn(move || {
@@ -570,6 +578,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             status: std::ptr::null_mut(),
             bar: std::ptr::null_mut(),
             buttons: [std::ptr::null_mut(); 4],
+            update: std::ptr::null_mut(),
             font_title,
             font_sub,
             font_body,
@@ -707,6 +716,17 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             106,
             32,
         );
+        ui.update = make(
+            button.as_ptr(),
+            "Update now",
+            BS_OWNERDRAW as u32 | WS_TABSTOP,
+            ID_UPDATE,
+            390,
+            576,
+            110,
+            32,
+        );
+        ShowWindow(ui.update, SW_HIDE);
         UI.set(Some(ui));
         let _ = parent;
     }
@@ -946,11 +966,63 @@ fn ready_text(limit_gb: Option<u64>) -> String {
     }
 }
 
-/// Status line for the current launcher selection: prioritizes the 8 GB 4x+ FG
-/// warning, then falls back to `ready_text`.
+/// Warning shown when Series X is picked on a card with 8 GB or less: its memory
+/// profile overruns the card (missing textures, then a driver crash). Not blocked.
+fn console_vram_warning(console: &str, vram_bytes: Option<u64>) -> Option<String> {
+    let vram = vram_bytes.filter(|&v| v <= FG_WARN_MAX_VRAM_BYTES)?;
+    (console == "series-x").then(|| {
+        let gb = (vram + (1 << 29)) >> 30;
+        format!("Warning: Series X on {gb} GB VRAM may crash (use Series S)")
+    })
+}
+
+/// Status line for the current launcher selection: the 8 GB Series X warning,
+/// then the 8 GB 4x+ FG warning, then `ready_text`.
 fn status_for_choice(choice: &Choice, limit_gb: Option<u64>, vram_bytes: Option<u64>) -> String {
+    let console = TABLES[0].get(choice.combos[0]).map_or("", |&(v, _)| v);
     let fg = FRAMEGEN.get(choice.combos[3]).map_or("0", |&(v, _)| v);
-    fg_vram_warning(fg, vram_bytes).unwrap_or_else(|| ready_text(limit_gb))
+    console_vram_warning(console, vram_bytes)
+        .or_else(|| fg_vram_warning(fg, vram_bytes))
+        .unwrap_or_else(|| ready_text(limit_gb))
+}
+
+/// "Update now": downloads and checks the newer release in a thread, then hands the swap
+/// to the updater copy and exits. Only on this click, never on its own.
+fn on_update(hwnd: HWND) {
+    static BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let (Some(tag), Some(install)) = (UPDATE_TAG.with_borrow(Clone::clone), update::install_dir())
+    else {
+        return;
+    };
+    let say = move |text: String| {
+        let boxed = Box::into_raw(Box::new(text));
+        // SAFETY: the window frees the box on `WM_LINE`.
+        unsafe { PostMessageW(hwnd as HWND, WM_LINE, 0, boxed as LPARAM) };
+    };
+    if RUN.with_borrow(|r| r.child.is_some()) {
+        return say("Update: close the game or the precompile first.".into());
+    }
+    if BUSY.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    let target = hwnd as usize;
+    std::thread::spawn(move || {
+        let say = move |text: String| {
+            let boxed = Box::into_raw(Box::new(text));
+            // SAFETY: the window frees the box on `WM_LINE`.
+            unsafe { PostMessageW(target as HWND, WM_LINE, 0, boxed as LPARAM) };
+        };
+        match update::prepare(&tag, &install, &say).and_then(|staged| {
+            say("Update: restarting...".into());
+            update::start_helper(&install, &staged)
+        }) {
+            Ok(()) => std::process::exit(0),
+            Err(e) => {
+                say(format!("Update failed: {e}"));
+                BUSY.store(false, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+    });
 }
 
 fn pick_mod_dll(owner: HWND) -> Option<PathBuf> {
@@ -1233,7 +1305,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             1
         }
         WM_COMMAND if (wp >> 16) as u32 == CBN_SELCHANGE => {
-            if (wp & 0xffff) as i32 == ID_COMBO + 3
+            if matches!((wp & 0xffff) as i32 - ID_COMBO, 0 | 3)
                 && RUN.with_borrow(|r| r.child.is_none())
                 && let Some(ui) = UI.get()
             {
@@ -1251,6 +1323,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 ID_PRECOMPILE => on_press(hwnd, false),
                 ID_LOCATE => on_locate(hwnd),
                 ID_MOD_DLL => on_mod_dll(hwnd),
+                ID_UPDATE => on_update(hwnd),
                 ID_PAGEFILE => {
                     let _ = Command::new("control.exe")
                         .args(["sysdm.cpl,,3"])
@@ -1269,6 +1342,14 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_UPDATE => {
             // SAFETY: the box the update check made for this message.
             let (tag, page) = *unsafe { Box::from_raw(lp as *mut (String, String)) };
+            // Only a portable Dekubi X.exe updates itself (never a build tree's larp.exe).
+            if update::install_dir().is_some()
+                && let Some(ui) = UI.get()
+            {
+                UPDATE_TAG.set(Some(tag.clone()));
+                // SAFETY: this window's button.
+                unsafe { ShowWindow(ui.update, SW_SHOW) };
+            }
             set_text(
                 hwnd,
                 &format!(
@@ -1400,6 +1481,15 @@ mod tests {
         assert!(fg_vram_warning("0", Some(8 * GIB)).is_none());
         assert!(fg_vram_warning("4", Some(12 * GIB)).is_none());
         assert!(fg_vram_warning("4", None).is_none());
+    }
+
+    #[test]
+    fn console_vram_warning_flags_series_x_on_8gb_or_less() {
+        const GIB: u64 = 1 << 30;
+        assert!(console_vram_warning("series-x", Some(8 * GIB)).is_some());
+        assert!(console_vram_warning("series-s", Some(8 * GIB)).is_none());
+        assert!(console_vram_warning("series-x", Some(12 * GIB)).is_none());
+        assert!(console_vram_warning("series-x", None).is_none());
     }
 
     #[test]

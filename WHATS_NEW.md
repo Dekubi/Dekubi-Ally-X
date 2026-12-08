@@ -1,5 +1,19 @@
 # What's New
 
+## 0.2.5
+
+- **Update now.** When the launcher finds a newer Dekubi X, an **Update now** button appears next
+  to Pagefile. Nothing happens until you click it. It downloads the new zip from Dekubi's GitHub
+  release, checks its size and SHA-256 against the release's `SHA256SUMS.txt` (any mismatch: nothing
+  is changed), unpacks it beside your folder, swaps it in and restarts the launcher. Your files that
+  are not in the zip stay (logs, `online.cfg`, the DLSS files); saves and settings are in
+  `%LOCALAPPDATA%\DekubiX` and are not touched. If the swap fails, the old version is put back. The
+  old folder (`<folder>.old-<version>`) is kept until the launcher's next start after that.
+  The first update this can install is the one after 0.2.5: 0.2.4 and older cannot update themselves.
+- **Series X warning on 8 GB cards.** Picking Series X on a card with 8 GB or less shows "Series X on
+  8 GB VRAM may crash (use Series S)" in the launcher: its memory needs overflow the card (missing
+  textures, then a driver crash). Series X is not blocked.
+
 ## 0.2.4
 
 - **larp 1.2.5 fixes.** 82 upstream fixes from larp 1.2.5-rc.1 that do not touch Dekubi's own code:
