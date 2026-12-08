@@ -1,5 +1,14 @@
 # What's New
 
+## 0.2.8
+
+- **Stream budget: No limit.** Full texture streaming detail (the game's own budget). On 8 GB cards it
+  holds back by itself when the card gets within about 400 MB of full, so textures thin instead of
+  the game running out of video memory. Best with Series S; Series X on 8 GB should stay on Default.
+- **larp 1.2.6 fixes.** GPU stability fixes, alternative movement keys, DualSense / DualShock 4
+  touchpad, better flight controls on keyboard, audio fixes (XMA, Opus, spatial sound fallback),
+  safer logs (your profile folder is hidden in zip-logs), and an Italian translation.
+
 ## 0.2.7
 
 - **Dekubi Online: rooms no longer close by themselves.** A host who opened a room before being in the
