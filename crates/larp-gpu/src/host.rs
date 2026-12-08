@@ -2364,14 +2364,16 @@ fn card_clock_line(frames: f64, ms: f64) -> Option<f64> {
 /// card's memory as the system counts it for this process
 /// ([`Host::video_memory_groups`]), in the words of the memory account's
 /// line (`crate::hostmem`).
-fn card_memory_line([own, shared]: [[u64; 4]; 2]) -> String {
+fn card_memory_line([own, shared]: [[u64; 4]; 2], (ram, committed): (u64, u64)) -> String {
     format!(
         "  card memory, the system's count: the card's own in use {} MB of a budget of {} MB, the PC's shared with the \
-         card in use {} MB of {} MB",
+         card in use {} MB of {} MB; the process's own RAM {} MB, committed {} MB",
         own[1] >> 20,
         own[0] >> 20,
         shared[1] >> 20,
         shared[0] >> 20,
+        ram >> 20,
+        committed >> 20,
     )
 }
 
@@ -2431,6 +2433,13 @@ pub(crate) static LISTS: [std::sync::atomic::AtomicU64; 4] =
 /// a late present then an early one each time the panel was made (every
 /// 250 ms).
 pub(crate) fn private_bytes() -> u64 {
+    process_ram().1
+}
+
+/// The process's memory in bytes from the same one-counter read as
+/// [`private_bytes`]: in the PC's physical memory (working set), and
+/// committed private bytes.
+fn process_ram() -> (u64, u64) {
     use windows_sys::Win32::System::ProcessStatus::{
         K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
     };
@@ -2441,7 +2450,7 @@ pub(crate) fn private_bytes() -> u64 {
     };
     // SAFETY: our own process and a sized structure.
     unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb) };
-    c.PagefileUsage as u64
+    (c.WorkingSetSize as u64, c.PagefileUsage as u64)
 }
 
 /// The process's private memory that is in the PC's physical memory (the
@@ -16548,7 +16557,7 @@ impl Meter {
                 busy = busy_text(busy),
             );
             if let Some(groups) = host_if_initialized().and_then(|h| h.video_memory_groups()) {
-                tracing::info!("{}", card_memory_line(groups));
+                tracing::info!("{}", card_memory_line(groups, process_ram()));
             }
             crate::reflex::line();
             crate::cardzones::report();
@@ -17164,9 +17173,12 @@ mod meter_tests {
     fn the_card_memory_line_says_use_and_budget_in_megabytes() {
         let mb = |n: u64| n << 20;
         assert_eq!(
-            card_memory_line([[mb(10_300), mb(9_012), 1, 2], [mb(15_000), mb(312), 3, 4]]),
+            card_memory_line(
+                [[mb(10_300), mb(9_012), 1, 2], [mb(15_000), mb(312), 3, 4]],
+                (mb(11_000), mb(14_500))
+            ),
             "  card memory, the system's count: the card's own in use 9012 MB of a budget of 10300 MB, the PC's \
-             shared with the card in use 312 MB of 15000 MB"
+             shared with the card in use 312 MB of 15000 MB; the process's own RAM 11000 MB, committed 14500 MB"
         );
     }
 
