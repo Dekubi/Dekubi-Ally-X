@@ -27,13 +27,15 @@ pub const K_DYNFPS: &str = "DEKUBI_LAUNCHER_DYNFPS";
 /// (saved value, shown text) of each combo box.
 pub const CONSOLES: [(&str, &str); 2] = [("series-x", "Series X"), ("series-s", "Series S")];
 pub const RESOLUTIONS: [(&str, &str); 3] = [("1440", "1440p"), ("1080", "1080p"), ("4k", "4K")];
-pub const UPSCALING: [(&str, &str); 6] = [
+pub const UPSCALING: [(&str, &str); 8] = [
     ("off", "Off"),
     ("dlaa", "DLAA (native)"),
     ("quality", "Quality"),
     ("balanced", "Balanced"),
     ("performance", "Performance"),
     ("ultraperformance", "Ultra performance"),
+    ("rr-quality", "Ray Reconstruction · Quality"),
+    ("rr-performance", "Ray Reconstruction · Performance"),
 ];
 pub const FRAMEGEN: [(&str, &str); 6] = [
     ("0", "Off"),
@@ -54,11 +56,12 @@ pub const FG_TYPES: [(&str, &str); 7] = [
 ];
 
 /// HDR / RenoDX: what the title is given for its colour (see `launch_env`).
-pub const HDR: [(&str, &str); 4] = [
+pub const HDR: [(&str, &str); 5] = [
     ("off", "Off"),
     ("renodx-sdr", "RenoDX SDR"),
     ("renodx-hdr", "RenoDX HDR"),
     ("hdr10", "Native HDR10"),
+    ("hdr-renodrt", "HDR10 + RenoDRT (before HUD)"),
 ];
 
 pub const TABLES: [&[(&str, &str)]; 6] = [
@@ -249,6 +252,9 @@ pub fn launch_env(text: &str, preload: bool) -> Vec<(&'static str, Option<String
         "off" => (some("off"), None),
         "dlaa" => (None, some("native")),
         "ultraperformance" => (None, some("ultra performance")),
+        // DLSS Ray Reconstruction: Super Resolution stands in where it cannot run.
+        "rr-quality" => (some("dlss-rr"), some("quality")),
+        "rr-performance" => (some("dlss-rr"), some("performance")),
         mode => (None, some(mode)),
     };
     env.push(("LARP_UPSCALER", upscaler));
@@ -263,6 +269,10 @@ pub fn launch_env(text: &str, preload: bool) -> Vec<(&'static str, Option<String
             env.push(("LARP_HDR", some("1")));
         }
         "hdr10" => env.push(("LARP_HDR", some("1"))),
+        "hdr-renodrt" => {
+            env.push(("LARP_HDR", some("1")));
+            env.push(("LARP_HDR_TONEMAP", some("renodrt")));
+        }
         _ => {}
     }
     // The mod DLL the launcher picked (the F10/F5 menu of a later stage loads it).
@@ -481,6 +491,13 @@ DEKUBI_MENU_HDR=renodx-sdr
         let e = env("DEKUBI_MENU_HDR=renodx-hdr");
         assert_eq!(get(&e, "DEKUBI_RENODX").as_deref(), Some("hdr"));
         assert_eq!(get(&e, "LARP_HDR").as_deref(), Some("1"));
+        let e = env("DEKUBI_MENU_HDR=hdr-renodrt");
+        assert_eq!(get(&e, "LARP_HDR_TONEMAP").as_deref(), Some("renodrt"));
+        assert_eq!(get(&e, "LARP_HDR").as_deref(), Some("1"));
+        assert_eq!(get(&e, "DEKUBI_RENODX"), None);
+        let e = env("DEKUBI_MENU_DLSS=rr-performance");
+        assert_eq!(get(&e, "LARP_UPSCALER").as_deref(), Some("dlss-rr"));
+        assert_eq!(get(&e, "LARP_UPSCALER_SCALE").as_deref(), Some("performance"));
         let e = env("DEKUBI_MENU_HDR=hdr10");
         assert_eq!(get(&e, "DEKUBI_RENODX"), None);
         assert_eq!(get(&e, "LARP_HDR").as_deref(), Some("1"));
