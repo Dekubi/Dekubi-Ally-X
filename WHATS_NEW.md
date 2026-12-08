@@ -1,5 +1,31 @@
 # What's New
 
+## 0.2.3
+
+- **Dekubi Online (first test build).** Play together over the internet through Dekubi's own server
+  (no port forwarding, no IP addresses shown to other players). In the F5 menu: **ONLINE: HOST ROOM**
+  (left/right: public or private; the 8-character room code goes to your clipboard), **ONLINE: JOIN
+  CODE FROM CLIPBOARD**, **ONLINE: LEAVE ROOM**. Other players appear in your world and move with them.
+  Set your name with `DEKUBI_ONLINE_NICK` (otherwise "Player"). Not synced yet: animations, vehicles,
+  time/weather, NPCs and traffic (coming in later updates). SunshineMenu multiplayer is unchanged.
+- **larp 1.2.5 fixes.** 82 upstream fixes from larp 1.2.5-rc.1 that do not touch Dekubi's own code:
+  vehicle headlights on Xbox X, safer save-container recovery, a `settings.ini` that is not UTF-8 is
+  no longer wiped, readback memory counted, sparse-texture and copy-queue ordering, pipeline cache
+  retry on stale files, a failed XMA audio decoder is reported instead of silent voices, stricter
+  checks of game file headers, peak GPU memory in frame reports, and small CPU savings.
+- **larp 1.2.5 graphics fixes.** Frame generation (Streamline/DLSS-FG) no longer smears or ghosts
+  and resets cleanly on camera cuts, and picks the right GPU on two-GPU PCs; `LARP_KEPT_MIPS_MB` works
+  even when Windows reports no video memory budget; fewer GPU errors from malformed barriers; a
+  readback race and an oversized rectangle draw fixed; correct driver memory sizes; faster first-time
+  shader builds.
+
+## 0.2.2
+
+- **No more 4 fps when another program takes video memory.** When Windows lowers the game's
+  share of the card's memory mid-run (a browser, Discord, an overlay), the streamed-texture budget
+  now drops with it, so the game frees memory instead of being paged out to RAM; it climbs back
+  as memory frees up. Log line: "streamed memory: pool budget follows the card's budget".
+
 ## 0.2.1
 
 Dekubi X moves onto the larp codebase (`larp-*` crates, based on larp/larpcity).

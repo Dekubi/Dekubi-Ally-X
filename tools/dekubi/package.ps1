@@ -79,7 +79,7 @@ try {
     if (Test-Path (Join-Path $menu 'storymenu.dll')) {
         $into = Join-Path $dir 'SunshineMenu-Larp'
         Copy-Item $menu $into -Recurse
-        Get-ChildItem $into -Recurse -File | Where-Object { $_.Name -in 'menu.log', 'online.cfg' } | Remove-Item -Force
+        Get-ChildItem $into -Recurse -File | Where-Object { $_.Name -like 'menu.log*' -or $_.Name -like 'online.cfg*' -or $_.Name -like '*.bak*' } | Remove-Item -Force
     } else { Write-Warning "SunshineMenu-Larp (storymenu.dll) not found under ${proj}: left out." }
 
     Set-Content (Join-Path $dir 'Play Multiplayer.cmd') -Encoding ascii -Value @'
