@@ -26,6 +26,7 @@ use crate::{HleExport, HleModule};
 
 mod haptics;
 pub mod mouse;
+mod taps;
 mod playstation;
 mod ps5_trigger;
 mod script;
