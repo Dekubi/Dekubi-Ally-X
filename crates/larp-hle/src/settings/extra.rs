@@ -284,6 +284,8 @@ pub(super) const STARTS: &[Start] = &[
             ("4000", "4000 MB"),
             ("5000", "5000 MB"),
             ("6000", "6000 MB"),
+            // At or past the title's own budget nothing is lowered: the title's stands (`larp_gpu::pager`).
+            ("1048576", "No limit (sharper; may run out of VRAM)"),
         ],
         first: Some("--stream-budget"),
     },
