@@ -1348,7 +1348,9 @@ impl HostHeap {
         }
         match view_at(key as u32, (key >> 32) as u32) {
             Some(view) => {
-                null_for(&view, self.cpu(index));
+                // A plain 2D texture's slot samples grey, not zeros: zeros read through the
+                // title's YCoCg and two-channel normals are green (larpcity #1818).
+                neutral_for(&view, self.cpu(index));
                 self.null_kind[index as usize]
                     .store(null_kind_for(&view), std::sync::atomic::Ordering::Relaxed);
             }
@@ -1580,7 +1582,7 @@ impl HostHeap {
             make(view, self.cpu(index))
         };
         if kept.is_none() {
-            null_for(view, self.cpu(index));
+            neutral_for(view, self.cpu(index));
         }
         self.set_shift(index, kept.as_ref().map_or(0, |k| k.1));
         let kept = kept.map(|k| k.0);
@@ -2140,7 +2142,8 @@ impl HostHeap {
                 {
                     skip_keep_none = true;
                 } else {
-                    null_for(&view, self.cpu(index));
+                    // A plain 2D texture waiting for its upload samples grey (see `unmake`).
+                    neutral_for(&view, self.cpu(index));
                     self.null_kind[index as usize]
                         .store(wanted, std::sync::atomic::Ordering::Relaxed);
                 }
@@ -4294,6 +4297,34 @@ pub(crate) mod texture_check {
             );
         }
     }
+}
+
+/// Binds the host's 1x1 mid-grey texture at `at` for a plain 2D shader view
+/// (DropItLikeItsHot, larpcity #1818). Anything else, 2D arrays included (a
+/// one-slice stand-in cannot serve slices past 0), gets [`null_for`]. The
+/// texture lives for the process, so slots need not keep it.
+fn neutral_for(view: &View, at: D3D12_CPU_DESCRIPTOR_HANDLE) {
+    const TEXTURE2D: u32 = 4;
+    let is_2d = match view {
+        View::Shader(_, Some(desc)) => desc[1] == TEXTURE2D,
+        View::Placed(false, resource, desc) if resource[0] != 1 => desc[1] == TEXTURE2D,
+        _ => false,
+    };
+    let (Some(host), Some(texture)) = (host(), is_2d.then(crate::host::neutral_texture).flatten()) else {
+        null_for(view, at);
+        return;
+    };
+    let desc = D3D12_SHADER_RESOURCE_VIEW_DESC {
+        Format: DXGI_FORMAT_R8G8B8A8_UNORM,
+        ViewDimension: D3D12_SRV_DIMENSION_TEXTURE2D,
+        Shader4ComponentMapping: D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
+        Anonymous: D3D12_SHADER_RESOURCE_VIEW_DESC_0 {
+            Texture2D: D3D12_TEX2D_SRV { MipLevels: 1, ..Default::default() },
+        },
+    };
+    // SAFETY: a slot of our heap; a live `'static` texture in shader-read state.
+    unsafe { host.device.CreateShaderResourceView(texture, Some(&desc), at) };
+    crate::shows::wrote(at, Some(texture), "neutral");
 }
 
 /// A null view of the kind `view` is, for a slot whose view the host

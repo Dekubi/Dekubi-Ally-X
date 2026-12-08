@@ -1785,6 +1785,8 @@ pub(crate) fn copy_into_block(
     uses(list, resource, COPY_SOURCE);
     #[cfg(feature = "diagnostics")]
     list.note_op(|| format!("copy of {resource:?} sub {subresource} into a readback item's block"));
+    // The title copies out (a photo's readback) with no barrier of its own: wait for the card's writes (larpcity #2259).
+    crate::barriers::wait(list, crate::barriers::Wait::CopyBefore);
     // SAFETY: an open list; a live texture and our buffer, which the list
     // keeps until it is reset; the footprint lies in the buffer.
     unsafe {
@@ -1804,6 +1806,7 @@ pub(crate) fn copy_into_block(
         };
         list.list.CopyTextureRegion(&to, 0, 0, 0, &from, None);
     }
+    crate::barriers::wait(list, crate::barriers::Wait::CopyAfter);
     list.keep(buffer);
     true
 }
