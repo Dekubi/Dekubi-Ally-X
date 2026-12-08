@@ -2748,8 +2748,6 @@ extern "system" fn settings_asked(manager: usize) -> u64 {
     // SAFETY: the title's settings manager, at the entry of its update's
     // condition.
     unsafe { larp_hle::settings::asking(manager) };
-    #[cfg(all(windows, target_arch = "x86_64"))]
-    larp_hle::title_hooks::frame_ask_point();
     // SAFETY: the function as it was, with its argument.
     let original: extern "system" fn(usize) -> u64 =
         unsafe { std::mem::transmute(SETTINGS_ASK.load(Ordering::Acquire)) };

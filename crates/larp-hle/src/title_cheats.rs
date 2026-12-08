@@ -2362,7 +2362,6 @@ pub(crate) fn start(base: usize) {
             let _ = ALLOWED.set(allowed);
             // Enable ticking briefly so catalogs auto-populate once in world.
             sync_ticking();
-            report_points();
         });
     });
 }
@@ -2394,69 +2393,35 @@ fn block_has_queues(tls: usize, index: u32, fallback: Option<i32>) -> bool {
     tls != 0 && ready().unwrap_or(false)
 }
 
-/// How often the game called each of our points, how often a point left for want of the game's
-/// task queues, and how many ticks ran: logged every 30 s while they change (`report_points`).
-static CALLS: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
-const UPDATE: usize = 0;
-const QUEUE: usize = 1;
-const THREAD: usize = 2;
-const NO_QUEUES: usize = 3;
-const TICKS: usize = 4;
-const CAMERA: usize = 5;
-const ASK: usize = 6;
-const SCRIPT: usize = 7;
-
-fn count(what: usize) {
-    CALLS[what].fetch_add(1, Relaxed);
-}
-
-/// Logs the counts of [`CALLS`] every 30 s, from its own thread, so a point the game stops calling shows.
-fn report_points() {
-    let mut last = [0u64; 8];
-    loop {
-        std::thread::sleep(Duration::from_secs(30));
-        let now: [u64; 8] = std::array::from_fn(|i| CALLS[i].load(Relaxed));
-        if now == last {
-            continue;
-        }
-        let d: [u64; 8] = std::array::from_fn(|i| now[i] - last[i]);
-        tracing::info!(
-            update = d[UPDATE],
-            queue = d[QUEUE],
-            thread = d[THREAD],
-            camera = d[CAMERA],
-            ask = d[ASK],
-            script = d[SCRIPT],
-            no_queues = d[NO_QUEUES],
-            ticks = d[TICKS],
-            ticking = any_ticking(),
-            catalogs_loaded = CATALOGS_LOADED.load(Relaxed),
-            "title cheats: calls in the last 30 s"
-        );
-        last = now;
-    }
-}
-
-/// The settings manager's per-frame "needs update?" (larp's `hooks::settings_asked`): asked every
-/// frame from the game's frame job graph, also in the world, where the update itself stops.
-pub(crate) fn frame_ask_point() {
-    if feed::cheat_wants_thread() {
-        count(ASK);
-        let _ = std::panic::catch_unwind(|| point(false));
-    }
-}
-
-/// The script interpreter's entry (`larp_loader::script_hook`): every script thread's run, every
-/// frame in the world, on the script thread.
+/// The script interpreter's entry (`larp_loader::script_hook`): every script thread's run, about
+/// 5,500 calls a second in the world, where the settings update (`update_point`) no longer comes.
+/// Dekubi Online's update runs here every 50 ms; the Cheats tab's clicks and ticks go to the game's
+/// queue from a thread that has one, and a click waiting over a second is made at once here.
 pub(crate) fn script_point() {
-    if feed::cheat_wants_thread() {
-        count(SCRIPT);
+    static LAST_ONLINE_MS: AtomicU64 = AtomicU64::new(0);
+    let now = millis_since_start();
+    let last = LAST_ONLINE_MS.load(Relaxed);
+    if now.saturating_sub(last) >= 50
+        && LAST_ONLINE_MS.compare_exchange(last, now, Relaxed, Relaxed).is_ok()
+    {
+        let _ = std::panic::catch_unwind(online_world::tick);
+    }
+    if !feed::cheat_wants_thread() {
+        return;
+    }
+    if thread_has_queues() {
         let _ = std::panic::catch_unwind(|| point(false));
+        return;
+    }
+    // Script threads mostly have no task queues; SunshineMenu makes its natives on them too.
+    static DIRECT: AtomicBool = AtomicBool::new(false);
+    if feed::cheat_request_age().is_some_and(|age| age > Duration::from_secs(1)) && !DIRECT.swap(true, Relaxed) {
+        let _ = std::panic::catch_unwind(|| point(true));
+        DIRECT.store(false, Relaxed);
     }
 }
 
 fn thread_point() {
-    count(THREAD);
     point(false);
 }
 
@@ -2465,7 +2430,6 @@ fn speedo_thread_point() {
 }
 
 pub(crate) fn update_point() {
-    count(UPDATE);
     let _ = std::panic::catch_unwind(online_world::tick);
     if feed::speedo_enabled() {
         sample_vehicle_telemetry_point(true);
@@ -2489,7 +2453,6 @@ pub(crate) fn queue_point(_phase: i32, _closure: usize) {
     if INSIDE.with(|i| i.replace(true)) {
         return;
     }
-    count(QUEUE);
     let _ = std::panic::catch_unwind(|| {
         if want_speedo {
             sample_vehicle_telemetry_point(false);
@@ -2708,7 +2671,6 @@ fn point(on_update: bool) {
         say_queues(on_update, has_queues);
     }
     if !has_queues && !on_update {
-        count(NO_QUEUES);
         static SAID: AtomicBool = AtomicBool::new(false);
         if feed::cheat_request_age().is_some_and(|age| age > Duration::from_secs(5))
             && !SAID.swap(true, Relaxed)
@@ -2790,7 +2752,6 @@ extern "system" fn run(ticket: *const u32) {
     let ticket = unsafe { ticket.read() };
     let base = BASE.load(Relaxed);
     if ticket == TICK_SENTINEL {
-        count(TICKS);
         let _ = std::panic::catch_unwind(|| periodic_tick(base));
         return;
     }
@@ -5497,14 +5458,6 @@ fn freecam_refresh_cursor(hwnd: windows_sys::Win32::Foundation::HWND) {
 /// Applies live vertical FOV override and Free-Cam transform cleanly with near-zero
 /// overhead when both features are off.
 pub(crate) fn camera_point(cam_frame: *mut u8, _cam_mgr: usize, viewport: usize) {
-    // The game's settings update (our `update_point`) stops once the world is in, and the
-    // task-queue hook is off beside SunshineMenu: the camera builder runs every frame in the
-    // world, so the Cheats tab's clicks and ticks are handed to the game from here too
-    // (`point` hands them to the game's queue only on a thread that has one).
-    if feed::cheat_wants_thread() {
-        count(CAMERA);
-        let _ = std::panic::catch_unwind(|| point(false));
-    }
     if cam_frame.is_null() {
         return;
     }
