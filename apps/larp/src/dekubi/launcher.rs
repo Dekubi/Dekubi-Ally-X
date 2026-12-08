@@ -1100,6 +1100,9 @@ fn pick_game(owner: HWND) -> Option<PathBuf> {
     ok.then(|| PathBuf::from(String::from_utf16_lossy(&file[..len])))
 }
 
+/// The version whose shaders the last precompile made (`on_press`).
+const K_PRECOMPILED: &str = "DEKUBI_PRECOMPILED_VERSION";
+
 /// Save, then (for Play without a precompile) start the game, else precompile first.
 fn on_press(hwnd: HWND, play: bool) {
     let Some(ui) = UI.get() else { return };
@@ -1118,6 +1121,13 @@ fn on_press(hwnd: HWND, play: bool) {
     if picked {
         lines.push((K_GAME, game.to_string_lossy().into_owned()));
     }
+    // The first Play of a new version precompiles once even with the box off: a release can change
+    // the translated shaders, and pipelines made in play stall the picture.
+    let new_version = read_value(&text, K_PRECOMPILED).as_deref() != Some(env!("CARGO_PKG_VERSION"));
+    let precompile = choice.precompile || new_version;
+    if precompile {
+        lines.push((K_PRECOMPILED, env!("CARGO_PKG_VERSION").to_owned()));
+    }
     let saved = merge(&text, &lines);
     let wrote = file
         .parent()
@@ -1129,7 +1139,7 @@ fn on_press(hwnd: HWND, play: bool) {
             &format!("The settings were not saved ({}): {e}", file.display()),
         );
     }
-    if play && !choice.precompile {
+    if play && !precompile {
         return start_game(hwnd, &game);
     }
     if let Err(e) = start_precompile(hwnd, &ui, &game, &saved, play) {
