@@ -35,7 +35,7 @@
 //! chain buffers have no unordered access); both scratch textures are made at the first frame, and made again for
 //! another size or format. Nothing waits: the copies and the dispatch are on the caller's list, in queue order.
 //!
-//! Other `DEKUBI_RENODX_*` values, read once: `PEAK_NITS` 100..=2000 (203), `GAMMA` (`srgb` or `0`: sRGB; else 2.2),
+//! Other `DEKUBI_RENODX_*` values, read once: `PEAK_NITS` 100..=2000 (unset: the display's peak, 203 if unknown), `GAMMA` (`srgb` or `0`: sRGB; else 2.2),
 //! `EXPOSURE` -1..=1 EV (0), `CONTRAST` 0.5..=1.5 (1), `SATURATION` 0..=2 (1), `HIGHLIGHTS` 0.5..=1.5 (1),
 //! `SHADOWS` 0.5..=1.5 (1).
 
@@ -89,6 +89,8 @@ pub(crate) fn effective(asked: Mode, hdr10: bool) -> Mode {
 pub(crate) struct Config {
     pub mode: Mode,
     pub peak_nits: f32,
+    /// `PEAK_NITS` not set: `hdr` rolls off at the display's reported peak ([`crate::hdr::display_info`]).
+    pub peak_auto: bool,
     pub gamma_22: bool,
     pub exposure: f32,
     pub contrast: f32,
@@ -110,6 +112,7 @@ impl Config {
         Config {
             mode: get("DEKUBI_RENODX").map_or(Mode::Off, |s| Mode::parse(&s)),
             peak_nits: number("DEKUBI_RENODX_PEAK_NITS", 203.0, 100.0, 2000.0),
+            peak_auto: get("DEKUBI_RENODX_PEAK_NITS").is_none(),
             gamma_22: !get("DEKUBI_RENODX_GAMMA")
                 .is_some_and(|s| matches!(s.trim().to_ascii_lowercase().as_str(), "srgb" | "0")),
             exposure: number("DEKUBI_RENODX_EXPOSURE", 0.0, -1.0, 1.0),
@@ -441,7 +444,11 @@ pub(crate) fn record(
                 },
             },
         };
-        let c = constants(config, mode, hdr10, crate::hdr::paper_white(), size);
+        let peak_nits = match crate::hdr::display_info() {
+            Some([_, max, _]) if config.peak_auto => max.clamp(100.0, 2000.0),
+            _ => config.peak_nits,
+        };
+        let c = constants(&Config { peak_nits, ..*config }, mode, hdr10, crate::hdr::paper_white(), size);
         // SAFETY: slots of our heap; live resources; an open list, `back` in the state of a copy's source; our
         // textures in their states of rest, which they are left in; the heap, root signature and pipeline live for the
         // run.
@@ -547,6 +554,8 @@ mod tests {
             (203.0, 0.0, 1.0, 1.0, 1.0, 1.0)
         );
         assert!(c.gamma_22);
+        assert!(c.peak_auto, "no PEAK_NITS: the display's peak");
+        assert!(!parse(&[("DEKUBI_RENODX_PEAK_NITS", "400")]).peak_auto);
     }
 
     #[test]
