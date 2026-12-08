@@ -260,6 +260,22 @@ fn lower_budget() {
             "streamed memory: the budget asked for ({}) is not below the title's, which stays",
             source
         );
+        if own != 0 && from == BUDGET_ASKED {
+            // "No limit": the title's own budget, guarded: it follows the card from
+            // FOLLOW_GUARD short of the system's budget, so a full card thins
+            // textures instead of paging to RAM or losing the device.
+            for (i, b) in BASE_CATEGORIES.iter().enumerate() {
+                // SAFETY: the title's ten budgets, read only, as below.
+                b.store(unsafe { ((t.categories + i * 8) as *const u64).read_volatile() }, Relaxed);
+            }
+            GUARD.store(FOLLOW_GUARD, Relaxed);
+            BASE.store(own, Relaxed);
+            tracing::info!(
+                title_mb = own >> 20,
+                guard_mb = FOLLOW_GUARD >> 20,
+                "streamed memory: no limit; the title's budget is lowered only when the card's memory runs short"
+            );
+        }
         return;
     }
     let mut categories = [[0u64; 2]; CATEGORIES];
@@ -330,6 +346,9 @@ fn follow_step(cur: u64, base: u64, used: u64, system: u64) -> u64 {
     next.min(cur.max(base)) & !0xFFFF
 }
 const FOLLOW_MARGIN: u64 = 128 << 20;
+/// What "no limit" keeps free of the system's budget ([`lower_budget`]); 0 otherwise.
+const FOLLOW_GUARD: u64 = 384 << 20;
+static GUARD: AtomicU64 = AtomicU64::new(0);
 const FOLLOW_ROOM: u64 = 512 << 20;
 const FOLLOW_STEP: u64 = 64 << 20;
 
@@ -341,7 +360,7 @@ fn follow_card() {
     };
     let t = Locked::take();
     let cur = t.budget();
-    let next = follow_step(cur, base, f.used, f.system);
+    let next = follow_step(cur, base, f.used, f.system.saturating_sub(GUARD.load(Relaxed)));
     if next == cur {
         return;
     }
@@ -1469,6 +1488,9 @@ mod tests {
         let mb = |m: u64| m << 20;
         // 2026-12-08 log: 6860 MB in use of a 6779 MB budget, pool at 2375.
         assert_eq!(follow_step(mb(2375), mb(2375), mb(6860), mb(6779)), mb(2375 - 81 - 128));
+        // No limit: the title's 3977 MB, guarded 384 MB short of a 6770 MB card budget.
+        assert_eq!(follow_step(mb(3977), mb(3977), mb(6500), mb(6770) - FOLLOW_GUARD), mb(3977 - 114 - 128));
+        assert_eq!(follow_step(mb(3977), mb(3977), mb(6300), mb(6770) - FOLLOW_GUARD), mb(3977));
         // Never under half the base.
         assert_eq!(follow_step(mb(1300), mb(2400), mb(8000), mb(6000)), mb(1200));
         // Room again: one step up, capped at the base.
