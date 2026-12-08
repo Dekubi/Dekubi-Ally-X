@@ -2081,6 +2081,13 @@ fn worker_count() -> (usize, usize) {
         Some(n) => (n, n),
         None => (default, hold_workers_for(logical, ram_gib)),
     };
+    // larp-amd 76d0bb8: on AMD the default is at most 8, the driver's compiler (amdxc64) crashes
+    // under parallel load (gamingwithhomie/larp #208); LARP_PRELOAD_THREADS still wins.
+    let (workers, while_held) = if asked.is_none() && crate::host::host_if_initialized().is_some_and(|h| h.is_amd()) {
+        (workers.min(8), while_held.min(8))
+    } else {
+        (workers, while_held)
+    };
     tracing::info!(workers, while_held, logical, ram_gib = ?ram_gib, "host pipeline workers: started");
     (workers, while_held)
 }
