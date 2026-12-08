@@ -1,5 +1,13 @@
 # What's New
 
+## 0.2.11
+
+- **Reflections no longer break into 4x4 blocks** (screen-space reflections, upstream fix).
+- **Less CPU work per frame** in buffer tracking and readback copies (upstream fixes).
+- **Steadier start-up:** a pipeline cache written by another run at the same time counts as found, and the log
+  says which shader-replacement folder was used.
+- `LARP_DSP_REVERB=0` turns off the CPU reverb if audio stutters (changes the sound; on by default).
+
 ## 0.2.10
 
 - **Faster cheats in the world.** A Cheats tab click now takes effect in about 0.15 s instead of 1 s.
