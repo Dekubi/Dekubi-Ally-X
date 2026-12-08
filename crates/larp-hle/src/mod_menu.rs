@@ -64,6 +64,10 @@ enum Kind {
     Hour,
     Fov,
     LoadMod,
+    /// Dekubi Online (`crate::online`): left/right public or private, Enter hosts.
+    OnlineHost,
+    OnlineJoin,
+    OnlineLeave,
 }
 
 const fn toggle(label: &'static str, f: fn(bool) -> Cheat) -> (&'static str, Kind) {
@@ -128,6 +132,9 @@ const ROWS: &[(&str, Kind)] = &[
     action("CAMERA: TELEPORT TO CAM", Cheat::TeleportToFreeCam),
     ("CAMERA: LIVE FOV", Kind::Fov),
     action("CATALOGS: REFRESH LISTS", Cheat::RefreshCatalogs),
+    ("ONLINE: HOST ROOM", Kind::OnlineHost),
+    ("ONLINE: JOIN CODE FROM CLIPBOARD", Kind::OnlineJoin),
+    ("ONLINE: LEAVE ROOM", Kind::OnlineLeave),
     ("MULTIPLAYER / MOD DLL", Kind::LoadMod),
 ];
 
@@ -301,7 +308,8 @@ impl State {
             Kind::Vehicle => self.pick(cheats_feed::vehicles().len(), dir),
             Kind::Weapon => self.pick(cheats_feed::weapons().len(), dir),
             Kind::Weather => self.pick(cheats_feed::weathers().entries.len(), dir),
-            Kind::Toggle(_) | Kind::Action(_) | Kind::LoadMod => self.apply(),
+            Kind::OnlineHost => self.vals[self.at] = 1 - self.vals[self.at].min(1),
+            Kind::Toggle(_) | Kind::Action(_) | Kind::LoadMod | Kind::OnlineJoin | Kind::OnlineLeave => self.apply(),
         }
     }
 
@@ -354,6 +362,22 @@ impl State {
                 None => self.note = "LOAD INTO WORLD OR PRESS REFRESH CATALOGS".into(),
             },
             Kind::LoadMod => self.note = load_mod_dll(),
+            Kind::OnlineHost => {
+                let nick = crate::online::nick();
+                crate::online::host(&format!("{nick}'s room"), &nick, v == 0);
+                self.note = "ONLINE: MAKING ROOM - ITS CODE GOES TO YOUR CLIPBOARD".into();
+            }
+            Kind::OnlineJoin => match crate::online::clipboard().as_deref().and_then(crate::online::code_in) {
+                Some(code) => {
+                    crate::online::join(&code, &crate::online::nick());
+                    self.note = format!("ONLINE: JOINING {code}");
+                }
+                None => self.note = "ONLINE: COPY AN 8-CHARACTER ROOM CODE FIRST".into(),
+            },
+            Kind::OnlineLeave => {
+                crate::online::leave();
+                self.note = "ONLINE: LEFT THE ROOM".into();
+            }
             Kind::Weather => match cheats_feed::weathers().entries.get(v) {
                 Some(e) => self.send(Cheat::SetWeather {
                     index: e.index,
@@ -389,6 +413,18 @@ impl State {
                 }
                 (None, Some(path)) => (format!("[ENTER: {}]", file_name(&path)), false),
                 (None, None) => ("(SET DEKUBI_MOD_DLL)".to_owned(), false),
+            },
+            Kind::OnlineHost => match crate::online::status() {
+                Some(st) if !st.code.is_empty() => (format!("ROOM {} ({} MORE)", st.code, st.players.len()), true),
+                _ => ((if v == 0 { "< PUBLIC >" } else { "< PRIVATE >" }).to_owned(), false),
+            },
+            Kind::OnlineJoin | Kind::OnlineLeave => match crate::online::status() {
+                Some(st) => {
+                    let s = st.state.to_ascii_uppercase();
+                    let s = if st.state == "in room" { format!("IN ROOM, {} OTHERS", st.players.len()) } else { s };
+                    (s.chars().take(30).collect(), st.state == "in room")
+                }
+                None => ("[ENTER]".to_owned(), false),
             },
             Kind::Hour => (format!("< {v:02}:00 >"), false),
             Kind::Fov => {

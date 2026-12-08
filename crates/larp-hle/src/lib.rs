@@ -35,6 +35,7 @@ pub mod mod_menu;
 pub mod modules;
 pub mod mousehook;
 pub mod rainrange;
+pub mod online;
 mod registry;
 pub mod runtime;
 pub mod settings;

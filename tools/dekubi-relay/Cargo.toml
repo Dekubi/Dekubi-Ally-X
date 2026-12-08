@@ -1,0 +1,9 @@
+[package]
+name = "dekubi-relay"
+version = "0.1.1"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+# Standalone: built on the server, not part of the game workspace.
+[workspace]

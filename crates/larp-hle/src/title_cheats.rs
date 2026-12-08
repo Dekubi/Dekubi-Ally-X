@@ -2402,6 +2402,7 @@ fn speedo_thread_point() {
 }
 
 pub(crate) fn update_point() {
+    let _ = std::panic::catch_unwind(online_world::tick);
     if feed::speedo_enabled() {
         sample_vehicle_telemetry_point(true);
     }
@@ -2749,6 +2750,9 @@ extern "system" fn run(ticket: *const u32) {
 
 type Entity = unsafe extern "system" fn(usize);
 type EntityToComponent = unsafe extern "system" fn(u32) -> usize;
+
+#[path = "online_world.rs"]
+mod online_world;
 
 unsafe fn game<T: Copy>(base: usize, at: usize) -> T {
     // SAFETY: by the caller; `T` is a function pointer type.
@@ -7814,6 +7818,13 @@ fn refresh_ped_catalog(base: usize) -> usize {
 /// -> `PED_SPAWN_NPC_ENTITY` with `isPlayer = 0` -> `PED_ADD_TO_WORLD`), which
 /// allocates from the NPC ped pool instead of the 1-slot local `CPlayerInfo` pool.
 fn spawn_ped_by_hash(base: usize, ped: usize, hash: u64) -> Result<String, String> {
+    spawn_ped(base, ped, hash, None).map(|(msg, _)| msg)
+}
+
+/// Spawns an NPC ped of `hash`: 3.5 m in front of `ped` facing it, or at `at`
+/// (`[x, y, z]` feet position, `[fx, fy]` forward) for Dekubi Online's
+/// remote players. Returns the message and the new entity's id.
+fn spawn_ped(base: usize, ped: usize, hash: u64, at: Option<([f32; 3], [f32; 2])>) -> Result<(String, u32), String> {
     if hash == 0 {
         return Err("Select an NPC ped model first.".to_owned());
     }
@@ -7895,8 +7906,12 @@ fn spawn_ped_by_hash(base: usize, ped: usize, hash: u64) -> Result<String, Strin
         fx = 0.0;
         fy = 1.0;
     }
-    let spawn_x = player_pos[0] + fx * 3.5;
-    let spawn_y = player_pos[1] + fy * 3.5;
+    let (mut spawn_x, mut spawn_y) = (player_pos[0] + fx * 3.5, player_pos[1] + fy * 3.5);
+    if let Some(([x, y, z], [ax, ay])) = at {
+        // Face the given way: the matrix below faces `-f`.
+        (spawn_x, spawn_y, fx, fy) = (x, y, -ax, -ay);
+        player_pos[2] = z;
+    }
     type GroundZ = unsafe extern "system" fn(f32, f32) -> f32;
     let ground_z = unsafe { game::<GroundZ>(base, GET_GROUND_Z)(spawn_x, spawn_y) };
     let bbox_min_z = peek(info + 0x38, 4)
@@ -7951,6 +7966,10 @@ fn spawn_ped_by_hash(base: usize, ped: usize, hash: u64) -> Result<String, Strin
         return Err("Game could not instantiate this NPC ped right now (ped pool full or assets not resident).".to_owned());
     }
     unsafe { game::<AddToWorld>(base, PED_ADD_TO_WORLD)(spawned, 0, 0) };
+    let new_id = peek(spawned + ENTITY_ID, 4).unwrap_or(0) as u32;
+    if at.is_some() {
+        return Ok((String::new(), new_id));
+    }
     if let Some(id) = peek(spawned + ENTITY_ID, 4).filter(|&v| v != 0) {
         let mut stack = SPAWNED_PED_IDS.lock().unwrap_or_else(|e| e.into_inner());
         if stack.len() >= 64 {
@@ -7963,7 +7982,7 @@ fn spawn_ped_by_hash(base: usize, ped: usize, hash: u64) -> Result<String, Strin
         .find(|p| p.hash == hash)
         .map(|p| p.name)
         .unwrap_or_else(|| format!("NPC {hash:#010x}"));
-    Ok(format!("Spawned {label} in front of you."))
+    Ok((format!("Spawned {label} in front of you."), new_id))
 }
 
 fn delete_last_ped(base: usize) -> Result<String, String> {

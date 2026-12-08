@@ -1,0 +1,14 @@
+{
+  "name": "dekubi-online-cf",
+  "version": "0.1.1",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0-rc.10",
+    "@cloudflare/workers-types": "^5.20261207.1",
+    "cf": "^1.0.0-rc.9",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  }
+}
