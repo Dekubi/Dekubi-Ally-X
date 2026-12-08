@@ -1931,14 +1931,7 @@ mod joined_in_place_tests {
     #[test]
     fn joins_overlapping_adjacent_and_nested_ranges_in_place() {
         let mut ranges = Vec::with_capacity(16);
-        ranges.extend([
-            (20, 30),
-            (10, 20),
-            (12, 15),
-            (35, 40),
-            (35, 38),
-            (50, 60),
-        ]);
+        ranges.extend([(20, 30), (10, 20), (12, 15), (35, 40), (35, 38), (50, 60)]);
         let capacity = ranges.capacity();
 
         let joined = joined(ranges);
@@ -7518,7 +7511,11 @@ impl State {
             // Vertices in memory the GPU owns: title memory there holds
             // nothing (said once, counted).
             if crate::regions::touches_owned(from as usize, vertex_len as usize) {
-                crate::regions::refused(crate::regions::Refused::Rects, from as usize, vertex_len as usize);
+                crate::regions::refused(
+                    crate::regions::Refused::Rects,
+                    from as usize,
+                    vertex_len as usize,
+                );
                 return false;
             }
             let Some((gpu, to)) = list.scratch(scratch_len) else {
@@ -8920,7 +8917,10 @@ mod tests {
         );
         // The pre-fix unchecked `rects * 6 * stride` wraps to this wrong
         // small value: a tiny scratch buffer for a huge draw.
-        assert_eq!(rects.wrapping_mul(6).wrapping_mul(stride), 18446744056529682434);
+        assert_eq!(
+            rects.wrapping_mul(6).wrapping_mul(stride),
+            18446744056529682434
+        );
         assert_eq!(rects_scratch_len(rects, 6, stride), None);
         // The vertex product `rects * 3 * stride` does not overflow here
         // (it wraps only past u64::MAX at the scratch factor 6); the
@@ -8949,7 +8949,11 @@ mod tests {
         // truncate `scratch as u32` in `SizeInBytes`.
         assert!(scratch > u64::from(u32::MAX));
         assert_eq!(scratch, 8_589_926_400);
-        assert_ne!(u64::from(scratch as u32), scratch, "the truncation is lossy");
+        assert_ne!(
+            u64::from(scratch as u32),
+            scratch,
+            "the truncation is lossy"
+        );
         // The guard's condition refuses this draw.
         assert!(scratch > u64::from(u32::MAX));
     }

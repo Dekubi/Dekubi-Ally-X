@@ -3214,12 +3214,34 @@ impl StreamlineProjection {
             (true, false) => (1.0, -n),
             (true, true) => (0.0, n),
         };
-        let to_clip = single(&[[x, 0.0, 0.0, 0.0], [0.0, y, 0.0, 0.0], [0.0, 0.0, a, 1.0], [0.0, 0.0, b, 0.0]]);
-        let from_clip = single(&[[1.0 / x, 0.0, 0.0, 0.0], [0.0, 1.0 / y, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0 / b], [0.0, 0.0, 1.0, -a / b]]);
-        if !to_clip.iter().chain(&from_clip).flatten().all(|v| v.is_finite()) {
+        let to_clip = single(&[
+            [x, 0.0, 0.0, 0.0],
+            [0.0, y, 0.0, 0.0],
+            [0.0, 0.0, a, 1.0],
+            [0.0, 0.0, b, 0.0],
+        ]);
+        let from_clip = single(&[
+            [1.0 / x, 0.0, 0.0, 0.0],
+            [0.0, 1.0 / y, 0.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0 / b],
+            [0.0, 0.0, 1.0, -a / b],
+        ]);
+        if !to_clip
+            .iter()
+            .chain(&from_clip)
+            .flatten()
+            .all(|v| v.is_finite())
+        {
             return None;
         }
-        Some(Self { to_clip, from_clip, near, far: far.min(FAR_LIMIT), fov, aspect: aspect as f32 })
+        Some(Self {
+            to_clip,
+            from_clip,
+            near,
+            far: far.min(FAR_LIMIT),
+            fov,
+            aspect: aspect as f32,
+        })
     }
 }
 
@@ -3230,7 +3252,8 @@ fn streamline_projection_maps_depth_and_inverts_clip_space() {
     for far in [900.0, f32::INFINITY, f32::MAX] {
         for inverted in [false, true] {
             let planes = if inverted { [far, near] } else { [near, far] };
-            let projection = StreamlineProjection::new(planes, 1.0, [2560, 1080], inverted).unwrap();
+            let projection =
+                StreamlineProjection::new(planes, 1.0, [2560, 1080], inverted).unwrap();
             let m = projection.to_clip;
             let depth = |z: f32| m[2][2] + m[3][2] / z;
             let near_depth = if inverted { 1.0 } else { 0.0 };
@@ -3253,7 +3276,13 @@ fn streamline_projection_maps_depth_and_inverts_clip_space() {
 #[cfg(test)]
 #[test]
 fn streamline_projection_rejects_invalid_inputs() {
-    for planes in [[f32::NAN, 20.0], [1.0, f32::NAN], [1.0, 1.0], [0.0, 20.0], [f32::INFINITY; 2]] {
+    for planes in [
+        [f32::NAN, 20.0],
+        [1.0, f32::NAN],
+        [1.0, 1.0],
+        [0.0, 20.0],
+        [f32::INFINITY; 2],
+    ] {
         assert!(StreamlineProjection::new(planes, 1.0, [1280, 720], true).is_none());
     }
     assert!(StreamlineProjection::new([1.0, 20.0], f32::INFINITY, [1280, 720], true).is_none());
@@ -3267,15 +3296,28 @@ pub(crate) fn for_streamline(enabled: bool) -> Option<ForStreamline> {
     if !enabled {
         return None;
     }
-    for (size, (width, height, _)) in [inputs.render, inputs.vectors_size].into_iter().zip(inputs.copies.made_for) {
+    for (size, (width, height, _)) in [inputs.render, inputs.vectors_size]
+        .into_iter()
+        .zip(inputs.copies.made_for)
+    {
         if size.contains(&0) || u64::from(size[0]) > width || size[1] > height {
             return None;
         }
     }
-    if !inputs.jitter.iter().chain(&inputs.vectors_scale).all(|v| v.is_finite()) {
+    if !inputs
+        .jitter
+        .iter()
+        .chain(&inputs.vectors_scale)
+        .all(|v| v.is_finite())
+    {
         return None;
     }
-    let Some(projection) = StreamlineProjection::new(inputs.planes, inputs.fov, inputs.render, inputs.depth_inverted) else {
+    let Some(projection) = StreamlineProjection::new(
+        inputs.planes,
+        inputs.fov,
+        inputs.render,
+        inputs.depth_inverted,
+    ) else {
         NO_CAMERA.fetch_add(1, Relaxed);
         return None;
     };

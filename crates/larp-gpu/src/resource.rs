@@ -4039,8 +4039,14 @@ mod resource_desc1_tests {
         assert_eq!(size_of::<ResourceDesc>(), size_of::<D3D12_RESOURCE_DESC>());
         assert_eq!(size_of::<D3D12_RESOURCE_DESC>(), 56);
         assert_eq!(size_of::<D3D12_RESOURCE_DESC1>(), 64);
-        assert_eq!(size_of::<ResourceDesc1>(), size_of::<D3D12_RESOURCE_DESC1>());
-        assert_eq!(align_of::<ResourceDesc1>(), align_of::<D3D12_RESOURCE_DESC1>());
+        assert_eq!(
+            size_of::<ResourceDesc1>(),
+            size_of::<D3D12_RESOURCE_DESC1>()
+        );
+        assert_eq!(
+            align_of::<ResourceDesc1>(),
+            align_of::<D3D12_RESOURCE_DESC1>()
+        );
         assert_eq!(
             offset_of!(D3D12_RESOURCE_DESC1, Flags) + size_of::<u32>(),
             offset_of!(D3D12_RESOURCE_DESC1, SamplerFeedbackMipRegion),
@@ -4222,7 +4228,8 @@ mod resource_desc1_tests {
     }
 
     #[test]
-    fn create_committed3_and_create_at_address_accept_desc1_without_reading_padding_or_requiring_align8() {
+    fn create_committed3_and_create_at_address_accept_desc1_without_reading_padding_or_requiring_align8()
+     {
         use std::mem::MaybeUninit;
 
         // Build a raw 16-word `D3D12_RESOURCE_DESC1` image where word 1 (alignment

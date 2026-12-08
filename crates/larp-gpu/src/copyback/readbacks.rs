@@ -28,11 +28,9 @@
 //! ahead of the next submission ([`closing`]).
 
 use std::collections::{BTreeMap, VecDeque};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering, Ordering::Relaxed};
-use std::sync::{Arc, Mutex, RwLock};
 #[cfg(feature = "diagnostics")]
 use std::sync::Weak;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, RwLock};
 
 use windows::Win32::Graphics::Direct3D12::*;
@@ -169,7 +167,7 @@ impl Readback {
     /// sample read and the `self.hash` lookup.
     fn compare_seqlocked(&self, sample: impl FnOnce() -> Option<[u8; 32]>) -> Compared {
         let seq = self.seq.load(Ordering::Acquire);
-        if seq % 2 != 0 {
+        if !seq.is_multiple_of(2) {
             return Compared::NotJudged;
         }
         let Some(now) = sample() else {
@@ -182,8 +180,16 @@ impl Readback {
         }
         match *slot {
             Some(want) if want == now => Compared::Equal(now, seq),
-            Some(_) => Compared::Different { now, seq, had_hash: true },
-            None => Compared::Different { now, seq, had_hash: false },
+            Some(_) => Compared::Different {
+                now,
+                seq,
+                had_hash: true,
+            },
+            None => Compared::Different {
+                now,
+                seq,
+                had_hash: false,
+            },
         }
     }
 }

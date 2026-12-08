@@ -272,7 +272,9 @@ fn replacements() {
         let compiler = dxc();
         // Every job runs in the pool (see `parallel_jobs`), largest first, so
         // the longest compiles never start last and run alone.
-        jobs.sort_by_cached_key(|(from, ..)| std::cmp::Reverse(std::fs::metadata(from).map_or(0, |m| m.len())));
+        jobs.sort_by_cached_key(|(from, ..)| {
+            std::cmp::Reverse(std::fs::metadata(from).map_or(0, |m| m.len()))
+        });
         let workers = parallel_jobs().min(jobs.len());
         let next = AtomicUsize::new(0);
         let compile_failed = Mutex::new(Vec::new());
@@ -281,7 +283,8 @@ fn replacements() {
                 scope.spawn(|| {
                     loop {
                         let index = next.fetch_add(1, Ordering::Relaxed);
-                        let Some(&(from, ref to, profile, heap_size, opt_flag)) = jobs.get(index) else {
+                        let Some(&(from, ref to, profile, heap_size, opt_flag)) = jobs.get(index)
+                        else {
                             break;
                         };
                         if let Err(e) = compile(&compiler, from, to, profile, heap_size, opt_flag) {

@@ -457,8 +457,15 @@ fn default_adapter() -> Option<(String, windows::Win32::Foundation::LUID)> {
                 .GetDesc1()
                 .ok()?,
         };
-        let len = desc.Description.iter().position(|&c| c == 0).unwrap_or(desc.Description.len());
-        Some((String::from_utf16_lossy(&desc.Description[..len]), desc.AdapterLuid))
+        let len = desc
+            .Description
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(desc.Description.len());
+        Some((
+            String::from_utf16_lossy(&desc.Description[..len]),
+            desc.AdapterLuid,
+        ))
     }
 }
 
@@ -1001,20 +1008,46 @@ pub(crate) fn before_present(frame: u64, size: [u32; 2]) {
         // SAFETY: constants for this frame and viewport.
         let code = unsafe { (sl.set_constants)(&constants, token, &viewport) };
         if code != 0 {
-            once!(warn, "Streamline: slSetConstants: {} ({code})", abi::result_name(code));
+            once!(
+                warn,
+                "Streamline: slSetConstants: {} ({code})",
+                abi::result_name(code)
+            );
             return false;
         }
         let mut depth = abi::Resource::texture(f.depth.as_raw(), INPUT_STATE);
         let mut vectors = abi::Resource::texture(f.vectors.as_raw(), INPUT_STATE);
         let tags = [
-            abi::ResourceTag::new(&mut depth, abi::BUFFER_DEPTH, abi::VALID_UNTIL_PRESENT, abi::Extent::sized(f.render)),
-            abi::ResourceTag::new(&mut vectors, abi::BUFFER_MOTION_VECTORS, abi::VALID_UNTIL_PRESENT, abi::Extent::sized(f.vectors_size)),
+            abi::ResourceTag::new(
+                &mut depth,
+                abi::BUFFER_DEPTH,
+                abi::VALID_UNTIL_PRESENT,
+                abi::Extent::sized(f.render),
+            ),
+            abi::ResourceTag::new(
+                &mut vectors,
+                abi::BUFFER_MOTION_VECTORS,
+                abi::VALID_UNTIL_PRESENT,
+                abi::Extent::sized(f.vectors_size),
+            ),
         ];
         // SAFETY: tags of live textures of ours in their state of rest;
         // the lists that wrote them were submitted before this present.
-        let code = unsafe { (sl.set_tag_for_frame)(token, &viewport, tags.as_ptr(), tags.len() as u32, std::ptr::null_mut()) };
+        let code = unsafe {
+            (sl.set_tag_for_frame)(
+                token,
+                &viewport,
+                tags.as_ptr(),
+                tags.len() as u32,
+                std::ptr::null_mut(),
+            )
+        };
         if code != 0 {
-            once!(warn, "Streamline: slSetTagForFrame: {} ({code})", abi::result_name(code));
+            once!(
+                warn,
+                "Streamline: slSetTagForFrame: {} ({code})",
+                abi::result_name(code)
+            );
             return false;
         }
         once!(
@@ -1034,10 +1067,24 @@ pub(crate) fn before_present(frame: u64, size: [u32; 2]) {
     });
     if !tagged && state.on {
         // A menu, load or rejected input invalidates the previous tags.
-        let tags = [abi::BUFFER_DEPTH, abi::BUFFER_MOTION_VECTORS]
-            .map(|kind| abi::ResourceTag::new(std::ptr::null_mut(), kind, abi::VALID_UNTIL_PRESENT, abi::Extent::sized(size)));
+        let tags = [abi::BUFFER_DEPTH, abi::BUFFER_MOTION_VECTORS].map(|kind| {
+            abi::ResourceTag::new(
+                std::ptr::null_mut(),
+                kind,
+                abi::VALID_UNTIL_PRESENT,
+                abi::Extent::sized(size),
+            )
+        });
         // SAFETY: null tags.
-        unsafe { (sl.set_tag_for_frame)(token, &viewport, tags.as_ptr(), tags.len() as u32, std::ptr::null_mut()) };
+        unsafe {
+            (sl.set_tag_for_frame)(
+                token,
+                &viewport,
+                tags.as_ptr(),
+                tags.len() as u32,
+                std::ptr::null_mut(),
+            )
+        };
     }
     if tagged { &TAGGED } else { &UNTAGGED }.fetch_add(1, Relaxed);
     if let Some(f) = inputs {
