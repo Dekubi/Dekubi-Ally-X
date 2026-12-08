@@ -3297,9 +3297,9 @@ fn trigger_for_seat(
     flying: bool,
     flight: &FlightBinds,
 ) -> f32 {
-    if !(flying && flight.claims(vk)) && bound_vk_held(keys, mb, vk) {
-        1.0
-    } else if !is_mouse_vk(vk) && !(flying && flight.claims(hard_vk)) && mb & hard_bit != 0 {
+    if (!(flying && flight.claims(vk)) && bound_vk_held(keys, mb, vk))
+        || (!is_mouse_vk(vk) && !(flying && flight.claims(hard_vk)) && mb & hard_bit != 0)
+    {
         1.0
     } else {
         0.0
