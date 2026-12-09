@@ -1,5 +1,24 @@
 # What's New
 
+## 0.2.15
+
+All of upstream larp 1.3.0 is now in (the rest of what 0.2.14 left out). **The first start rebuilds the shader
+cache once** (takes longer than usual); later starts are normal.
+- **Faster loading and streaming:** game archives read about 4x faster on SSD/NVMe (hard drives keep reading one
+  at a time).
+- **Lower CPU load per frame:** descriptor tables are cleaned a quarter at a time, outside the submit lock.
+- **Less shader recompiling and stutter:** shader cache keys only change when the code a shader uses changes.
+- **NVIDIA:** frame generation (DLSS-G) gets the game's camera again; stale sampler data in the pipeline cache is
+  skipped; an opt-in `LARP_HOST_FLOAT=1` float fast path. The shader replacement no longer starts the GPU early.
+- **Graphics fixes:** draw lists rebuilt whole when the list before them is short, and a vertex range overflow fix.
+- **Object detail distance** (`lod_scale`) is now held for the whole session instead of being reset by the game.
+- **Aircraft (Classic PC keys):** W / S throttle, A / D rudder, I J K L pitch and roll (numpad still works). An
+  unedited `controls.ini` moves to the new keys by itself.
+- **Mods:** an `.asi` next to `ViceHook.dll` is left to ViceHook (no more error 126 or double load).
+- **Better logs:** the log starts with the build, system and graphics card; zip-logs also takes the pipeline notes;
+  a clear message when the FSR / DLSS runtime for frame generation is missing; a warning when frame generation
+  makes frames larger than the monitor.
+
 ## 0.2.14
 
 - **Smoother tiled shadow edges on NVIDIA** (no more stair steps; upstream larp 1.3.0 fix).
