@@ -1644,11 +1644,12 @@ const CLASSIC_PRESET: &[(&str, &str)] = &[
     ("move_down", "S"),
     ("move_left", "A"),
     ("move_right", "D"),
-    ("walk", "G"),
+    // Key layout after DropItLikeItsHot's keymap (2026-12-09); `CLASSIC_BEFORE_DILIH` has the old keys.
+    ("walk", "none"),
     // Space -> A (jump / climb; handbrake in a vehicle): the ini's `sprint`.
     ("sprint", "SPACE"),
-    // X is melee in the game's Default layout.
-    ("jump", "B"),
+    // X is melee in the game's Default layout: V, as in DILIH.
+    ("jump", "V"),
     // Shift -> L3 (run). Not `sprint` (that is A).
     ("crouch", "SHIFT"),
     // Ctrl -> B (crouch / rest).
@@ -1656,29 +1657,32 @@ const CLASSIC_PRESET: &[(&str, &str)] = &[
     // F / E -> Y (interact on foot, enter / exit vehicle).
     ("enter_vehicle", "F, E"),
     ("interact", "none"),
-    ("weapon_wheel", "TAB"),
+    // X taps LB: holster.
+    ("weapon_wheel", "TAB, X"),
     // The middle button can press RB while the other hand holds Tab (LB).
     ("cover", "Q, MOUSE3"),
     ("look_behind", "C"),
-    ("focus", "CAPSLOCK"),
+    ("focus", "CAPSLOCK, T"),
     ("confirm", "ENTER"),
     ("cancel", "BACKSPACE"),
-    ("view", "V, M"),
+    ("view", "M"),
     ("menu", "ESC"),
     ("pause", "P"),
     ("map", "none"),
-    ("dpad_up", "UP, T"),
-    ("dpad_down", "DOWN"),
-    ("dpad_left", "LEFT"),
+    // Y -> D-pad Up (phone), G -> D-pad Down (objective), . / -> D-pad Left (radio).
+    ("dpad_up", "UP, Y"),
+    ("dpad_down", "DOWN, G"),
+    ("dpad_left", "LEFT, PERIOD, SLASH"),
     ("dpad_right", "RIGHT"),
     ("aim_key", "Z"),
-    ("shoot_key", "X"),
+    // LMB fires; X is holster.
+    ("shoot_key", "none"),
     ("handbrake", "SPACE"),
     ("right_stick_mouse", "ALT"),
-    ("horn", "G"),
-    // Q in a vehicle -> D-pad Left (radio on foot; indicator / vehicle menu at the wheel).
-    ("radio_wheel", "Q"),
-    ("headlights", "H"),
+    ("horn", "H"),
+    ("radio_wheel", "none"),
+    // At the wheel X is headlights, and at a petrol pump refuel: L, and Q as in DILIH.
+    ("headlights", "L, Q"),
     // Added after the profile shipped (see `PRESET_ADDITIONS`): puzzle drag
     // on the mouse's side buttons, and classic PC flight keys (pilot seat only).
     ("left_stick_drag", "MOUSE4"),
@@ -1774,9 +1778,31 @@ fn matches_preset(entries: &HashMap<String, String>, p: Profile) -> bool {
     build_bindings(&preset_entries(p)) == build_bindings(&with_preset_additions(entries, p))
 }
 
+/// The Classic PC keys up to 0.2.12 that the DILIH layout changed.
+const CLASSIC_BEFORE_DILIH: &[(&str, &str)] = &[
+    ("walk", "G"),
+    ("jump", "B"),
+    ("weapon_wheel", "TAB"),
+    ("focus", "CAPSLOCK"),
+    ("view", "V, M"),
+    ("dpad_up", "UP, T"),
+    ("dpad_down", "DOWN"),
+    ("dpad_left", "LEFT"),
+    ("shoot_key", "X"),
+    ("horn", "G"),
+    ("radio_wheel", "Q"),
+    ("headlights", "H"),
+];
+
 /// Recognize the old preset bindings so an update can add the new shortcuts.
 fn matches_previous_classic(entries: &HashMap<String, String>) -> bool {
     let mut previous = preset_entries(Profile::Classic);
+    for &(k, v) in CLASSIC_BEFORE_DILIH {
+        previous.insert(k.into(), v.into());
+    }
+    if build_bindings(&with_preset_additions(entries, Profile::Classic)) == build_bindings(&previous) {
+        return true;
+    }
     previous.insert("right_stick_drag".into(), "MOUSE5".into());
     let mut old_entries = with_preset_additions(entries, Profile::Classic);
     if !entries.contains_key("right_stick_drag") {
@@ -3711,6 +3737,9 @@ mod tests {
         for (name, jump, melee) in [("classic", "MOUSE3, B", None), ("an-older-name", "none", Some("MOUSE3, B"))] {
             let mut text = "sensitivity = 2.0\n".to_owned();
             let mut entries = preset_entries(Profile::Classic);
+            for &(k, v) in CLASSIC_BEFORE_DILIH {
+                entries.insert(k.into(), v.into());
+            }
             entries.insert("profile".into(), name.into());
             entries.insert("jump".into(), jump.into());
             entries.insert("cover".into(), "Q".into());
@@ -3724,7 +3753,7 @@ mod tests {
             entries = parse_ini_text(&text);
             assert_eq!(load_profile(&mut text, &mut entries), Profile::Classic);
             assert_eq!(entries.get("cover").map(String::as_str), Some("Q, MOUSE3"));
-            assert_eq!(entries.get("jump").map(String::as_str), Some("B"));
+            assert_eq!(entries.get("jump").map(String::as_str), Some("V"));
             assert_eq!(
                 entries.get("right_stick_drag").map(String::as_str),
                 Some("R, MOUSE5")
@@ -3881,19 +3910,44 @@ mod tests {
             eval_buttons(&b, &[], MB_MIDDLE, false, false, false),
             RIGHT_SHOULDER
         );
-        // Keyboard B still sends melee (X).
-        assert_eq!(press(b'B'), X);
-        // In a vehicle: Space handbrake is A (same button), G horn, Q D-pad Left, H headlights (X).
+        // DILIH layout: V melee (X), X holster (LB), Y phone, G objective, . / radio, T focus.
+        assert_eq!(press(b'V'), X);
+        assert_eq!(press(b'X'), LEFT_SHOULDER);
+        assert_eq!(press(b'Y'), UP);
+        assert_eq!(press(b'G'), DOWN);
+        assert_eq!(press(0xBE), LEFT);
+        assert_eq!(press(0xBF), LEFT);
+        assert_eq!(press(b'T'), LEFT_STICK | RIGHT_STICK);
+        // In a vehicle: Space handbrake is A (same button), H horn, L and Q headlights / refuel (X).
         assert_eq!(eval_buttons(&b, &[ks(0x20)], 0, true, false, false), A);
         assert_eq!(
-            eval_buttons(&b, &[ks(b'G')], 0, true, false, false),
+            eval_buttons(&b, &[ks(b'H')], 0, true, false, false),
             LEFT_STICK
         );
-        assert_eq!(eval_buttons(&b, &[ks(b'Q')], 0, true, false, false), LEFT);
-        assert_eq!(eval_buttons(&b, &[ks(b'H')], 0, true, false, false), X);
-        // On foot G walks (no pad button) and H is only headlights in a vehicle.
-        assert_eq!(press(b'G'), 0);
+        assert_eq!(eval_buttons(&b, &[ks(b'Q')], 0, true, false, false), X);
+        assert_eq!(eval_buttons(&b, &[ks(b'L')], 0, true, false, false), X);
+        // On foot H and L press nothing.
         assert_eq!(press(b'H'), 0);
+        assert_eq!(press(b'L'), 0);
+    }
+
+    #[test]
+    fn a_0_2_12_classic_file_moves_to_the_dilih_layout() {
+        let mut entries = preset_entries(Profile::Classic);
+        for &(k, v) in CLASSIC_BEFORE_DILIH {
+            entries.insert(k.into(), v.into());
+        }
+        entries.insert("profile".into(), "classic".into());
+        let mut text = String::new();
+        for (key, value) in &entries {
+            text = upsert_ini_key(&text, key, &[], value);
+        }
+        assert_eq!(load_profile(&mut text, &mut entries), Profile::Classic);
+        assert!(matches_preset(&parse_ini_text(&text), Profile::Classic));
+        // An edited one stays as the owner left it.
+        let mut edited = entries.clone();
+        edited.insert("jump".into(), "K".into());
+        assert_eq!(infer_profile(&edited), Profile::Custom);
     }
 
     #[test]

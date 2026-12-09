@@ -21,8 +21,9 @@ use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
 use windows_sys::Win32::Graphics::Gdi::{
     BeginPaint, CLEARTYPE_QUALITY, CreateFontW, CreateSolidBrush, DEFAULT_CHARSET, DT_CENTER,
-    DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW, EndPaint, FillRect, FrameRect, HBRUSH, HDC,
-    HFONT, PAINTSTRUCT, SelectObject, SetBkColor, SetBkMode, SetTextColor, TRANSPARENT,
+    DT_END_ELLIPSIS, DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW, EndPaint, FillRect,
+    FrameRect, HBRUSH, HDC, HFONT, InvalidateRect, PAINTSTRUCT, SelectObject, SetBkColor,
+    SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows_sys::Win32::System::Console::{FreeConsole, GetConsoleProcessList};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -39,13 +40,13 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     AdjustWindowRect, BM_GETCHECK, BM_SETCHECK, BN_CLICKED, BS_AUTOCHECKBOX, BS_OWNERDRAW,
     CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, CBS_DROPDOWNLIST, CreateWindowExW, DefWindowProcW,
     DestroyWindow, DispatchMessageW, GetMessageW, GetWindowTextW, ICON_BIG, ICON_SMALL, IDC_ARROW,
-    IDYES, IsDialogMessageW, LoadCursorW, LoadIconW, MB_ICONERROR, MB_ICONINFORMATION, MB_OK,
-    MB_YESNO, MSG, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW, SPI_GETWORKAREA,
-    SW_HIDE, SW_SHOW, SendMessageW, SetWindowTextW, ShowWindow, SystemParametersInfoW,
-    TranslateMessage, WM_APP, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT,
-    WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DRAWITEM, WM_PAINT, WM_SETFONT,
-    WM_SETICON, WNDCLASSW, WS_CAPTION, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_MINIMIZEBOX,
-    WS_OVERLAPPED, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+    IDYES, IsDialogMessageW, KillTimer, LoadCursorW, LoadIconW, MB_ICONERROR, MB_ICONINFORMATION,
+    MB_OK, MB_YESNO, MSG, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW,
+    SPI_GETWORKAREA, SW_HIDE, SW_SHOW, SendMessageW, SetTimer, SetWindowTextW, ShowWindow,
+    SystemParametersInfoW, TranslateMessage, WM_APP, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN,
+    WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DRAWITEM, WM_PAINT,
+    WM_SETFONT, WM_SETICON, WM_TIMER, WNDCLASSW, WS_CAPTION, WS_CHILD, WS_CLIPCHILDREN,
+    WS_CLIPSIBLINGS, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 
 const GAME: &str = "game_scarlett_master.exe";
@@ -168,26 +169,36 @@ const WM_LINE: u32 = WM_APP + 1; // lparam: a Box<String> of preload's output
 const WM_DONE: u32 = WM_APP + 2; // wparam: 1 if preload ended well
 const WM_UPDATE: u32 = WM_APP + 3; // lparam: a Box<(String, String)> of a newer release's tag and page
 
-const MAIN_W: i32 = 520;
-const MAIN_H: i32 = 624;
+const MAIN_W: i32 = 760;
+const MAIN_H: i32 = 516;
+/// The sidebar of pages (after DropItLikeItsHot's launcher); the page shown sits right of it.
+const SIDE_W: i32 = 190;
+const CONTENT_X: i32 = SIDE_W + 20;
+const PAGES: [&str; 6] = ["Game", "Display", "Upscaling", "HDR", "Mods", "Controls"];
+/// The page each combo (`LABELS` order) and each check box (`build_controls` order) is on.
+const COMBO_PAGE: [usize; 6] = [0, 1, 2, 2, 2, 3];
+const CHECK_PAGE: [usize; 6] = [0, 4, 1, 0, 0, 1];
 const CARD1_RECT: RECT = RECT {
-    left: 20,
+    left: CONTENT_X,
     top: 76,
-    right: 500,
-    bottom: 294,
-};
-const CARD2_RECT: RECT = RECT {
-    left: 20,
-    top: 306,
-    right: 500,
-    bottom: 402,
+    right: MAIN_W - 20,
+    bottom: 330,
 };
 const CARD3_RECT: RECT = RECT {
-    left: 20,
-    top: 414,
-    right: 500,
-    bottom: 454,
+    left: CONTENT_X,
+    top: 342,
+    right: MAIN_W - 20,
+    bottom: 382,
 };
+const CONTROLS_TEXT: &str = "Keyboard and mouse: the Classic PC layout.\r\n\
+W A S D move  ·  Shift run  ·  Space jump  ·  Ctrl crouch\r\n\
+E / F interact, enter and exit  ·  V melee  ·  X holster\r\n\
+Tab weapon wheel  ·  Q cover  ·  C look behind  ·  T focus\r\n\
+Y phone  ·  G objective  ·  M map  ·  . or / radio\r\n\
+In a vehicle: H horn  ·  L headlights  ·  Q refuel at a pump\r\n\r\n\
+Change keys in the game: F10 > Controls (saved to controls.ini).";
+const MODS_TEXT: &str = "Mod DLL: a mod menu loaded with the game (for example SunshineMenu).\r\n\
+Cheats and Dekubi Online: F5 in the game.";
 
 const ID_COMBO: i32 = 101; // + 0..5
 const ID_CHECK: i32 = 111; // + 0..5
@@ -198,6 +209,10 @@ const ID_LOCATE: i32 = 134;
 const ID_PAGEFILE: i32 = 136;
 const ID_MOD_DLL: i32 = 137;
 const ID_UPDATE: i32 = 138;
+const ID_PAGE: i32 = 140; // + 0..5
+const TIMER_UPDATE: usize = 1;
+/// Seconds between finding a newer release and installing it (Cancel update stops it).
+const UPDATE_COUNTDOWN_S: u32 = 10;
 const CBN_SELCHANGE: u32 = 1;
 
 /// The controls, kept for the window procedure (the one thread that has a window).
@@ -211,6 +226,8 @@ struct Ui {
     buttons: [HWND; 4],
     /// "Update now", hidden until the update check finds a newer release.
     update: HWND,
+    /// The sidebar's page entries (`PAGES` order).
+    pages: [HWND; 6],
     font_title: HFONT,
     font_sub: HFONT,
     font_body: HFONT,
@@ -232,6 +249,11 @@ thread_local! {
     static RUN: RefCell<Run> = RefCell::new(Run::default());
     /// The newer release's tag "Update now" installs.
     static UPDATE_TAG: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// The page shown (an index into `PAGES`) and the controls that belong to one page.
+    static PAGE: Cell<usize> = const { Cell::new(0) };
+    /// Seconds left before the automatic update; 0 when none is pending.
+    static COUNTDOWN: Cell<u32> = const { Cell::new(0) };
+    static PAGED: RefCell<Vec<(HWND, usize)>> = const { RefCell::new(Vec::new()) };
 }
 
 fn wide(s: &str) -> Vec<u16> {
@@ -364,26 +386,33 @@ unsafe fn paint_main(hwnd: HWND) {
         let accent = CreateSolidBrush(EMERALD);
         let stripe = RECT {
             left: 20,
-            top: 16,
+            top: 24,
             right: 24,
-            bottom: 54,
+            bottom: 50,
         };
         FillRect(hdc, &stripe, accent);
         DeleteObject(accent);
 
-        // Header divider line.
+        // Header divider line, and the sidebar's edge.
         let border_br = CreateSolidBrush(BORDER);
         let rule = RECT {
-            left: 20,
+            left: CONTENT_X,
             top: 64,
             right: MAIN_W - 20,
             bottom: 65,
         };
         FillRect(hdc, &rule, border_br);
+        let edge = RECT {
+            left: SIDE_W,
+            top: 0,
+            right: SIDE_W + 1,
+            bottom: MAIN_H,
+        };
+        FillRect(hdc, &edge, border_br);
 
         // Card surfaces.
         let surf = SURFACE_BRUSH.get();
-        for card in [CARD1_RECT, CARD2_RECT, CARD3_RECT] {
+        for card in [CARD1_RECT, CARD3_RECT] {
             FillRect(hdc, &card, surf);
             FrameRect(hdc, &card, border_br);
         }
@@ -396,11 +425,19 @@ unsafe fn paint_main(hwnd: HWND) {
             let title = wide("DEKUBI X");
             let mut trc = RECT {
                 left: 34,
+                top: 24,
+                right: SIDE_W - 10,
+                bottom: 50,
+            };
+            DrawTextW(hdc, title.as_ptr(), -1, &mut trc, DT_SINGLELINE);
+            let page = wide(PAGES[PAGE.get()]);
+            let mut prc = RECT {
+                left: CONTENT_X,
                 top: 13,
                 right: MAIN_W - 20,
                 bottom: 39,
             };
-            DrawTextW(hdc, title.as_ptr(), -1, &mut trc, DT_SINGLELINE);
+            DrawTextW(hdc, page.as_ptr(), -1, &mut prc, DT_SINGLELINE);
 
             SelectObject(hdc, ui.font_sub);
             SetTextColor(hdc, MUTED);
@@ -409,7 +446,7 @@ unsafe fn paint_main(hwnd: HWND) {
                 env!("CARGO_PKG_VERSION")
             ));
             let mut src = RECT {
-                left: 34,
+                left: CONTENT_X,
                 top: 39,
                 right: MAIN_W - 20,
                 bottom: 57,
@@ -419,6 +456,115 @@ unsafe fn paint_main(hwnd: HWND) {
         }
         EndPaint(hwnd, &ps);
     }
+}
+
+/// What a sidebar entry shows under its name: the page's main setting now.
+fn page_value(ui: &Ui, page: usize) -> String {
+    // SAFETY: messages to this window's own controls.
+    let combo = |i: usize| {
+        let n = unsafe { SendMessageW(ui.combos[i], CB_GETCURSEL, 0, 0) };
+        usize::try_from(n)
+            .ok()
+            .and_then(|n| TABLES[i].get(n))
+            .map_or(String::new(), |t| t.1.to_owned())
+    };
+    match page {
+        0 => combo(0),
+        1 => combo(1),
+        2 => combo(2),
+        3 => combo(5),
+        4 => {
+            let on = unsafe { SendMessageW(ui.checks[1], BM_GETCHECK, 0, 0) } != 0;
+            if on { "Mods on" } else { "Mods off" }.to_owned()
+        }
+        _ => "Classic PC".to_owned(),
+    }
+}
+
+/// A sidebar entry: the page's name and its value; the page shown sits on the card surface with an
+/// emerald stripe.
+unsafe fn draw_page(dis: &DRAWITEMSTRUCT, page: usize, ui: &Ui) {
+    let lit = PAGE.get() == page;
+    let rc = dis.rcItem;
+    unsafe {
+        FillRect(
+            dis.hDC,
+            &rc,
+            if lit {
+                SURFACE_BRUSH.get()
+            } else {
+                BRUSH.get()
+            },
+        );
+        if lit {
+            let accent = CreateSolidBrush(EMERALD);
+            let stripe = RECT {
+                left: rc.left,
+                top: rc.top + 8,
+                right: rc.left + 3,
+                bottom: rc.bottom - 8,
+            };
+            FillRect(dis.hDC, &stripe, accent);
+            DeleteObject(accent);
+        }
+        SetBkMode(dis.hDC, TRANSPARENT as i32);
+        let old = SelectObject(dis.hDC, ui.font_bold);
+        SetTextColor(dis.hDC, if lit { FG } else { MUTED });
+        let name = wide(PAGES[page]);
+        let mut nrc = RECT {
+            left: rc.left + 16,
+            top: rc.top + 5,
+            right: rc.right - 8,
+            bottom: rc.top + 25,
+        };
+        DrawTextW(dis.hDC, name.as_ptr(), -1, &mut nrc, DT_SINGLELINE);
+        SelectObject(dis.hDC, ui.font_sub);
+        SetTextColor(dis.hDC, if lit { EMERALD } else { MUTED });
+        let value = wide(&page_value(ui, page));
+        let mut vrc = RECT {
+            left: rc.left + 16,
+            top: rc.top + 25,
+            right: rc.right - 8,
+            bottom: rc.bottom - 3,
+        };
+        DrawTextW(
+            dis.hDC,
+            value.as_ptr(),
+            -1,
+            &mut vrc,
+            DT_SINGLELINE | DT_END_ELLIPSIS,
+        );
+        SelectObject(dis.hDC, old);
+    }
+}
+
+/// Shows page `page`'s controls only, and repaints the header and the sidebar.
+fn show_page(parent: HWND, page: usize) {
+    PAGE.set(page);
+    // SAFETY: this window and its own controls.
+    unsafe {
+        PAGED.with_borrow(|paged| {
+            for &(h, p) in paged {
+                ShowWindow(h, if p == page { SW_SHOW } else { SW_HIDE });
+            }
+        });
+        InvalidateRect(parent, std::ptr::null(), 1);
+    }
+    refresh_sidebar();
+}
+
+/// Redraws the sidebar entries (their values follow the controls).
+fn refresh_sidebar() {
+    if let Some(ui) = UI.get() {
+        for b in ui.pages {
+            // SAFETY: this window's own buttons.
+            unsafe { InvalidateRect(b, std::ptr::null(), 0) };
+        }
+    }
+}
+
+fn countdown_text(tag: &str, left: u32) -> String {
+    format!("Dekubi X {tag} found: updating in {left} s (Cancel update to stay on this version).")
 }
 
 fn message(owner: HWND, text: &str) {
@@ -579,24 +725,44 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             bar: std::ptr::null_mut(),
             buttons: [std::ptr::null_mut(); 4],
             update: std::ptr::null_mut(),
+            pages: [std::ptr::null_mut(); 6],
             font_title,
             font_sub,
             font_body,
             font_bold,
         };
+        for (i, name) in PAGES.iter().enumerate() {
+            ui.pages[i] = make(
+                button.as_ptr(),
+                name,
+                BS_OWNERDRAW as u32 | WS_TABSTOP,
+                ID_PAGE + i as i32,
+                10,
+                76 + 52 * i as i32,
+                SIDE_W - 20,
+                46,
+            );
+        }
+        // Each page's rows stack from the card's top: combos 40 px, check boxes 30 px.
+        let mut paged: Vec<(HWND, usize)> = Vec::new();
+        let mut next_y = [CARD1_RECT.top + 16; 6];
+        let row_x = CONTENT_X + 16;
         for i in 0..6 {
-            let y = CARD1_RECT.top + 14 + 34 * i as i32;
-            make(label.as_ptr(), LABELS[i], SS_LEFT, 0, 36, y + 4, 194, 22);
+            let page = COMBO_PAGE[i];
+            let y = next_y[page];
+            next_y[page] += 40;
+            let l = make(label.as_ptr(), LABELS[i], SS_LEFT, 0, row_x, y + 4, 220, 22);
             let c = make(
                 combo.as_ptr(),
                 "",
                 CBS_DROPDOWNLIST as u32 | WS_VSCROLL | WS_TABSTOP,
                 ID_COMBO + i as i32,
-                234,
+                CONTENT_X + 250,
                 y,
-                250,
+                MAIN_W - CONTENT_X - 290,
                 220,
             );
+            paged.extend([(l, page), (c, page)]);
             SetWindowTheme(c, dark_cfd.as_ptr(), std::ptr::null());
             for (_, shown) in TABLES[i] {
                 SendMessageW(c, CB_ADDSTRING, 0, wide(shown).as_ptr() as LPARAM);
@@ -605,37 +771,74 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             ui.combos[i] = c;
         }
         let checks = [
-            ("Precompile shaders", choice.precompile, 36, 0),
-            ("Load mods (mods folder)", choice.mods, 36, 1),
-            ("Borderless fullscreen", choice.borderless, 36, 2),
-            ("Skip intro movie", choice.skip_intro, 264, 0),
-            ("Skip logo movies", choice.skip_logos, 264, 1),
-            ("Dynamic FPS", choice.dynamic_fps, 264, 2),
+            ("Precompile shaders", choice.precompile),
+            ("Load mods (mods folder)", choice.mods),
+            ("Borderless fullscreen", choice.borderless),
+            ("Skip intro movie", choice.skip_intro),
+            ("Skip logo movies", choice.skip_logos),
+            ("Dynamic FPS", choice.dynamic_fps),
         ];
-        for (i, (text, on, x, row)) in checks.into_iter().enumerate() {
+        for (i, (text, on)) in checks.into_iter().enumerate() {
+            let page = CHECK_PAGE[i];
+            let y = next_y[page];
+            next_y[page] += 30;
             let c = make(
                 button.as_ptr(),
                 text,
                 BS_AUTOCHECKBOX as u32 | WS_TABSTOP,
                 ID_CHECK + i as i32,
-                x,
-                CARD2_RECT.top + 11 + 26 * row,
-                220,
+                row_x,
+                y,
+                300,
                 22,
             );
             SendMessageW(c, BM_SETCHECK, usize::from(on), 0);
             // Unthemed, so WM_CTLCOLORBTN's light text shows on the dark card surface.
             SetWindowTheme(c, none.as_ptr(), none.as_ptr());
             ui.checks[i] = c;
+            paged.push((c, page));
         }
+        // Page buttons (Game: Locate, Pagefile; Mods: Mod DLL) and the notes of Mods and Controls.
+        let page_button = |text: &str, id: i32, page: usize, x: i32| {
+            make(
+                button.as_ptr(),
+                text,
+                BS_OWNERDRAW as u32 | WS_TABSTOP,
+                id,
+                x,
+                next_y[page] + 6,
+                130,
+                32,
+            )
+        };
+        ui.buttons[2] = page_button("Locate game...", ID_LOCATE, 0, row_x);
+        let pagefile = page_button("Pagefile", ID_PAGEFILE, 0, row_x + 140);
+        let mod_dll = page_button("Mod DLL...", ID_MOD_DLL, 4, row_x);
+        paged.extend([(ui.buttons[2], 0), (pagefile, 0), (mod_dll, 4)]);
+        let note = |text: &str, y: i32| {
+            make(
+                label.as_ptr(),
+                text,
+                SS_LEFT,
+                0,
+                row_x,
+                y,
+                CARD1_RECT.right - row_x - 16,
+                CARD1_RECT.bottom - y - 10,
+            )
+        };
+        let mods_note = note(MODS_TEXT, next_y[4] + 52);
+        let controls_note = note(CONTROLS_TEXT, next_y[5]);
+        paged.extend([(mods_note, 4), (controls_note, 5)]);
+        PAGED.set(paged);
         ui.last_run = make(
             label.as_ptr(),
             &last_run_line(),
             SS_LEFT,
             0,
-            34,
+            CONTENT_X + 14,
             CARD3_RECT.top + 11,
-            MAIN_W - 68,
+            MAIN_W - CONTENT_X - 48,
             20,
         );
         SendMessageW(ui.last_run, WM_SETFONT, font_sub as WPARAM, 1);
@@ -644,91 +847,55 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             &status_for_choice(choice, commit_limit_gb(), gpu_vram_bytes()),
             SS_LEFT,
             0,
-            20,
-            464,
-            MAIN_W - 40,
+            CONTENT_X,
+            392,
+            MAIN_W - CONTENT_X - 20,
             38,
         );
-        ui.bar = make(PROGRESS_CLASS, "", 0, 0, 20, 508, MAIN_W - 40, 12);
+        ui.bar = make(
+            PROGRESS_CLASS,
+            "",
+            0,
+            0,
+            CONTENT_X,
+            436,
+            MAIN_W - CONTENT_X - 20,
+            12,
+        );
         SetWindowTheme(ui.bar, none.as_ptr(), none.as_ptr());
         SendMessageW(ui.bar, PBM_SETBKCOLOR, 0, SURFACE as LPARAM);
         SendMessageW(ui.bar, PBM_SETBARCOLOR, 0, EMERALD as LPARAM);
 
-        // Row 1: Primary Play button + Precompile + Quit.
-        ui.buttons[0] = make(
-            button.as_ptr(),
-            "Play",
-            BS_OWNERDRAW as u32 | WS_TABSTOP,
-            ID_PLAY,
-            20,
-            532,
-            224,
-            36,
-        );
-        ui.buttons[1] = make(
-            button.as_ptr(),
-            "Precompile",
-            BS_OWNERDRAW as u32 | WS_TABSTOP,
-            ID_PRECOMPILE,
-            254,
-            532,
-            110,
-            36,
-        );
-        ui.buttons[3] = make(
-            button.as_ptr(),
-            "Quit",
-            BS_OWNERDRAW as u32 | WS_TABSTOP,
-            ID_QUIT,
-            374,
-            532,
-            126,
-            36,
-        );
-        // Row 2: Locate game + Mod DLL + Pagefile.
-        ui.buttons[2] = make(
-            button.as_ptr(),
-            "Locate game...",
-            BS_OWNERDRAW as u32 | WS_TABSTOP,
-            ID_LOCATE,
-            20,
-            576,
-            126,
-            32,
-        );
-        make(
-            button.as_ptr(),
-            "Mod DLL...",
-            BS_OWNERDRAW as u32 | WS_TABSTOP,
-            ID_MOD_DLL,
-            154,
-            576,
-            114,
-            32,
-        );
-        make(
-            button.as_ptr(),
-            "Pagefile",
-            BS_OWNERDRAW as u32 | WS_TABSTOP,
-            ID_PAGEFILE,
-            276,
-            576,
-            106,
-            32,
-        );
+        // Primary Play button + Precompile + Quit under the page.
+        let bottom = |text: &str, id: i32, x: i32, w: i32| {
+            make(
+                button.as_ptr(),
+                text,
+                BS_OWNERDRAW as u32 | WS_TABSTOP,
+                id,
+                x,
+                462,
+                w,
+                36,
+            )
+        };
+        ui.buttons[0] = bottom("Play", ID_PLAY, CONTENT_X, 250);
+        ui.buttons[1] = bottom("Precompile", ID_PRECOMPILE, CONTENT_X + 260, 130);
+        ui.buttons[3] = bottom("Quit", ID_QUIT, MAIN_W - 150, 130);
+        // "Update now" at the foot of the sidebar.
         ui.update = make(
             button.as_ptr(),
             "Update now",
             BS_OWNERDRAW as u32 | WS_TABSTOP,
             ID_UPDATE,
-            390,
-            576,
-            110,
+            10,
+            464,
+            SIDE_W - 20,
             32,
         );
         ShowWindow(ui.update, SW_HIDE);
         UI.set(Some(ui));
-        let _ = parent;
+        show_page(parent, 0);
     }
 }
 
@@ -1123,7 +1290,8 @@ fn on_press(hwnd: HWND, play: bool) {
     }
     // The first Play of a new version precompiles once even with the box off: a release can change
     // the translated shaders, and pipelines made in play stall the picture.
-    let new_version = read_value(&text, K_PRECOMPILED).as_deref() != Some(env!("CARGO_PKG_VERSION"));
+    let new_version =
+        read_value(&text, K_PRECOMPILED).as_deref() != Some(env!("CARGO_PKG_VERSION"));
     let precompile = choice.precompile || new_version;
     if precompile {
         lines.push((K_PRECOMPILED, env!("CARGO_PKG_VERSION").to_owned()));
@@ -1306,6 +1474,14 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_DRAWITEM => {
             // SAFETY: `lp` points to a valid `DRAWITEMSTRUCT` during `WM_DRAWITEM`.
             let dis = unsafe { &*(lp as *const DRAWITEMSTRUCT) };
+            let page = (dis.CtlID as i32 - ID_PAGE) as usize;
+            if page < PAGES.len()
+                && let Some(ui) = UI.get()
+            {
+                // SAFETY: `dis` is valid for this message.
+                unsafe { draw_page(dis, page, &ui) };
+                return 1;
+            }
             let primary = dis.CtlID as i32 == ID_PLAY;
             let font = UI.get().map_or(std::ptr::null_mut(), |ui| {
                 if primary { ui.font_bold } else { ui.font_body }
@@ -1315,6 +1491,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             1
         }
         WM_COMMAND if (wp >> 16) as u32 == CBN_SELCHANGE => {
+            refresh_sidebar();
             if matches!((wp & 0xffff) as i32 - ID_COMBO, 0 | 3)
                 && RUN.with_borrow(|r| r.child.is_none())
                 && let Some(ui) = UI.get()
@@ -1329,10 +1506,23 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         }
         WM_COMMAND if (wp >> 16) as u32 == BN_CLICKED => {
             match (wp & 0xffff) as i32 {
+                id if (ID_PAGE..ID_PAGE + PAGES.len() as i32).contains(&id) => {
+                    show_page(hwnd, (id - ID_PAGE) as usize);
+                }
+                id if id == ID_CHECK + 1 => refresh_sidebar(),
                 ID_PLAY => on_press(hwnd, true),
                 ID_PRECOMPILE => on_press(hwnd, false),
                 ID_LOCATE => on_locate(hwnd),
                 ID_MOD_DLL => on_mod_dll(hwnd),
+                ID_UPDATE if COUNTDOWN.get() > 0 => {
+                    COUNTDOWN.set(0);
+                    // SAFETY: this window's timer.
+                    unsafe { KillTimer(hwnd, TIMER_UPDATE) };
+                    if let Some(ui) = UI.get() {
+                        set_text(ui.update, "Update now");
+                        set_text(ui.status, "Update postponed: Update now installs it.");
+                    }
+                }
                 ID_UPDATE => on_update(hwnd),
                 ID_PAGEFILE => {
                     let _ = Command::new("control.exe")
@@ -1349,17 +1539,25 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             }
             0
         }
+        WM_TIMER if wp == TIMER_UPDATE => {
+            let left = COUNTDOWN.get().saturating_sub(1);
+            COUNTDOWN.set(left);
+            if left == 0 {
+                // SAFETY: this window's timer.
+                unsafe { KillTimer(hwnd, TIMER_UPDATE) };
+                if let Some(ui) = UI.get() {
+                    set_text(ui.update, "Update now");
+                }
+                on_update(hwnd);
+            } else if let (Some(ui), Some(tag)) = (UI.get(), UPDATE_TAG.with_borrow(Clone::clone)) {
+                set_text(ui.status, &countdown_text(&tag, left));
+            }
+            0
+        }
         WM_UPDATE => {
             // SAFETY: the box the update check made for this message.
             let (tag, page) = *unsafe { Box::from_raw(lp as *mut (String, String)) };
             // Only a portable Dekubi X.exe updates itself (never a build tree's larp.exe).
-            if update::install_dir().is_some()
-                && let Some(ui) = UI.get()
-            {
-                UPDATE_TAG.set(Some(tag.clone()));
-                // SAFETY: this window's button.
-                unsafe { ShowWindow(ui.update, SW_SHOW) };
-            }
             set_text(
                 hwnd,
                 &format!(
@@ -1367,6 +1565,21 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     env!("CARGO_PKG_VERSION")
                 ),
             );
+            if update::install_dir().is_some()
+                && let Some(ui) = UI.get()
+            {
+                // Automatic: install after a short countdown the player can cancel.
+                UPDATE_TAG.set(Some(tag.clone()));
+                COUNTDOWN.set(UPDATE_COUNTDOWN_S);
+                set_text(ui.update, "Cancel update");
+                set_text(ui.status, &countdown_text(&tag, UPDATE_COUNTDOWN_S));
+                // SAFETY: this window and its button.
+                unsafe {
+                    ShowWindow(ui.update, SW_SHOW);
+                    SetTimer(hwnd, TIMER_UPDATE, 1000, None);
+                }
+                return 0;
+            }
             // Asked once a release: the settings file remembers the last one shown.
             let file = settings_file();
             let text = file

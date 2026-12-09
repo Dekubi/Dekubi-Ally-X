@@ -19,6 +19,15 @@ use crate::settings as menu;
 
 /// `VK_F5`.
 pub const VK_TOGGLE: u8 = 0x74;
+/// This page's tab in the settings menu's tab bar (after its last tab).
+pub const TAB_NAME: &str = "Mods";
+/// Set by the settings menu when its tabs turn onto Mods; the next poll opens this page.
+static ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Opens this page in the settings menu's place at the next poll (its Mods tab).
+pub fn ask_open() {
+    ASKED.store(true, std::sync::atomic::Ordering::Relaxed);
+}
 /// Whether the page is on offer: the `DEKUBI_CHEATS` switch (on unless `0`).
 pub fn available() -> bool {
     cheats_feed::cheats_enabled()
@@ -471,9 +480,10 @@ impl State {
                 Band::Title,
                 vec![
                     span(2, "DEKUBI X  MOD MENU / CHEATS".into(), Tone::Heading),
+                    span(right("[MODS]"), "[MODS]".into(), Tone::Value),
                     span(
-                        right("F5: CLOSE  F1: SETTINGS"),
-                        "F5: CLOSE  F1: SETTINGS".into(),
+                        right("LB/RB: SETTINGS TABS  [MODS]"),
+                        "LB/RB: SETTINGS TABS".into(),
                         Tone::Dim,
                     ),
                 ],
@@ -597,7 +607,8 @@ fn input_at(held: u32, raw_vks: &[u8], now: Instant) -> bool {
     let all = held | if f5 { MOD_TOGGLE } else { 0 };
     let pressed = all & !s.held;
     s.held = all;
-    if pressed & MOD_TOGGLE != 0 {
+    let asked = ASKED.swap(false, std::sync::atomic::Ordering::Relaxed);
+    if pressed & MOD_TOGGLE != 0 || (asked && !s.open) {
         if s.open {
             s.close(true, now);
             return true;
@@ -630,6 +641,12 @@ fn input_at(held: u32, raw_vks: &[u8], now: Instant) -> bool {
     }
     if pressed & menu::BACK != 0 {
         s.close(true, now);
+        return true;
+    }
+    if pressed & (menu::PREV_PAGE | menu::NEXT_PAGE) != 0 {
+        // LB / RB: the Mods tab's neighbours in the settings tab bar (RB wraps to the first).
+        s.close(false, now);
+        menu::open_from_mods(pressed & menu::NEXT_PAGE != 0);
         return true;
     }
     let mut act = pressed;
@@ -687,6 +704,19 @@ mod tests {
         assert!(claim(&mut set, "StoryMenu.dll"));
         assert!(!claim(&mut set, "storymenu.DLL"), "the same name, any case");
         assert!(claim(&mut set, "other.dll"));
+    }
+
+    #[test]
+    fn the_settings_mods_tab_opens_the_page_at_the_next_poll() {
+        let now = Instant::now();
+        ask_open();
+        assert!(input_at(0, &[], now));
+        assert!(is_open());
+        state().close(false, now);
+        assert!(!is_open());
+        // Asked once: the poll after does not open it again.
+        assert!(!input_at(0, &[], now));
+        assert!(!is_open());
     }
 
     #[test]

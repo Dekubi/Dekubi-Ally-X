@@ -1,5 +1,13 @@
 # What's New
 
+## 0.2.13
+
+- **New launcher layout:** a sidebar of pages (Game, Display, Upscaling, HDR, Mods, Controls), each showing its setting.
+- **Automatic updates:** a newer release installs itself after a 10-second countdown (*Cancel update* stops it).
+- **Mods tab in the F10 / F1 menu:** the Mod Menu / Cheats page is the last tab; LB / RB move between tabs.
+- **New keyboard keys:** V melee, X holster, Y phone, G objective, `.` or `/` radio; in a vehicle H horn,
+  L headlights, Q refuel at a pump.
+
 ## 0.2.12
 
 - **DLSS Ray Reconstruction** (launcher: Upscaling > Ray Reconstruction, Quality or Performance; F10: upscaler

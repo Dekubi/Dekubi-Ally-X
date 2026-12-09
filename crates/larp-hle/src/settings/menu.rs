@@ -494,6 +494,23 @@ pub fn input_with_state(held: u32, pad_buttons: u32, raw_vks: &[u8]) -> bool {
         }
     }
 
+    // LB / RB on the Mods tab: back to the first (RB) or last (LB) settings tab. The keys held
+    // now are taken as already seen, so that press does not turn a page again.
+    let edge = MODS_LEFT_TO.swap(0, std::sync::atomic::Ordering::Relaxed);
+    if edge != 0 && !s.menu.open {
+        s.menu.held = held;
+        let first = edge == 1;
+        if classic(s) {
+            s.menu.page = if first { 0 } else { PAGE_COUNT - 1 };
+        } else {
+            super::look::to_edge_tab(s, first);
+        }
+        s.menu.open = true;
+        super::set_menu_open(true);
+        s.menu.swallow = None;
+        show(s);
+        return true;
+    }
     let pressed = held & !s.menu.held;
     s.menu.held = held;
     if pressed & FIRST_PERSON != 0
@@ -644,9 +661,9 @@ fn act_on(s: &mut State, act: u32) {
     } else if act & DOWN != 0 {
         s.menu.cursor[page] = (at + 1) % list.len();
     } else if act & (LEFT | PREV_PAGE) != 0 {
-        s.menu.page = (page + PAGE_COUNT - 1) % PAGE_COUNT;
+        turn_page(s, page, true);
     } else if act & (RIGHT | NEXT_PAGE) != 0 {
-        s.menu.page = (page + 1) % PAGE_COUNT;
+        turn_page(s, page, false);
     } else if act & CONFIRM != 0 && !special(o) {
         match s.opts[o].def.env.filter(|_| s.opts[o].env.is_some()) {
             Some(var) => {
@@ -868,9 +885,9 @@ fn act_on_controls(s: &mut State, act: u32) {
     } else if act & DOWN != 0 {
         s.menu.cursor[TAB_CONTROLS] = (at + 1) % rows.len();
     } else if act & (LEFT | PREV_PAGE) != 0 {
-        s.menu.page = (TAB_CONTROLS + PAGE_COUNT - 1) % PAGE_COUNT;
+        turn_page(s, TAB_CONTROLS, true);
     } else if act & (RIGHT | NEXT_PAGE) != 0 {
-        s.menu.page = (TAB_CONTROLS + 1) % PAGE_COUNT;
+        turn_page(s, TAB_CONTROLS, false);
     } else if act & CONFIRM != 0 {
         match cur {
             ControlRow::Enabled if mouse::controls_mode() == mouse::ControlsMode::Pad => {
@@ -1030,13 +1047,36 @@ pub(super) fn setting_about(def: &larp_game::settings::Setting) -> &str {
     larp_core::i18n::lookup(&key).unwrap_or(def.about)
 }
 
+/// Set when the Mods tab is left with LB / RB: 1 opens the menu on its first tab, 2 on its last.
+static MODS_LEFT_TO: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Opens the menu at the next poll on its first (`first`) or last tab: the Mods tab's LB / RB.
+pub fn open_from_mods(first: bool) {
+    MODS_LEFT_TO.store(if first { 1 } else { 2 }, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The page after `page` (before it if `back`); past the last page is the Mods tab, the
+/// F5 page, which opens in the menu's place (`crate::mod_menu::ask_open`).
+fn turn_page(s: &mut State, page: usize, back: bool) {
+    let n = PAGE_COUNT + usize::from(crate::mod_menu::available());
+    let next = if back { (page + n - 1) % n } else { (page + 1) % n };
+    if next == PAGE_COUNT {
+        crate::mod_menu::ask_open();
+    } else {
+        s.menu.page = next;
+    }
+}
+
 fn title_row(page: usize) -> Row {
     let mut title = vec![span(1, larp_core::i18n::text("menu.title"), Tone::Heading)];
-    let page_names = [
+    let mut page_names = vec![
         larp_core::i18n::text("menu.page.picture"),
         larp_core::i18n::lookup("menu.page.controls").unwrap_or("Controls"),
         larp_core::i18n::text("menu.page.untested"),
     ];
+    if crate::mod_menu::available() {
+        page_names.push(crate::mod_menu::TAB_NAME);
+    }
     let tabs_width: u16 = page_names
         .iter()
         .map(|name| larp_core::i18n::display_width(name) as u16 + 4)

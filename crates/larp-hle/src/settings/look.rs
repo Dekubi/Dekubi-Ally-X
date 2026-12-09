@@ -388,6 +388,13 @@ fn set_to(s: &mut State, item: Item, to: usize) {
     }
 }
 
+/// Shows the first tab, or the last (the Mods tab's neighbours).
+pub(super) fn to_edge_tab(s: &mut State, first: bool) {
+    let n = tabs(s).len();
+    s.menu.look.row.resize(n, 0);
+    s.menu.look.tab = if first { 0 } else { n.saturating_sub(1) };
+}
+
 /// The new look's share of a press: `act`, the actions pressed or repeating.
 pub(super) fn act_on(s: &mut State, act: u32) {
     let tabs = tabs(s);
@@ -437,10 +444,15 @@ pub(super) fn act_on(s: &mut State, act: u32) {
         s.menu.look.row[tab] = (at + list.len() - 1) % list.len();
     } else if act & DOWN != 0 {
         s.menu.look.row[tab] = (at + 1) % list.len();
-    } else if act & PREV_PAGE != 0 {
-        s.menu.look.tab = (tab + n - 1) % n;
-    } else if act & NEXT_PAGE != 0 {
-        s.menu.look.tab = (tab + 1) % n;
+    } else if act & (PREV_PAGE | NEXT_PAGE) != 0 {
+        // Past the last tab is the Mods tab: the F5 page, opened in the menu's place.
+        let m = n + usize::from(crate::mod_menu::available());
+        let next = if act & PREV_PAGE != 0 { (tab + m - 1) % m } else { (tab + 1) % m };
+        if next == n {
+            crate::mod_menu::ask_open();
+        } else {
+            s.menu.look.tab = next;
+        }
     } else if act & RESET_ALL != 0 {
         s.menu.look.ask_reset = true;
     } else if act & CONFIRM != 0
@@ -1144,7 +1156,14 @@ fn view(s: &State) -> View {
     View {
         chinese,
         title: t("look.title").to_owned(),
-        tabs: tabs.iter().map(|t_| upper(t(t_.name), chinese)).collect(),
+        tabs: tabs
+            .iter()
+            .map(|t_| upper(t(t_.name), chinese))
+            .chain(
+                crate::mod_menu::available()
+                    .then(|| upper(crate::mod_menu::TAB_NAME, chinese)),
+            )
+            .collect(),
         tab,
         lines,
         picked,
