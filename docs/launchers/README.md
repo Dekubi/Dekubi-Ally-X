@@ -2,7 +2,7 @@
 
 Ready-to-use, pure-ASCII `.bat` launchers for the root of a `Larp\` runtime folder (next to `bin\`, `controls.ini`, `cache\`, and `data\`).
 
-Each launcher pairs the right input mode (`LARP_CONTROLS`) with matching on-screen button prompts (`LARP_PROMPTS`) and writes timestamped logs under `logs\`.
+Each launcher pairs the right input mode (`LARP_CONTROLS`) with matching on-screen button prompts (`LARP_PROMPTS`) and writes timestamped logs under `logs\`. When the game ends with a code other than `0`, the play launchers run `bin\larp.exe zip-logs` and print the path of the zip to attach to a report.
 
 ## Quick Usage
 
