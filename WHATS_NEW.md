@@ -1,5 +1,11 @@
 # What's New
 
+## 0.2.14
+
+- **Smoother tiled shadow edges on NVIDIA** (no more stair steps; upstream larp 1.3.0 fix).
+- **Shader heap hint fixed:** the start-up advice now prints a command that runs as shown, with this exe's full path.
+- **Better crash and GPU logs** for bug reports (faulting instruction, placed-view table fill, audio start-up).
+
 ## 0.2.13
 
 - **New launcher layout:** a sidebar of pages (Game, Display, Upscaling, HDR, Mods, Controls), each showing its setting.
