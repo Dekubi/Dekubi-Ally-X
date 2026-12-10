@@ -61,7 +61,7 @@ Setup, controls and troubleshooting guides inherited from larp are in
 ## Credits
 
 Dekubi X stands on the work of larp, VIctory, Darner, DropItLikeItsHot, RenoDX, Fritchii, Lichii and many
-other projects and people. AI contributors: Claude, Gemini (Antigravity) and Ollama. The full list is in
+other projects and people. Project contributors: Dekubi, Claude, Gemini (Antigravity) and Ollama. The full list is in
 [CREDITS.md](https://github.com/Dekubi/Dekubi-Ally-X/blob/main/CREDITS.md).
 
 ## License

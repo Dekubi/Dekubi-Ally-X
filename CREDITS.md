@@ -4,6 +4,17 @@ Dekubi X (Dekubi-Ally-X) is maintained by [Dekubi](https://github.com/Dekubi). M
 open-source projects and people below. Each project's license still applies.
 Projects without a link are no longer available on GitHub (checked 2026-12-10).
 
+## Project contributors
+
+| Contributor | Role |
+|---|---|
+| [Dekubi](https://github.com/Dekubi) | Owner and maintainer |
+| Claude (Claude Code, by Anthropic) | Planning, code, ports, tests, documentation |
+| Gemini (Antigravity, by Google) | Code review, log and crash analysis, help with 0.1.x ports |
+| Ollama (running Alibaba's Qwen) | Local drafts of small scripts and text |
+
+The AI tools' makers do not sponsor or endorse this project.
+
 ## Foundations
 
 | Project | Author | License | What it gives Dekubi X |
@@ -67,15 +78,5 @@ People larp thanks for code, reviews, debugging and testing that Dekubi X inheri
   Wraithstalker90, H-Bole, Magn-coder, SheppardX, Omnicrash, compl3xity1337
 - **Community moderators:** Xinsys, NotPecunia
 
-Every commit author is in the
-[commit history](https://github.com/Dekubi/Dekubi-Ally-X/commits/main).
-
-## AI contributors
-
-| Tool | Made by | Role |
-|---|---|---|
-| Claude (Claude Code) | Anthropic | Planning, code, ports, tests, documentation |
-| Gemini (Antigravity) | Google | Code review, log and crash analysis, help with 0.1.x ports |
-| Ollama, running Qwen | Ollama; Alibaba's Qwen team | Local drafts of small scripts and text |
-
-These are tools used by the project. Their makers do not sponsor or endorse it.
+The original larp commits, with their authors, are in the
+[0.2.15 branch history](https://github.com/Dekubi/Dekubi-Ally-X/commits/dekubi-larp/0.2.15).
