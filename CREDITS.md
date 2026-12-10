@@ -8,7 +8,7 @@ Projects without a link are no longer available on GitHub (checked 2026-12-10).
 
 | Project | Author | License | What it gives Dekubi X |
 |---|---|---|---|
-| [larp](https://github.com/larpcity/larp) | larpcity, gamingwithhomie, CNF and contributors | GPL-3.0-or-later | The engine since 0.2.1 (0.2.15 includes larp 1.3.0) |
+| [larp](https://github.com/larpcity/larp) | larpcity, CNF and contributors | GPL-3.0-or-later | The engine since 0.2.1 (0.2.15 includes larp 1.3.0) |
 | VIctory | Marvisak and contributors | GPL-3.0-or-later | The project larp is built on: loader, runtime services, D3D12 back end, shader recompiler |
 
 ## Ported code and ideas
