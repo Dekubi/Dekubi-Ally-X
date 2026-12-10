@@ -1,0 +1,4 @@
+// Dekubi X: the exe icon (dekubi.github.io/dekubi-icon.png, 16-256 px).
+1 ICON "dekubi.ico"
+// Common controls 6 (the launcher's look; DPI left as before for the game window).
+1 24 "dekubi.manifest"

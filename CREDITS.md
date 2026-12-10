@@ -11,9 +11,9 @@ Projects without a link are no longer available on GitHub (checked 2026-12-10).
 | [larp](https://github.com/larpcity/larp) | larpcity, gamingwithhomie, CNF and contributors | GPL-3.0-or-later | The engine since 0.2.1 (0.2.15 includes larp 1.3.0) |
 | VIctory | Marvisak and contributors | GPL-3.0-or-later | The project larp is built on: loader, runtime services, D3D12 back end, shader recompiler |
 
-## Ported code
+## Ported code and ideas
 
-| Project | Author | License | What was ported |
+| Project | Author | License | What it gives Dekubi X |
 |---|---|---|---|
 | [Darner](https://git.gtahub.st/TrustNo1/Darner) | TrustNo1, tyr0nsur and contributors | GPL-3.0-or-later | NVIDIA profile tool, HDR10 output, Streamline frame generation, mouse camera and map mouse, button prompts, water and AMD fixes |
 | [DropItLikeItsHot](https://github.com/RicerBoy/DropItLikeItsHot) | RicerBoy and contributors | GPL-3.0-or-later | DLSS Ray Reconstruction, HDR tone mapping before the HUD, key layout, launcher look |
@@ -22,6 +22,8 @@ Projects without a link are no longer available on GitHub (checked 2026-12-10).
 | [ReVIctory](https://github.com/ReTerryDavis/ReVIctory) | ReTerryDavis, staticman256 and contributors | GPL-3.0-or-later | Settings hook, descriptor work |
 | [larp-amd](https://github.com/iceboerg00/larp-amd) | iceboerg00 and contributors | GPL-3.0-or-later | AMD pipeline worker limit, small texture category fix, frame generation camera (from MrEikka/jaxe) |
 | [VIctory-Hydra](https://github.com/ToLIManl/VIctory-Hydra) | ToLIManl | GPL-3.0-or-later | World detail distance (LOD) hook places |
+| [Fritchii](https://github.com/Frizti/Fritchii) | Frizti and contributors | GPL-3.0-or-later | Dynamic FPS (after Dark's built-in patch) and frame generation pacing ideas; base of Dekubi Ally, where SCSKiller comes from |
+| [Lichii](https://github.com/zortos293/Lichii) | zortos293 and contributors | GPL-3.0-or-later | The emulator Fritchii builds on, itself based on Eglantine, Eden, yuzu and Sudachi |
 | [longroad](https://github.com/Lesloo/longroad), [foxhound](https://github.com/readmet3xt-lab/foxhound) | Lesloo; readmet3xt-lab | GPL-3.0-or-later | NVIDIA float forms in the shader translator |
 | VIctory (DexNom) | DexNom | GPL-3.0-or-later | AMD RX 9000 driver crash fix |
 
@@ -67,7 +69,7 @@ People larp thanks for code, reviews, debugging and testing that Dekubi X inheri
 - **Community moderators:** Xinsys, NotPecunia
 
 Every commit author is in the
-[commit history](https://github.com/Dekubi/Dekubi-Ally-X/commits/dekubi-larp/0.2.15).
+[commit history](https://github.com/Dekubi/Dekubi-Ally-X/commits/main).
 
 ## AI contributors
 
