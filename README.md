@@ -1,77 +1,70 @@
-# Dekubi-Ally-X
+# Dekubi X
 
-Xbox Series X|S compatibility layer for Windows.
+Xbox Series X|S compatibility layer for Windows, also known as Dekubi-Ally-X. It runs a title natively on your PC from
+game files you own and supply. Written in Rust, licensed GPL-3.0-or-later, built on
+[larp](https://github.com/larpcity/larp) and VIctory.
 
-The goal: run Xbox Series X|S (GDK) titles natively on a Windows PC from game
-files the user owns and supplies. No CPU emulation: the title's x86-64 code
-runs in our process, Dekubi-Ally-X provides the console platform underneath it
-(system libraries, runtime services, file and package access, input, audio)
-and translates the console GPU work (D3D12.X, RDNA2 shaders) to host
-Direct3D 12 / DXIL.
+**No game files are included.** This project is not affiliated with or endorsed by Microsoft or any game developer or
+publisher.
 
-## Status (2026-11-25)
+| | |
+|---|---|
+| **Download** | [Releases](https://github.com/Dekubi/Dekubi-Ally-X/releases) (take the `portable.zip`) |
+| **Current source** | [`dekubi-larp/0.2.15`](https://github.com/Dekubi/Dekubi-Ally-X/tree/dekubi-larp/0.2.15) |
+| **What changed** | [What's New](https://github.com/Dekubi/Dekubi-Ally-X/blob/dekubi-larp/0.2.15/WHATS_NEW.md) |
+| **Credits** | [CREDITS.md](https://github.com/Dekubi/Dekubi-Ally-X/blob/main/CREDITS.md) |
+| **Bugs** | [Issues](https://github.com/Dekubi/Dekubi-Ally-X/issues) |
 
-Skeleton. A Cargo workspace with one library (`crates/ally-core`) and one
-binary (`apps/dekubi-ally`) that prints its version. No compatibility code
-yet.
+## Status
 
-## Requirements
+Releases are pre-releases. Version 0.2.15 was played on an RTX 5060 8 GB at 1080p with the Series S profile, at about
+29 fps in the world. Other PCs will differ.
 
-- Windows 10/11 x64, CPU with AVX2
-- Direct3D 12 GPU with shader model 6.6 (mesh shaders for 3D worlds)
-- Rust, `x86_64-pc-windows-msvc`, MSVC C++ build tools
-- Your own, legally obtained, unpacked game files
+## Features
 
-## Build
+- Launcher with pages for game, display, upscaling, HDR, mods and controls, and automatic updates
+- DLSS, DLSS Ray Reconstruction and FSR upscaling, and several kinds of frame generation
+- HDR10 output with RenoDX tone mapping
+- Keyboard and mouse, Xbox and PlayStation controllers
+- In-game settings and mod menu
+
+DLSS needs an RTX card and NVIDIA's own files: run `Get NVIDIA DLSS.cmd` from the package once. FSR needs AMD's runtime
+files, which the package does not include.
+
+## Start playing
+
+1. Download and extract the `portable.zip` from [Releases](https://github.com/Dekubi/Dekubi-Ally-X/releases).
+2. Run `Dekubi X.exe` and choose the folder with your own unpacked game files.
+3. Press Play. The first start prepares shaders and takes longer.
+
+## Build from source
+
+Needs Windows 10/11 x64, Rust, the Visual Studio C++ build tools and the Windows SDK.
 
 ```powershell
-cargo build --release -p dekubi-ally
-cargo test --workspace
+git clone -b dekubi-larp/0.2.15 https://github.com/Dekubi/Dekubi-Ally-X.git
+cd Dekubi-Ally-X
+cargo build --release -p larp
 ```
 
-The first `cargo` command fetches the toolchain pinned in
-`rust-toolchain.toml`. Install Rust with `winget install --id Rustlang.Rustup -e`.
+## Branches
 
-## Layout
+| Branch | What it holds |
+|---|---|
+| `dekubi-larp/0.2.x` | One branch per release since 0.2.3, based on larp. The highest number is current. |
+| `merge/0.1.38` | The older 0.1.x line |
+| `main` | This page, the credits and the first project skeleton |
 
-| Path | What |
-|------|------|
-| `crates/` | Libraries (`ally-core`, later loader, runtime, GPU, shaders) |
-| `apps/dekubi-ally/` | Command-line front end |
-| `docs/` | Topic docs (`docs/INDEX.md`) |
-| `.github/` | CI, templates |
-
-## Game files
-
-This repository contains no game files, no console SDK code, headers or
-binaries, and no keys. It does not download, decrypt or unpack game packages
-and contains nothing for circumventing DRM. Keep game folders, caches, dumps
-and saves outside the repository. Never commit them.
+Setup, controls and troubleshooting guides inherited from larp are in
+[`docs/`](https://github.com/Dekubi/Dekubi-Ally-X/tree/dekubi-larp/0.2.15/docs). They use larp's file names.
 
 ## Credits
 
-Dekubi-Ally-X builds on prior open-source work in this space. Their authors
-gave permission to reuse their code; each project's license still applies.
-
-| Project | Author | License | Notes |
-|---------|--------|---------|-------|
-| [VIctory](https://github.com/Marvisak/VIctory) | Marvisak and contributors | GPL-3.0-or-later | Base loader, runtime services, D3D12 back end, shader recompiler |
-| [victory-fork](https://github.com/fxceless/victory-fork) | fxceless | GPL-3.0-or-later | World rendering, lighting, relay/VRAM fixes |
-| [VItoriaBr](https://github.com/uiliannn/VItoriaBr) | uiliannn | GPL-3.0-or-later | Continuation of VIctory + victory-fork |
-| [ztrx](https://github.com/Zettrox/ztrx) | Zettrox | GPL-3.0-or-later | VIctory-based, NVIDIA-focused |
-| [XCL](https://github.com/xcl-dev/xcl) | xcl-dev / ivall and contributors | GPL-2.0-only | Reference only, see below |
-
-XCL is GPL-2.0-only, which cannot be combined with GPL-3.0 code. Use it as a
-behavioural reference; reimplement ideas in this codebase rather than copying
-its code, unless its authors relicense the specific code.
-
-Agent doc layout (`CLAUDE.md`, `.claude/`, `docs/INDEX.md`, `.claudeignore`)
-adapted from [claude-token-optimizer](https://github.com/nadimtuhin/claude-token-optimizer)
-by Nadim Tuhin (MIT).
-
-Not affiliated with or endorsed by Microsoft or any game developer or
-publisher.
+Dekubi X stands on the work of larp, VIctory, Darner, DropItLikeItsHot, RenoDX and many other projects and people. AI
+contributors: Claude, Gemini (Antigravity) and Ollama. The full list is in
+[CREDITS.md](https://github.com/Dekubi/Dekubi-Ally-X/blob/main/CREDITS.md).
 
 ## License
 
-GPL-3.0 (see [LICENSE](LICENSE)).
+[GPL-3.0-or-later](https://github.com/Dekubi/Dekubi-Ally-X/blob/main/LICENSE). Bundled components keep their own
+licenses.
