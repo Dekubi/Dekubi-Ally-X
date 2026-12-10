@@ -4,16 +4,27 @@ Dekubi X (Dekubi-Ally-X) is maintained by [Dekubi](https://github.com/Dekubi). M
 open-source projects and people below. Each project's license still applies.
 Projects without a link are no longer available on GitHub (checked 2026-12-10).
 
+## Project contributors
+
+| Contributor | Role |
+|---|---|
+| [Dekubi](https://github.com/Dekubi) | Owner and maintainer |
+| Claude (Claude Code, by Anthropic) | Planning, code, ports, tests, documentation |
+| Gemini (Antigravity, by Google) | Code review, log and crash analysis, help with 0.1.x ports |
+| Ollama (running Alibaba's Qwen) | Local drafts of small scripts and text |
+
+The AI tools' makers do not sponsor or endorse this project.
+
 ## Foundations
 
 | Project | Author | License | What it gives Dekubi X |
 |---|---|---|---|
-| [larp](https://github.com/larpcity/larp) | larpcity, gamingwithhomie, CNF and contributors | GPL-3.0-or-later | The engine since 0.2.1 (0.2.15 includes larp 1.3.0) |
+| [larp](https://github.com/larpcity/larp) | larpcity, CNF and contributors | GPL-3.0-or-later | The engine since 0.2.1 (0.2.15 includes larp 1.3.0) |
 | VIctory | Marvisak and contributors | GPL-3.0-or-later | The project larp is built on: loader, runtime services, D3D12 back end, shader recompiler |
 
-## Ported code
+## Ported code and ideas
 
-| Project | Author | License | What was ported |
+| Project | Author | License | What it gives Dekubi X |
 |---|---|---|---|
 | [Darner](https://git.gtahub.st/TrustNo1/Darner) | TrustNo1, tyr0nsur and contributors | GPL-3.0-or-later | NVIDIA profile tool, HDR10 output, Streamline frame generation, mouse camera and map mouse, button prompts, water and AMD fixes |
 | [DropItLikeItsHot](https://github.com/RicerBoy/DropItLikeItsHot) | RicerBoy and contributors | GPL-3.0-or-later | DLSS Ray Reconstruction, HDR tone mapping before the HUD, key layout, launcher look |
@@ -22,6 +33,8 @@ Projects without a link are no longer available on GitHub (checked 2026-12-10).
 | [ReVIctory](https://github.com/ReTerryDavis/ReVIctory) | ReTerryDavis, staticman256 and contributors | GPL-3.0-or-later | Settings hook, descriptor work |
 | [larp-amd](https://github.com/iceboerg00/larp-amd) | iceboerg00 and contributors | GPL-3.0-or-later | AMD pipeline worker limit, small texture category fix, frame generation camera (from MrEikka/jaxe) |
 | [VIctory-Hydra](https://github.com/ToLIManl/VIctory-Hydra) | ToLIManl | GPL-3.0-or-later | World detail distance (LOD) hook places |
+| [Fritchii](https://github.com/Frizti/Fritchii) | Frizti and contributors | GPL-3.0-or-later | Dynamic FPS (after Dark's built-in patch) and frame generation pacing ideas; base of Dekubi Ally, where SCSKiller comes from |
+| [Lichii](https://github.com/zortos293/Lichii) | zortos293 and contributors | GPL-3.0-or-later | The emulator Fritchii builds on, itself based on Eglantine, Eden, yuzu and Sudachi |
 | [longroad](https://github.com/Lesloo/longroad), [foxhound](https://github.com/readmet3xt-lab/foxhound) | Lesloo; readmet3xt-lab | GPL-3.0-or-later | NVIDIA float forms in the shader translator |
 | VIctory (DexNom) | DexNom | GPL-3.0-or-later | AMD RX 9000 driver crash fix |
 
@@ -39,11 +52,10 @@ mandy (ProjectLeonida), all GPL-3.0-or-later.
 | [D3D12 Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/D3D12MemoryAllocator) | Advanced Micro Devices, Inc. | MIT |
 | [NVIDIA Image Scaling](https://github.com/NVIDIAGameWorks/NVIDIAImageScaling) | NVIDIA Corporation | MIT |
 | [SDL3](https://github.com/libsdl-org/SDL) | Sam Lantinga and contributors | zlib |
-| SunshineMenu-Larp | Its authors | GPL-3.0 |
 | XeSS frame generation and XeLL | Intel Corporation | Intel's license, in the package's `xess\` folder |
 | DirectX 12 Agility SDK | Microsoft Corporation | Microsoft's redistributable terms |
 
-SDL3, SunshineMenu-Larp, XeSS and the Agility SDK are in the release package, not in this repository. NVIDIA's DLSS
+SDL3, XeSS and the Agility SDK are in the release package, not in this repository. NVIDIA's DLSS
 files are in neither: players download them from NVIDIA.
 
 ## Reference only
@@ -66,15 +78,5 @@ People larp thanks for code, reviews, debugging and testing that Dekubi X inheri
   Wraithstalker90, H-Bole, Magn-coder, SheppardX, Omnicrash, compl3xity1337
 - **Community moderators:** Xinsys, NotPecunia
 
-Every commit author is in the
-[commit history](https://github.com/Dekubi/Dekubi-Ally-X/commits/dekubi-larp/0.2.15).
-
-## AI contributors
-
-| Tool | Made by | Role |
-|---|---|---|
-| Claude (Claude Code) | Anthropic | Planning, code, ports, tests, documentation |
-| Gemini (Antigravity) | Google | Code review, log and crash analysis, help with 0.1.x ports |
-| Ollama, running Qwen | Ollama; Alibaba's Qwen team | Local drafts of small scripts and text |
-
-These are tools used by the project. Their makers do not sponsor or endorse it.
+The original larp commits, with their authors, are in the
+[0.2.15 branch history](https://github.com/Dekubi/Dekubi-Ally-X/commits/dekubi-larp/0.2.15).

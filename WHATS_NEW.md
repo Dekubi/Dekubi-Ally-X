@@ -1,0 +1,163 @@
+# What's New
+
+## 0.2.15
+
+All of upstream larp 1.3.0 is now in (the rest of what 0.2.14 left out). **The first start rebuilds the shader
+cache once** (takes longer than usual); later starts are normal.
+- **Faster loading and streaming:** game archives read about 4x faster on SSD/NVMe (hard drives keep reading one
+  at a time).
+- **Lower CPU load per frame:** descriptor tables are cleaned a quarter at a time, outside the submit lock.
+- **Less shader recompiling and stutter:** shader cache keys only change when the code a shader uses changes.
+- **NVIDIA:** frame generation (DLSS-G) gets the game's camera again; stale sampler data in the pipeline cache is
+  skipped; an opt-in `LARP_HOST_FLOAT=1` float fast path. The shader replacement no longer starts the GPU early.
+- **Graphics fixes:** draw lists rebuilt whole when the list before them is short, and a vertex range overflow fix.
+- **Object detail distance** (`lod_scale`) is now held for the whole session instead of being reset by the game.
+- **Aircraft (Classic PC keys):** W / S throttle, A / D rudder, I J K L pitch and roll (numpad still works). An
+  unedited `controls.ini` moves to the new keys by itself.
+- **Mods:** an `.asi` next to `ViceHook.dll` is left to ViceHook (no more error 126 or double load).
+- **Better logs:** the log starts with the build, system and graphics card; zip-logs also takes the pipeline notes;
+  a clear message when the FSR / DLSS runtime for frame generation is missing; a warning when frame generation
+  makes frames larger than the monitor.
+
+## 0.2.14
+
+- **Smoother tiled shadow edges on NVIDIA** (no more stair steps; upstream larp 1.3.0 fix).
+- **Shader heap hint fixed:** the start-up advice now prints a command that runs as shown, with this exe's full path.
+- **Better crash and GPU logs** for bug reports (faulting instruction, placed-view table fill, audio start-up).
+
+## 0.2.13
+
+- **New launcher layout:** a sidebar of pages (Game, Display, Upscaling, HDR, Mods, Controls), each showing its setting.
+- **Automatic updates:** a newer release installs itself after a 10-second countdown (*Cancel update* stops it).
+- **Mods tab in the F10 / F1 menu:** the Mod Menu / Cheats page is the last tab; LB / RB move between tabs.
+- **New keyboard keys:** V melee, X holster, Y phone, G objective, `.` or `/` radio; in a vehicle H horn,
+  L headlights, Q refuel at a pump.
+
+## 0.2.12
+
+- **DLSS Ray Reconstruction** (launcher: Upscaling > Ray Reconstruction, Quality or Performance; F10: upscaler
+  `dlss-rr`). Cleaner ray-traced reflections and lighting. Needs NVIDIA's `nvngx_dlssd.dll` in a `dlss` folder
+  beside `Larp.exe` (with `nvngx_dlss.dll`); without it, normal DLSS is used. Off by default.
+- **HDR tone mapping before the HUD** (launcher: HDR / RenoDX > HDR10 + RenoDRT). The picture is tone mapped to
+  your display's peak while the HUD stays untouched. Needs Windows HDR on (Win + Alt + B). Off by default.
+- **RenoDX HDR** now rolls off at your display's peak brightness unless you set one.
+- **Phone photos are no longer black**, and textures still loading show grey instead of flashing green.
+
+## 0.2.11
+
+- **Reflections no longer break into 4x4 blocks** (screen-space reflections, upstream fix).
+- **Less CPU work per frame** in buffer tracking and readback copies (upstream fixes).
+- **Steadier start-up:** a pipeline cache written by another run at the same time counts as found, and the log
+  says which shader-replacement folder was used.
+- `LARP_DSP_REVERB=0` turns off the CPU reverb if audio stutters (changes the sound; on by default).
+
+## 0.2.10
+
+- **Faster cheats in the world.** A Cheats tab click now takes effect in about 0.15 s instead of 1 s.
+- **Steadier god mode and other always-on cheats.** Refills (health, ammo, wanted level and so on) now run
+  every 0.12 s in the world, not only every few seconds.
+- **Less streaming churn when the card is nearly full.** The stream budget no longer keeps shrinking when
+  that frees no video memory, and small streamed pages no longer go past the budget.
+
+## 0.2.9
+
+- **Cheats work in the world again.** Cheats tab clicks now take effect while you play (they used to
+  wait forever once the world had loaded when SunshineMenu was also loaded), and the weapon, outfit
+  and item lists fill again (empty since 0.2.3).
+- **Dekubi Online sends your position in the world** and shows the other players.
+- Works with SunshineMenu loaded; `DEKUBI_SCRIPT_HOOK=0` turns the new hook off.
+
+## 0.2.8
+
+- **Stream budget: No limit.** Full texture streaming detail (the game's own budget). On 8 GB cards it
+  holds back by itself when the card gets within about 400 MB of full, so textures thin instead of
+  the game running out of video memory. Best with Series S; Series X on 8 GB should stay on Default.
+- **larp 1.2.6 fixes.** GPU stability fixes, alternative movement keys, DualSense / DualShock 4
+  touchpad, better flight controls on keyboard, audio fixes (XMA, Opus, spatial sound fallback),
+  safer logs (your profile folder is hidden in zip-logs), and an Italian translation.
+
+## 0.2.7
+
+- **Dekubi Online: rooms no longer close by themselves.** A host who opened a room before being in the
+  world (or whose position could not be read) sent nothing, and the server dropped them after a minute,
+  closing the room. Now a small keep-alive is sent until the position is there.
+- **Dekubi Online: the real reason in F5.** When the server ends a session, F5 says why: "room full",
+  "no such room (wrong/old code)", "dropped: silent for a minute" or "dropped: too many messages".
+- **Dekubi Online: log line** when our position starts or stops being sent, with the reason.
+- **SunshineMenu-Larp beta** (new `storymenu.dll`, with its GPL-3.0 license) is the bundled copy.
+
+## 0.2.6
+
+- **More streaming detail on 8 GB cards.** The small texture categories (map, interface and similar,
+  16, 8, 16 and 1 MB) keep the game's own budget instead of being halved with the rest of the
+  streaming pool on cards under 10 GB. This also fixes the in-game TV showing flat green.
+- **Precompile after an update.** The first Play of a new Dekubi X version precompiles shaders once,
+  even with Precompile shaders off, so an update doesn't stall the game while it builds new pipelines.
+- **AMD.** At most 8 pipeline workers by default (AMD's shader compiler could crash under heavy
+  parallel load); `LARP_PRELOAD_THREADS` still overrides it.
+- **Logs.** The 5-second memory line also shows the process's own RAM and committed memory.
+
+## 0.2.5
+
+- **Update now.** When the launcher finds a newer Dekubi X, an **Update now** button appears next
+  to Pagefile. Nothing happens until you click it. It downloads the new zip from Dekubi's GitHub
+  release, checks its size and SHA-256 against the release's `SHA256SUMS.txt` (any mismatch: nothing
+  is changed), unpacks it beside your folder, swaps it in and restarts the launcher. Your files that
+  are not in the zip stay (logs, `online.cfg`, the DLSS files); saves and settings are in
+  `%LOCALAPPDATA%\DekubiX` and are not touched. If the swap fails, the old version is put back. The
+  old folder (`<folder>.old-<version>`) is kept until the launcher's next start after that.
+  The first update this can install is the one after 0.2.5: 0.2.4 and older cannot update themselves.
+- **Series X warning on 8 GB cards.** Picking Series X on a card with 8 GB or less shows "Series X on
+  8 GB VRAM may crash (use Series S)" in the launcher: its memory needs overflow the card (missing
+  textures, then a driver crash). Series X is not blocked.
+
+## 0.2.4
+
+- **larp 1.2.5 fixes.** 82 upstream fixes from larp 1.2.5-rc.1 that do not touch Dekubi's own code:
+  vehicle headlights on Xbox X, safer save-container recovery, a `settings.ini` that is not UTF-8 is
+  no longer wiped, readback memory counted, sparse-texture and copy-queue ordering, pipeline cache
+  retry on stale files, a failed XMA audio decoder is reported instead of silent voices, stricter
+  checks of game file headers, peak GPU memory in frame reports, and small CPU savings.
+- **larp 1.2.5 graphics fixes.** Frame generation (Streamline/DLSS-FG) no longer smears or ghosts
+  and resets cleanly on camera cuts, and picks the right GPU on two-GPU PCs; `LARP_KEPT_MIPS_MB` works
+  even when Windows reports no video memory budget; fewer GPU errors from malformed barriers; a
+  readback race and an oversized rectangle draw fixed; correct driver memory sizes; faster first-time
+  shader builds.
+
+## 0.2.3
+
+- **Dekubi Online (first test build).** Play together over the internet through Dekubi's own server
+  (no port forwarding, no IP addresses shown to other players). In the F5 menu: **ONLINE: HOST ROOM**
+  (left/right: public or private; the 8-character room code goes to your clipboard), **ONLINE: JOIN
+  CODE FROM CLIPBOARD**, **ONLINE: LEAVE ROOM**. Other players appear in your world and move with them.
+  Set your name with `DEKUBI_ONLINE_NICK` (otherwise "Player"). Not synced yet: animations, vehicles,
+  time/weather, NPCs and traffic (coming in later updates). SunshineMenu multiplayer is unchanged.
+
+## 0.2.2
+
+- **No more 4 fps when another program takes video memory.** When Windows lowers the game's
+  share of the card's memory mid-run (a browser, Discord, an overlay), the streamed-texture budget
+  now drops with it, so the game frees memory instead of being paged out to RAM; it climbs back
+  as memory frees up. Log line: "streamed memory: pool budget follows the card's budget".
+
+## 0.2.1
+
+Dekubi X moves onto the larp codebase (`larp-*` crates, based on larp/larpcity).
+
+- **Launcher.** Double-clicking `Dekubi X.exe` (or `larp launcher`) opens the dark-emerald launcher:
+  console, resolution, upscaling, frame generation and its type (DLSS-G / MFG, FSR-FG, MVFG,
+  XeSS-FG, ANR-FG, LSFG), five toggles (precompile shaders, load mods, borderless, skip intro
+  movie, skip logo movies), a Last Run summary, a Pagefile shortcut, Locate game and Mod DLL.
+  Every other `larp` command works as before.
+- **Saves stay put.** Started as `Dekubi X.exe` with `LARP_DATA_DIR` unset, data is read from
+  `%LOCALAPPDATA%\DekubiX\data` (nothing is moved or copied).
+- **Update notice.** The launcher tells you when a newer release (pre-releases included) is out on
+  GitHub; it never downloads or installs anything. Off with `DEKUBI_UPDATE_CHECK=0`.
+- **SCSKiller** runs automatically before the title starts (`DEKUBI_SCS_AUTO=0` skips it).
+- **Icon and name.** `Dekubi X.exe` carries the Dekubi X icon (also on the launcher window); the launcher, the game window caption and `--help` / `--version` say "Dekubi X" when run under that name (`Larp.exe` / `larp.exe` keep `larp`).
+- **Less CPU time (AMD and Intel alike).** From upstream larp (2026-12-07): mimalloc as the allocator, warmer pipeline catalog with cached root signatures, a faster present path, deduplicated state calls, and no empty command-list submits.
+- **Launcher.** New "Dynamic FPS" checkbox and "HDR / RenoDX" choice (Off, RenoDX SDR, RenoDX HDR, Native HDR10).
+- Portable package: `tools\dekubi\package.ps1`.
+
+Not in this release: Native Rust recomps, Ray tracing and Dynamic FPS toggles, the F1 menu's
+"More settings" window and Mod Menu / Cheats (F5); these belong to Dekubi-Ally-X only.
