@@ -41,11 +41,10 @@ mandy (ProjectLeonida), all GPL-3.0-or-later.
 | [D3D12 Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/D3D12MemoryAllocator) | Advanced Micro Devices, Inc. | MIT |
 | [NVIDIA Image Scaling](https://github.com/NVIDIAGameWorks/NVIDIAImageScaling) | NVIDIA Corporation | MIT |
 | [SDL3](https://github.com/libsdl-org/SDL) | Sam Lantinga and contributors | zlib |
-| SunshineMenu-Larp | Its authors | GPL-3.0 |
 | XeSS frame generation and XeLL | Intel Corporation | Intel's license, in the package's `xess\` folder |
 | DirectX 12 Agility SDK | Microsoft Corporation | Microsoft's redistributable terms |
 
-SDL3, SunshineMenu-Larp, XeSS and the Agility SDK are in the release package, not in this repository. NVIDIA's DLSS
+SDL3, XeSS and the Agility SDK are in the release package, not in this repository. NVIDIA's DLSS
 files are in neither: players download them from NVIDIA.
 
 ## Reference only
