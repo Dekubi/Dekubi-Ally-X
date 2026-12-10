@@ -10,8 +10,8 @@ publisher.
 | | |
 |---|---|
 | **Download** | [Releases](https://github.com/Dekubi/Dekubi-Ally-X/releases) (take the `portable.zip`) |
-| **Current source** | [`dekubi-larp/0.2.15`](https://github.com/Dekubi/Dekubi-Ally-X/tree/dekubi-larp/0.2.15) |
-| **What changed** | [What's New](https://github.com/Dekubi/Dekubi-Ally-X/blob/dekubi-larp/0.2.15/WHATS_NEW.md) |
+| **Current source** | [`main`](https://github.com/Dekubi/Dekubi-Ally-X/tree/main) (version 0.2.15) |
+| **What changed** | [What's New](https://github.com/Dekubi/Dekubi-Ally-X/blob/main/WHATS_NEW.md) |
 | **Credits** | [CREDITS.md](https://github.com/Dekubi/Dekubi-Ally-X/blob/main/CREDITS.md) |
 | **Bugs** | [Issues](https://github.com/Dekubi/Dekubi-Ally-X/issues) |
 
@@ -42,7 +42,7 @@ files, which the package does not include.
 Needs Windows 10/11 x64, Rust, the Visual Studio C++ build tools and the Windows SDK.
 
 ```powershell
-git clone -b dekubi-larp/0.2.15 https://github.com/Dekubi/Dekubi-Ally-X.git
+git clone https://github.com/Dekubi/Dekubi-Ally-X.git
 cd Dekubi-Ally-X
 cargo build --release -p larp
 ```
@@ -51,17 +51,17 @@ cargo build --release -p larp
 
 | Branch | What it holds |
 |---|---|
-| `dekubi-larp/0.2.x` | One branch per release since 0.2.3, based on larp. The highest number is current. |
+| `main` | The current source |
+| `dekubi-larp/0.2.x` | One branch per release since 0.2.3 |
 | `merge/0.1.38` | The older 0.1.x line |
-| `main` | This page, the credits and the first project skeleton |
 
 Setup, controls and troubleshooting guides inherited from larp are in
-[`docs/`](https://github.com/Dekubi/Dekubi-Ally-X/tree/dekubi-larp/0.2.15/docs). They use larp's file names.
+[`docs/`](https://github.com/Dekubi/Dekubi-Ally-X/tree/main/docs). They use larp's file names.
 
 ## Credits
 
-Dekubi X stands on the work of larp, VIctory, Darner, DropItLikeItsHot, RenoDX and many other projects and people. AI
-contributors: Claude, Gemini (Antigravity) and Ollama. The full list is in
+Dekubi X stands on the work of larp, VIctory, Darner, DropItLikeItsHot, RenoDX, Fritchii, Lichii and many
+other projects and people. AI contributors: Claude, Gemini (Antigravity) and Ollama. The full list is in
 [CREDITS.md](https://github.com/Dekubi/Dekubi-Ally-X/blob/main/CREDITS.md).
 
 ## License
