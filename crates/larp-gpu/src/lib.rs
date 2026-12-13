@@ -43,6 +43,7 @@ mod copystat;
 #[cfg(feature = "diagnostics")]
 pub use copystat::Counting;
 mod cpusample;
+pub mod dekubi_temporal;
 pub mod descriptor;
 pub mod device;
 pub mod dlss;

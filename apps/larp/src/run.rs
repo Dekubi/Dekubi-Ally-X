@@ -523,6 +523,7 @@ fn dlss(hash: &str, image: &larp_loader::LoadedImage) -> Result<()> {
         (dlss::FSR, "FSR", larp_hle::fsr::prepare(amd)),
         (dlss::DITTO, "DittoSR", larp_hle::fsr::prepare(ditto)),
         (dlss::XESS, "XeSS", larp_hle::xess::prepare()),
+        (dlss::DEKUBI_TEMPORAL, "Dekubi temporal", larp_hle::dekubi_temporal::prepare()),
     ] {
         match prepared {
             Ok(line) => {

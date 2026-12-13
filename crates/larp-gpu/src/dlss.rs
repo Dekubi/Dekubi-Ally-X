@@ -97,6 +97,8 @@ pub const DITTO: u32 = 3;
 pub const DLSS_RR: u32 = 4;
 /// Intel XeSS DX12 temporal upscaler (`libxess.dll`).
 pub const XESS: u32 = 5;
+/// Dekubi temporal upscaler (built-in HLSL compute, runs on any D3D12 GPU).
+pub const DEKUBI_TEMPORAL: u32 = 6;
 /// Asked for: the default ([`ask_upscaler`]).
 const DEFAULT: u32 = u32::MAX;
 
@@ -111,9 +113,9 @@ static TAKEN: AtomicU64 = AtomicU64::new(NOT_TAKEN);
 const NOT_TAKEN: u64 = u64::MAX;
 const UPSCALER_SHIFT: u32 = 32;
 
-/// Why DLSS, FSR, DittoSR, DLSS Ray Reconstruction and XeSS, by their number less
-/// one, cannot answer in this run.
-static MISSING: [OnceLock<String>; 5] = [const { OnceLock::new() }; 5];
+/// Why DLSS, FSR, DittoSR, DLSS Ray Reconstruction, XeSS and Dekubi temporal,
+/// by their number less one, cannot answer in this run.
+static MISSING: [OnceLock<String>; 6] = [const { OnceLock::new() }; 6];
 
 /// The title's request for its frame reset (`g_frame_reset_request`, a
 /// byte), as an address; 0 where the reset is not hooked, and what is asked
@@ -140,6 +142,7 @@ fn ready(upscaler: u32) -> bool {
         DITTO => crate::fsr::ready(crate::ffx::Library::Ditto),
         DLSS_RR => NGX.get().is_some_and(|ngx| ngx.rr),
         XESS => crate::xess::ready(),
+        DEKUBI_TEMPORAL => crate::dekubi_temporal::ready(),
         _ => true,
     }
 }
@@ -151,6 +154,7 @@ fn name(upscaler: u32) -> &'static str {
         DITTO => "DittoSR",
         DLSS_RR => "DLSS Ray Reconstruction",
         XESS => "XeSS",
+        DEKUBI_TEMPORAL => "Dekubi temporal",
         _ => "the title's own",
     }
 }
@@ -182,7 +186,7 @@ fn asked_for() -> u64 {
 /// reset (module comment).
 pub fn ask_upscaler(which: Option<u32>) {
     let which = which
-        .filter(|w| matches!(*w, OWN | DLSS | FSR | DITTO | DLSS_RR | XESS))
+        .filter(|w| matches!(*w, OWN | DLSS | FSR | DITTO | DLSS_RR | XESS | DEKUBI_TEMPORAL))
         .unwrap_or(DEFAULT);
     ASKED_UPSCALER.store(which, Relaxed);
 }
@@ -241,7 +245,7 @@ pub fn status() -> String {
     }
     let mut said = Vec::new();
     let asked = ASKED_UPSCALER.load(Relaxed);
-    if matches!(asked, DLSS | FSR | DITTO | DLSS_RR | XESS) && !ready(asked) {
+    if matches!(asked, DLSS | FSR | DITTO | DLSS_RR | XESS | DEKUBI_TEMPORAL) && !ready(asked) {
         // Ray reconstruction without DLSS: DLSS's reason.
         let why = MISSING[asked as usize - 1]
             .get()
@@ -284,6 +288,7 @@ pub fn status() -> String {
                 Some(v) => format!("Intel XeSS {v} answers."),
                 None => "Intel XeSS answers.".to_owned(),
             }),
+            DEKUBI_TEMPORAL => said.push("Dekubi temporal answers.".to_owned()),
             _ => {}
         },
     }
@@ -1280,8 +1285,10 @@ struct Context {
     refused: Mutex<Option<([u32; 2], [u32; 2], bool, bool)>>,
     /// Made for FSR: the runtime's side ([`crate::fsr`]); none, for DLSS/XeSS.
     fsr: Option<crate::fsr::Context>,
-    /// Made for Intel XeSS ([`crate::xess`]); none, for DLSS/FSR.
+    /// Made for Intel XeSS ([`crate::xess`]); none, for DLSS/FSR/Dekubi.
     xess: Option<crate::xess::Context>,
+    /// Made for Dekubi temporal ([`crate::dekubi_temporal`]).
+    dekubi: Option<crate::dekubi_temporal::Context>,
     /// Made for DLSS Ray Reconstruction: Super Resolution stands in for
     /// frames without guides or camera.
     rr: bool,
@@ -1405,7 +1412,7 @@ pub extern "system" fn create_context(
             .unwrap_or(DLSS),
         u => u,
     };
-    let (fsr, xess, code) = match upscaler {
+    let (fsr, xess, dekubi, code) = match upscaler {
         FSR | DITTO => {
             let library = if upscaler == DITTO {
                 crate::ffx::Library::Ditto
@@ -1413,13 +1420,17 @@ pub extern "system" fn create_context(
                 crate::ffx::Library::Amd
             };
             let (fsr, code) = crate::fsr::create(library, desc);
-            (Some(fsr), None, code)
+            (Some(fsr), None, None, code)
         }
         XESS => {
             let (xess, code) = crate::xess::create(desc);
-            (None, Some(xess), code)
+            (None, Some(xess), None, code)
         }
-        _ => (None, None, FFX_OK),
+        DEKUBI_TEMPORAL => {
+            let (dekubi, code) = crate::dekubi_temporal::create(desc);
+            (None, None, Some(dekubi), code)
+        }
+        _ => (None, None, None, FFX_OK),
     };
     let ctx = Context {
         flags: read(desc, 0x10),
@@ -1430,6 +1441,7 @@ pub extern "system" fn create_context(
         refused: Mutex::new(None),
         fsr,
         xess,
+        dekubi,
         rr: upscaler == DLSS_RR,
     };
     // The G-buffer is watched, and the guide decode pass made, only for ray
@@ -1852,6 +1864,8 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
                     "FSR"
                 } else if ctx.xess.is_some() {
                     "XeSS"
+                } else if ctx.dekubi.is_some() {
+                    "Dekubi temporal"
                 } else {
                     "DLSS"
                 },
@@ -1878,6 +1892,9 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
     }
     if let Some(xess) = &ctx.xess {
         return crate::xess::dispatch(xess, ctx.flags, desc, title_list);
+    }
+    if let Some(dekubi) = &ctx.dekubi {
+        return crate::dekubi_temporal::dispatch(dekubi, ctx.flags, desc, title_list);
     }
     let Some(ngx) = NGX.get() else {
         return FFX_ERROR;

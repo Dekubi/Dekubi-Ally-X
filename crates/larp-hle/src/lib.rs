@@ -54,6 +54,7 @@ pub use larp_gpu::cardmem;
 pub use larp_gpu::cardzones;
 pub use larp_gpu::console;
 pub use larp_gpu::copyback;
+pub use larp_gpu::dekubi_temporal;
 pub use larp_gpu::descriptor::translate_as_host;
 pub use larp_gpu::descriptor::view_slot_freed;
 pub use larp_gpu::descriptor::view_slot_freeing;

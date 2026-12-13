@@ -362,6 +362,7 @@ pub const SETTINGS: &[Setting] = &[
             c("dittosr", 3.0),
             c("dlss-rr", 4.0),
             c("xess", 5.0),
+            c("dekubi-temporal", 6.0),
         ],
         when: When::Reset,
         env: Some("LARP_UPSCALER"),
