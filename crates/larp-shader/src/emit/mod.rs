@@ -122,7 +122,10 @@ use crate::dxbc::{Container, FourCC};
 use crate::native::{HwStage, NativeProgram, RootType};
 use crate::{ShaderError, io, ir, resource, structure};
 
-pub use lower::{host_float_bits, host_uses_wave32, set_host_max_wave, set_host_nvidia};
+pub use lower::{
+    coherent_views_enabled, host_float_bits, host_uses_wave32, set_host_amd, set_host_max_wave,
+    set_host_nvidia,
+};
 pub use rect::rect_list_gs;
 pub use sampler::StaticSampler;
 pub use shader::{
@@ -197,6 +200,22 @@ pub fn loop_report() -> bool {
 pub fn shader_opt() -> u32 {
     static PASSES: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     *PASSES.get_or_init(|| parse_shader_opt(std::env::var("LARP_SHADER_OPT").ok().as_deref()))
+}
+
+/// `LARP_JOIN_EDGES` (on by default on Windows; `0`/`off`/`false`/`no` disables):
+/// leaves empty edge blocks out of the DXIL module (`bitcode::Module::skip_empty_edges`)
+/// so multi-exit loops converge directly on their join block (cuts AMD VGPRs up to 2x;
+/// exact CFG cleanup on all vendors; ported from `larpcity/larp` main / `cool_fox`).
+pub fn join_edges() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        !std::env::var("LARP_JOIN_EDGES").is_ok_and(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "0" | "false" | "off" | "no"
+            )
+        })
+    })
 }
 
 /// `LARP_SMEM_VEC` (on by default; `0`/`off`/`false`/`no` disables):

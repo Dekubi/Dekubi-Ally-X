@@ -2271,11 +2271,35 @@ fn lane_constant_masks(st: &Structured) -> bool {
 /// [`set_host_max_wave`].
 static HOST_MAX_WAVE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 static HOST_NVIDIA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static HOST_AMD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Tells the translator that the host GPU is NVIDIA (enables bit-exact NVIDIA
 /// float forms ported from longroad 630bdb4 / VIctory-RTX 7ef45ba4 / foxhound).
 pub fn set_host_nvidia(on: bool) {
     HOST_NVIDIA.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Tells the translator that the host GPU is AMD (enables AMD-specific
+/// coherency fixes such as `LARP_COHERENT_VIEWS`).
+pub fn set_host_amd(on: bool) {
+    HOST_AMD.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// `LARP_COHERENT_VIEWS` (#1119): marks UAV heap handles globally coherent
+/// (`0x4000` in resource props0). Defaults ON on AMD hosts, OFF on NVIDIA/Intel;
+/// override with `LARP_COHERENT_VIEWS=0` or `1`.
+pub fn coherent_views_enabled() -> bool {
+    static ASKED: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    let asked = *ASKED.get_or_init(|| {
+        std::env::var("LARP_COHERENT_VIEWS").ok().and_then(|v| {
+            match v.trim().to_ascii_lowercase().as_str() {
+                "1" | "on" | "true" | "yes" => Some(true),
+                "0" | "off" | "false" | "no" => Some(false),
+                _ => None,
+            }
+        })
+    });
+    asked.unwrap_or_else(|| HOST_AMD.load(std::sync::atomic::Ordering::Relaxed))
 }
 
 #[cfg(test)]
