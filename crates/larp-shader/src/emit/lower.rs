@@ -2293,8 +2293,9 @@ pub(crate) fn resolve_host_float_bits(raw_bits: u32, is_nvidia: bool) -> u32 {
 }
 
 /// Bitmask of enabled host float fast-paths (bit 0: FMax/FMin, bit 1: legacy_mul,
-/// bit 2: med3 clamp). Opt-in on NVIDIA via `LARP_HOST_FLOAT=1` (or bitmask `1..7`);
-/// defaults to `0` (off) so existing shader caches and default lowering stay unchanged.
+/// bit 2: med3 clamp). Defaults to `7` (`0b111`) on NVIDIA (and `0` on non-NVIDIA
+/// via [`resolve_host_float_bits`], matching larpcity/larp main); override with
+/// `LARP_HOST_FLOAT=0` (off) or `1..7`.
 pub fn host_float_bits() -> u32 {
     #[cfg(test)]
     if let Some(bits) = TEST_HOST_FLOAT_BITS.get() {
@@ -2302,18 +2303,40 @@ pub fn host_float_bits() -> u32 {
     }
     static ASKED: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     let bits = *ASKED.get_or_init(|| {
-        std::env::var("LARP_HOST_FLOAT").ok().and_then(|v| {
-            let s = v.trim();
-            if s == "0" || s.eq_ignore_ascii_case("off") {
-                Some(0)
-            } else if s == "1" || s.eq_ignore_ascii_case("on") {
-                Some(0b111)
-            } else {
-                s.parse::<u32>().ok().map(|b| b & 0b111)
-            }
-        }).unwrap_or(0)
+        std::env::var("LARP_HOST_FLOAT")
+            .ok()
+            .and_then(|v| {
+                let s = v.trim();
+                if s == "0" || s.eq_ignore_ascii_case("off") {
+                    Some(0)
+                } else if s == "1" || s.eq_ignore_ascii_case("on") {
+                    Some(0b111)
+                } else {
+                    s.parse::<u32>().ok().map(|b| b & 0b111)
+                }
+            })
+            .unwrap_or(0b111)
     });
     resolve_host_float_bits(bits, HOST_NVIDIA.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// Whether `v_fma_*` lowers as separate `fmul` + `fadd` instead of DXIL `FMad`
+/// (`LARP_FMA_SPLIT`, default on; `0`/`off` restores `FMad`). Fixes 16x16 square
+/// and X-cross shadow blocks on sunlit faces on NVIDIA (from DropItLikeItsHot 1.4 / bandaid).
+pub(crate) fn fma_split() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("LARP_FMA_SPLIT")
+            .ok()
+            .map(|v| {
+                let s = v.trim();
+                !(s == "0"
+                    || s.eq_ignore_ascii_case("off")
+                    || s.eq_ignore_ascii_case("false")
+                    || s.eq_ignore_ascii_case("no"))
+            })
+            .unwrap_or(true)
+    })
 }
 
 #[cfg(test)]
@@ -5073,6 +5096,11 @@ impl<'a> Lower<'a> {
     }
 
     fn fmad(&mut self, a: V, b: V, c: V) -> V {
+        if fma_split() {
+            let cur = self.cur;
+            let prod = self.s.m.bin(cur, Bin::Mul, a, b);
+            return self.s.m.bin(cur, Bin::Add, prod, c);
+        }
         self.s.op(
             self.cur,
             "tertiary.f32",
