@@ -1,5 +1,14 @@
 # What's New
 
+## 0.2.16
+
+Batch 1 CPU, VRAM, RAM, and shader optimizations. **The first start rebuilds the shader cache once** (for the new NVIDIA float fast path and FMA shadow fix); later starts are normal.
+- **Lower CPU overhead on 6–8 core PCs:** `LARP_WAIT_SPIN_US` now defaults to `50` us on ≤8-core CPUs (explicit setting still wins); D3D12 background shader recompilation is switched off by default (`LARP_D3D12_BACKGROUND=1` restores it) with an automatic idle-priority fallback (`LARP_D3D_BG_IDLE`) when Windows Developer Mode is off; title busy-wait fence spins now sleep via `WaitOnAddress` (`LARP_OPT_FENCE_WAIT`, 25 ms safety timeout); opt-in recording-thread priority boost (`LARP_OPT_RECORD_PRIORITY=1` or `ab` for A/B testing).
+- **Smoother gameplay and fewer hitches:** pipeline compiler workers cap at 2 once world loading finishes (`LARP_WORKERS_IN_PLAY_CAP`), and ray-tracing counters live in card VRAM (`LARP_RT_COUNTS`).
+- **8 GB VRAM & 16 GB RAM stability:** shared render-target alias-pool heaps get high residency priority (`LARP_RESIDENCY_ALIAS_POOL`); cold NVIDIA DXCache mappings are trimmed from RAM (`LARP_DRIVER_CACHE_TRIM`); PCs with ≤16.5 GB RAM now default to Series S on Auto (a saved choice always wins); DLSS Frame Generation no longer shuts off when Streamline reports `eWarnOutOfVRAM` past ~7 GB.
+- **Shader speed & shadow fix:** NVIDIA native float fast paths (`LARP_HOST_FLOAT`) are now on by default, and `LARP_FMA_SPLIT` fixes 16×16 square / X-cross shadow blocks on sunlit faces on NVIDIA.
+- **Diagnostics & crash safety:** per-minute `session watch` memory/FPS logging (`LARP_SESSION_WATCH`), recursive crash-report guard to prevent allocator stack overflows, and `Get NVIDIA DLSS.cmd` now also fetches Ray Reconstruction DLLs (`nvngx_dlssd.dll`, `sl.dlss_d.dll`).
+
 ## 0.2.15
 
 All of upstream larp 1.3.0 is now in (the rest of what 0.2.14 left out). **The first start rebuilds the shader
