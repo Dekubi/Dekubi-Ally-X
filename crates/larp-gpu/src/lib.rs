@@ -35,6 +35,7 @@ pub mod console;
 #[cfg(feature = "diagnostics")]
 mod constcheck;
 pub mod copyback;
+mod copyheaps;
 #[cfg(feature = "diagnostics")]
 mod copystat;
 /// The diagnostics build's counting allocator, for the binary to wrap its

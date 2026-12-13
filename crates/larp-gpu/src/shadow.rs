@@ -2199,7 +2199,12 @@ impl Shadow {
         });
         let buffer = match pooled {
             Some(buffer) => buffer,
-            None => host()?.owned_title_buffer(size, None)?,
+            None => match crate::copyheaps::buffer(size, |heap, offset| {
+                host()?.owned_title_buffer(size, Some((heap, offset)))
+            }) {
+                Some(buffer) => buffer,
+                None => host()?.owned_title_buffer(size, None)?,
+            },
         };
         crate::host::name(&buffer, || {
             format!("title memory {start:#x}+{len:#x}, the GPU's")
@@ -2379,7 +2384,11 @@ impl Shadow {
     fn uploaded_copy(object: Arc<crate::bufobj::Object>) -> Option<Shadow> {
         let (start, len) = (object.start as u64, object.len as u64);
         let size = len.next_multiple_of(1 << 16);
-        let buffer = host()?.uav_buffer(crate::hostmem::Pool::Copies, size)?;
+        let host = host()?;
+        let buffer = crate::copyheaps::buffer(size, |heap, offset| {
+            host.uav_buffer_from(heap, offset, size)
+        })
+        .or_else(|| host.uav_buffer(crate::hostmem::Pool::Copies, size))?;
         crate::host::name(&buffer, || {
             format!("buffer object {start:#x}+{len:#x}, uploaded")
         });

@@ -324,6 +324,30 @@ const COUNTS: usize = 9;
 
 static COUNT: [AtomicU64; COUNTS] = [const { AtomicU64::new(0) }; COUNTS];
 
+/// Whether small host copies are packed into shared 256 KiB heaps (`crate::copyheaps`,
+/// `LARP_PACK_COPIES`; ported from larpcity/larp main). Default on for AMD cards under
+/// 10 GB on Windows; `LARP_PACK_COPIES=1` or `0` overrides for any card.
+pub(crate) fn pack_copies() -> bool {
+    const PACK_UNDER: u64 = 10 << 30;
+    static ASKED: std::sync::LazyLock<Option<bool>> = std::sync::LazyLock::new(|| {
+        match std::env::var("LARP_PACK_COPIES").ok().as_deref().map(str::trim) {
+            Some("1") => Some(true),
+            Some("0") => Some(false),
+            _ => None,
+        }
+    });
+    static BY_CARD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    ASKED.unwrap_or_else(|| match BY_CARD.get() {
+        Some(&pack) => pack,
+        None => figures().is_some_and(|f| {
+            *BY_CARD.get_or_init(|| {
+                let amd = crate::host::host_if_initialized().is_some_and(|h| h.is_amd());
+                amd && !crate::host::on_wine() && f.budget < PACK_UNDER
+            })
+        }),
+    })
+}
+
 /// Counts `n` of `what` (one of the constants above).
 pub(crate) fn add(what: usize, n: u64) {
     COUNT[what].fetch_add(n, Relaxed);
