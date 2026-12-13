@@ -34,6 +34,30 @@ struct Clock {
 
 static CLOCK: Mutex<Option<Clock>> = Mutex::new(None);
 static FRAME: AtomicU64 = AtomicU64::new(0);
+/// When the last frame began, for even pacing ([`even_pacing`]).
+static LAST_BEGIN: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// `LARP_EVEN_PACING=1`: frames begin at least one interval apart, never
+/// sooner to catch up after a late frame (reduces judder with frame generation;
+/// ported from larpcity/larp main / Zelbrad/VIda-LARP). Off unless set.
+fn even_pacing() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("LARP_EVEN_PACING").ok().is_some_and(|v| {
+            let s = v.trim();
+            s == "1"
+                || s.eq_ignore_ascii_case("on")
+                || s.eq_ignore_ascii_case("true")
+                || s.eq_ignore_ascii_case("yes")
+        });
+        if on {
+            tracing::info!(
+                "frame pacing: even (LARP_EVEN_PACING=1: frames begin at least one interval apart)"
+            );
+        }
+        on
+    })
+}
 
 fn clock() -> std::sync::MutexGuard<'static, Option<Clock>> {
     CLOCK.lock().unwrap_or_else(|e| e.into_inner())
@@ -142,7 +166,14 @@ pub(crate) extern "system" fn wait(
     // tick that passed: sleeping on to the next one cost 17 ms of every
     // 730 ms frame (one run: "2.0 frame waits sleeping 16.8 ms"). Polls (a
     // time-out shorter than a tick) answer as before.
-    if limit >= wait && tick > last(kind).load(Ordering::Relaxed) + 1 {
+    let even = origin && even_pacing() && limit >= interval;
+    if even {
+        let begun = *LAST_BEGIN.lock().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        wait = begun.map_or(Duration::ZERO, |b| {
+            (b + interval).saturating_duration_since(now)
+        });
+    } else if limit >= wait && tick > last(kind).load(Ordering::Relaxed) + 1 {
         tick -= 1;
         wait = Duration::ZERO;
     }
@@ -153,6 +184,18 @@ pub(crate) extern "system" fn wait(
     } else {
         std::thread::sleep(wait);
         last(kind).fetch_max(tick, Ordering::Relaxed);
+        if even {
+            let now = Instant::now();
+            let mut begun = LAST_BEGIN.lock().unwrap_or_else(|e| e.into_inner());
+            let target = begun.map_or(now, |b| b + interval);
+            *begun = Some(
+                if now.saturating_duration_since(target) < Duration::from_millis(2) {
+                    target
+                } else {
+                    now
+                },
+            );
+        }
         S_OK
     };
     #[cfg(feature = "diagnostics")]
