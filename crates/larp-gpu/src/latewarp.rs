@@ -68,6 +68,7 @@ const DEFAULT_MAX_DEG: f32 = 12.0;
 #[derive(Clone, Copy, Debug)]
 struct Config {
     enabled_env: bool,
+    with_fg: bool,
     manual_scale: Option<f32>,
     max_rad: f32,
     invert_x: bool,
@@ -84,6 +85,12 @@ impl Config {
                 )
             })
         };
+        let with_fg = !get("LARP_FRAME_WARP_WITH_FG").is_some_and(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "0" | "off" | "false" | "no"
+            )
+        });
         let manual_scale = get("LARP_FRAME_WARP_SCALE")
             .and_then(|v| v.trim().parse::<f32>().ok())
             .filter(|v| v.is_finite() && *v > 0.0)
@@ -95,6 +102,7 @@ impl Config {
             .clamp(1.0, 30.0);
         Self {
             enabled_env: flag("LARP_FRAME_WARP"),
+            with_fg,
             manual_scale,
             max_rad: max_deg.to_radians(),
             invert_x: flag("LARP_FRAME_WARP_INVERT_X"),
@@ -129,17 +137,18 @@ pub fn wanted() -> bool {
 
 /// Whether Frame Warp should actively capture inputs and warp frames right now.
 ///
-/// Steps aside when any frame generator is running (NVIDIA does not support Frame Warp
-/// simultaneously with Frame Generation) or if NGX Feature 15 refused initialization.
+/// Works both standalone (`host::present`) and alongside `dlssfg` Frame Generation
+/// (`dlssfg::show`, unless `LARP_FRAME_WARP_WITH_FG=0`). Only steps aside for external
+/// swap-chain frame generators (`xefg` / Streamline `slfg`) whose generated frames bypass us.
 #[inline]
 pub(crate) fn active() -> bool {
     if !wanted() || BROKEN.load(Relaxed) {
         return false;
     }
-    if crate::dlssfg::generated_each() != 0
-        || crate::xefg::presents()
-        || (crate::slfg::live() && crate::dlssfg::asked_count() != 0)
-    {
+    if crate::xefg::presents() || (crate::slfg::live() && crate::dlssfg::asked_count() != 0) {
+        return false;
+    }
+    if crate::dlssfg::generated_each() != 0 && !config().with_fg {
         return false;
     }
     true
@@ -157,7 +166,10 @@ pub fn status() -> String {
         return "Frame Warp unavailable (NGX 15 refused)".to_owned();
     }
     if !active() {
-        return "Frame Warp paused while Frame Generation is active".to_owned();
+        return "Frame Warp paused while external Frame Generation is active".to_owned();
+    }
+    if crate::dlssfg::generated_each() != 0 {
+        return "Frame Warp active + Frame Gen (NGX 15)".to_owned();
     }
     "Frame Warp active (NGX 15)".to_owned()
 }
@@ -478,6 +490,13 @@ struct FeatureState {
 unsafe impl Send for FeatureState {}
 
 static FEATURE: Mutex<Option<FeatureState>> = Mutex::new(None);
+static FG_FRAME: Mutex<Option<crate::dlssfg::LatewarpInputs>> = Mutex::new(None);
+
+/// Stashes the latest depth + camera snapshot for `dlssfg::show()` so both generated
+/// and real frames can be warped while Frame Generation is active.
+pub(crate) fn set_fg_frame(inputs: crate::dlssfg::LatewarpInputs) {
+    *FG_FRAME.lock().unwrap_or_else(|e| e.into_inner()) = Some(inputs);
+}
 
 fn set_subrect(map: &Map, key: &str, w: u32, h: u32) {
     let set = |suffix: &str, val: u32| {
@@ -493,6 +512,7 @@ fn set_subrect(map: &Map, key: &str, w: u32, h: u32) {
 
 /// Releases the NGX Feature 15 handle before a swap chain resize (caller ensures GPU is idle).
 pub(crate) fn before_resize() {
+    *FG_FRAME.lock().unwrap_or_else(|e| e.into_inner()) = None;
     let mut guard = FEATURE.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(state) = guard.take()
         && let Some(ngx) = crate::dlss::ngx()
@@ -509,7 +529,7 @@ pub(crate) fn before_resize() {
     }
 }
 
-/// Records NVIDIA Reflex 2 Frame Warp on `list` for `back` (`size`, `format`).
+/// Records NVIDIA Reflex 2 Frame Warp on `list` for `back` (`size`, `format`) in standalone mode.
 ///
 /// Entry state of `back`: `D3D12_RESOURCE_STATE_COPY_SOURCE`.
 /// Exit state of `back`: `D3D12_RESOURCE_STATE_COPY_DEST` if `true` is returned; unchanged if `false`.
@@ -522,21 +542,73 @@ pub(crate) fn record(
     if !active() {
         return false;
     }
-
-    // Consume this frame's depth + rendered camera from `dlssfg` (if any).
     let Some(inputs) = crate::dlssfg::take_for_latewarp() else {
         return false;
     };
+    let dx = LATE_DX.swap(0, Relaxed);
+    let dy = LATE_DY.swap(0, Relaxed);
+    evaluate_inputs(list, back, format, size, &inputs, dx, dy, config().max_rad)
+}
+
+/// Records NVIDIA Reflex 2 Frame Warp inside `dlssfg::show()` for both generated and real frames.
+///
+/// Generated frames peek the current late delta and use a tighter half-angle clamp (`0.5 * max_rad`)
+/// to keep interpolated frames smooth without disocclusion tearing; the real frame consumes the full delta.
+pub(crate) fn record_for_fg(
+    list: &ID3D12GraphicsCommandList,
+    back: &ID3D12Resource,
+    format: DXGI_FORMAT,
+    size: [u32; 2],
+    is_generated: bool,
+) -> bool {
+    if !active() {
+        return false;
+    }
+    let inputs = {
+        let guard = FG_FRAME.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(src) = guard.as_ref() else {
+            return false;
+        };
+        crate::dlssfg::LatewarpInputs {
+            depth: src.depth.clone(),
+            depth_size: src.depth_size,
+            depth_inverted: src.depth_inverted,
+            reset: src.reset,
+            camera: src.camera,
+        }
+    };
+    let (dx, dy, max_rad) = if is_generated {
+        (
+            LATE_DX.load(Relaxed),
+            LATE_DY.load(Relaxed),
+            config().max_rad * 0.5,
+        )
+    } else {
+        (
+            LATE_DX.swap(0, Relaxed),
+            LATE_DY.swap(0, Relaxed),
+            config().max_rad,
+        )
+    };
+    evaluate_inputs(list, back, format, size, &inputs, dx, dy, max_rad)
+}
+
+fn evaluate_inputs(
+    list: &ID3D12GraphicsCommandList,
+    back: &ID3D12Resource,
+    format: DXGI_FORMAT,
+    size: [u32; 2],
+    inputs: &crate::dlssfg::LatewarpInputs,
+    dx: i32,
+    dy: i32,
+    max_rad: f32,
+) -> bool {
     if inputs.reset {
         return false;
     }
     let Some((rendered_view, view_to_clip)) = inputs.camera else {
         return false;
     };
-
-    // Read and clear the late mouse delta accumulated since camera capture.
-    let dx = LATE_DX.swap(0, Relaxed);
-    let dy = LATE_DY.swap(0, Relaxed);
     if dx == 0 && dy == 0 {
         return false;
     }
@@ -567,7 +639,7 @@ pub(crate) fn record(
     let sign_y = if cfg.invert_y { -1.0 } else { 1.0 };
     let yaw = (dx as f32) * scale_x * sign_x;
     let pitch = (dy as f32) * scale_y * sign_y;
-    let target_view = warp_world_to_view(rendered_view, yaw, pitch, cfg.max_rad);
+    let target_view = warp_world_to_view(rendered_view, yaw, pitch, max_rad);
 
     let (read, write) = match scratch(size, format) {
         Ok(pair) => pair,

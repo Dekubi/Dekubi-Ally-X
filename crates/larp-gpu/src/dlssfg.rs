@@ -1757,21 +1757,35 @@ impl Presenting {
                 if whole {
                     to(&mut state, D3D12_RESOURCE_STATE_COPY_DEST);
                     list.CopyResource(&back, source);
-                }
-                if !whole || !pictures.over.is_empty() {
+                } else {
                     to(&mut state, D3D12_RESOURCE_STATE_RENDER_TARGET);
-                    if !whole {
-                        crate::planes::record(
-                            host,
-                            list,
-                            &back,
-                            size,
-                            format,
-                            source,
-                            DXGI_FORMAT(pictures.made_for.2),
-                            false,
-                        );
+                    crate::planes::record(
+                        host,
+                        list,
+                        &back,
+                        size,
+                        format,
+                        source,
+                        DXGI_FORMAT(pictures.made_for.2),
+                        false,
+                    );
+                }
+                // NVIDIA Reflex 2 Frame Warp (`crate::latewarp`) warps both generated and real
+                // frames before separate interface planes (`pictures.over`), RenoDX, and the F10 overlay.
+                if crate::latewarp::active() {
+                    to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                    if crate::latewarp::record_for_fg(
+                        list,
+                        &back,
+                        format,
+                        size,
+                        matches!(shown, Shown::Generated(_)),
+                    ) {
+                        state = D3D12_RESOURCE_STATE_COPY_DEST;
                     }
+                }
+                if !pictures.over.is_empty() {
+                    to(&mut state, D3D12_RESOURCE_STATE_RENDER_TARGET);
                     for (plane, viewed) in &pictures.over {
                         crate::planes::record(
                             host, list, &back, size, format, plane, *viewed, true,
@@ -2559,6 +2573,20 @@ pub(crate) fn present(
     let Some(inputs) = inputs else {
         return aside(p, &NO_INPUTS);
     };
+    if crate::latewarp::active() {
+        let camera = inputs
+            .camera
+            .as_ref()
+            .and_then(|c| View::of(c, &inputs))
+            .map(|v| (single(&v.from_world), single(&v.to_clip)));
+        crate::latewarp::set_fg_frame(LatewarpInputs {
+            depth: inputs.copies.depth.clone(),
+            depth_size: inputs.render,
+            depth_inverted: inputs.depth_inverted,
+            reset: inputs.reset,
+            camera,
+        });
+    }
     let Some(view) = inputs
         .camera
         .as_ref()
@@ -3089,6 +3117,7 @@ pub(crate) fn before_resize() {
     p.anew = true;
     p.earlier = None;
     p.wait();
+    crate::latewarp::before_resize();
 }
 
 /// Whether the steps between shown pictures start when the card has made
