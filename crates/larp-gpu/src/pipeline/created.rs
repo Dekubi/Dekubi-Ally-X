@@ -340,7 +340,41 @@ impl Default for SeedFingerprints {
 }
 
 /// The file's bytes and its content fingerprint from one open file: empty and
+use super::catalog::Catalog;
+
+/// The file's bytes, mapped read-only when `LARP_CATALOG_MMAP` is on (default),
+/// or copied into private memory when `=0` or torn.
+fn catalog_fingerprint(catalog: &Catalog) -> FileFingerprint {
+    if catalog.is_missing() {
+        FileFingerprint::Missing
+    } else {
+        FileFingerprint::Present {
+            len: catalog.full_len(),
+            hash: blake3::hash(catalog.bytes()),
+        }
+    }
+}
+
+/// Valid byte length of `created-shaders.bin` without allocating.
+fn shader_whole(bytes: &[u8]) -> u64 {
+    if !bytes.starts_with(SHADERS_TAG) {
+        return 0;
+    }
+    let mut at = Reader(&bytes[SHADERS_TAG.len()..]);
+    let mut whole = SHADERS_TAG.len();
+    while let Some(container) = at.u32().and_then(|len| at.bytes(len as usize)) {
+        whole += 4 + container.len();
+    }
+    whole as u64
+}
+
+/// Valid byte length of `created-pipelines.bin` without allocating.
+fn list_whole(bytes: &[u8]) -> u64 {
+    visit_listed(bytes, |_| {})
+}
+
 /// [`FileFingerprint::Missing`] for a missing file, any other error returned.
+#[allow(dead_code)]
 fn read_fingerprinted(path: &Path) -> io::Result<(Vec<u8>, FileFingerprint)> {
     let mut file = match File::open(path) {
         Ok(file) => file,
@@ -1188,12 +1222,14 @@ pub(crate) fn read_listed(
     dir: &Path,
     mut hand: impl FnMut(super::make::Pending) -> Arc<super::make::Pending>,
 ) -> io::Result<ListedRead> {
-    let (bytes, shaders_fingerprint) = read_fingerprinted(&dir.join(SHADERS_FILE))?;
-    let (mut stored, shaders_whole) = ListedShaders::new(&bytes);
-    let (list, list_fingerprint) = read_fingerprinted(&dir.join(FILE))?;
+    let shaders_catalog = Catalog::open(&dir.join(SHADERS_FILE), shader_whole)?;
+    let (mut stored, shaders_whole) = ListedShaders::new(shaders_catalog.bytes());
+    let shaders_fingerprint = catalog_fingerprint(&shaders_catalog);
+    let list_catalog = Catalog::open(&dir.join(FILE), list_whole)?;
+    let list_fingerprint = catalog_fingerprint(&list_catalog);
     let mut states = GraphicsStates::default();
     let (mut keys, mut without_shader) = (HashSet::new(), 0);
-    let whole = visit_listed(&list, |listed| {
+    let whole = visit_listed(list_catalog.bytes(), |listed| {
         let shaders: Option<Vec<Arc<Shader>>> = listed
             .shaders()
             .iter()
