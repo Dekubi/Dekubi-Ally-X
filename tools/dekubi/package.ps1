@@ -73,6 +73,23 @@ try {
         else { Write-Warning "xess\LICENSE.txt not found at ${xlic}: Intel's license must ship with the XeSS DLLs." }
     } else { Write-Warning "xess\libxess_fg.dll not found at ${xess}: XeSS-FG will be missing from the package." }
 
+    # AMD FidelityFX SDK v2.4.0 signed DX12 DLLs (MIT license; ffx.rs looks in fsr\ beside the exe).
+    $fsr = Join-Path $proj 'ReVIctory\bin\fidelityfx-2.4.0'
+    $fsrDlls = 'amd_fidelityfx_loader_dx12.dll', 'amd_fidelityfx_upscaler_dx12.dll', 'amd_fidelityfx_framegeneration_dx12.dll'
+    if (Test-Path (Join-Path $fsr $fsrDlls[0])) {
+        New-Item -ItemType Directory -Force (Join-Path $dir 'fsr') | Out-Null
+        foreach ($d in $fsrDlls) {
+            $src = Join-Path $fsr $d
+            if (Test-Path $src) { Copy-Item $src (Join-Path $dir 'fsr') }
+        }
+        $flic = Join-Path $fsr 'LICENSE.txt'
+        if (Test-Path $flic) {
+            Copy-Item $flic (Join-Path $dir 'fsr\LICENSE.txt')
+            New-Item -ItemType Directory -Force (Join-Path $dir 'licenses') | Out-Null
+            Copy-Item $flic (Join-Path $dir 'licenses\amd-fidelityfx-LICENSE.txt')
+        }
+    } else { Write-Warning "AMD FidelityFX SDK 2.4.0 DLLs not found at ${fsr}: FSR will be missing from the package." }
+
     # A clean SunshineMenu-Larp: never the personal menu.log or online.cfg.
     $menu = Join-Path $proj 'SunshineMenu-Larp\SunshineMenu-Larp'
     if (-not (Test-Path (Join-Path $menu 'storymenu.dll'))) { $menu = Join-Path $proj 'SunshineMenu-Larp' }
