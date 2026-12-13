@@ -126,6 +126,35 @@ pub use lower::{
     bvh_fences_enabled, coherent_views_enabled, host_float_bits, host_uses_wave32, set_host_amd,
     set_host_max_wave, set_host_nvidia,
 };
+
+#[cfg(test)]
+thread_local! {
+    /// For tests on this thread: [`w32_barrier_opt`].
+    pub(crate) static TEST_W32_BARRIER_OPT: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// `LARP_W32_BARRIER_OPT` (default ON on Wave32 hosts; `0`/`off`/`false`/`no` disables):
+/// Wave32 lowering-level LDS synchronization coalescing and hardened `lane_uniform`
+/// first-lane read elision (ported from MiniXS 2.2.0-rc.4 / upstream `larpcity/larp` PR #772).
+/// Always `false` on Wave64 hosts.
+pub fn w32_barrier_opt() -> bool {
+    if !host_uses_wave32() {
+        return false;
+    }
+    #[cfg(test)]
+    if let Some(on) = TEST_W32_BARRIER_OPT.get() {
+        return on;
+    }
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        !std::env::var("LARP_W32_BARRIER_OPT").is_ok_and(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "0" | "off" | "false" | "no"
+            )
+        })
+    })
+}
 pub use rect::rect_list_gs;
 pub use sampler::StaticSampler;
 pub use shader::{

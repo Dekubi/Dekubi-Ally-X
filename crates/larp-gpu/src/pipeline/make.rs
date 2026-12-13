@@ -2060,9 +2060,10 @@ fn publish_phase_flag<Q>(queue: &Mutex<Q>, available: &Condvar, flag: &AtomicBoo
     available.notify_all();
 }
 
-/// Throttles extra compile workers (`worker >= 1`) when system commit charge is
-/// >= 85% or under 4 GiB headroom (`LARP_COMPILE_COMMIT_CAP`, default on; `0`/`off`
-/// disables; inspired by VODKA #129). Worker 0 always proceeds so warmup cannot stall.
+/// Throttles extra compile workers (`worker >= 1`) when system commit charge
+/// reaches 85% or drops under 4 GiB headroom (`LARP_COMPILE_COMMIT_CAP`, default
+/// on; `0`/`off` disables; inspired by VODKA #129). Worker 0 always proceeds so
+/// warmup cannot stall.
 fn commit_pressure_throttle(worker: usize) {
     if worker == 0 {
         return;
