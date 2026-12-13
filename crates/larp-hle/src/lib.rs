@@ -79,6 +79,7 @@ pub use larp_gpu::texevents;
 pub use larp_gpu::title_wc_heap;
 pub use larp_gpu::wcdemand;
 pub use larp_gpu::wcheap;
+pub use larp_gpu::xess;
 pub use modules::xmem::alias_pool_pages;
 pub use registry::{HleExport, HleModule, registry};
 

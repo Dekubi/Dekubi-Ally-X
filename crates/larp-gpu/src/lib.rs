@@ -153,6 +153,7 @@ pub mod wcheap;
 #[cfg(feature = "diagnostics")]
 mod writers;
 mod xefg;
+pub mod xess;
 
 pub use host::{
     WindowMessageHandler, alt_enter, dispatch_presenter_message, on_alt_enter, on_every_report,

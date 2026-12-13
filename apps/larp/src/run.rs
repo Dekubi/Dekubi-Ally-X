@@ -522,6 +522,7 @@ fn dlss(hash: &str, image: &larp_loader::LoadedImage) -> Result<()> {
         (dlss::DLSS, "DLSS", dlss::prepare()),
         (dlss::FSR, "FSR", larp_hle::fsr::prepare(amd)),
         (dlss::DITTO, "DittoSR", larp_hle::fsr::prepare(ditto)),
+        (dlss::XESS, "XeSS", larp_hle::xess::prepare()),
     ] {
         match prepared {
             Ok(line) => {

@@ -90,6 +90,18 @@ try {
         }
     } else { Write-Warning "AMD FidelityFX SDK 2.4.0 DLLs not found at ${fsr}: FSR will be missing from the package." }
 
+    # Intel XeSS 2.0.2 DX12 runtime (signed by Intel Corporation) + Intel license.
+    $xessDll = Join-Path $proj 'OptiScaler\external\xess\bin\libxess.dll'
+    if (Test-Path $xessDll) {
+        Copy-Item $xessDll (Join-Path $dir 'libxess.dll')
+        $xessLic = Join-Path $proj 'OptiScaler\external\xess\LICENSE.txt'
+        if (Test-Path $xessLic) {
+            $licDir = Join-Path $dir 'LICENSES'
+            New-Item -ItemType Directory -Force $licDir | Out-Null
+            Copy-Item $xessLic (Join-Path $licDir 'Intel-XeSS-LICENSE.txt')
+        }
+    } else { Write-Warning "Intel libxess.dll not found at ${xessDll}: XeSS will be missing from the package." }
+
     # A clean SunshineMenu-Larp: never the personal menu.log or online.cfg.
     $menu = Join-Path $proj 'SunshineMenu-Larp\SunshineMenu-Larp'
     if (-not (Test-Path (Join-Path $menu 'storymenu.dll'))) { $menu = Join-Path $proj 'SunshineMenu-Larp' }
