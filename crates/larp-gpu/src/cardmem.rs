@@ -246,7 +246,43 @@ static DYNAMIC_DROP: AtomicU64 = AtomicU64::new(0);
 static DYNAMIC_PRESSURE_TICKS: AtomicU64 = AtomicU64::new(0);
 static DYNAMIC_CALM_TICKS: AtomicU64 = AtomicU64::new(0);
 
+/// Live override for dynamic VRAM mip drop from the F10 overlay: 0 = env default, 1 = off, 2 = on.
+static DYNAMIC_VRAM_OVERRIDE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Sets or clears the live dynamic-VRAM override (called from the F10 settings overlay).
+pub fn ask_dynamic_vram(on: Option<bool>) {
+    let val = match on {
+        None => 0,
+        Some(false) => 1,
+        Some(true) => 2,
+    };
+    DYNAMIC_VRAM_OVERRIDE.store(val, Relaxed);
+    if val == 1 {
+        DYNAMIC_DROP.store(0, Relaxed);
+        DYNAMIC_PRESSURE_TICKS.store(0, Relaxed);
+        DYNAMIC_CALM_TICKS.store(0, Relaxed);
+    }
+}
+
+/// Status string for the F10 settings overlay.
+pub fn dynamic_vram_status() -> String {
+    if !dynamic_vram_enabled() {
+        return String::new();
+    }
+    let drop = DYNAMIC_DROP.load(Relaxed);
+    if drop > 0 {
+        format!("Active: -{drop} mip level(s) under VRAM pressure.")
+    } else {
+        "Active: monitoring VRAM (Auto texture detail only).".to_owned()
+    }
+}
+
 fn dynamic_vram_enabled() -> bool {
+    match DYNAMIC_VRAM_OVERRIDE.load(Relaxed) {
+        1 => return false,
+        2 => return true,
+        _ => {}
+    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
         let on = std::env::var("LARP_DYNAMIC_VRAM").is_ok_and(|v| {

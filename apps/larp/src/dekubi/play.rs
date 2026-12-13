@@ -24,6 +24,9 @@ pub const K_GAME: &str = "DEKUBI_LAUNCHER_GAME";
 pub const K_HDR: &str = "DEKUBI_MENU_HDR";
 pub const K_WINDOW_FILTER: &str = "DEKUBI_WINDOW_FILTER";
 pub const K_DYNFPS: &str = "DEKUBI_LAUNCHER_DYNFPS";
+pub const K_EVEN_PACING: &str = "DEKUBI_LAUNCHER_EVEN_PACING";
+pub const K_DYNAMIC_VRAM: &str = "DEKUBI_LAUNCHER_DYNAMIC_VRAM";
+pub const K_RECORD_PRIORITY: &str = "DEKUBI_LAUNCHER_RECORD_PRIORITY";
 
 /// (saved value, shown text) of each combo box.
 pub const CONSOLES: [(&str, &str); 2] = [("series-x", "Series X"), ("series-s", "Series S")];
@@ -170,7 +173,7 @@ fn vram_mb() -> Option<u64> {
     None
 }
 
-/// What the window shows: an index into each of `TABLES`, and the five check boxes.
+/// What the window shows: an index into each of `TABLES`, and the check boxes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Choice {
     pub combos: [usize; 7],
@@ -180,6 +183,9 @@ pub struct Choice {
     pub skip_logos: bool,
     pub borderless: bool,
     pub dynamic_fps: bool,
+    pub even_pacing: bool,
+    pub dynamic_vram: bool,
+    pub record_priority: bool,
 }
 
 /// The value of `key`: the last line that names it, trimmed.
@@ -257,6 +263,9 @@ pub fn load(text: &str) -> Choice {
         skip_logos: on(K_SKIP_LOGOS, false),
         borderless: on(K_BORDERLESS, true),
         dynamic_fps: on(K_DYNFPS, false),
+        even_pacing: on(K_EVEN_PACING, false),
+        dynamic_vram: on(K_DYNAMIC_VRAM, false),
+        record_priority: on(K_RECORD_PRIORITY, false),
     }
 }
 
@@ -278,6 +287,9 @@ pub fn updates(c: &Choice) -> Vec<(&'static str, String)> {
         (K_SKIP_LOGOS, flag(c.skip_logos)),
         (K_BORDERLESS, flag(c.borderless)),
         (K_DYNFPS, flag(c.dynamic_fps)),
+        (K_EVEN_PACING, flag(c.even_pacing)),
+        (K_DYNAMIC_VRAM, flag(c.dynamic_vram)),
+        (K_RECORD_PRIORITY, flag(c.record_priority)),
     ]
 }
 
@@ -334,8 +346,11 @@ pub fn launch_env(text: &str, preload: bool) -> Vec<(&'static str, Option<String
     let wf = value(6);
     env.push(("DEKUBI_WINDOW_FILTER", (wf != "bilinear").then(|| wf.to_owned())));
     env.extend(frame_gen_env(value(4), value(3).parse().unwrap_or(0)));
-    // Dynamic FPS and HDR / RenoDX: read by their own stages; Off sets nothing.
+    // Dynamic FPS, smooth pacing, dynamic VRAM, record priority, and HDR / RenoDX.
     env.push(("DEKUBI_DYNAMIC_FPS", flag(c.dynamic_fps)));
+    env.push(("LARP_EVEN_PACING", flag(c.even_pacing)));
+    env.push(("LARP_DYNAMIC_VRAM", flag(c.dynamic_vram)));
+    env.push(("LARP_OPT_RECORD_PRIORITY", flag(c.record_priority)));
     match value(5) {
         "renodx-sdr" => env.push(("DEKUBI_RENODX", some("sdr"))),
         "renodx-hdr" => {

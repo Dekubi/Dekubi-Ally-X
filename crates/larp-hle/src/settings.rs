@@ -298,7 +298,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             .map(|c| c.value),
         // Also the switch's old numbers, which the documented variable
         // takes: 0 off, 1 on.
-        Target::AntiLag2 => match text.trim() {
+        Target::AntiLag2 | Target::EvenPacing | Target::DynamicVram => match text.trim() {
             "0" => Some(0.0),
             "1" => Some(1.0),
             t => s
@@ -415,6 +415,8 @@ fn ours(target: Target, value: Option<f64>) {
         Target::Sharpening => larp_gpu::sharpen::ask(value.unwrap_or(0.0)),
         Target::Exposure => larp_gpu::planes::ask_exposure(value.unwrap_or(0.0)),
         Target::WindowFilter => larp_gpu::planes::ask_window_filter(value.unwrap_or(0.0) as u32),
+        Target::EvenPacing => larp_gpu::frame::ask_even_pacing(value.map(|v| v != 0.0)),
+        Target::DynamicVram => larp_gpu::cardmem::ask_dynamic_vram(value.map(|v| v != 0.0)),
         Target::HudPlacement => larp_gpu::hud_layout::ask_placement(value.unwrap_or(0.0)),
         Target::HudScale => larp_gpu::hud_layout::ask_scale(value.unwrap_or(1.0)),
         Target::FrameGenerator => larp_gpu::dlssfg::ask_generator(value.map(|v| v as u32)),
@@ -476,6 +478,8 @@ fn ours_status(target: Target) -> String {
         Target::Sharpening => larp_gpu::sharpen::status(),
         Target::Exposure => larp_gpu::planes::exposure_status(),
         Target::WindowFilter => larp_gpu::planes::window_filter_status(),
+        Target::EvenPacing => larp_gpu::frame::even_pacing_status(),
+        Target::DynamicVram => larp_gpu::cardmem::dynamic_vram_status(),
         Target::HudPlacement | Target::HudScale => String::new(),
         Target::FrameGenerator => larp_gpu::dlssfg::status(),
         Target::TextureDetail => larp_gpu::cardmem::texture_drop_status(),
@@ -1073,6 +1077,8 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::HudScale
             | Target::Exposure
             | Target::WindowFilter
+            | Target::EvenPacing
+            | Target::DynamicVram
             | Target::FrameGeneration
             | Target::FrameGenerator
             | Target::TextureDetail
@@ -1125,6 +1131,8 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::HudScale
             | Target::Exposure
             | Target::WindowFilter
+            | Target::EvenPacing
+            | Target::DynamicVram
             | Target::FrameGeneration
             | Target::FrameGenerator
             | Target::TextureDetail

@@ -50,6 +50,10 @@ pub enum Target {
     HudScale,
     /// Live window scaling filter (`DEKUBI_WINDOW_FILTER`, 0..=15).
     WindowFilter,
+    /// Live smooth frame pacing (`LARP_EVEN_PACING`): 0 off, 1 on.
+    EvenPacing,
+    /// Live dynamic VRAM mip drop for Auto texture detail (`LARP_DYNAMIC_VRAM`): 0 off, 1 on.
+    DynamicVram,
     /// The pictures frame generation makes to each of the title's frames
     /// (`larp_gpu::dlssfg`): 0 none, 1 to 5.
     FrameGeneration,
@@ -94,6 +98,8 @@ impl Target {
             Target::Sharpening => Some("off"),
             Target::Exposure => Some("0.0 EV"),
             Target::WindowFilter => Some("bilinear"),
+            Target::EvenPacing => Some("off"),
+            Target::DynamicVram => Some("off"),
             Target::HudPlacement => Some("centered"),
             Target::HudScale => Some("100%"),
             Target::Reflex => Some("on"),
@@ -124,6 +130,8 @@ impl Target {
             | Target::HudScale
             | Target::Exposure
             | Target::WindowFilter
+            | Target::EvenPacing
+            | Target::DynamicVram
             | Target::FrameGeneration
             | Target::FrameGenerator
             | Target::TextureDetail
@@ -520,6 +528,16 @@ pub const SETTINGS: &[Setting] = &[
         env: Some("LARP_FRAME_GENERATOR"),
     },
     Setting {
+        key: "even_pacing",
+        page: Page::Picture,
+        label: "Smooth frame pacing",
+        about: "Space frames at least one interval apart instead of catching up early after a late frame. Reduces judder with frame generation (live, no restart).",
+        target: Target::EvenPacing,
+        choices: &[c("off", 0.0), c("on", 1.0)],
+        when: When::Now,
+        env: Some("LARP_EVEN_PACING"),
+    },
+    Setting {
         key: "reflex",
         page: Page::Picture,
         label: "NVIDIA Reflex",
@@ -552,6 +570,16 @@ pub const SETTINGS: &[Setting] = &[
         ],
         when: When::Now,
         env: Some("LARP_TEXTURE_DETAIL"),
+    },
+    Setting {
+        key: "dynamic_vram",
+        page: Page::Picture,
+        label: "Dynamic VRAM (Auto mip drop)",
+        about: "When Texture detail is Auto, temporarily drops 1–2 streamed mip levels if VRAM stays >= 95% of budget and restores them below 82%. Never overrides an explicit Texture detail choice (live).",
+        target: Target::DynamicVram,
+        choices: &[c("off", 0.0), c("on", 1.0)],
+        when: When::Now,
+        env: Some("LARP_DYNAMIC_VRAM"),
     },
     Setting {
         key: "nvapi_cvv",

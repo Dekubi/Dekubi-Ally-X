@@ -37,10 +37,37 @@ static FRAME: AtomicU64 = AtomicU64::new(0);
 /// When the last frame began, for even pacing ([`even_pacing`]).
 static LAST_BEGIN: Mutex<Option<Instant>> = Mutex::new(None);
 
+/// Live override for even pacing from the F10 overlay: 0 = env default, 1 = off, 2 = on.
+static EVEN_PACING_OVERRIDE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Sets or clears the live even-pacing override (called from the F10 settings overlay).
+pub fn ask_even_pacing(on: Option<bool>) {
+    let val = match on {
+        None => 0,
+        Some(false) => 1,
+        Some(true) => 2,
+    };
+    EVEN_PACING_OVERRIDE.store(val, Ordering::Relaxed);
+}
+
+/// Status string for the F10 settings overlay.
+pub fn even_pacing_status() -> String {
+    if even_pacing() {
+        "Active (live).".to_owned()
+    } else {
+        String::new()
+    }
+}
+
 /// `LARP_EVEN_PACING=1`: frames begin at least one interval apart, never
 /// sooner to catch up after a late frame (reduces judder with frame generation;
 /// ported from larpcity/larp main / Zelbrad/VIda-LARP). Off unless set.
 fn even_pacing() -> bool {
+    match EVEN_PACING_OVERRIDE.load(Ordering::Relaxed) {
+        1 => return false,
+        2 => return true,
+        _ => {}
+    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
         let on = std::env::var("LARP_EVEN_PACING").ok().is_some_and(|v| {
