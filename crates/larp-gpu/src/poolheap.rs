@@ -550,7 +550,7 @@ fn lay_out(
 
 /// The size and alignment of a texture of `desc` made castable to `casts`,
 /// where there are any and the host has the call that says.
-fn castable_info(
+pub(crate) fn castable_info(
     host: &crate::host::Host,
     desc: &D3D12_RESOURCE_DESC,
     casts: &[u32],

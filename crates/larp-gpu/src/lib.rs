@@ -97,6 +97,7 @@ mod pickwatch;
 pub mod pieces;
 pub mod pipeline;
 mod pix;
+mod placedrt;
 pub mod planes;
 mod poolheap;
 mod primitive;
