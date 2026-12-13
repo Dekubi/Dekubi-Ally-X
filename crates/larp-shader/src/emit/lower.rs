@@ -2285,6 +2285,25 @@ pub fn set_host_amd(on: bool) {
     HOST_AMD.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// `LARP_BVH_FENCES` (upstream `larp-main` / VIctory-Belobug-AMD `72e748ea`):
+/// emits a UAV device memory fence (`dx.op.barrier(2)`) before `buffer_atomic*`
+/// and `global_atomic*` in spilled BVH builder shaders so leaf/node writes are
+/// visible across threadgroups on AMD GPUs. Defaults ON on AMD, OFF on NVIDIA/Intel;
+/// override via `LARP_BVH_FENCES=0|1`.
+pub fn bvh_fences_enabled() -> bool {
+    static ASKED: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    let asked = *ASKED.get_or_init(|| {
+        std::env::var("LARP_BVH_FENCES").ok().and_then(|v| {
+            match v.trim().to_ascii_lowercase().as_str() {
+                "1" | "on" | "true" | "yes" => Some(true),
+                "0" | "off" | "false" | "no" => Some(false),
+                _ => None,
+            }
+        })
+    });
+    asked.unwrap_or_else(|| HOST_AMD.load(std::sync::atomic::Ordering::Relaxed))
+}
+
 /// `LARP_COHERENT_VIEWS` (#1119): marks UAV heap handles globally coherent
 /// (`0x4000` in resource props0). Defaults ON on AMD hosts, OFF on NVIDIA/Intel;
 /// override with `LARP_COHERENT_VIEWS=0` or `1`.
@@ -7650,6 +7669,14 @@ impl<'a> Lower<'a> {
             self.s.op(self.cur, "barrier", Attr::NoDuplicate, void, 80, &[mode]);
         }
         if let Some(live) = live {
+            if (name.starts_with("buffer_atomic") || name.starts_with("global_atomic"))
+                && crate::spill::is_spilled(self.x.native)
+                && bvh_fences_enabled()
+            {
+                let mode = self.s.m.i32(2);
+                let void = self.s.t.void;
+                self.s.op(self.cur, "barrier", Attr::NoDuplicate, void, 80, &[mode]);
+            }
             let r = match &inst.fields {
                 Fields::Image { .. } if name.starts_with("image_bvh") => {
                     self.spanned(inst, live, |l| l.bvh(inst, b, i)).map_err(|why| unsupported(offset, why))?;
@@ -7671,6 +7698,14 @@ impl<'a> Lower<'a> {
         }
         if let Some(s) = super::sites::Synthetic::of(&inst.machine) {
             return self.synthetic(inst, b, i, s).map_err(|why| unsupported(offset, why));
+        }
+        if (name.starts_with("buffer_atomic") || name.starts_with("global_atomic"))
+            && crate::spill::is_spilled(self.x.native)
+            && bvh_fences_enabled()
+        {
+            let mode = self.s.m.i32(2);
+            let void = self.s.t.void;
+            self.s.op(self.cur, "barrier", Attr::NoDuplicate, void, 80, &[mode]);
         }
         let r = match &inst.fields {
             _ if self.made_of.evals.contains(&(b, i)) => self.make(inst, b, i),

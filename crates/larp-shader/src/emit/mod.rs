@@ -123,8 +123,8 @@ use crate::native::{HwStage, NativeProgram, RootType};
 use crate::{ShaderError, io, ir, resource, structure};
 
 pub use lower::{
-    coherent_views_enabled, host_float_bits, host_uses_wave32, set_host_amd, set_host_max_wave,
-    set_host_nvidia,
+    bvh_fences_enabled, coherent_views_enabled, host_float_bits, host_uses_wave32, set_host_amd,
+    set_host_max_wave, set_host_nvidia,
 };
 pub use rect::rect_list_gs;
 pub use sampler::StaticSampler;
