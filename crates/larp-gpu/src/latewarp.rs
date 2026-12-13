@@ -319,6 +319,84 @@ fn flatten_m4(m: &[[f32; 4]; 4]) -> [f32; 16] {
     ]
 }
 
+/// Parses Steam library root paths from a `libraryfolders.vdf` text file.
+fn parse_steam_library_paths(vdf: &str) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for line in vdf.lines() {
+        let trimmed = line.trim();
+        let Some(rest) = trimmed.strip_prefix("\"path\"") else {
+            continue;
+        };
+        let rest = rest.trim();
+        if let Some(inner) = rest.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
+            let unescaped = inner.replace("\\\\", "\\");
+            if !unescaped.is_empty() {
+                out.push(PathBuf::from(unescaped));
+            }
+        }
+    }
+    out
+}
+
+/// Searches the player's own local Steam libraries for an already-installed `nvngx_latewarp.dll`
+/// (e.g., Cyberpunk 2077 or THE FINALS) and copies it into `dlss\` beside `larp.exe` before NGX
+/// initializes, so Reflex 2 works automatically without redistributing NVIDIA binaries.
+pub(crate) fn stage_from_steam_if_missing() {
+    if find_latewarp_dll().is_ok() {
+        return;
+    }
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let Some(exe_dir) = exe.parent() else {
+        return;
+    };
+    let dest_dir = crate::dlss::model_folder()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| exe_dir.join("dlss"));
+    let dest = dest_dir.join("nvngx_latewarp.dll");
+    if dest.is_file() {
+        return;
+    }
+
+    let mut steam_roots = vec![
+        PathBuf::from(r"C:\Program Files (x86)\Steam"),
+        PathBuf::from(r"C:\Program Files\Steam"),
+    ];
+    for base in steam_roots.clone() {
+        let vdf = base.join("steamapps").join("libraryfolders.vdf");
+        if let Ok(text) = std::fs::read_to_string(&vdf) {
+            for lib in parse_steam_library_paths(&text) {
+                if !steam_roots.contains(&lib) {
+                    steam_roots.push(lib);
+                }
+            }
+        }
+    }
+
+    const REL_CANDIDATES: [&str; 2] = [
+        r"steamapps\common\Cyberpunk 2077\bin\x64\nvngx_latewarp.dll",
+        r"steamapps\common\The Finals\Discovery\Binaries\Win64\nvngx_latewarp.dll",
+    ];
+    for root in &steam_roots {
+        for rel in REL_CANDIDATES {
+            let candidate = root.join(rel);
+            if candidate.is_file() {
+                if std::fs::create_dir_all(&dest_dir).is_ok()
+                    && std::fs::copy(&candidate, &dest).is_ok()
+                {
+                    tracing::info!(
+                        from = %candidate.display(),
+                        to = %dest.display(),
+                        "Frame Warp: staged local nvngx_latewarp.dll into dlss\\ for NGX"
+                    );
+                }
+                return;
+            }
+        }
+    }
+}
+
 /// Checks whether the user-supplied `nvngx_latewarp.dll` exists in NGX's search paths.
 fn find_latewarp_dll() -> Result<PathBuf, String> {
     let mut searched = Vec::new();
@@ -818,5 +896,30 @@ mod tests {
         assert!(c2.invert_x);
         assert!(!c2.invert_y);
         assert!((c2.max_rad - 8.0f32.to_radians()).abs() < 1e-6);
+    }
+
+    #[test]
+    fn steam_library_vdf_parses_escaped_paths() {
+        let vdf = r#"
+"libraryfolders"
+{
+    "0"
+    {
+        "path"		"C:\\Program Files (x86)\\Steam"
+    }
+    "1"
+    {
+        "path"		"D:\\SteamLibrary"
+    }
+}
+"#;
+        let libs = parse_steam_library_paths(vdf);
+        assert_eq!(
+            libs,
+            vec![
+                PathBuf::from(r"C:\Program Files (x86)\Steam"),
+                PathBuf::from(r"D:\SteamLibrary"),
+            ]
+        );
     }
 }

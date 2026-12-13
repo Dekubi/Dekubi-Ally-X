@@ -136,8 +136,10 @@ Tip: Edit SunshineMenu-Larp\data\online.cfg to set your nick= and password= (UDP
         # The script keeps them under <to>\Streamline\bin\x64; larp looks in dlss\ and streamline\ beside the exe.
         Set-Content (Join-Path $dir 'Get NVIDIA DLSS.cmd') -Encoding ascii -Value @'
 @echo off
-rem Downloads the NVIDIA files DLSS and DLSS frame generation need (about 70 MB, from NVIDIA's GitHub,
-rem under NVIDIA's licences) and puts them in dlss\ and streamline\ beside this program. RTX cards only. Run it once.
+rem Downloads the NVIDIA files DLSS, Ray Reconstruction, and DLSS Frame Generation need (about 70 MB, from
+rem NVIDIA's GitHub, under NVIDIA's licences), stages local Reflex 2 Frame Warp (nvngx_latewarp.dll) if found
+rem in Steam (Cyberpunk 2077 / THE FINALS), and puts them in dlss\ and streamline\ beside this program.
+rem RTX cards only. Run it once.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Get-NVIDIA-SDKs.ps1" -To "%~dp0nvidia-sdk"
 if errorlevel 1 goto done
 xcopy /Y /I /Q "%~dp0nvidia-sdk\Streamline\bin\x64\*" "%~dp0dlss\" >nul

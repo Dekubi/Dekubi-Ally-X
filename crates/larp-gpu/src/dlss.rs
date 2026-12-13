@@ -1046,6 +1046,9 @@ pub fn prepare() -> Result<String, String> {
             std::mem::transmute::<usize, ReleaseFeature>(release),
         )
     };
+    // If the player has nvngx_latewarp.dll installed locally (e.g. Cyberpunk 2077 / THE FINALS),
+    // stage it into `dlss\` before NGX registers its model search folder.
+    crate::latewarp::stage_from_steam_if_missing();
     // The model's folder, searched after the program's own (or `dlss\` beside `larp.exe`).
     let model = model_folder();
     // Kept for the run: NGX may look in the folder after init returns.
