@@ -3445,6 +3445,7 @@ fn create() -> windows::core::Result<Host> {
         // Developer Mode, `bgidle` (`LARP_D3D_BG_IDLE`) lowers those threads
         // to idle priority.
         crate::background::at_device(&device);
+        crate::drivercache::start();
         // the widest wave the GPU runs: 32 (NVIDIA) gets console wave64 compute programs whose
         // cross-lane code stays in 32-lane halves translated for waves of 32
         let mut o1 = D3D12_FEATURE_DATA_D3D12_OPTIONS1::default();
