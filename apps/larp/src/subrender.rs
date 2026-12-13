@@ -48,6 +48,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use larp_game::subrender::{Act, By, Fill, Subrender, Table};
 
+mod lpt;
+
 /// The build's recording threads, and the elements it has by slot.
 const BUILT: usize = 5;
 
@@ -478,7 +480,13 @@ extern "system" fn run_phases(list: usize, b: usize, c: usize, d: usize) -> u64 
     // SAFETY: the address the detour stored, of the function's moved start.
     let original: extern "system" fn(usize, usize, usize, usize) -> u64 =
         unsafe { std::mem::transmute(RUN_PHASES.load(Ordering::Acquire)) };
-    original(list, b, c, d)
+    if !lpt::installed() {
+        return original(list, b, c, d);
+    }
+    let result = original(list, b, c, d);
+    // Wakes `LARP_SUBRENDER_LPT` still holds (a batch that never reached the ring's lock).
+    lpt::flush();
+    result
 }
 
 /// The function of `reset` as it was.
@@ -772,9 +780,13 @@ pub fn recording_threads(blake3_hex: &str, base: usize) {
     }
 
     match place(s, base, tls, threads) {
-        Ok(replayed) => tracing::info!(
-            "recording threads: {threads} (index bytes {added:?} for the added ones), {replayed} setters reach each; async compute off"
-        ),
+        Ok(replayed) => {
+            tracing::info!(
+                "recording threads: {threads} (index bytes {added:?} for the added ones), {replayed} setters reach each; async compute off"
+            );
+            // `LARP_SUBRENDER_LPT`, `LARP_LIGHTING_BOOST`: need the detour of `frame_run_render_phases` above.
+            lpt::install(s, base);
+        }
         Err(e) => tracing::warn!("recording threads: {e}; the title keeps its {BUILT}"),
     }
 }

@@ -241,3 +241,4 @@ pub use watch::{
 };
 
 pub mod hud_layout;
+pub use host::frame_draws;

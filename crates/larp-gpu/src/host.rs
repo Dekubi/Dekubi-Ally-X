@@ -16999,6 +16999,7 @@ impl Meter {
                 ],
                 busy,
             ) = std::mem::take(&mut self.headline).figures();
+            LAST_FRAME_DRAWS.store(draws.max(0.0) as u32, Ordering::Relaxed);
             tracing::info!(
                 "{fps:.1} fps, {ms:.1} ms/frame ({cpu:.1} ms preparing: copies {copy_ms:.1} ms {copy_mb:.1} MB; {gpu:.1} ms \
                  on the GPU; {back_ms:.1} ms copying back {back_mb:.1} MB), {draws:.0} draws/frame; dropped per frame: \
@@ -17071,6 +17072,14 @@ impl Meter {
                 });
         });
     }
+}
+
+static LAST_FRAME_DRAWS: AtomicU32 = AtomicU32::new(0);
+
+/// Last reported mean draws per frame (used by `LARP_SUBRENDER_LPT` to skip light scenes).
+#[inline]
+pub fn frame_draws() -> u32 {
+    LAST_FRAME_DRAWS.load(Ordering::Relaxed)
 }
 
 #[cfg(test)]
