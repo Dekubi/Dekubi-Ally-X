@@ -1169,6 +1169,7 @@ static COARSE_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::n
 pub(crate) fn tick() {
     COARSE_MS.fetch_max(now_ms(), Ordering::Relaxed);
     crate::heaps::sweep_if_pressed();
+    crate::cardmem::tick_dynamic_vram();
 }
 
 /// This moment, for telling later how long ago it was ([`long_ago`]): the

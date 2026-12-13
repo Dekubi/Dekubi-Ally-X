@@ -231,7 +231,87 @@ const MOST_TEXTURE_DROP: u32 = 2;
 /// The levels below the title's choice; read at every band the title
 /// chooses.
 pub fn texture_drop() -> u32 {
-    TEXTURE_DROP.load(Relaxed) as u32
+    let manual = TEXTURE_DROP.load(Relaxed) as u32;
+    if manual > 0 {
+        return manual;
+    }
+    DYNAMIC_DROP.load(Relaxed) as u32
+}
+
+/// `LARP_DYNAMIC_VRAM=1` (off by default): when Texture Detail is Auto (0),
+/// temporarily drops 1–2 streamed mip levels if VRAM stays >= 95% of budget
+/// and restores them once VRAM drops below 82%. Never overrides an explicit
+/// user Texture Detail choice.
+static DYNAMIC_DROP: AtomicU64 = AtomicU64::new(0);
+static DYNAMIC_PRESSURE_TICKS: AtomicU64 = AtomicU64::new(0);
+static DYNAMIC_CALM_TICKS: AtomicU64 = AtomicU64::new(0);
+
+fn dynamic_vram_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("LARP_DYNAMIC_VRAM").is_ok_and(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "on" | "yes"
+            )
+        });
+        if on {
+            tracing::info!(
+                "LARP_DYNAMIC_VRAM=1: automatic mip drop under >=95% VRAM pressure (Auto Texture Detail only)"
+            );
+        }
+        on
+    })
+}
+
+/// Updates `DYNAMIC_DROP` once per frame when `LARP_DYNAMIC_VRAM=1` and
+/// Texture Detail is Auto (`TEXTURE_DROP == 0`).
+pub(crate) fn tick_dynamic_vram() {
+    if !dynamic_vram_enabled() {
+        return;
+    }
+    if TEXTURE_DROP.load(Relaxed) != 0 {
+        DYNAMIC_DROP.store(0, Relaxed);
+        DYNAMIC_PRESSURE_TICKS.store(0, Relaxed);
+        DYNAMIC_CALM_TICKS.store(0, Relaxed);
+        return;
+    }
+    let Some(f) = figures() else { return };
+    if f.budget == 0 {
+        return;
+    }
+    let pct = f.used.saturating_mul(100) / f.budget;
+    let cur = DYNAMIC_DROP.load(Relaxed);
+    if pct >= 95 {
+        DYNAMIC_CALM_TICKS.store(0, Relaxed);
+        let ticks = DYNAMIC_PRESSURE_TICKS.fetch_add(1, Relaxed) + 1;
+        let target = if pct >= 98 { 2 } else { 1 };
+        if ticks >= 120 && cur < target {
+            DYNAMIC_DROP.store(target, Relaxed);
+            DYNAMIC_PRESSURE_TICKS.store(0, Relaxed);
+            tracing::info!(
+                vram_pct = pct,
+                drop_levels = target,
+                "LARP_DYNAMIC_VRAM: lowering streamed texture detail under VRAM pressure"
+            );
+        }
+    } else if pct < 82 && cur > 0 {
+        DYNAMIC_PRESSURE_TICKS.store(0, Relaxed);
+        let ticks = DYNAMIC_CALM_TICKS.fetch_add(1, Relaxed) + 1;
+        if ticks >= 300 {
+            let next = cur.saturating_sub(1);
+            DYNAMIC_DROP.store(next, Relaxed);
+            DYNAMIC_CALM_TICKS.store(0, Relaxed);
+            tracing::info!(
+                vram_pct = pct,
+                drop_levels = next,
+                "LARP_DYNAMIC_VRAM: restoring streamed texture detail after VRAM pressure eased"
+            );
+        }
+    } else {
+        DYNAMIC_PRESSURE_TICKS.store(0, Relaxed);
+        DYNAMIC_CALM_TICKS.store(0, Relaxed);
+    }
 }
 
 /// The title's band choice is the layer's: [`ask_texture_drop`] reaches it.
