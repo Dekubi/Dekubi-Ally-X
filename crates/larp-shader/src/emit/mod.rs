@@ -199,6 +199,21 @@ pub fn shader_opt() -> u32 {
     *PASSES.get_or_init(|| parse_shader_opt(std::env::var("LARP_SHADER_OPT").ok().as_deref()))
 }
 
+/// `LARP_SMEM_VEC` (on by default; `0`/`off`/`false`/`no` disables):
+/// vectorizes multi-dword `s_buffer_load_dwordx2/x4/x8/x16` on SRV raw buffers
+/// into up to 4-dword `rawBufferLoad.f32` ops (from DropItLikeItsHot 1.4 / sozialamt).
+pub fn smem_vec() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        !std::env::var("LARP_SMEM_VEC").is_ok_and(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "0" | "false" | "off" | "no"
+            )
+        })
+    })
+}
+
 /// `LARP_SHADER_OPT`'s value; every pass when it is unset or
 /// unreadable.
 fn parse_shader_opt(value: Option<&str>) -> u32 {
