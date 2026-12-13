@@ -83,11 +83,37 @@ pub const LABELS: [&str; 6] = [
 /// Where each combo starts when nothing is saved (an index into its table).
 pub const DEFAULTS: [usize; 6] = [0, 0, 2, 0, 0, 0];
 
-/// The console combo's default (an index into `CONSOLES`) by the card's dedicated memory in MB:
-/// Series S on 8 GB cards and smaller, whose memory the Series X profile overruns; else Series X.
-/// A saved choice always wins over it (`load`).
-pub fn default_console(vram_mb: Option<u64>) -> usize {
-    usize::from(vram_mb.is_some_and(|mb| mb <= 8 * 1024))
+/// The console combo's default (an index into `CONSOLES`) by the card's dedicated memory and
+/// system RAM in MB: Series S on <= 8 GB cards or <= 16.5 GB RAM, where Series X overruns memory;
+/// else Series X. A saved choice always wins over it (`load`).
+pub fn default_console(vram_mb: Option<u64>, ram_mb: Option<u64>) -> usize {
+    const MAX_SERIES_S_VRAM_MB: u64 = 8 * 1024;
+    const MAX_SERIES_S_RAM_MB: u64 = 16 * 1024 + 512; // 16.5 GiB
+    usize::from(
+        vram_mb.is_some_and(|mb| mb <= MAX_SERIES_S_VRAM_MB)
+            || ram_mb.is_some_and(|mb| mb <= MAX_SERIES_S_RAM_MB),
+    )
+}
+
+/// Total installed physical RAM in MB; `None` when unknown.
+#[cfg(all(windows, not(test)))]
+fn ram_mb() -> Option<u64> {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    static RAM: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    *RAM.get_or_init(|| {
+        let mut mem = MEMORYSTATUSEX {
+            dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+            ..unsafe { std::mem::zeroed() }
+        };
+        // SAFETY: `dwLength` is initialized to the struct's exact size.
+        (unsafe { GlobalMemoryStatusEx(&mut mem) } != 0 && mem.ullTotalPhys > 0)
+            .then_some(mem.ullTotalPhys >> 20)
+    })
+}
+
+#[cfg(not(all(windows, not(test))))]
+fn ram_mb() -> Option<u64> {
+    None
 }
 
 /// The largest dedicated memory of a hardware adapter, in MB (DXGI); `None` when unknown.
@@ -175,7 +201,7 @@ pub fn merge(text: &str, updates: &[(&str, String)]) -> String {
 pub fn load(text: &str) -> Choice {
     let keys = [K_CONSOLE, K_RES, K_UPSCALE, K_FRAMEGEN, K_FG_TYPE, K_HDR];
     let mut combos = DEFAULTS;
-    combos[0] = default_console(vram_mb());
+    combos[0] = default_console(vram_mb(), ram_mb());
     for (i, key) in keys.iter().enumerate() {
         let saved = read_value(text, key);
         if let Some(n) = TABLES[i]
@@ -365,18 +391,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn small_cards_default_to_series_s() {
+    fn small_cards_and_16gb_ram_default_to_series_s() {
         let series_s = CONSOLES.iter().position(|(v, _)| *v == "series-s").unwrap();
         let series_x = CONSOLES.iter().position(|(v, _)| *v == "series-x").unwrap();
-        // <= 8 GB (an RTX 5060 reports about 8151 MB): Series S.
-        assert_eq!(default_console(Some(8151)), series_s);
-        assert_eq!(default_console(Some(8192)), series_s);
-        assert_eq!(default_console(Some(6144)), series_s);
-        // > 8 GB or unknown: Series X.
-        assert_eq!(default_console(Some(8193)), series_x);
-        assert_eq!(default_console(Some(12288)), series_x);
-        assert_eq!(default_console(None), series_x);
-        // A saved choice always wins over the card's default.
+        // <= 8 GB VRAM (e.g. RTX 5060 reports ~8151 MB) or <= 16.5 GB RAM: Series S.
+        assert_eq!(default_console(Some(8151), Some(32768)), series_s);
+        assert_eq!(default_console(Some(8192), Some(32768)), series_s);
+        assert_eq!(default_console(Some(6144), Some(32768)), series_s);
+        assert_eq!(default_console(Some(12288), Some(16384)), series_s);
+        assert_eq!(default_console(Some(12288), Some(16896)), series_s);
+        // > 8 GB VRAM and > 16.5 GB RAM (or unknown): Series X.
+        assert_eq!(default_console(Some(8193), Some(16897)), series_x);
+        assert_eq!(default_console(Some(12288), Some(32768)), series_x);
+        assert_eq!(default_console(None, None), series_x);
+        // A saved choice always wins over the default.
         assert_eq!(load("DEKUBI_MENU_CONSOLE=series-x").combos[0], series_x);
         assert_eq!(load("DEKUBI_MENU_CONSOLE=series-s").combos[0], series_s);
     }
