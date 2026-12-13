@@ -921,21 +921,24 @@ impl HostPipeline {
             };
         // Only names the cached blobs from here on.
         root_blob.extend(places);
+        let stage_dxil: Vec<Option<Arc<[u8]>>> = stages
+            .iter()
+            .map(|&(s, _, quad)| s.dxil_bytes(quad))
+            .collect();
         let code = |i: usize| {
-            stages
+            stage_dxil
                 .get(i)
-                .and_then(|&(s, _, quad)| translation(s, quad))
-                .map_or(D3D12_SHADER_BYTECODE::default(), |t| {
+                .and_then(|d| d.as_deref())
+                .map_or(D3D12_SHADER_BYTECODE::default(), |bytes| {
                     D3D12_SHADER_BYTECODE {
-                        pShaderBytecode: t.host.dxil.as_ptr().cast(),
-                        BytecodeLength: t.host.dxil.len(),
+                        pShaderBytecode: bytes.as_ptr().cast(),
+                        BytecodeLength: bytes.len(),
                     }
                 })
         };
         // The same code as bytes for the pipeline's name on disk, borrowed
         // (a stage's DXIL runs to hundreds of kilobytes).
-        let dxil =
-            |i: usize| code_slice(stages.get(i).and_then(|&(s, _, quad)| translation(s, quad)));
+        let dxil = |i: usize| stage_dxil.get(i).and_then(|d| d.as_deref()).unwrap_or(&[]);
         if compute.is_some() {
             let desc = D3D12_COMPUTE_PIPELINE_STATE_DESC {
                 // SAFETY: a borrowed pointer the description never releases.
@@ -1064,9 +1067,9 @@ impl HostPipeline {
         // fall back on what `draw` does for rectangles.
         let mut rect_gs = None;
         if g.topology.0 == RECTANGLES {
-            let ps = stages.get(1).and_then(|&(s, _, quad)| translation(s, quad));
-            let vs = &stages[0].0.translated()?.host.dxil;
-            match larp_shader::emit::rect_list_gs(vs, ps.map(|t| &t.host.dxil[..])) {
+            let ps = stage_dxil.get(1).and_then(|d| d.as_deref());
+            let vs = stage_dxil.first().and_then(|d| d.as_deref())?;
+            match larp_shader::emit::rect_list_gs(vs, ps) {
                 Ok(gs) => rect_gs = Some(gs),
                 Err(e) => {
                     tracing::warn!(error = %e, ?shaders, "rectangle geometry stage: not made, the draws fall back")
@@ -1529,6 +1532,7 @@ fn mesh_pipeline(
 /// The bytes of a stage's shader code, borrowed from its translation (none
 /// for an absent stage): what [`HostPipeline::new`]'s `code` points the
 /// description at.
+#[allow(dead_code)]
 fn code_slice(t: Option<&Translated>) -> &[u8] {
     t.map_or(&[], |t| &t.host.dxil[..])
 }
