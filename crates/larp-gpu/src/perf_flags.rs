@@ -79,6 +79,62 @@ pub(crate) fn opt_skip_untouched_lists() -> bool {
     )
 }
 
+/// `LARP_OPT_RECORD_PRIORITY` (opt-in; ported from larpcity/larp main):
+/// `1`/`on` raises title command-list recording threads to
+/// `THREAD_PRIORITY_HIGHEST`; `ab` toggles each frame-rate log line for
+/// single-run A/B; unset/`0`/`off` leaves them as the title created them.
+pub(crate) fn opt_record_priority() -> u8 {
+    #[cfg(windows)]
+    {
+        *RECORD_PRIORITY.get_or_init(|| {
+            let mode = record_priority_mode(std::env::var_os("LARP_OPT_RECORD_PRIORITY").as_deref());
+            tracing::info!(
+                mode,
+                "perf: title recording threads at HIGHEST priority (LARP_OPT_RECORD_PRIORITY)"
+            );
+            mode
+        })
+    }
+    #[cfg(not(windows))]
+    {
+        0
+    }
+}
+
+#[cfg(windows)]
+static RECORD_PRIORITY: OnceLock<u8> = OnceLock::new();
+
+pub(crate) fn record_priority_if_read() -> u8 {
+    #[cfg(windows)]
+    {
+        RECORD_PRIORITY.get().copied().unwrap_or(0)
+    }
+    #[cfg(not(windows))]
+    {
+        0
+    }
+}
+
+#[cfg(any(windows, test))]
+fn record_priority_mode(value: Option<&std::ffi::OsStr>) -> u8 {
+    let Some(raw) = value.and_then(|v| v.to_str()).map(str::trim) else {
+        return 0;
+    };
+    if raw.is_empty() || raw == "0" || raw.eq_ignore_ascii_case("off") {
+        0
+    } else if raw == "1" || raw.eq_ignore_ascii_case("on") {
+        1
+    } else if raw.eq_ignore_ascii_case("ab") {
+        2
+    } else {
+        tracing::warn!(
+            value = raw,
+            "LARP_OPT_RECORD_PRIORITY: expected 0/off, 1/on, or ab; leaving off"
+        );
+        0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::flag_on;
@@ -99,6 +155,24 @@ mod tests {
                 !flag_on(Some(OsStr::new(v))),
                 "{v:?} should turn the flag off"
             );
+        }
+    }
+
+    #[test]
+    fn record_priority_is_opt_in() {
+        use super::record_priority_mode;
+        for (v, mode) in [
+            (None, 0),
+            (Some(""), 0),
+            (Some("0"), 0),
+            (Some("off"), 0),
+            (Some("yes"), 0),
+            (Some("1"), 1),
+            (Some(" on "), 1),
+            (Some("ab"), 2),
+            (Some(" AB "), 2),
+        ] {
+            assert_eq!(record_priority_mode(v.map(OsStr::new)), mode, "{v:?}");
         }
     }
 }
