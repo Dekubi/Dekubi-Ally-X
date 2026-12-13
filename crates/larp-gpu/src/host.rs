@@ -2497,6 +2497,30 @@ pub(crate) fn private_bytes() -> u64 {
     process_ram().1
 }
 
+/// System-wide commit total and limit in bytes (ported from larpcity/larp).
+pub(crate) fn system_commit() -> Option<(u64, u64)> {
+    use windows_sys::Win32::System::ProcessStatus::{
+        K32GetPerformanceInfo, PERFORMANCE_INFORMATION,
+    };
+    let size = size_of::<PERFORMANCE_INFORMATION>() as u32;
+    let mut info = PERFORMANCE_INFORMATION {
+        cb: size,
+        ..Default::default()
+    };
+    // SAFETY: the buffer and its size describe a writable PERFORMANCE_INFORMATION.
+    if unsafe { K32GetPerformanceInfo(&mut info, size) } == 0
+        || info.PageSize == 0
+        || info.CommitLimit == 0
+    {
+        return None;
+    }
+    let page = info.PageSize as u64;
+    Some((
+        (info.CommitTotal as u64).saturating_mul(page),
+        (info.CommitLimit as u64).saturating_mul(page),
+    ))
+}
+
 /// The process's memory in bytes from the same one-counter read as
 /// [`private_bytes`]: in the PC's physical memory (working set), and
 /// committed private bytes.
@@ -16696,6 +16720,7 @@ impl Meter {
         );
         crate::overlay::perf::second(busy, copy_mb);
         crate::list::record_priority_line();
+        crate::sessionwatch::second(elapsed.as_secs_f64(), fps, gpu, draws);
         crate::hostmem::second();
         crate::heapfeed::line(frames);
         copy_line(frames);

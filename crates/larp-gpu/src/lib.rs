@@ -110,6 +110,7 @@ pub mod root;
 pub mod rootsize;
 mod rrdecode;
 mod rt;
+mod sessionwatch;
 mod safecopy;
 mod sampler;
 pub mod shader_cache;
