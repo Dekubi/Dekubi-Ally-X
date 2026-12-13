@@ -248,6 +248,15 @@ pub fn texture_drop_status() -> String {
     }
 }
 
+/// Percentage of the card's budget at which [`pressed`] reports VRAM pressure.
+pub(crate) const NEAR_PCT: u64 = 90;
+
+/// Whether the card's memory is near its budget (`>= NEAR_PCT%` or past its target).
+pub(crate) fn pressed() -> bool {
+    let Some(f) = figures() else { return false };
+    f.budget > 0 && (f.used >= f.target() || f.used.saturating_mul(100) >= f.budget.saturating_mul(NEAR_PCT))
+}
+
 /// Whether the streamed textures' heaps may grow by `bytes`: the use, with
 /// what those heaps grew by since the frame's look, stays at or under the
 /// target. With no figures, they may.

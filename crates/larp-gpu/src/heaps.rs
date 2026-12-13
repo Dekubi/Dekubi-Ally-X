@@ -264,10 +264,61 @@ fn give(kind: usize, heap: usize, at: u64, len: u64) {
     COUNT[1].fetch_add(1, Ordering::Relaxed);
 }
 
+/// `LARP_HEAPS_GIVE_BACK` (on by default; `=0` turns it off):
+/// when card VRAM is near its budget (`cardmem::pressed()`), release empty
+/// card buffer heaps immediately instead of keeping a 64 MiB spare.
+fn give_back() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = !std::env::var("LARP_HEAPS_GIVE_BACK").is_ok_and(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "0" | "false" | "off" | "no"
+            )
+        });
+        if on {
+            tracing::info!(
+                "LARP_HEAPS_GIVE_BACK: empty card buffer heaps released near VRAM budget ({}%)",
+                crate::cardmem::NEAR_PCT
+            );
+        }
+        on
+    })
+}
+
+/// Releases all empty card buffer heaps when `LARP_HEAPS_GIVE_BACK` is on and
+/// card VRAM is near its budget.
+pub(crate) fn sweep_if_pressed() {
+    if !give_back() || !crate::cardmem::pressed() {
+        return;
+    }
+    let gone: Vec<Heap> = {
+        let mut pools = pools();
+        let pool = &mut pools[Kind::Card as usize];
+        let mut out = Vec::new();
+        for slot in &mut pool.heaps {
+            if slot.as_ref().is_some_and(Heap::empty)
+                && let Some(h) = slot.take()
+            {
+                out.push(h);
+            }
+        }
+        out
+    };
+    for h in gone {
+        crate::hostmem::heap_of_pieces_gone(crate::hostmem::Place::Card, HEAP);
+        COUNT[3].fetch_add(1, Ordering::Relaxed);
+        drop(h);
+    }
+}
+
 /// A piece free again: joined with the free pieces beside it. A heap it
-/// leaves empty is released unless it is its kind's spare (module comment,
-/// "Heaps go back").
+/// leaves empty is released unless it is its kind's spare (or released
+/// immediately for `Kind::Card` when `LARP_HEAPS_GIVE_BACK` is on and VRAM
+/// is near its budget).
 fn put_back(kind: usize, heap: usize, mut at: u64, mut len: u64) {
+    let release_spare =
+        kind == Kind::Card as usize && give_back() && crate::cardmem::pressed();
     let released = {
         let mut pools = pools();
         let pool = &mut pools[kind];
@@ -293,7 +344,9 @@ fn put_back(kind: usize, heap: usize, mut at: u64, mut len: u64) {
                 .enumerate()
                 .any(|(i, h)| i != heap && h.as_ref().is_some_and(Heap::empty))
         };
-        if pool.heaps[heap].as_ref().is_some_and(Heap::empty) && other_empty() {
+        if pool.heaps[heap].as_ref().is_some_and(Heap::empty)
+            && (release_spare || other_empty())
+        {
             pool.heaps[heap].take()
         } else {
             None
