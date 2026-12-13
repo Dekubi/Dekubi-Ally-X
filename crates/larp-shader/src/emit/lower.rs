@@ -8567,7 +8567,7 @@ impl<'a> Lower<'a> {
             // The bytes the host's raw view begins early by (`view_shift`).
             let shift = self.view_shift(src)?;
             let mut raw = Vec::new();
-            if super::smem_vec() && count > 1 {
+            if super::smem_vec() && count > 1 && shift.is_none() {
                 let mut vals = Vec::with_capacity(count as usize);
                 self.raw_load_dwords(self.cur, h, addr, shift, count, &mut vals);
                 raw.extend(vals.into_iter().map(|x| (x, zero)));
@@ -8617,7 +8617,7 @@ impl<'a> Lower<'a> {
             let h = self.handle(site, src, false, (11, 0))?;
             // The bytes the host's raw view begins early by (`view_shift`).
             let shift = self.view_shift(src)?;
-            if super::smem_vec() && count > 1 {
+            if super::smem_vec() && count > 1 && shift.is_none() {
                 let mut vals = Vec::with_capacity(count as usize);
                 self.raw_load_dwords(c, h, addr, shift, count, &mut vals);
                 for (k, x) in vals.into_iter().enumerate() {

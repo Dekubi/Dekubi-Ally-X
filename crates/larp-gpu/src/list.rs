@@ -1054,9 +1054,9 @@ extern "system" fn reset(this: This, allocator: This, pipeline: This) -> HRESULT
     S_OK
 }
 
-/// Raises title recording threads to `THREAD_PRIORITY_HIGHEST` when
+/// Raises title recording threads to `THREAD_PRIORITY_ABOVE_NORMAL` when
 /// `LARP_OPT_RECORD_PRIORITY` is `1`/`on` or in the active `ab` phase
-/// (ported from larpcity/larp main, #3751).
+/// (beats background/driver threads without starving the main game thread on 6-8 cores).
 fn recording_priority() {
     let mode = crate::perf_flags::opt_record_priority();
     if mode == 0 {
@@ -1073,7 +1073,7 @@ fn recording_priority() {
         use std::cell::Cell;
         use windows::Win32::System::Threading::{
             GetCurrentThread, GetCurrentThreadId, GetThreadPriority, SetThreadPriority,
-            THREAD_PRIORITY, THREAD_PRIORITY_HIGHEST,
+            THREAD_PRIORITY, THREAD_PRIORITY_ABOVE_NORMAL,
         };
         const UNSEEN: i32 = i32::MIN;
         const LEFT: i32 = i32::MAX;
@@ -1091,8 +1091,8 @@ fn recording_priority() {
                 let thread = GetCurrentThread();
                 if want && was == UNSEEN {
                     let now = GetThreadPriority(thread);
-                    let raised = now < THREAD_PRIORITY_HIGHEST.0
-                        && SetThreadPriority(thread, THREAD_PRIORITY_HIGHEST).is_ok();
+                    let raised = now < THREAD_PRIORITY_ABOVE_NORMAL.0
+                        && SetThreadPriority(thread, THREAD_PRIORITY_ABOVE_NORMAL).is_ok();
                     from.set(if raised { now } else { LEFT });
                     if !NAMED.with(|n| n.replace(true)) {
                         tracing::info!(

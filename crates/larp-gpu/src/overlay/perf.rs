@@ -614,6 +614,21 @@ mod sampler {
                     rows.push(line(larp_core::i18n::text(key), "-", Tone::Dim));
                 }
             }
+            // Simulation-to-present PC latency (with Reflex / Reflex 2 tag when active).
+            let lat_text = match crate::reflex::latency_ms() {
+                Some(ms) => {
+                    let tag = if crate::latewarp::active() {
+                        " (Reflex 2)"
+                    } else if crate::reflex::is_active() {
+                        " (Reflex)"
+                    } else {
+                        ""
+                    };
+                    format!("{ms:.1} ms{tag}")
+                }
+                None => "-".to_owned(),
+            };
+            rows.push(line("Latency", lat_text, Tone::Value));
             // The card's last second, from the frame line.
             let [busy, copied] =
                 [&BUSY, &COPIED].map(|v| f32::from_bits(v.load(Ordering::Relaxed)));

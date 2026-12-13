@@ -47,8 +47,9 @@ struct FenceDesc {
     compare: usize,
 }
 
-/// Safety-net `WaitOnAddress` timeout in `fence_wait_detour` (larpcity/larp #5602).
-const FENCE_WAIT_TIMEOUT_MS: u32 = 25;
+/// Safety-net `WaitOnAddress` timeout in `fence_wait_detour` (4 ms caps missed-wake
+/// latency without polling the CPU).
+const FENCE_WAIT_TIMEOUT_MS: u32 = 4;
 
 fn fence_reached(observed: u64, expected: u64) -> bool {
     observed.wrapping_sub(expected) & 0x0080_0000_0000_0000 == 0

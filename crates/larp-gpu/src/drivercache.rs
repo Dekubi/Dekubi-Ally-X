@@ -6,7 +6,9 @@ use windows_sys::Win32::System::Memory::WIN32_MEMORY_REGION_INFORMATION;
 
 /// Looks for views, then the thread ends.
 const LOOKS: u32 = 5;
-const PIECE: usize = 64 << 20;
+/// 8 MiB per VirtualUnlock call (with 2 ms yield between pieces) keeps the
+/// Windows working-set lock hold short so trimming never causes frame hitches.
+const PIECE: usize = 8 << 20;
 const PAGE: usize = 4096;
 
 /// Seconds between looks and whether views are taken out; `None` off.
@@ -528,7 +530,7 @@ mod tests {
         fake.RegionSize = len;
         fake.Anonymous.Flags = 1;
         assert_eq!(allocation_span(base, &fake), Some((end, false)));
-        assert_eq!(len / PIECE, 256);
+        assert_eq!(len / PIECE, 2048);
         for at in (base..end).step_by(PIECE) {
             assert!(covers_piece(&view, at, at + PIECE - 1, &info));
         }
