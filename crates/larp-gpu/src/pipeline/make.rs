@@ -1651,7 +1651,7 @@ static HOLD: AtomicBool = AtomicBool::new(false);
 /// later (the second batch of a first run, with no list; tens in play)
 /// are made beside the title.
 pub fn holding_input() -> bool {
-    HOLD.load(Ordering::Relaxed)
+    HOLD.load(Ordering::Acquire)
 }
 
 const HOLD_EMPTY: Duration = Duration::from_secs(3);
@@ -1685,7 +1685,7 @@ pub fn wait_until_all_made() {
         std::thread::sleep(Duration::from_millis(50));
     }
     AT_PHASES.store(false, Ordering::Relaxed);
-    PHASES_DONE.store(true, Ordering::Relaxed);
+    publish_phase_flag(&QUEUE, &AVAILABLE, &PHASES_DONE, true);
     tracing::info!(
         queued_at_its_start = waiting,
         ms = began.elapsed().as_millis() as u64,
@@ -1758,7 +1758,7 @@ fn progress() {
                 let since = *empty_since.get_or_insert_with(Instant::now);
                 if hold && LISTED_QUEUED.load(Ordering::Relaxed) && since.elapsed() >= HOLD_EMPTY {
                     note_hold_ended();
-                    HOLD.store(false, Ordering::Relaxed);
+                    publish_phase_flag(&QUEUE, &AVAILABLE, &HOLD, false);
                     let (shader_cache_hits, shader_cache_misses) = crate::shader_cache::counts();
                     // The `_s` times are thread-seconds summed over every
                     // thread since the start, as in the "host pipelines: all
@@ -1813,7 +1813,7 @@ fn progress() {
     if let Err(e) = spawned {
         tracing::warn!(error = %e, "pipelines: no thread for their progress, the title is not held at its menu");
         note_hold_ended();
-        HOLD.store(false, Ordering::Relaxed);
+        publish_phase_flag(&QUEUE, &AVAILABLE, &HOLD, false);
     }
 }
 
@@ -2030,13 +2030,63 @@ fn start(p: &Arc<Pending>, priority: u8) {
     }
 }
 
-fn next(worker: usize) -> Arc<Pending> {
-    let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+/// Waits on `available` under `queue` until either `should_retire()` is true
+/// (returning `None` without claiming work) or `pop(&mut q)` yields an item
+/// (ported from larpcity/larp #3740).
+fn wait_or_retire<Q, T>(
+    queue: &Mutex<Q>,
+    available: &Condvar,
+    mut should_retire: impl FnMut() -> bool,
+    mut pop: impl FnMut(&mut Q) -> Option<T>,
+) -> Option<T> {
+    let mut q = queue.lock().unwrap_or_else(|e| e.into_inner());
     loop {
-        if let Some(p) = queue.pop(worker) {
-            return p;
+        if should_retire() {
+            return None;
         }
-        queue = AVAILABLE.wait(queue).unwrap_or_else(|e| e.into_inner());
+        if let Some(item) = pop(&mut q) {
+            return Some(item);
+        }
+        q = available.wait(q).unwrap_or_else(|e| e.into_inner());
+    }
+}
+
+/// Publishes `flag = value` while holding `queue` and wakes every sleeping worker.
+fn publish_phase_flag<Q>(queue: &Mutex<Q>, available: &Condvar, flag: &AtomicBool, value: bool) {
+    let _q = queue.lock().unwrap_or_else(|e| e.into_inner());
+    flag.store(value, Ordering::Release);
+    available.notify_all();
+}
+
+fn next(worker: usize, steady: usize, in_play: usize) -> Option<Arc<Pending>> {
+    wait_or_retire(
+        &QUEUE,
+        &AVAILABLE,
+        || {
+            leaves_for_phase(
+                worker,
+                steady,
+                in_play,
+                holding_input(),
+                PHASES_DONE.load(Ordering::Acquire),
+            )
+        },
+        |queue| queue.pop(worker),
+    )
+}
+
+/// Caps in-play pipeline compiler workers at 2 once world loading finishes
+/// (`LARP_WORKERS_IN_PLAY_CAP`, default on; `0`/`off` keeps steady workers).
+fn in_play_workers_for(steady: usize) -> usize {
+    static ON: OnceLock<bool> = OnceLock::new();
+    if crate::perf_flags::env_bool(
+        &ON,
+        "LARP_WORKERS_IN_PLAY_CAP",
+        "cap pipeline workers at 2 in play",
+    ) {
+        steady.min(2)
+    } else {
+        steady
     }
 }
 
@@ -2058,7 +2108,7 @@ fn next(worker: usize) -> Arc<Pending> {
 /// count, of which those past the first leave when the hold ends.
 /// `LARP_PRELOAD_THREADS` (or `LARP_PRELOAD_CPU`) sets one count for both:
 /// `low`, `medium`, `high`, `max` or a number.
-fn worker_count() -> (usize, usize) {
+fn worker_count() -> (usize, usize, usize) {
     let logical = std::thread::available_parallelism().map_or(4, |n| n.get());
     let ram_gib = total_ram_gib();
     let default = default_workers_for(logical, ram_gib);
@@ -2083,13 +2133,16 @@ fn worker_count() -> (usize, usize) {
     };
     // larp-amd 76d0bb8: on AMD the default is at most 8, the driver's compiler (amdxc64) crashes
     // under parallel load (gamingwithhomie/larp #208); LARP_PRELOAD_THREADS still wins.
-    let (workers, while_held) = if asked.is_none() && crate::host::host_if_initialized().is_some_and(|h| h.is_amd()) {
+    let (workers, while_held) = if asked.is_none()
+        && crate::host::host_if_initialized().is_some_and(|h| h.is_amd())
+    {
         (workers.min(8), while_held.min(8))
     } else {
         (workers, while_held)
     };
-    tracing::info!(workers, while_held, logical, ram_gib = ?ram_gib, "host pipeline workers: started");
-    (workers, while_held)
+    let in_play = in_play_workers_for(workers);
+    tracing::info!(workers, while_held, in_play, logical, ram_gib = ?ram_gib, "host pipeline workers: started");
+    (workers, while_held, in_play)
 }
 
 /// Installed physical RAM in GiB (rounded down), or `None` if unavailable.
@@ -2146,8 +2199,27 @@ fn hold_workers_for(logical: usize, ram_gib: Option<u64>) -> usize {
 
 /// Whether worker `index` leaves: one of those only the hold has
 /// ([`hold_workers_for`]), once the hold is over.
+#[cfg_attr(not(test), allow(dead_code))]
 fn leaves(index: usize, steady: usize, holding: bool) -> bool {
     index >= steady && !holding
+}
+
+/// Whether worker `index` leaves given the current phase:
+/// - While `holding`: all `while_held` workers stay.
+/// - While `!holding && !phases_done`: workers `>= steady` leave.
+/// - Once `!holding && phases_done` (in play): workers `>= in_play` leave.
+fn leaves_for_phase(
+    index: usize,
+    steady: usize,
+    in_play: usize,
+    holding: bool,
+    phases_done: bool,
+) -> bool {
+    if holding {
+        return false;
+    }
+    let cap = if phases_done { in_play } else { steady };
+    index >= cap
 }
 
 /// The pipeline workers' stack size, if not the default (2 MiB).
@@ -2174,7 +2246,7 @@ fn workers() -> bool {
     static RUNNING: OnceLock<bool> = OnceLock::new();
     *RUNNING.get_or_init(|| {
         let mut running = false;
-        let (steady, while_held) = worker_count();
+        let (steady, while_held, in_play) = worker_count();
         for i in 0..while_held {
             let mut builder = std::thread::Builder::new().name(format!("larp-pipelines-{i}"));
             if let Some(stack) = worker_stack() {
@@ -2191,12 +2263,11 @@ fn workers() -> bool {
                 };
                 let mut raised: Option<bool> = None;
                 loop {
-                    if leaves(i, steady, holding_input()) {
+                    let asked = Instant::now();
+                    let Some(p) = next(i, steady, in_play) else {
                         WORKERS.fetch_sub(1, Ordering::Relaxed);
                         return;
-                    }
-                    let asked = Instant::now();
-                    let p = next(i);
+                    };
                     // A draw asked for it before this worker took it: a
                     // title thread may be waiting for it since it was
                     // queued, and found no maker to raise then
