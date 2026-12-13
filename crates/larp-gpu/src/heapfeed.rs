@@ -228,6 +228,9 @@ struct Feed {
     /// The ranges the card alone writes, `[from, to)`, sorted and apart
     /// ([`cards_own`]).
     cards_own: Vec<(usize, usize)>,
+    /// Alternates on every drain so [`unlocked`] copies can finish outside
+    /// the feed lock while `take_for_send`/`send` wait only on their own epoch.
+    epoch: usize,
     /// The heap's named parts ([`regions`]), for the check's report.
     #[cfg(feature = "diagnostics")]
     regions: Vec<Region>,
@@ -246,6 +249,7 @@ static FEED: Mutex<Feed> = Mutex::new(Feed {
     queued: Vec::new(),
     staging: Staging::new("upload memory of the fed graphics heap", uploads_made),
     cards_own: Vec::new(),
+    epoch: 0,
     #[cfg(feature = "diagnostics")]
     regions: Vec::new(),
     #[cfg(feature = "diagnostics")]
@@ -295,6 +299,59 @@ static RANGE: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
 /// Whether copies are queued (asked at every submission).
 static QUEUED: AtomicBool = AtomicBool::new(false);
+
+/// `LARP_HEAPFEED_UNLOCKED` (on by default; `=0` turns it off): an announcement
+/// queues its copies under the feed's lock and takes their bytes after letting
+/// it go, in the order queued; a send waits for them ([`wait_taking`]).
+fn unlocked() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = !std::env::var("LARP_HEAPFEED_UNLOCKED").is_ok_and(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "0" | "false" | "off" | "no"
+            )
+        });
+        if on {
+            tracing::info!(
+                "LARP_HEAPFEED_UNLOCKED: the fed heap's bytes taken after the feed's lock is let go"
+            );
+        }
+        on
+    })
+}
+
+/// `LARP_TRIM` (on by default; `=0` turns it off; from dsvk/bandaid,
+/// GPL-3.0-or-later): skips the two `Instant::now()` clock reads per
+/// announcement inside the feed's lock.
+fn trim() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        !std::env::var("LARP_TRIM").is_ok_and(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "0" | "false" | "off" | "no"
+            )
+        })
+    })
+}
+
+/// Copies queued with [`unlocked`] whose bytes are not taken yet, by `epoch & 1`.
+static TAKING: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+/// Waits until the copies of `epoch` hold their bytes: a short spin, then yields.
+fn wait_taking(epoch: usize) {
+    let taking = &TAKING[epoch & 1];
+    let mut spins = 0u32;
+    while taking.load(Ordering::Acquire) != 0 {
+        if spins < 64 {
+            std::hint::spin_loop();
+            spins += 1;
+        } else {
+            std::thread::yield_now();
+        }
+    }
+}
 
 /// Since the last frame line: per [`Event`], copies queued and their bytes;
 /// then ranges refused (in the card's own memory) and their bytes; ranges
@@ -423,6 +480,7 @@ impl Feed {
         from: usize,
         to: usize,
         made: &mut Option<Made>,
+        later: Option<&mut Vec<(usize, *mut u8, usize)>>,
     ) -> Result<(), Want> {
         let len = (to - from) as u64;
         let Piece {
@@ -443,7 +501,11 @@ impl Feed {
             self.push_queued(buffer, offset, arena, (from - start) as u64, len);
             return Ok(());
         }
-        take(from, data, to - from);
+        if let Some(later) = later {
+            later.push((from, data, to - from));
+        } else {
+            take(from, data, to - from);
+        }
         self.push_queued(buffer, offset, arena, (from - start) as u64, len);
         Ok(())
     }
@@ -481,7 +543,7 @@ pub(crate) fn fill(shadow: &Arc<Shadow>) -> bool {
         if check_on() {
             feed.model = Some(vec![0; end - start]);
         }
-        if let Err(want) = feed.queue(start, start, end, &mut made) {
+        if let Err(want) = feed.queue(start, start, end, &mut made, None) {
             #[cfg(feature = "diagnostics")]
             {
                 feed.model = None;
@@ -705,9 +767,11 @@ pub fn written(address: usize, len: usize, event: Event) {
     let mut made: Option<Made> = None;
     // Whether this announcement is counted among those refused in part.
     let mut refused = false;
+    let mut later: Vec<(usize, *mut u8, usize)> = Vec::new();
     loop {
         let mut feed = feed();
-        let held = std::time::Instant::now();
+        // (`LARP_TRIM`: skip the two clock reads inside the feed lock.)
+        let held = (!trim()).then(std::time::Instant::now);
         let Some(heap) = &feed.heap else {
             drop(feed);
             drop(made);
@@ -722,7 +786,8 @@ pub fn written(address: usize, len: usize, event: Event) {
             let pieces = outside(from, to, &feed.cards_own);
             let mut kept = 0;
             for (a, b) in pieces {
-                match feed.queue(start, a, b, &mut made) {
+                let later_arg = if unlocked() { Some(&mut later) } else { None };
+                match feed.queue(start, a, b, &mut made, later_arg) {
                     Ok(()) => {
                         kept += b - a;
                         count(2 * event as usize, 1);
@@ -754,8 +819,22 @@ pub fn written(address: usize, len: usize, event: Event) {
                 count(REFUSED + 1, (passed - kept) as u64);
             }
         }
+        let epoch = feed.epoch;
+        if !later.is_empty() {
+            TAKING[epoch & 1].fetch_add(later.len() as u64, Ordering::Release);
+        }
         drop(feed);
-        count(HELD_US, held.elapsed().as_micros() as u64);
+        if let Some(held) = held {
+            count(HELD_US, held.elapsed().as_micros() as u64);
+        }
+        if !later.is_empty() {
+            // The upload memory is ours until the send of this epoch, which waits for this.
+            for &(from, data, len) in &later {
+                take(from, data, len);
+            }
+            TAKING[epoch & 1].fetch_sub(later.len() as u64, Ordering::Release);
+            later.clear();
+        }
         // Made for a range that came out otherwise: dropped unlocked.
         drop(made.take());
         let Some((want, a)) = wanted else { return };
@@ -1955,12 +2034,14 @@ fn take_queued_pieces<T>(
 /// Drains queued fed-heap copies for submission `number` so `Host::submit`
 /// can batch them with disjoint `small_send` copies in one `copy_send` call.
 pub(crate) fn take_for_send(number: u64) -> Option<(Vec<Queued>, ID3D12Resource)> {
-    let (queued, buffer) = {
+    let (queued, buffer, epoch) = {
         let mut feed = feed();
         QUEUED.store(false, Ordering::Release);
         if feed.queued.is_empty() {
             return None;
         }
+        let epoch = feed.epoch;
+        feed.epoch = epoch.wrapping_add(1);
         let queued = std::mem::take(&mut feed.queued);
         take_queued_pieces(
             &queued,
@@ -1968,8 +2049,9 @@ pub(crate) fn take_for_send(number: u64) -> Option<(Vec<Queued>, ID3D12Resource)
             |arena| feed.staging.taken(arena, number),
         );
         let heap = feed.heap.as_ref()?;
-        (queued, heap.shadow.buffer.clone())
+        (queued, heap.shadow.buffer.clone(), epoch)
     };
+    wait_taking(epoch);
     if crate::cardzones::times() {
         lie(&queued);
     }
@@ -1981,12 +2063,14 @@ pub(crate) fn take_for_send(number: u64) -> Option<(Vec<Queued>, ID3D12Resource)
 /// pieces taken by `number`. The submission's queue goes behind them where
 /// its lists are sent (`Host::behind_copies`).
 pub(crate) fn send(host: &crate::host::Host, number: u64) {
-    let (queued, buffer) = {
+    let (queued, buffer, epoch) = {
         let mut feed = feed();
         QUEUED.store(false, Ordering::Release);
         if feed.queued.is_empty() {
             return;
         }
+        let epoch = feed.epoch;
+        feed.epoch = epoch.wrapping_add(1);
         let queued = std::mem::take(&mut feed.queued);
         take_queued_pieces(
             &queued,
@@ -1994,8 +2078,9 @@ pub(crate) fn send(host: &crate::host::Host, number: u64) {
             |arena| feed.staging.taken(arena, number),
         );
         let Some(heap) = &feed.heap else { return };
-        (queued, heap.shadow.buffer.clone())
+        (queued, heap.shadow.buffer.clone(), epoch)
     };
+    wait_taking(epoch);
     if crate::cardzones::times() {
         lie(&queued);
     }

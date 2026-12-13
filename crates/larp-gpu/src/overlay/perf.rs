@@ -110,6 +110,12 @@ fn poll_key() {
 /// The time between two readings of F9 by [`poll_key`].
 const POLL_EVERY_MS: u64 = 50;
 
+/// Whether the panel has been shown this run (toggled on at least once, or
+/// shown from the start): the card's clock runs from then on for its GPU row.
+pub(crate) fn ever_shown() -> bool {
+    toggles() > 0
+}
+
 /// The next size: small, medium, off, and small again.
 pub fn toggle() {
     toggles();
