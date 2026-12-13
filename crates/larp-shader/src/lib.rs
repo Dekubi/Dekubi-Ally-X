@@ -130,6 +130,7 @@ pub fn aux_sources() -> &'static [&'static str] {
 pub const SWITCHES: &[&str] = &[
     "LARP_BVH_FENCES",
     "LARP_COHERENT_VIEWS",
+    "LARP_F16_NATIVE",
     "LARP_FMA_SPLIT",
     "LARP_HOST_FLOAT",
     "LARP_JOIN_EDGES",

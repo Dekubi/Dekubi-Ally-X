@@ -2230,6 +2230,21 @@ pub fn set_host_amd(on: bool) {
     HOST_AMD.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// `LARP_F16_NATIVE` (ported from VODKA 0.7.0 / DILIH 1.4, GPL-3.0-or-later):
+/// uses the bit-exact 19-24 op f32->f16 narrowing sequence (`f16_short`) instead
+/// of the 43-op bit-emulation path (`f16_emulated`). Default ON; `0`/`off` disables.
+fn f16_native_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        !std::env::var("LARP_F16_NATIVE").is_ok_and(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "0" | "off" | "false" | "no"
+            )
+        })
+    })
+}
+
 /// `LARP_BVH_FENCES` (upstream `larp-main` / VIctory-Belobug-AMD `72e748ea`):
 /// emits a UAV device memory fence (`dx.op.barrier(2)`) before `buffer_atomic*`
 /// and `global_atomic*` in spilled BVH builder shaders so leaf/node writes are
@@ -5236,6 +5251,67 @@ impl<'a> Lower<'a> {
     /// to a zero either way); an overflow is infinity to nearest, the largest half toward
     /// zero; a NaN keeps the top of its payload, quieted (as RDNA2 converts).
     fn f16_bits(&mut self, f: V, rtz: bool) -> V {
+        if f16_native_enabled() {
+            self.f16_short(f, rtz)
+        } else {
+            self.f16_emulated(f, rtz)
+        }
+    }
+
+    /// Bit-exact shorter f32->f16 narrowing (19-24 ops vs 43 ops, `LARP_F16_NATIVE`),
+    /// ported from VODKA 0.7.0 / DILIH 1.4 (GPL-3.0-or-later).
+    fn f16_short(&mut self, f: V, rtz: bool) -> V {
+        let c = self.cur;
+        let x = self.as_int(f);
+        let k = |l: &mut Self, v: u32| l.s.m.i32(v);
+        let (k13, k16) = (k(self, 13), k(self, 16));
+        let t = self.s.m.bin(c, Bin::LShr, x, k16);
+        let m = k(self, 0x8000);
+        let sign = self.s.m.bin(c, Bin::And, t, m);
+        let m = k(self, 0x7FFF_FFFF);
+        let a = self.s.m.bin(c, Bin::And, x, m);
+        let bias = k(self, 0x3800_0000);
+        let rebased = self.s.m.bin(c, Bin::Sub, a, bias);
+        let normal = if rtz {
+            self.s.m.bin(c, Bin::LShr, rebased, k13)
+        } else {
+            let one = k(self, 1);
+            let lsb = self.s.m.bin(c, Bin::LShr, rebased, k13);
+            let lsb = self.s.m.bin(c, Bin::And, lsb, one);
+            let half = k(self, 0xFFF);
+            let up = self.s.m.bin(c, Bin::Add, rebased, half);
+            let up = self.s.m.bin(c, Bin::Add, up, lsb);
+            self.s.m.bin(c, Bin::LShr, up, k13)
+        };
+        let inf = k(self, 0x7C00);
+        let over = self.s.m.cmp(c, pred::IUGE, normal, inf);
+        let infinity = k(self, 0x7F80_0000);
+        let normal = if rtz {
+            let big = k(self, 0x7BFF);
+            let normal = self.s.m.select(c, over, big, normal);
+            let is_inf = self.s.m.cmp(c, pred::EQ, a, infinity);
+            self.s.m.select(c, is_inf, inf, normal)
+        } else {
+            self.s.m.select(c, over, inf, normal)
+        };
+        let scale = k(self, 0x0C00_0000);
+        let scaled = self.s.m.bin(c, Bin::Add, a, scale);
+        let scaled = self.as_float(scaled);
+        let scaled = self.unary(if rtz { 29 } else { 26 }, scaled);
+        let den = self.s.m.cast(c, Cast::FpToUi, scaled, self.s.t.i32);
+        let min_normal = k(self, 0x3880_0000);
+        let small = self.s.m.cmp(c, pred::IULT, a, min_normal);
+        let r = self.s.m.select(c, small, den, normal);
+        let is_nan = self.s.m.cmp(c, pred::IUGT, a, infinity);
+        let payload = self.s.m.bin(c, Bin::LShr, a, k13);
+        let (low10, quiet) = (k(self, 0x3FF), k(self, 0x7E00));
+        let payload = self.s.m.bin(c, Bin::And, payload, low10);
+        let nan = self.s.m.bin(c, Bin::Or, payload, quiet);
+        let r = self.s.m.select(c, is_nan, nan, r);
+        self.s.m.bin(c, Bin::Or, r, sign)
+    }
+
+    fn f16_emulated(&mut self, f: V, rtz: bool) -> V {
         let c = self.cur;
         let x = self.as_int(f);
         let k = |l: &mut Self, v: u32| l.s.m.i32(v);
