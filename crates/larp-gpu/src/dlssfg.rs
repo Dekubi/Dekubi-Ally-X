@@ -912,6 +912,8 @@ struct Inputs {
     vectors_jittered: bool,
     vectors_at_output: bool,
     camera: Option<Camera>,
+    /// Cumulative raw mouse totals at the moment this frame's camera was captured.
+    mouse: (i64, i64),
 }
 
 static COPIES: Mutex<Option<Arc<InputCopies>>> = Mutex::new(None);
@@ -1074,6 +1076,7 @@ pub(crate) struct LatewarpInputs {
     pub(crate) depth_inverted: bool,
     pub(crate) reset: bool,
     pub(crate) camera: Option<([[f32; 4]; 4], [[f32; 4]; 4])>,
+    pub(crate) mouse: (i64, i64),
 }
 
 /// The inputs of the last frame submitted, taken for Frame Warp. Depth rests in [`INPUT_REST`].
@@ -1090,6 +1093,7 @@ pub(crate) fn take_for_latewarp() -> Option<LatewarpInputs> {
         depth_inverted: i.depth_inverted,
         reset: i.reset,
         camera,
+        mouse: i.mouse,
     })
 }
 
@@ -1150,6 +1154,7 @@ pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
     }
     list.hold(Box::new(copies.clone()));
     COPIED.fetch_add(1, Relaxed);
+    let mouse = crate::latewarp::mouse_totals();
     let inputs = Inputs {
         copies,
         render: d.render,
@@ -1167,11 +1172,12 @@ pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
         vectors_jittered: d.vectors_jittered,
         vectors_at_output: d.vectors_at_output,
         camera: CAMERA_SOURCE.get().and_then(|read| read()),
+        mouse,
     };
     if latewarp
         && let Some(view) = inputs.camera.as_ref().and_then(|c| View::of(c, &inputs))
     {
-        crate::latewarp::on_camera_captured(single(&view.from_world), inputs.reset);
+        crate::latewarp::on_camera_captured(single(&view.from_world), mouse, inputs.reset);
     }
     let key = title_list as usize;
     let mut pending = held(&PENDING);
@@ -1773,14 +1779,12 @@ impl Presenting {
                 // NVIDIA Reflex 2 Frame Warp (`crate::latewarp`) warps both generated and real
                 // frames before separate interface planes (`pictures.over`), RenoDX, and the F10 overlay.
                 if crate::latewarp::active() {
+                    let fg_slot = match shown {
+                        Shown::Generated(i) => Some((i, pictures.generated.len() + 1)),
+                        Shown::Kept => None,
+                    };
                     to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
-                    if crate::latewarp::record_for_fg(
-                        list,
-                        &back,
-                        format,
-                        size,
-                        matches!(shown, Shown::Generated(_)),
-                    ) {
+                    if crate::latewarp::record_for_fg(list, &back, format, size, fg_slot) {
                         state = D3D12_RESOURCE_STATE_COPY_DEST;
                     }
                 }
@@ -2585,6 +2589,7 @@ pub(crate) fn present(
             depth_inverted: inputs.depth_inverted,
             reset: inputs.reset,
             camera,
+            mouse: inputs.mouse,
         });
     }
     let Some(view) = inputs
