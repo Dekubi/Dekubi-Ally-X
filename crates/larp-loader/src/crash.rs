@@ -561,8 +561,20 @@ unsafe fn report(what: &str, info: *const EXCEPTION_POINTERS, to_file: bool) {
         }
     }
     if IN_REPORT.with(|flag| flag.replace(true)) {
-        use windows_sys::Win32::Storage::FileSystem::WriteFile;
-        use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE};
+        use std::ffi::c_void;
+        use windows_sys::Win32::Foundation::HANDLE;
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetStdHandle(n_std_handle: u32) -> HANDLE;
+            fn WriteFile(
+                h_file: HANDLE,
+                lp_buffer: *const c_void,
+                n_number_of_bytes_to_write: u32,
+                lp_number_of_bytes_written: *mut u32,
+                lp_overlapped: *mut c_void,
+            ) -> i32;
+        }
+        const STD_ERROR_HANDLE: u32 = (-12i32) as u32;
         const MSG: &[u8] = b"larp: recursive exception inside crash::report (skipping allocation)\n";
         let mut written = 0u32;
         // SAFETY: static byte buffer, stderr handle queried from OS.
@@ -571,7 +583,7 @@ unsafe fn report(what: &str, info: *const EXCEPTION_POINTERS, to_file: bool) {
             if !stderr.is_null() {
                 WriteFile(
                     stderr,
-                    MSG.as_ptr(),
+                    MSG.as_ptr().cast(),
                     MSG.len() as u32,
                     &mut written,
                     std::ptr::null_mut(),
