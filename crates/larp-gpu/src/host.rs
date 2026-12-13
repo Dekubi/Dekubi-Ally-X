@@ -1331,6 +1331,33 @@ fn should_sweep_before_submit(behind: bool, now: u64, last_swept: u64) -> bool {
     !behind || now > last_swept + SWEEP_SETTLE_MS
 }
 
+/// `LARP_SWEEP_SETTLE=1`: restores the legacy 5 s cadence before `sweep()`
+/// when flights stay in the air (default off = 1 s sweep; ported from larpcity/larp main).
+fn sweep_settle() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("LARP_SWEEP_SETTLE")
+            .ok()
+            .is_some_and(|v| {
+                let s = v.trim();
+                s == "1"
+                    || s.eq_ignore_ascii_case("on")
+                    || s.eq_ignore_ascii_case("true")
+                    || s.eq_ignore_ascii_case("yes")
+            })
+    })
+}
+
+/// Whether [`Host::sweep`] runs now: with no flights in the air, at once;
+/// behind flights, once a second, or with `LARP_SWEEP_SETTLE=1` after `SWEEP_SETTLE_MS`.
+fn sweep_due(behind: bool, settle: bool, now: u64, last_swept: u64) -> bool {
+    if !behind || settle {
+        should_sweep_before_submit(behind, now, last_swept)
+    } else {
+        now > last_swept + 1000
+    }
+}
+
 /// Once a second, before a submission starts: lets go of what nothing
 /// names any more (copies of windows of title memory).
 fn sweep() {
@@ -12096,7 +12123,8 @@ impl Host {
         static SWEPT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         static SWEEPING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         let now = now_ms();
-        if should_sweep_before_submit(behind, now, SWEPT.load(Ordering::Relaxed))
+        let last = SWEPT.load(Ordering::Relaxed);
+        if sweep_due(behind, sweep_settle(), now, last)
             && let Some(_guard) = try_enter_sweep(&SWEEPING)
         {
             sweep();
