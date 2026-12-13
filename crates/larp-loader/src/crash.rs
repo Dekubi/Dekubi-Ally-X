@@ -547,6 +547,41 @@ fn access_violation_detail(
 /// # Safety
 /// See [`report_unhandled`].
 unsafe fn report(what: &str, info: *const EXCEPTION_POINTERS, to_file: bool) {
+    // Re-entry guard (W1a): if a crash happens inside `report` itself (for
+    // example inside the global allocator on a corrupted thread heap), do not
+    // allocate again or recurse into a stack overflow; write a fixed notice
+    // straight to stderr with `WriteFile` and return.
+    thread_local! {
+        static IN_REPORT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    struct Guard;
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            IN_REPORT.with(|flag| flag.set(false));
+        }
+    }
+    if IN_REPORT.with(|flag| flag.replace(true)) {
+        use windows_sys::Win32::Storage::FileSystem::WriteFile;
+        use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE};
+        const MSG: &[u8] = b"larp: recursive exception inside crash::report (skipping allocation)\n";
+        let mut written = 0u32;
+        // SAFETY: static byte buffer, stderr handle queried from OS.
+        unsafe {
+            let stderr = GetStdHandle(STD_ERROR_HANDLE);
+            if !stderr.is_null() {
+                WriteFile(
+                    stderr,
+                    MSG.as_ptr(),
+                    MSG.len() as u32,
+                    &mut written,
+                    std::ptr::null_mut(),
+                );
+            }
+        }
+        return;
+    }
+    let _guard = Guard;
+
     if info.is_null() {
         let text = format!("larp: {what}: null exception pointers\n");
         eprint!("{text}");
