@@ -2060,7 +2060,40 @@ fn publish_phase_flag<Q>(queue: &Mutex<Q>, available: &Condvar, flag: &AtomicBoo
     available.notify_all();
 }
 
+/// Throttles extra compile workers (`worker >= 1`) when system commit charge is
+/// >= 85% or under 4 GiB headroom (`LARP_COMPILE_COMMIT_CAP`, default on; `0`/`off`
+/// disables; inspired by VODKA #129). Worker 0 always proceeds so warmup cannot stall.
+fn commit_pressure_throttle(worker: usize) {
+    if worker == 0 {
+        return;
+    }
+    static ON: OnceLock<bool> = OnceLock::new();
+    if !crate::perf_flags::env_bool(
+        &ON,
+        "LARP_COMPILE_COMMIT_CAP",
+        "throttle extra pipeline compile workers under high commit charge",
+    ) {
+        return;
+    }
+    const MIN_HEADROOM: u64 = 4 * 1024 * 1024 * 1024;
+    for _ in 0..8 {
+        let Some((used, limit)) = crate::host::system_commit() else {
+            return;
+        };
+        if limit == 0 {
+            return;
+        }
+        let headroom = limit.saturating_sub(used);
+        let pct = used.saturating_mul(100) / limit;
+        if pct < 85 && headroom >= MIN_HEADROOM {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
 fn next(worker: usize, steady: usize, in_play: usize) -> Option<Arc<Pending>> {
+    commit_pressure_throttle(worker);
     wait_or_retire(
         &QUEUE,
         &AVAILABLE,

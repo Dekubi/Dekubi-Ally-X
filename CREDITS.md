@@ -27,7 +27,9 @@ The AI tools' makers do not sponsor or endorse this project.
 | Project | Author | License | What it gives Dekubi X |
 |---|---|---|---|
 | [Darner](https://git.gtahub.st/TrustNo1/Darner) | TrustNo1, tyr0nsur and contributors | GPL-3.0-or-later | NVIDIA profile tool, HDR10 output, Streamline frame generation, mouse camera and map mouse, button prompts, water and AMD fixes |
-| [DropItLikeItsHot](https://github.com/RicerBoy/DropItLikeItsHot) | RicerBoy and contributors | GPL-3.0-or-later | DLSS Ray Reconstruction, HDR tone mapping before the HUD, key layout, launcher look |
+| [DropItLikeItsHot](https://github.com/RicerBoy/DropItLikeItsHot) | RicerBoy and contributors | GPL-3.0-or-later | DLSS Ray Reconstruction, HDR tone mapping before the HUD, key layout, launcher look, `LARP_D3D_BG_IDLE`, `LARP_SUBRENDER_LPT` (after LarpCeption & GimzzyLarp), `LARP_WATER_CLEAR` (after DelusionFix), `LARP_FMA_SPLIT` |
+| VODKA | skuza and contributors | GPL-3.0-or-later | NVIDIA DXCache working-set trim (`LARP_DRIVER_CACHE_TRIM`), 8 GB DLSS-G `eWarnOutOfVRAM` stability fix, compile-worker commit-charge throttle (`LARP_COMPILE_COMMIT_CAP`), `LARP_SHED_DXIL` |
+| MiniXS | Androtim and contributors | GPL-3.0-or-later | In-place `insertq` thunk patching (`LARP_PATCH_INSERTQ`), `LARP_TIGHT_ALIGNMENT`, `LARP_DYNAMIC_VRAM` |
 | [hdr-larp](https://github.com/sov87/hdr-larp) | sov87 | GPL-3.0-or-later | HDR tone mapping shaders (`shaders/replace-hdr/`) |
 | [RenoDX](https://github.com/clshortfuse/renodx) | clshortfuse | MIT | RenoDRT tone mapping and grading math |
 | [ReVIctory](https://github.com/ReTerryDavis/ReVIctory) | ReTerryDavis, staticman256 and contributors | GPL-3.0-or-later | Settings hook, descriptor work |
