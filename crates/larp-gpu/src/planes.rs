@@ -296,6 +296,33 @@ pub(crate) fn window_filter_active() -> bool {
     window_filter() != 0
 }
 
+pub fn window_filter_status() -> String {
+    const NAMES: [&str; 16] = [
+        "Bilinear",
+        "Nearest",
+        "Bicubic",
+        "Gaussian",
+        "ScaleFX",
+        "FSR 1",
+        "Lanczos",
+        "Spline1",
+        "Area",
+        "MMPX",
+        "RCAS",
+        "CAS",
+        "Hermite",
+        "xBRZ",
+        "Jinc",
+        "Dekubi spatial",
+    ];
+    let mode = window_filter() as usize;
+    if mode == 0 {
+        String::new()
+    } else {
+        format!("Active: {} (live).", NAMES.get(mode).copied().unwrap_or("Custom"))
+    }
+}
+
 /// Live exposure offset in EV (`LARP_EXPOSURE`, -2.0 to +2.0, 0.0 = off), stored as f32 bits.
 static EXPOSURE_EV: AtomicU32 = AtomicU32::new(0);
 

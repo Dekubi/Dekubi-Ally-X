@@ -22,12 +22,13 @@ pub const K_BORDERLESS: &str = "DEKUBI_LAUNCHER_BORDERLESS";
 pub const K_MOD_DLL: &str = "DEKUBI_MOD_DLL";
 pub const K_GAME: &str = "DEKUBI_LAUNCHER_GAME";
 pub const K_HDR: &str = "DEKUBI_MENU_HDR";
+pub const K_WINDOW_FILTER: &str = "DEKUBI_WINDOW_FILTER";
 pub const K_DYNFPS: &str = "DEKUBI_LAUNCHER_DYNFPS";
 
 /// (saved value, shown text) of each combo box.
 pub const CONSOLES: [(&str, &str); 2] = [("series-x", "Series X"), ("series-s", "Series S")];
 pub const RESOLUTIONS: [(&str, &str); 3] = [("1440", "1440p"), ("1080", "1080p"), ("4k", "4K")];
-pub const UPSCALING: [(&str, &str); 8] = [
+pub const UPSCALING: [(&str, &str); 14] = [
     ("off", "Off"),
     ("dlaa", "DLAA (native)"),
     ("quality", "Quality"),
@@ -36,6 +37,12 @@ pub const UPSCALING: [(&str, &str); 8] = [
     ("ultraperformance", "Ultra performance"),
     ("rr-quality", "Ray Reconstruction · Quality"),
     ("rr-performance", "Ray Reconstruction · Performance"),
+    ("xess-quality", "XeSS · Quality"),
+    ("xess-balanced", "XeSS · Balanced"),
+    ("xess-performance", "XeSS · Performance"),
+    ("dekubi-quality", "Dekubi temporal · Quality"),
+    ("dekubi-balanced", "Dekubi temporal · Balanced"),
+    ("dekubi-performance", "Dekubi temporal · Performance"),
 ];
 pub const FRAMEGEN: [(&str, &str); 6] = [
     ("0", "Off"),
@@ -64,24 +71,46 @@ pub const HDR: [(&str, &str); 5] = [
     ("hdr-renodrt", "HDR10 + RenoDRT (before HUD)"),
 ];
 
-pub const TABLES: [&[(&str, &str)]; 6] = [
+/// Window scaling / sharpening filter (`DEKUBI_WINDOW_FILTER`, 16 modes).
+pub const WINDOW_FILTER: [(&str, &str); 16] = [
+    ("bilinear", "Bilinear (default)"),
+    ("nearest", "Nearest"),
+    ("bicubic", "Bicubic"),
+    ("gaussian", "Gaussian"),
+    ("scalefx", "ScaleFX"),
+    ("fsr1", "FSR 1"),
+    ("lanczos", "Lanczos"),
+    ("spline1", "Spline1"),
+    ("area", "Area"),
+    ("mmpx", "MMPX"),
+    ("rcas", "RCAS"),
+    ("cas", "CAS"),
+    ("hermite", "Hermite"),
+    ("xbrz", "xBRZ"),
+    ("jinc", "Jinc"),
+    ("dekubi-spatial", "Dekubi spatial"),
+];
+
+pub const TABLES: [&[(&str, &str)]; 7] = [
     &CONSOLES,
     &RESOLUTIONS,
     &UPSCALING,
     &FRAMEGEN,
     &FG_TYPES,
     &HDR,
+    &WINDOW_FILTER,
 ];
-pub const LABELS: [&str; 6] = [
+pub const LABELS: [&str; 7] = [
     "Console",
     "Resolution",
     "Upscaling",
     "Frame generation",
     "Frame gen type",
     "HDR / RenoDX",
+    "Window filter",
 ];
 /// Where each combo starts when nothing is saved (an index into its table).
-pub const DEFAULTS: [usize; 6] = [0, 0, 2, 0, 0, 0];
+pub const DEFAULTS: [usize; 7] = [0, 0, 2, 0, 0, 0, 0];
 
 /// The console combo's default (an index into `CONSOLES`) by the card's dedicated memory and
 /// system RAM in MB: Series S on <= 8 GB cards or <= 16.5 GB RAM, where Series X overruns memory;
@@ -144,7 +173,7 @@ fn vram_mb() -> Option<u64> {
 /// What the window shows: an index into each of `TABLES`, and the five check boxes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Choice {
-    pub combos: [usize; 6],
+    pub combos: [usize; 7],
     pub precompile: bool,
     pub mods: bool,
     pub skip_intro: bool,
@@ -199,7 +228,15 @@ pub fn merge(text: &str, updates: &[(&str, String)]) -> String {
 /// The window's choices from the saved file (the defaults where a key is missing or has a
 /// value the window does not offer).
 pub fn load(text: &str) -> Choice {
-    let keys = [K_CONSOLE, K_RES, K_UPSCALE, K_FRAMEGEN, K_FG_TYPE, K_HDR];
+    let keys = [
+        K_CONSOLE,
+        K_RES,
+        K_UPSCALE,
+        K_FRAMEGEN,
+        K_FG_TYPE,
+        K_HDR,
+        K_WINDOW_FILTER,
+    ];
     let mut combos = DEFAULTS;
     combos[0] = default_console(vram_mb(), ram_mb());
     for (i, key) in keys.iter().enumerate() {
@@ -234,6 +271,7 @@ pub fn updates(c: &Choice) -> Vec<(&'static str, String)> {
         (K_FRAMEGEN, value(3)),
         (K_FG_TYPE, value(4)),
         (K_HDR, value(5)),
+        (K_WINDOW_FILTER, value(6)),
         (K_PRECOMPILE, flag(c.precompile)),
         (K_MODS, flag(c.mods)),
         (K_SKIP_INTRO, flag(c.skip_intro)),
@@ -281,10 +319,20 @@ pub fn launch_env(text: &str, preload: bool) -> Vec<(&'static str, Option<String
         // DLSS Ray Reconstruction: Super Resolution stands in where it cannot run.
         "rr-quality" => (some("dlss-rr"), some("quality")),
         "rr-performance" => (some("dlss-rr"), some("performance")),
+        // Intel XeSS DX12 (bundled libxess.dll, SM 6.4+ any GPU).
+        "xess-quality" => (some("xess"), some("quality")),
+        "xess-balanced" => (some("xess"), some("balanced")),
+        "xess-performance" => (some("xess"), some("performance")),
+        // Dekubi temporal (built-in HLSL compute, any D3D12 GPU).
+        "dekubi-quality" => (some("dekubi-temporal"), some("quality")),
+        "dekubi-balanced" => (some("dekubi-temporal"), some("balanced")),
+        "dekubi-performance" => (some("dekubi-temporal"), some("performance")),
         mode => (None, some(mode)),
     };
     env.push(("LARP_UPSCALER", upscaler));
     env.push(("LARP_UPSCALER_SCALE", scale));
+    let wf = value(6);
+    env.push(("DEKUBI_WINDOW_FILTER", (wf != "bilinear").then(|| wf.to_owned())));
     env.extend(frame_gen_env(value(4), value(3).parse().unwrap_or(0)));
     // Dynamic FPS and HDR / RenoDX: read by their own stages; Off sets nothing.
     env.push(("DEKUBI_DYNAMIC_FPS", flag(c.dynamic_fps)));
@@ -598,7 +646,7 @@ DEKUBI_MENU_HDR=renodx-sdr
         );
         // What the window writes, it reads back.
         let mut c = load("");
-        c.combos = [1, 2, 4, 2, 6, 3];
+        c.combos = [1, 2, 4, 2, 6, 3, 6];
         c.dynamic_fps = true;
         c.precompile = false;
         c.skip_logos = true;
