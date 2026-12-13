@@ -33,8 +33,8 @@ pub enum Target {
     /// The render size while an upscaler of ours answers the title's, as
     /// a part of the output size (`apps/larp` `fsr_render_size`).
     UpscalerScale,
-    /// The driver's low latency mode (`larp_gpu::reflex`): 0 off, 1 on,
-    /// 2 on with boost.
+    /// The driver's low latency mode (`larp_gpu::reflex` + `larp_gpu::latewarp`):
+    /// 0 off, 1 on, 2 on with boost, 3 Reflex 2 (Frame Warp), 4 Reflex 2 + boost.
     Reflex,
     /// AMD Radeon Anti-Lag 2 (`larp_gpu::antilag`): 0 off, 1 on.
     AntiLag2,
@@ -541,9 +541,15 @@ pub const SETTINGS: &[Setting] = &[
         key: "reflex",
         page: Page::Picture,
         label: "NVIDIA Reflex",
-        about: "The driver starts each frame's game tick as late as the card can take the frame, so what the pad does shows sooner. Boost also holds the card at its highest clock. NVIDIA cards.",
+        about: "The driver starts each frame's game tick as late as the card can take the frame, so input shows sooner. Boost also holds the card at its highest clock. Reflex 2 adds Frame Warp (requires user-supplied nvngx_latewarp.dll in dlss\\; paused while frame generation runs). NVIDIA cards.",
         target: Target::Reflex,
-        choices: &[c("off", 0.0), c("on", 1.0), c("boost", 2.0)],
+        choices: &[
+            c("off", 0.0),
+            c("on", 1.0),
+            c("boost", 2.0),
+            c("reflex 2", 3.0),
+            c("reflex 2 + boost", 4.0),
+        ],
         when: When::Now,
         env: Some("LARP_REFLEX"),
     },

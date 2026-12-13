@@ -1067,6 +1067,32 @@ pub(crate) fn take_for_xefg() -> Option<XefgInputs> {
     })
 }
 
+/// What NVIDIA Reflex 2 Frame Warp ([`crate::latewarp`]) takes of the frame the title presents next.
+pub(crate) struct LatewarpInputs {
+    pub(crate) depth: ID3D12Resource,
+    pub(crate) depth_size: [u32; 2],
+    pub(crate) depth_inverted: bool,
+    pub(crate) reset: bool,
+    pub(crate) camera: Option<([[f32; 4]; 4], [[f32; 4]; 4])>,
+}
+
+/// The inputs of the last frame submitted, taken for Frame Warp. Depth rests in [`INPUT_REST`].
+pub(crate) fn take_for_latewarp() -> Option<LatewarpInputs> {
+    let i = held(&SUBMITTED).take()?;
+    let camera = i
+        .camera
+        .as_ref()
+        .and_then(|c| View::of(c, &i))
+        .map(|v| (single(&v.from_world), single(&v.to_clip)));
+    Some(LatewarpInputs {
+        depth: i.copies.depth.clone(),
+        depth_size: i.render,
+        depth_inverted: i.depth_inverted,
+        reset: i.reset,
+        camera,
+    })
+}
+
 /// The state our input copies rest in between lists.
 pub(crate) const XEFG_INPUT_STATE: D3D12_RESOURCE_STATES = INPUT_REST;
 
@@ -1078,12 +1104,18 @@ pub(crate) const CARD_INPUTS: &str = "layer: frame generation's copies of depth 
 /// `title_list`: the frame's depth and motion vectors are copied where the
 /// dispatch stands, and its camera is read.
 pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
-    // Streamline's frame generation (`crate::slfg`) tags the same copies.
-    if generated_each() == 0 && !(crate::slfg::live() && asked() != 0) && !crate::xefg::presents() {
+    // Streamline's frame generation (`crate::slfg`) tags the same copies;
+    // Reflex 2 Frame Warp (`crate::latewarp`) uses the same depth and camera.
+    let latewarp = crate::latewarp::active();
+    if generated_each() == 0
+        && !(crate::slfg::live() && asked() != 0)
+        && !crate::xefg::presents()
+        && !latewarp
+    {
         return;
     }
     // ANR-FG / LSFG read no depth or motion vectors: no copies of them.
-    if running() == Some(Generator::Anr) {
+    if running() == Some(Generator::Anr) && !latewarp {
         return;
     }
     let _zone = larp_tracy::zone!("frame generation: copy the frame's inputs");
@@ -1136,6 +1168,11 @@ pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
         vectors_at_output: d.vectors_at_output,
         camera: CAMERA_SOURCE.get().and_then(|read| read()),
     };
+    if latewarp
+        && let Some(view) = inputs.camera.as_ref().and_then(|c| View::of(c, &inputs))
+    {
+        crate::latewarp::on_camera_captured(single(&view.from_world), inputs.reset);
+    }
     let key = title_list as usize;
     let mut pending = held(&PENDING);
     // A list may record another upscaler dispatch before it is submitted.

@@ -19160,6 +19160,7 @@ impl Host {
             // As before a resize: nothing of ours still holds a back buffer.
             settle_now(WHY_SYNC);
             crate::dlssfg::before_resize();
+            crate::latewarp::before_resize();
             crate::slfg::resizing();
             // Not the window shown in any more: until a swap chain is made
             // for another, the helpers that read it find none.
@@ -19180,6 +19181,7 @@ impl Host {
             // Presents sent ahead hold back buffers until they have run.
             settle_now(WHY_SYNC);
             crate::dlssfg::before_resize();
+            crate::latewarp::before_resize();
             crate::slfg::resizing();
             // SAFETY: no back buffer is held; every submission was waited for.
             let resized = unsafe {
@@ -19310,21 +19312,29 @@ impl Host {
             if whole {
                 to(&mut state, D3D12_RESOURCE_STATE_COPY_DEST);
                 list.CopyResource(&back, texture);
-            }
-            if drawn {
+            } else {
                 to(&mut state, D3D12_RESOURCE_STATE_RENDER_TARGET);
-                if !whole {
-                    crate::planes::record(
-                        self,
-                        list,
-                        &back,
-                        [width, height],
-                        format,
-                        texture,
-                        format,
-                        false,
-                    );
+                crate::planes::record(
+                    self,
+                    list,
+                    &back,
+                    [width, height],
+                    format,
+                    texture,
+                    format,
+                    false,
+                );
+            }
+            // NVIDIA Reflex 2 Frame Warp (`crate::latewarp`) warps the rendered scene before separate
+            // interface planes (`over`) and the F10 overlay are drawn on top.
+            if crate::latewarp::active() {
+                to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                if crate::latewarp::record(list, &back, format, [width, height]) {
+                    state = D3D12_RESOURCE_STATE_COPY_DEST;
                 }
+            }
+            if !over.is_empty() {
+                to(&mut state, D3D12_RESOURCE_STATE_RENDER_TARGET);
                 for plane in &over {
                     crate::planes::record(
                         self,

@@ -1,0 +1,822 @@
+// Portions (the NGX Feature 15 Latewarp parameter contract and matrix-warp design) after
+// chasmlol/reflex2-framewarp-reshade (v0.5.2), used under the MIT License:
+//
+// MIT License
+//
+// Copyright (c) 2026 chasmlol
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+//! NVIDIA Reflex 2 Frame Warp ("Latewarp") via NGX Feature ID 15 (`NVSDK_NGX_Feature_Reserved15`).
+//!
+//! Off by default (`LARP_FRAME_WARP=1` or the launcher toggle). Requires a user-supplied
+//! `nvngx_latewarp.dll` placed in `dlss\` (or `LARP_DLSS_PATH`, or beside `larp.exe`); Dekubi
+//! never ships NVIDIA DLLs.
+//!
+//! How it works:
+//! - While active (and no frame generator is presenting — NVIDIA does not support Frame Warp
+//!   simultaneously with Frame Generation), [`crate::dlssfg::dispatched`] copies the frame's
+//!   depth buffer and captures its rendered `WorldToView` / `ViewToClip` matrices, and resets
+//!   the late-mouse accumulator via [`on_camera_captured`].
+//! - Raw mouse deltas (`WM_INPUT`) arrive asynchronously via [`add_mouse_delta`].
+//! - Right before present (`crate::host::present`), [`record`] rotates the rendered `WorldToView`
+//!   matrix by the late mouse delta accumulated since camera capture, evaluates NGX Feature 15
+//!   onto a scratch UAV texture, and copies the warped picture back to the swap chain back buffer.
+//! - Sensitivity (radians per mouse count) self-calibrates from consecutive rendered cameras vs.
+//!   the mouse counts accumulated between them, or can be pinned with `LARP_FRAME_WARP_SCALE`.
+//!   Sign overrides (`LARP_FRAME_WARP_INVERT_X`, `LARP_FRAME_WARP_INVERT_Y`) and max angle clamp
+//!   (`LARP_FRAME_WARP_MAX_DEG`, default 12 deg) are also available for live RTX tuning.
+
+use std::ffi::{CStr, CString, c_void};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering::Relaxed};
+use std::sync::{Mutex, OnceLock};
+
+use windows::Win32::Graphics::Direct3D12::*;
+use windows::Win32::Graphics::Dxgi::Common::*;
+use windows::core::Interface;
+
+use crate::dlss::{Map, Params};
+use crate::host::transition;
+use crate::mvfg::{make_resource, texture_desc, write_format};
+
+/// `NVSDK_NGX_Feature_Reserved15` (Frame Warp / Latewarp).
+const LATEWARP_FEATURE: i32 = 15;
+
+/// Default radians per raw mouse count before auto-calibration converges (~0.126 deg/count).
+const DEFAULT_RAD_PER_COUNT: f32 = 0.0022;
+const MIN_RAD_PER_COUNT: f32 = 0.0001;
+const MAX_RAD_PER_COUNT: f32 = 0.05;
+const DEFAULT_MAX_DEG: f32 = 12.0;
+
+#[derive(Clone, Copy, Debug)]
+struct Config {
+    enabled_env: bool,
+    manual_scale: Option<f32>,
+    max_rad: f32,
+    invert_x: bool,
+    invert_y: bool,
+}
+
+impl Config {
+    fn parse(get: impl Fn(&str) -> Option<String>) -> Self {
+        let flag = |name: &str| {
+            get(name).is_some_and(|v| {
+                matches!(
+                    v.trim().to_ascii_lowercase().as_str(),
+                    "1" | "on" | "true" | "yes"
+                )
+            })
+        };
+        let manual_scale = get("LARP_FRAME_WARP_SCALE")
+            .and_then(|v| v.trim().parse::<f32>().ok())
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .map(|v| v.clamp(MIN_RAD_PER_COUNT, MAX_RAD_PER_COUNT));
+        let max_deg = get("LARP_FRAME_WARP_MAX_DEG")
+            .and_then(|v| v.trim().parse::<f32>().ok())
+            .filter(|v| v.is_finite())
+            .unwrap_or(DEFAULT_MAX_DEG)
+            .clamp(1.0, 30.0);
+        Self {
+            enabled_env: flag("LARP_FRAME_WARP"),
+            manual_scale,
+            max_rad: max_deg.to_radians(),
+            invert_x: flag("LARP_FRAME_WARP_INVERT_X"),
+            invert_y: flag("LARP_FRAME_WARP_INVERT_Y"),
+        }
+    }
+}
+
+fn config() -> &'static Config {
+    static CONFIG: OnceLock<Config> = OnceLock::new();
+    CONFIG.get_or_init(|| Config::parse(|name| std::env::var(name).ok()))
+}
+
+static WANTED_OVERRIDE: AtomicU32 = AtomicU32::new(0); // 0 = env default, 1 = off, 2 = on
+static BROKEN: AtomicBool = AtomicBool::new(false);
+static DLL_CHECKED: OnceLock<Result<PathBuf, String>> = OnceLock::new();
+
+/// Sets Frame Warp on or off at runtime (overrides `LARP_FRAME_WARP`).
+pub fn set(on: bool) {
+    WANTED_OVERRIDE.store(if on { 2 } else { 1 }, Relaxed);
+}
+
+/// Whether the user asked for Frame Warp (env var or runtime toggle).
+#[inline]
+pub fn wanted() -> bool {
+    match WANTED_OVERRIDE.load(Relaxed) {
+        1 => false,
+        2 => true,
+        _ => config().enabled_env,
+    }
+}
+
+/// Whether Frame Warp should actively capture inputs and warp frames right now.
+///
+/// Steps aside when any frame generator is running (NVIDIA does not support Frame Warp
+/// simultaneously with Frame Generation) or if NGX Feature 15 refused initialization.
+#[inline]
+pub(crate) fn active() -> bool {
+    if !wanted() || BROKEN.load(Relaxed) {
+        return false;
+    }
+    if crate::dlssfg::generated_each() != 0
+        || crate::xefg::presents()
+        || (crate::slfg::live() && crate::dlssfg::asked_count() != 0)
+    {
+        return false;
+    }
+    true
+}
+
+/// Human-readable status for the overlay / diagnostics.
+pub fn status() -> String {
+    if !wanted() {
+        return String::new();
+    }
+    if BROKEN.load(Relaxed) {
+        if let Some(Err(why)) = DLL_CHECKED.get() {
+            return why.clone();
+        }
+        return "Frame Warp unavailable (NGX 15 refused)".to_owned();
+    }
+    if !active() {
+        return "Frame Warp paused while Frame Generation is active".to_owned();
+    }
+    "Frame Warp active (NGX 15)".to_owned()
+}
+
+/// Late mouse deltas accumulated since the last frame's camera capture.
+static LATE_DX: AtomicI32 = AtomicI32::new(0);
+static LATE_DY: AtomicI32 = AtomicI32::new(0);
+
+/// Mouse deltas accumulated between consecutive camera captures (for sensitivity calibration).
+static CALIB_DX: AtomicI32 = AtomicI32::new(0);
+static CALIB_DY: AtomicI32 = AtomicI32::new(0);
+
+/// Records raw relative mouse counts from `WM_INPUT` (called from `larp-hle` mouse handler).
+#[inline]
+pub fn add_mouse_delta(dx: i32, dy: i32) {
+    if dx == 0 && dy == 0 {
+        return;
+    }
+    if !wanted() {
+        return;
+    }
+    LATE_DX.fetch_add(dx, Relaxed);
+    LATE_DY.fetch_add(dy, Relaxed);
+    CALIB_DX.fetch_add(dx, Relaxed);
+    CALIB_DY.fetch_add(dy, Relaxed);
+}
+
+struct Calibrator {
+    prev_view: Option<[[f32; 4]; 4]>,
+    rad_per_count_x: f32,
+    rad_per_count_y: f32,
+}
+
+impl Calibrator {
+    const fn new() -> Self {
+        Self {
+            prev_view: None,
+            rad_per_count_x: DEFAULT_RAD_PER_COUNT,
+            rad_per_count_y: DEFAULT_RAD_PER_COUNT,
+        }
+    }
+
+    /// Updates radians-per-count from the angular change between `prev_view` and `curr_view`
+    /// divided by the mouse counts `(dx, dy)` observed between them.
+    fn update(&mut self, curr_view: [[f32; 4]; 4], dx: i32, dy: i32, reset: bool) {
+        if reset {
+            self.prev_view = Some(curr_view);
+            return;
+        }
+        if let Some(prev) = self.prev_view {
+            // In row-major WorldToView, columns 0, 1, 2 are world-space right, up, back.
+            // Forward vector in world space is -col2.
+            let prev_fwd = [-prev[0][2], -prev[1][2], -prev[2][2]];
+            let curr_fwd = [-curr_view[0][2], -curr_view[1][2], -curr_view[2][2]];
+            let prev_right = [prev[0][0], prev[1][0], prev[2][0]];
+            let prev_up = [prev[0][1], prev[1][1], prev[2][1]];
+
+            let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+            let fwd_dot = dot(prev_fwd, curr_fwd).clamp(-1.0, 1.0);
+            // Only calibrate on small, smooth turns (camera did not cut).
+            if fwd_dot > 0.85 {
+                let d_yaw = dot(curr_fwd, prev_right).atan2(fwd_dot);
+                let d_pitch = (-dot(curr_fwd, prev_up)).atan2(fwd_dot);
+
+                if dx.abs() >= 4 && d_yaw.abs() > 1e-4 && d_yaw.abs() < 0.35 {
+                    let est = (d_yaw.abs() / dx.unsigned_abs() as f32)
+                        .clamp(MIN_RAD_PER_COUNT, MAX_RAD_PER_COUNT);
+                    self.rad_per_count_x = self.rad_per_count_x * 0.85 + est * 0.15;
+                }
+                if dy.abs() >= 4 && d_pitch.abs() > 1e-4 && d_pitch.abs() < 0.35 {
+                    let est = (d_pitch.abs() / dy.unsigned_abs() as f32)
+                        .clamp(MIN_RAD_PER_COUNT, MAX_RAD_PER_COUNT);
+                    self.rad_per_count_y = self.rad_per_count_y * 0.85 + est * 0.15;
+                }
+            }
+        }
+        self.prev_view = Some(curr_view);
+    }
+
+    fn scales(&self, cfg: &Config) -> (f32, f32) {
+        if let Some(manual) = cfg.manual_scale {
+            (manual, manual)
+        } else {
+            (self.rad_per_count_x, self.rad_per_count_y)
+        }
+    }
+}
+
+static CALIBRATOR: Mutex<Calibrator> = Mutex::new(Calibrator::new());
+
+/// Called when a frame's camera is captured at upscaler dispatch (`dlssfg::dispatched`).
+///
+/// Resets the late-mouse delta counter so only mouse motion arriving *after* this frame's
+/// camera capture is warped at present, and feeds the sensitivity calibrator.
+pub(crate) fn on_camera_captured(from_world: [[f32; 4]; 4], reset: bool) {
+    let cdx = CALIB_DX.swap(0, Relaxed);
+    let cdy = CALIB_DY.swap(0, Relaxed);
+    LATE_DX.store(0, Relaxed);
+    LATE_DY.store(0, Relaxed);
+    if let Ok(mut cal) = CALIBRATOR.lock() {
+        cal.update(from_world, cdx, cdy, reset);
+    }
+}
+
+/// Multiplies two row-major 4x4 `f32` matrices (`a * b`).
+fn mul4(a: &[[f32; 4]; 4], b: &[[f32; 4]; 4]) -> [[f32; 4]; 4] {
+    let mut out = [[0.0f32; 4]; 4];
+    for i in 0..4 {
+        for j in 0..4 {
+            out[i][j] = a[i][0] * b[0][j]
+                + a[i][1] * b[1][j]
+                + a[i][2] * b[2][j]
+                + a[i][3] * b[3][j];
+        }
+    }
+    out
+}
+
+/// Builds a row-vector view-space rotation matrix for turning the camera right by `yaw` radians
+/// and down by `pitch` radians (right-handed view space: `+X` right, `+Y` up, `-Z` forward).
+///
+/// A point straight ahead `(0, 0, -1)` moves left (`-X`) when turning right (`yaw > 0`), and
+/// moves up (`+Y`) when looking down (`pitch > 0`).
+pub(crate) fn view_rotation(yaw: f32, pitch: f32) -> [[f32; 4]; 4] {
+    let (sy, cy) = yaw.sin_cos();
+    let (sp, cp) = pitch.sin_cos();
+    let r_yaw = [
+        [cy, 0.0, -sy, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [sy, 0.0, cy, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    let r_pitch = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, cp, sp, 0.0],
+        [0.0, -sp, cp, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    mul4(&r_yaw, &r_pitch)
+}
+
+/// Computes `targetWorldToView = renderedWorldToView * R_yaw * R_pitch` with clamped angles.
+pub(crate) fn warp_world_to_view(
+    rendered: [[f32; 4]; 4],
+    yaw: f32,
+    pitch: f32,
+    max_rad: f32,
+) -> [[f32; 4]; 4] {
+    let yaw = yaw.clamp(-max_rad, max_rad);
+    let pitch = pitch.clamp(-max_rad, max_rad);
+    let rot = view_rotation(yaw, pitch);
+    mul4(&rendered, &rot)
+}
+
+fn flatten_m4(m: &[[f32; 4]; 4]) -> [f32; 16] {
+    [
+        m[0][0], m[0][1], m[0][2], m[0][3], m[1][0], m[1][1], m[1][2], m[1][3], m[2][0], m[2][1],
+        m[2][2], m[2][3], m[3][0], m[3][1], m[3][2], m[3][3],
+    ]
+}
+
+/// Checks whether the user-supplied `nvngx_latewarp.dll` exists in NGX's search paths.
+fn find_latewarp_dll() -> Result<PathBuf, String> {
+    let mut searched = Vec::new();
+    if let Some(folder) = crate::dlss::model_folder() {
+        let p = PathBuf::from(&folder).join("nvngx_latewarp.dll");
+        if p.is_file() {
+            return Ok(p);
+        }
+        searched.push(p.display().to_string());
+    }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        let p = dir.join("nvngx_latewarp.dll");
+        if p.is_file() {
+            return Ok(p);
+        }
+        searched.push(p.display().to_string());
+    }
+    Err(format!(
+        "nvngx_latewarp.dll not found (searched: {}); place it in dlss\\ beside larp.exe",
+        if searched.is_empty() {
+            "none".to_owned()
+        } else {
+            searched.join(", ")
+        }
+    ))
+}
+
+struct Scratch {
+    key: ([u32; 2], i32),
+    read: ID3D12Resource,
+    write: ID3D12Resource,
+}
+
+const READ_REST: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+const WRITE_REST: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_COPY_SOURCE;
+
+static SCRATCH: Mutex<(Option<Scratch>, Vec<Scratch>)> = Mutex::new((None, Vec::new()));
+
+fn scratch(
+    size: [u32; 2],
+    format: DXGI_FORMAT,
+) -> Result<(ID3D12Resource, ID3D12Resource), String> {
+    let mut slot = SCRATCH.lock().unwrap_or_else(|e| e.into_inner());
+    let concrete = write_format(format);
+    let key = (size, concrete.0);
+    if let Some(s) = slot.0.as_ref().filter(|s| s.key == key) {
+        return Ok((s.read.clone(), s.write.clone()));
+    }
+    let read = make_resource(
+        &texture_desc(size, concrete, D3D12_RESOURCE_FLAG_NONE),
+        READ_REST,
+        "frame warp source",
+    )?;
+    let write = make_resource(
+        &texture_desc(size, concrete, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS),
+        WRITE_REST,
+        "frame warp output",
+    )?;
+    let made = (read.clone(), write.clone());
+    if let Some(old) = slot.0.replace(Scratch { key, read, write }) {
+        slot.1.push(old);
+        if slot.1.len() > 4 {
+            slot.1.remove(0);
+        }
+    }
+    Ok(made)
+}
+
+struct FeatureState {
+    params: *mut Params,
+    handle: *mut c_void,
+    size: [u32; 2],
+    frame_id: u32,
+}
+
+// SAFETY: NGX pointers are only ever accessed under `FEATURE` + `crate::dlss::lock()`.
+unsafe impl Send for FeatureState {}
+
+static FEATURE: Mutex<Option<FeatureState>> = Mutex::new(None);
+
+fn set_subrect(map: &Map, key: &str, w: u32, h: u32) {
+    let set = |suffix: &str, val: u32| {
+        if let Ok(c) = CString::new(format!("{key}.Subrect.{suffix}")) {
+            map.set_u32(&c, val);
+        }
+    };
+    set("Base.X", 0);
+    set("Base.Y", 0);
+    set("Width", w);
+    set("Height", h);
+}
+
+/// Releases the NGX Feature 15 handle before a swap chain resize (caller ensures GPU is idle).
+pub(crate) fn before_resize() {
+    let mut guard = FEATURE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(state) = guard.take()
+        && let Some(ngx) = crate::dlss::ngx()
+    {
+        let _lock = crate::dlss::lock();
+        if !state.handle.is_null() {
+            // SAFETY: handle created by `ngx.create`, GPU is idle before resize.
+            unsafe { (ngx.release)(state.handle) };
+        }
+        if !state.params.is_null() {
+            // SAFETY: params allocated by `ngx.allocate`.
+            unsafe { (ngx.destroy)(state.params) };
+        }
+    }
+}
+
+/// Records NVIDIA Reflex 2 Frame Warp on `list` for `back` (`size`, `format`).
+///
+/// Entry state of `back`: `D3D12_RESOURCE_STATE_COPY_SOURCE`.
+/// Exit state of `back`: `D3D12_RESOURCE_STATE_COPY_DEST` if `true` is returned; unchanged if `false`.
+pub(crate) fn record(
+    list: &ID3D12GraphicsCommandList,
+    back: &ID3D12Resource,
+    format: DXGI_FORMAT,
+    size: [u32; 2],
+) -> bool {
+    if !active() {
+        return false;
+    }
+
+    // Consume this frame's depth + rendered camera from `dlssfg` (if any).
+    let Some(inputs) = crate::dlssfg::take_for_latewarp() else {
+        return false;
+    };
+    if inputs.reset {
+        return false;
+    }
+    let Some((rendered_view, view_to_clip)) = inputs.camera else {
+        return false;
+    };
+
+    // Read and clear the late mouse delta accumulated since camera capture.
+    let dx = LATE_DX.swap(0, Relaxed);
+    let dy = LATE_DY.swap(0, Relaxed);
+    if dx == 0 && dy == 0 {
+        return false;
+    }
+
+    // Verify user-supplied `nvngx_latewarp.dll` once.
+    if let Err(why) = DLL_CHECKED.get_or_init(find_latewarp_dll) {
+        tracing::warn!("Frame Warp: {why}; staying off");
+        BROKEN.store(true, Relaxed);
+        return false;
+    }
+
+    let Some(ngx) = crate::dlss::ngx() else {
+        static SAID: AtomicBool = AtomicBool::new(false);
+        if !SAID.swap(true, Relaxed) {
+            tracing::warn!("Frame Warp: NGX core is not initialized (NVIDIA RTX GPU required)");
+        }
+        BROKEN.store(true, Relaxed);
+        return false;
+    };
+
+    let cfg = config();
+    let (scale_x, scale_y) = CALIBRATOR
+        .lock()
+        .map(|c| c.scales(cfg))
+        .unwrap_or((DEFAULT_RAD_PER_COUNT, DEFAULT_RAD_PER_COUNT));
+
+    let sign_x = if cfg.invert_x { -1.0 } else { 1.0 };
+    let sign_y = if cfg.invert_y { -1.0 } else { 1.0 };
+    let yaw = (dx as f32) * scale_x * sign_x;
+    let pitch = (dy as f32) * scale_y * sign_y;
+    let target_view = warp_world_to_view(rendered_view, yaw, pitch, cfg.max_rad);
+
+    let (read, write) = match scratch(size, format) {
+        Ok(pair) => pair,
+        Err(why) => {
+            static SAID: AtomicBool = AtomicBool::new(false);
+            if !SAID.swap(true, Relaxed) {
+                tracing::warn!("Frame Warp: scratch textures failed: {why}");
+            }
+            return false;
+        }
+    };
+
+    let mut guard = FEATURE.lock().unwrap_or_else(|e| e.into_inner());
+    let _ngx_lock = crate::dlss::lock();
+
+    // Allocate params and create/recreate NGX Feature 15 for `size`.
+    let needs_create = guard
+        .as_ref()
+        .is_none_or(|s| s.handle.is_null() || s.size != size);
+    if needs_create {
+        if let Some(old) = guard.take() {
+            if !old.handle.is_null() {
+                // SAFETY: handle created by `ngx.create`.
+                unsafe { (ngx.release)(old.handle) };
+            }
+            if !old.params.is_null() {
+                // SAFETY: params allocated by `ngx.allocate`.
+                unsafe { (ngx.destroy)(old.params) };
+            }
+        }
+        let mut params = std::ptr::null_mut();
+        // SAFETY: NGX export under `dlss::lock()`.
+        let r = unsafe { (ngx.allocate)(&mut params) };
+        if !crate::dlss::succeeded(r) || params.is_null() {
+            tracing::warn!(
+                "Frame Warp: NGX AllocateParameters failed ({})",
+                crate::dlss::result_text(r)
+            );
+            BROKEN.store(true, Relaxed);
+            return false;
+        }
+        let map = Map {
+            params,
+            layout: ngx.layout,
+        };
+        map.set_u32(c"Latewarp.Output.Width", size[0]);
+        map.set_u32(c"Latewarp.Output.Height", size[1]);
+
+        let mut handle = std::ptr::null_mut();
+        // SAFETY: open D3D12 command list and valid params under `dlss::lock()`.
+        let r = unsafe { (ngx.create)(list.as_raw(), LATEWARP_FEATURE, params, &mut handle) };
+        if !crate::dlss::succeeded(r) || handle.is_null() {
+            tracing::warn!(
+                "Frame Warp: NGX CreateFeature(15) failed ({}); disabling Frame Warp",
+                crate::dlss::result_text(r)
+            );
+            // SAFETY: params allocated above.
+            unsafe { (ngx.destroy)(params) };
+            BROKEN.store(true, Relaxed);
+            return false;
+        }
+        tracing::info!(
+            width = size[0],
+            height = size[1],
+            "Frame Warp: NGX Feature 15 created"
+        );
+        *guard = Some(FeatureState {
+            params,
+            handle,
+            size,
+            frame_id: 0,
+        });
+    }
+
+    let state = guard.as_mut().expect("feature state initialized above");
+    state.frame_id = state.frame_id.wrapping_add(1);
+
+    // Prepare scratch input/output textures and copy back buffer -> `read`.
+    // SAFETY: `list` is open; `back` enters in COPY_SOURCE; `read` rests in NON_PIXEL_SHADER_RESOURCE;
+    // `write` rests in COPY_SOURCE; `inputs.depth` rests in NON_PIXEL_SHADER_RESOURCE.
+    unsafe {
+        list.ResourceBarrier(&[
+            transition(&read, READ_REST, D3D12_RESOURCE_STATE_COPY_DEST),
+            transition(&write, WRITE_REST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
+        ]);
+        list.CopyResource(&read, back);
+        list.ResourceBarrier(&[transition(
+            &read,
+            D3D12_RESOURCE_STATE_COPY_DEST,
+            READ_REST,
+        )]);
+    }
+
+    let map = Map {
+        params: state.params,
+        layout: ngx.layout,
+    };
+
+    let m_target_view = flatten_m4(&target_view);
+    let m_target_clip = flatten_m4(&view_to_clip);
+    let m_rendered_view = flatten_m4(&rendered_view);
+    let m_rendered_clip = flatten_m4(&view_to_clip);
+
+    let depth_w = if inputs.depth_size[0] != 0 {
+        inputs.depth_size[0]
+    } else {
+        size[0]
+    };
+    let depth_h = if inputs.depth_size[1] != 0 {
+        inputs.depth_size[1]
+    } else {
+        size[1]
+    };
+
+    map.set_resource(c"Latewarp.Backbuffer", std::ptr::null_mut());
+    map.set_resource(c"Latewarp.HudlessColor", read.as_raw());
+    map.set_resource(c"Latewarp.UIColorAlpha", std::ptr::null_mut());
+    map.set_resource(c"Depth", inputs.depth.as_raw());
+    map.set_resource(c"MotionVectors", std::ptr::null_mut());
+    map.set_resource(c"Latewarp.NoWarpMask", std::ptr::null_mut());
+    map.set_resource(c"Output", write.as_raw());
+
+    set_subrect(&map, "Latewarp.HudlessColor", size[0], size[1]);
+    set_subrect(&map, "Latewarp.Depth", depth_w, depth_h);
+    set_subrect(&map, "Latewarp.Output", size[0], size[1]);
+    set_subrect(&map, "Latewarp.Backbuffer", size[0], size[1]);
+    set_subrect(&map, "Latewarp.UIColorAlpha", size[0], size[1]);
+    set_subrect(&map, "Latewarp.NoWarpMask", 0, 0);
+
+    map.set_pointer(c"Latewarp.MatrixBuffer", std::ptr::null());
+    map.set_pointer(
+        c"Latewarp.WorldToViewMatrix",
+        m_target_view.as_ptr().cast::<c_void>(),
+    );
+    map.set_pointer(
+        c"Latewarp.ViewToClipMatrix",
+        m_target_clip.as_ptr().cast::<c_void>(),
+    );
+    map.set_pointer(
+        c"Latewarp.PrevRenderedWorldToViewMatrix",
+        m_rendered_view.as_ptr().cast::<c_void>(),
+    );
+    map.set_pointer(
+        c"Latewarp.PrevRenderedViewToClipMatrix",
+        m_rendered_clip.as_ptr().cast::<c_void>(),
+    );
+
+    map.set_u32(c"Latewarp.DepthInverted", u32::from(inputs.depth_inverted));
+    map.set_u32(c"Latewarp.EvalFlags", 0);
+    map.set_u32(c"Latewarp.UsePremultiplyUIAlpha", 0);
+    map.set_u32(c"Latewarp.IsRenderedFrame", 0);
+    map.set_u32(c"Latewarp.FrameID", state.frame_id);
+
+    // Keep CSstr import used even if all literals are `c"..."`.
+    let _: &CStr = c"Latewarp.FrameID";
+
+    // SAFETY: `list` is open, resources are in required states, matrices remain live across the call.
+    let eval_result = unsafe {
+        (ngx.evaluate)(
+            list.as_raw(),
+            state.handle,
+            state.params,
+            std::ptr::null(),
+        )
+    };
+
+    if !crate::dlss::succeeded(eval_result) {
+        static SAID: AtomicBool = AtomicBool::new(false);
+        if !SAID.swap(true, Relaxed) {
+            tracing::warn!(
+                "Frame Warp: NGX EvaluateFeature failed ({})",
+                crate::dlss::result_text(eval_result)
+            );
+        }
+        // Restore `write` to its resting state; leave `back` untouched in COPY_SOURCE.
+        unsafe {
+            list.ResourceBarrier(&[transition(
+                &write,
+                D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                WRITE_REST,
+            )]);
+        }
+        return false;
+    }
+
+    // Copy warped result back into swap chain back buffer.
+    // SAFETY: transitions `write` -> COPY_SOURCE and `back` -> COPY_DEST, then copies.
+    unsafe {
+        list.ResourceBarrier(&[
+            transition(&write, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, WRITE_REST),
+            transition(
+                back,
+                D3D12_RESOURCE_STATE_COPY_SOURCE,
+                D3D12_RESOURCE_STATE_COPY_DEST,
+            ),
+        ]);
+        list.CopyResource(back, &write);
+    }
+
+    static LOGGED_FIRST: AtomicBool = AtomicBool::new(false);
+    if !LOGGED_FIRST.swap(true, Relaxed) {
+        tracing::info!(
+            width = size[0],
+            height = size[1],
+            depth_inverted = inputs.depth_inverted,
+            "Frame Warp: first warped frame evaluated (NGX 15)"
+        );
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    fn identity() -> [[f32; 4]; 4] {
+        [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ]
+    }
+
+    fn transform_vec3(v: [f32; 3], m: &[[f32; 4]; 4]) -> [f32; 3] {
+        [
+            v[0] * m[0][0] + v[1] * m[1][0] + v[2] * m[2][0],
+            v[0] * m[0][1] + v[1] * m[1][1] + v[2] * m[2][1],
+            v[0] * m[0][2] + v[1] * m[1][2] + v[2] * m[2][2],
+        ]
+    }
+
+    #[test]
+    fn view_rotation_zero_is_identity() {
+        let r = view_rotation(0.0, 0.0);
+        let id = identity();
+        for i in 0..4 {
+            for j in 0..4 {
+                assert!((r[i][j] - id[i][j]).abs() < 1e-6);
+            }
+        }
+    }
+
+    #[test]
+    fn view_rotation_signs_and_orthonormality() {
+        let yaw = 0.1f32;
+        let pitch = 0.05f32;
+        let r_yaw = view_rotation(yaw, 0.0);
+        // Turning camera right (+yaw): forward (0, 0, -1) moves left (-X).
+        let fwd_after_yaw = transform_vec3([0.0, 0.0, -1.0], &r_yaw);
+        assert!(fwd_after_yaw[0] < -0.09 && fwd_after_yaw[2] < -0.99);
+
+        let r_pitch = view_rotation(0.0, pitch);
+        // Looking camera down (+pitch): forward (0, 0, -1) moves up (+Y).
+        let fwd_after_pitch = transform_vec3([0.0, 0.0, -1.0], &r_pitch);
+        assert!(fwd_after_pitch[1] > 0.04 && fwd_after_pitch[2] < -0.99);
+
+        // Combined rotation remains orthonormal.
+        let r = view_rotation(yaw, pitch);
+        for i in 0..3 {
+            let len_sq = r[i][0] * r[i][0] + r[i][1] * r[i][1] + r[i][2] * r[i][2];
+            assert!((len_sq - 1.0).abs() < 1e-5);
+            for j in (i + 1)..3 {
+                let dot = r[i][0] * r[j][0] + r[i][1] * r[j][1] + r[i][2] * r[j][2];
+                assert!(dot.abs() < 1e-5);
+            }
+        }
+    }
+
+    #[test]
+    fn warp_clamps_extreme_angles() {
+        let max_rad = 10.0f32.to_radians();
+        let clamped = warp_world_to_view(identity(), 1.5, -1.5, max_rad);
+        let expected = view_rotation(max_rad, -max_rad);
+        for i in 0..4 {
+            for j in 0..4 {
+                assert!((clamped[i][j] - expected[i][j]).abs() < 1e-6);
+            }
+        }
+    }
+
+    #[test]
+    fn calibrator_converges_toward_true_sensitivity() {
+        let mut cal = Calibrator::new();
+        let true_scale = 0.004f32;
+        let mut view = identity();
+        cal.update(view, 0, 0, true);
+        for _ in 0..30 {
+            let dx = 20;
+            let dy = 10;
+            // Rotate camera right by dx * true_scale and down by dy * true_scale.
+            view = warp_world_to_view(view, dx as f32 * true_scale, dy as f32 * true_scale, 0.5);
+            cal.update(view, dx, dy, false);
+        }
+        assert!(
+            (cal.rad_per_count_x - true_scale).abs() < 0.0005,
+            "rad_per_count_x={}",
+            cal.rad_per_count_x
+        );
+        assert!(
+            (cal.rad_per_count_y - true_scale).abs() < 0.0005,
+            "rad_per_count_y={}",
+            cal.rad_per_count_y
+        );
+    }
+
+    #[test]
+    fn config_defaults_and_overrides() {
+        let empty: HashMap<&str, &str> = HashMap::new();
+        let c = Config::parse(|k| empty.get(k).map(|v| (*v).to_owned()));
+        assert!(!c.enabled_env);
+        assert!(c.manual_scale.is_none());
+        assert!(!c.invert_x);
+        assert!(!c.invert_y);
+        assert!((c.max_rad - DEFAULT_MAX_DEG.to_radians()).abs() < 1e-6);
+
+        let mut env = HashMap::new();
+        env.insert("LARP_FRAME_WARP", "1");
+        env.insert("LARP_FRAME_WARP_SCALE", "0.0035");
+        env.insert("LARP_FRAME_WARP_MAX_DEG", "8");
+        env.insert("LARP_FRAME_WARP_INVERT_X", "yes");
+        let c2 = Config::parse(|k| env.get(k).map(|v| (*v).to_owned()));
+        assert!(c2.enabled_env);
+        assert_eq!(c2.manual_scale, Some(0.0035));
+        assert!(c2.invert_x);
+        assert!(!c2.invert_y);
+        assert!((c2.max_rad - 8.0f32.to_radians()).abs() < 1e-6);
+    }
+}

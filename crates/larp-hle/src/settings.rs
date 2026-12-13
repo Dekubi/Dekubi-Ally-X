@@ -401,11 +401,17 @@ fn env(s: &Setting) -> Option<(String, f64)> {
 fn ours(target: Target, value: Option<f64>) {
     use larp_gpu::reflex::{self, Mode};
     match target {
-        Target::Reflex => reflex::set(match value {
-            Some(0.0) => Mode::Off,
-            Some(2.0) => Mode::Boost,
-            _ => Mode::On,
-        }),
+        Target::Reflex => {
+            let (mode, warp) = match value {
+                Some(0.0) => (Mode::Off, false),
+                Some(2.0) => (Mode::Boost, false),
+                Some(3.0) => (Mode::On, true),
+                Some(4.0) => (Mode::Boost, true),
+                _ => (Mode::On, false),
+            };
+            reflex::set(mode);
+            larp_gpu::latewarp::set(warp);
+        }
         Target::AntiLag2 => larp_gpu::antilag::set(value == Some(1.0)),
         Target::FrameGeneration => {
             larp_gpu::dlssfg::ask(value.unwrap_or(0.0) as u32);
@@ -470,7 +476,16 @@ fn display_choice(target: Target, text: &str) -> String {
 /// for the menu, empty with nothing to say.
 fn ours_status(target: Target) -> String {
     match target {
-        Target::Reflex => larp_gpu::reflex::status(),
+        Target::Reflex => {
+            let r = larp_gpu::reflex::status();
+            let w = larp_gpu::latewarp::status();
+            match (r.is_empty(), w.is_empty()) {
+                (true, true) => String::new(),
+                (false, true) => r,
+                (true, false) => w,
+                (false, false) => format!("{r}; {w}"),
+            }
+        }
         // The menu's line for Anti-Lag 2 comes with its status text.
         Target::AntiLag2 => String::new(),
         Target::FrameGeneration => larp_gpu::dlssfg::status(),

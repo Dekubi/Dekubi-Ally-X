@@ -27,6 +27,7 @@ pub const K_DYNFPS: &str = "DEKUBI_LAUNCHER_DYNFPS";
 pub const K_EVEN_PACING: &str = "DEKUBI_LAUNCHER_EVEN_PACING";
 pub const K_DYNAMIC_VRAM: &str = "DEKUBI_LAUNCHER_DYNAMIC_VRAM";
 pub const K_RECORD_PRIORITY: &str = "DEKUBI_LAUNCHER_RECORD_PRIORITY";
+pub const K_REFLEX: &str = "DEKUBI_MENU_REFLEX";
 
 /// (saved value, shown text) of each combo box.
 pub const CONSOLES: [(&str, &str); 2] = [("series-x", "Series X"), ("series-s", "Series S")];
@@ -94,7 +95,16 @@ pub const WINDOW_FILTER: [(&str, &str); 16] = [
     ("dekubi-spatial", "Dekubi spatial"),
 ];
 
-pub const TABLES: [&[(&str, &str)]; 7] = [
+/// NVIDIA Reflex / Reflex 2 (Frame Warp) mode (`DEKUBI_MENU_REFLEX`).
+pub const REFLEX: [(&str, &str); 5] = [
+    ("off", "Off"),
+    ("on", "Reflex On"),
+    ("boost", "Reflex On + Boost"),
+    ("reflex2", "Reflex 2 (Frame Warp)"),
+    ("reflex2-boost", "Reflex 2 + Boost"),
+];
+
+pub const TABLES: [&[(&str, &str)]; 8] = [
     &CONSOLES,
     &RESOLUTIONS,
     &UPSCALING,
@@ -102,8 +112,9 @@ pub const TABLES: [&[(&str, &str)]; 7] = [
     &FG_TYPES,
     &HDR,
     &WINDOW_FILTER,
+    &REFLEX,
 ];
-pub const LABELS: [&str; 7] = [
+pub const LABELS: [&str; 8] = [
     "Console",
     "Resolution",
     "Upscaling",
@@ -111,9 +122,10 @@ pub const LABELS: [&str; 7] = [
     "Frame gen type",
     "HDR / RenoDX",
     "Window filter",
+    "NVIDIA Reflex",
 ];
 /// Where each combo starts when nothing is saved (an index into its table).
-pub const DEFAULTS: [usize; 7] = [0, 0, 2, 0, 0, 0, 0];
+pub const DEFAULTS: [usize; 8] = [0, 0, 2, 0, 0, 0, 0, 1];
 
 /// The console combo's default (an index into `CONSOLES`) by the card's dedicated memory and
 /// system RAM in MB: Series S on <= 8 GB cards or <= 16.5 GB RAM, where Series X overruns memory;
@@ -176,7 +188,7 @@ fn vram_mb() -> Option<u64> {
 /// What the window shows: an index into each of `TABLES`, and the check boxes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Choice {
-    pub combos: [usize; 7],
+    pub combos: [usize; 8],
     pub precompile: bool,
     pub mods: bool,
     pub skip_intro: bool,
@@ -242,6 +254,7 @@ pub fn load(text: &str) -> Choice {
         K_FG_TYPE,
         K_HDR,
         K_WINDOW_FILTER,
+        K_REFLEX,
     ];
     let mut combos = DEFAULTS;
     combos[0] = default_console(vram_mb(), ram_mb());
@@ -281,6 +294,7 @@ pub fn updates(c: &Choice) -> Vec<(&'static str, String)> {
         (K_FG_TYPE, value(4)),
         (K_HDR, value(5)),
         (K_WINDOW_FILTER, value(6)),
+        (K_REFLEX, value(7)),
         (K_PRECOMPILE, flag(c.precompile)),
         (K_MODS, flag(c.mods)),
         (K_SKIP_INTRO, flag(c.skip_intro)),
@@ -345,6 +359,15 @@ pub fn launch_env(text: &str, preload: bool) -> Vec<(&'static str, Option<String
     env.push(("LARP_UPSCALER_SCALE", scale));
     let wf = value(6);
     env.push(("DEKUBI_WINDOW_FILTER", (wf != "bilinear").then(|| wf.to_owned())));
+    let (reflex_env, frame_warp) = match value(7) {
+        "off" => (some("off"), false),
+        "boost" => (some("boost"), false),
+        "reflex2" => (some("reflex 2"), true),
+        "reflex2-boost" => (some("reflex 2 + boost"), true),
+        _ => (some("on"), false),
+    };
+    env.push(("LARP_REFLEX", reflex_env));
+    env.push(("LARP_FRAME_WARP", flag(frame_warp)));
     env.extend(frame_gen_env(value(4), value(3).parse().unwrap_or(0)));
     // Dynamic FPS, smooth pacing, dynamic VRAM, record priority, and HDR / RenoDX.
     env.push(("DEKUBI_DYNAMIC_FPS", flag(c.dynamic_fps)));
@@ -661,10 +684,17 @@ DEKUBI_MENU_HDR=renodx-sdr
         );
         // What the window writes, it reads back.
         let mut c = load("");
-        c.combos = [1, 2, 4, 2, 6, 3, 6];
+        c.combos = [1, 2, 4, 2, 6, 3, 6, 3];
         c.dynamic_fps = true;
         c.precompile = false;
         c.skip_logos = true;
         assert_eq!(load(&merge(&out, &updates(&c))), c);
+        // Reflex 1 & Reflex 2 launcher mappings.
+        let r2 = launch_env("DEKUBI_MENU_REFLEX=reflex2-boost", false);
+        assert_eq!(get(&r2, "LARP_REFLEX").as_deref(), Some("reflex 2 + boost"));
+        assert_eq!(get(&r2, "LARP_FRAME_WARP").as_deref(), Some("1"));
+        let r1 = launch_env("DEKUBI_MENU_REFLEX=boost", false);
+        assert_eq!(get(&r1, "LARP_REFLEX").as_deref(), Some("boost"));
+        assert_eq!(get(&r1, "LARP_FRAME_WARP"), None);
     }
 }

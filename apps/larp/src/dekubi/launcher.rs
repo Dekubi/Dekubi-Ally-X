@@ -176,7 +176,7 @@ const SIDE_W: i32 = 190;
 const CONTENT_X: i32 = SIDE_W + 20;
 const PAGES: [&str; 6] = ["Game", "Display", "Upscaling", "HDR", "Mods", "Controls"];
 /// The page each combo (`LABELS` order) and each check box (`build_controls` order) is on.
-const COMBO_PAGE: [usize; 7] = [0, 1, 2, 2, 2, 3, 1];
+const COMBO_PAGE: [usize; 8] = [0, 1, 2, 2, 2, 3, 1, 2];
 const CHECK_PAGE: [usize; 9] = [0, 4, 1, 0, 0, 1, 2, 1, 1];
 const CARD1_RECT: RECT = RECT {
     left: CONTENT_X,
@@ -218,7 +218,7 @@ const CBN_SELCHANGE: u32 = 1;
 /// The controls, kept for the window procedure (the one thread that has a window).
 #[derive(Clone, Copy)]
 struct Ui {
-    combos: [HWND; 7],
+    combos: [HWND; 8],
     checks: [HWND; 9],
     last_run: HWND,
     status: HWND,
@@ -718,7 +718,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
         let dark_cfd = wide("DarkMode_CFD");
         let none = [0u16];
         let mut ui = Ui {
-            combos: [std::ptr::null_mut(); 7],
+            combos: [std::ptr::null_mut(); 8],
             checks: [std::ptr::null_mut(); 9],
             last_run: std::ptr::null_mut(),
             status: std::ptr::null_mut(),
@@ -906,7 +906,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
 fn read_choice(ui: &Ui) -> Choice {
     // SAFETY: messages to this window's own controls.
     let (combos, check) = unsafe {
-        let combos: [usize; 7] = std::array::from_fn(|i| {
+        let combos: [usize; 8] = std::array::from_fn(|i| {
             let n = SendMessageW(ui.combos[i], CB_GETCURSEL, 0, 0);
             usize::try_from(n)
                 .unwrap_or(DEFAULTS[i])

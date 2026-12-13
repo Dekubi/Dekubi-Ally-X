@@ -71,6 +71,7 @@ mod host;
 mod hostmem;
 pub(crate) mod hudless;
 mod indirect;
+pub mod latewarp;
 pub mod list;
 #[cfg(feature = "diagnostics")]
 mod loopreport;

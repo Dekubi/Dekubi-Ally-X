@@ -51,6 +51,7 @@ mandy (ProjectLeonida), all GPL-3.0-or-later.
 |---|---|---|
 | [D3D12 Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/D3D12MemoryAllocator) | Advanced Micro Devices, Inc. | MIT |
 | [NVIDIA Image Scaling](https://github.com/NVIDIAGameWorks/NVIDIAImageScaling) | NVIDIA Corporation | MIT |
+| [reflex2-framewarp-reshade](https://github.com/chasmlol/reflex2-framewarp-reshade) | chasmlol | MIT |
 | [SDL3](https://github.com/libsdl-org/SDL) | Sam Lantinga and contributors | zlib |
 | XeSS frame generation and XeLL | Intel Corporation | Intel's license, in the package's `xess\` folder |
 | DirectX 12 Agility SDK | Microsoft Corporation | Microsoft's redistributable terms |

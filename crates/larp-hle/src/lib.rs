@@ -63,6 +63,7 @@ pub use larp_gpu::dlssfg;
 pub use larp_gpu::ffx;
 pub use larp_gpu::fsr;
 pub use larp_gpu::heapfeed;
+pub use larp_gpu::latewarp;
 pub use larp_gpu::mfg;
 pub use larp_gpu::mips;
 pub use larp_gpu::pager;
