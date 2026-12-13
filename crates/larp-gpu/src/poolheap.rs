@@ -497,6 +497,9 @@ fn lay_out(
             return Err(Why::NoHeap);
         };
         crate::hostmem::heap(crate::hostmem::Pool::AliasPool, &heap);
+        if crate::residency::alias_pool() {
+            crate::residency::set_heap(&host.device, &heap, crate::residency::Priority::Critical);
+        }
         crate::host::name(&heap, || {
             format!(
                 "the alias pool {:#x}+{:#x}, heap {n}",
