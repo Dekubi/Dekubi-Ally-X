@@ -42,6 +42,7 @@ mod copystat;
 /// own in.
 #[cfg(feature = "diagnostics")]
 pub use copystat::Counting;
+mod cpusample;
 pub mod descriptor;
 pub mod device;
 pub mod dlss;
