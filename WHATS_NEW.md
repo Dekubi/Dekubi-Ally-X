@@ -7,7 +7,7 @@ Batch 1 CPU, VRAM, RAM, and shader optimizations. **The first start rebuilds the
 - **Smoother gameplay and fewer hitches:** pipeline compiler workers cap at 2 once world loading finishes (`LARP_WORKERS_IN_PLAY_CAP`), and ray-tracing counters live in card VRAM (`LARP_RT_COUNTS`).
 - **8 GB VRAM & 16 GB RAM stability:** shared render-target alias-pool heaps get high residency priority (`LARP_RESIDENCY_ALIAS_POOL`); cold NVIDIA DXCache mappings are trimmed from RAM (`LARP_DRIVER_CACHE_TRIM`); PCs with ≤16.5 GB RAM now default to Series S on Auto (a saved choice always wins); DLSS Frame Generation no longer shuts off when Streamline reports `eWarnOutOfVRAM` past ~7 GB.
 - **Shader speed & shadow fix:** NVIDIA native float fast paths (`LARP_HOST_FLOAT`) are now on by default, and `LARP_FMA_SPLIT` fixes 16×16 square / X-cross shadow blocks on sunlit faces on NVIDIA.
-- **Diagnostics & crash safety:** per-minute `session watch` memory/FPS logging (`LARP_SESSION_WATCH`), recursive crash-report guard to prevent allocator stack overflows, and `Get NVIDIA DLSS.cmd` now also fetches Ray Reconstruction DLLs (`nvngx_dlssd.dll`, `sl.dlss_d.dll`).
+- **Diagnostics, packaging & crash safety:** per-minute `session watch` memory/FPS logging (`LARP_SESSION_WATCH`), 1 s per-flight sweep cadence without 5 s drains (`LARP_SWEEP_SETTLE`), recursive crash-report guard to prevent allocator stack overflows, signed AMD FidelityFX SDK v2.4.0 DX12 DLLs bundled in `fsr\` (MIT license), and `Get NVIDIA DLSS.cmd` now also fetches Ray Reconstruction DLLs (`nvngx_dlssd.dll`, `sl.dlss_d.dll`).
 
 ## 0.2.15
 
