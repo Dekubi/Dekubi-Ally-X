@@ -759,9 +759,13 @@ fn evaluate_inputs(
         return false;
     };
     let rendered_view = source_view_override.unwrap_or(frame_view);
-    if dx == 0 && dy == 0 && source_view_override.is_none() {
+    // The mouse has not moved since the frame was captured: generated frames keep their
+    // interpolated camera and real frames their own, so nothing is warped.
+    if dx == 0 && dy == 0 {
         return false;
     }
+    // Only the title's own frames are rendered frames; generated ones come with a source camera.
+    let rendered = source_view_override.is_none();
 
     // Verify user-supplied `nvngx_latewarp.dll` once.
     if let Err(why) = DLL_CHECKED.get_or_init(find_latewarp_dll) {
@@ -950,7 +954,7 @@ fn evaluate_inputs(
     map.set_u32(c"Latewarp.DepthInverted", u32::from(inputs.depth_inverted));
     map.set_u32(c"Latewarp.EvalFlags", 0);
     map.set_u32(c"Latewarp.UsePremultiplyUIAlpha", 0);
-    map.set_u32(c"Latewarp.IsRenderedFrame", 0);
+    map.set_u32(c"Latewarp.IsRenderedFrame", u32::from(rendered));
     map.set_u32(c"Latewarp.FrameID", state.frame_id);
 
     // Keep CSstr import used even if all literals are `c"..."`.
