@@ -230,6 +230,17 @@ pub(crate) fn host_list<'a>(this: This) -> Option<&'a crate::host::HostList> {
     unsafe { (*this.cast::<List>()).host.as_ref() }
 }
 
+/// Whether submission of this title list orders the whole batch behind
+/// earlier work on the other host queue (`crate::host::sendprep`).
+pub(crate) fn has_setup_sync(this: This) -> bool {
+    // SAFETY: the submitter passes a closed title list or null.
+    !this.is_null()
+        && unsafe { &*this.cast::<List>() }
+            .syncs
+            .load(std::sync::atomic::Ordering::Relaxed)
+            != 0
+}
+
 /// All the host lists a closed title list was recorded into, in order: its
 /// earlier parts (cut at its value writes and waits), then its current
 /// one. For a submission that runs them at once, which takes only lists
