@@ -301,6 +301,18 @@ fn lower_budget() {
     }
     BASE.store(asked, Relaxed);
     BUDGET_FROM.store(from, Relaxed);
+    if from == BUDGET_AUTO && stream_budget_dynamic() {
+        // Vehicles and new areas were refused at a fixed third (0.2.17 log: 6166 refusals a minute,
+        // 2218 MB of 2375) with the card still under its budget: follow its free memory instead.
+        let ceil = own.min(asked + DYN_RAISE_MAX) & !0xFFFF;
+        CEIL.store(ceil, Relaxed);
+        GUARD.store(DYN_GUARD, Relaxed);
+        tracing::info!(
+            ceil_mb = ceil >> 20,
+            guard_mb = DYN_GUARD >> 20,
+            "streamed memory: the automatic budget follows the card's free memory (LARP_STREAM_BUDGET_DYNAMIC=0 to keep it fixed)"
+        );
+    }
     let mb = |i: usize| {
         categories
             .iter()
@@ -339,15 +351,18 @@ static BASE_CATEGORIES: [AtomicU64; CATEGORIES] = [const { AtomicU64::new(0) }; 
 /// overrun and [`FOLLOW_MARGIN`], never under half of `base`; with
 /// [`FOLLOW_ROOM`] free again, raise it [`FOLLOW_STEP`] a look back toward
 /// `base`. The title's fit does not always evict down to a lowered budget ([`follow_card`]).
-fn follow_step(cur: u64, base: u64, used: u64, system: u64) -> u64 {
+/// `ceil` (at least `base`) is how high a raise may go and `room` the free card memory a raise
+/// needs: `base` and [`FOLLOW_ROOM`], or [`DYN_ROOM`] up to [`CEIL`] for a dynamic automatic budget.
+fn follow_step(cur: u64, base: u64, ceil: u64, room: u64, used: u64, system: u64) -> u64 {
+    let ceil = ceil.max(base);
     let next = if used > system {
         cur.saturating_sub(used - system + FOLLOW_MARGIN).max(base / 2)
-    } else if used + FOLLOW_ROOM < system {
-        cur.saturating_add(FOLLOW_STEP).min(base)
+    } else if used + room < system {
+        cur.saturating_add(FOLLOW_STEP).min(ceil)
     } else {
         cur
     };
-    next.min(cur.max(base)) & !0xFFFF
+    next.min(cur.max(ceil)) & !0xFFFF
 }
 const FOLLOW_MARGIN: u64 = 128 << 20;
 /// What "no limit" keeps free of the system's budget ([`lower_budget`]); 0 otherwise.
@@ -355,6 +370,29 @@ const FOLLOW_GUARD: u64 = 384 << 20;
 static GUARD: AtomicU64 = AtomicU64::new(0);
 const FOLLOW_ROOM: u64 = 512 << 20;
 const FOLLOW_STEP: u64 = 64 << 20;
+/// How high a dynamic automatic budget may follow the card's free memory ([`lower_budget`]);
+/// 0: no higher than [`BASE`].
+static CEIL: AtomicU64 = AtomicU64::new(0);
+/// A dynamic automatic budget rises at most this far above the automatic one: the title's fit
+/// does not always thin back down when the card's memory is needed again, so the raise stays bounded.
+const DYN_RAISE_MAX: u64 = 512 << 20;
+/// What a dynamic automatic budget keeps free of the system's budget (lowered below it).
+const DYN_GUARD: u64 = 192 << 20;
+/// The free memory past [`DYN_GUARD`] a dynamic raise of [`FOLLOW_STEP`] needs (hysteresis).
+const DYN_ROOM: u64 = 128 << 20;
+
+/// `LARP_STREAM_BUDGET_DYNAMIC` (default on; `0`/`off`/`false`/`no` to disable): an automatic
+/// pool budget (no `--stream-budget`) may rise above the automatic figure while the card has
+/// free memory under the system's budget, up to [`DYN_RAISE_MAX`] more and never past the
+/// title's own; it is lowered again as soon as less than [`DYN_GUARD`] is free.
+fn stream_budget_dynamic() -> bool {
+    !matches!(
+        std::env::var("LARP_STREAM_BUDGET_DYNAMIC")
+            .map(|v| v.trim().to_ascii_lowercase())
+            .as_deref(),
+        Ok("0" | "false" | "off" | "no")
+    )
+}
 
 /// [`follow_step`] applied to the title's budgets, from the frame line.
 fn follow_card() {
@@ -369,7 +407,9 @@ fn follow_card() {
     if f.used > f.system.saturating_sub(GUARD.load(Relaxed)) && t.used() > cur {
         return;
     }
-    let next = follow_step(cur, base, f.used, f.system.saturating_sub(GUARD.load(Relaxed)));
+    let ceil = CEIL.load(Relaxed);
+    let room = if ceil > base { DYN_ROOM } else { FOLLOW_ROOM };
+    let next = follow_step(cur, base, ceil, room, f.used, f.system.saturating_sub(GUARD.load(Relaxed)));
     if next == cur {
         return;
     }
@@ -1758,17 +1798,25 @@ mod tests {
     fn follow_step_lowers_on_overrun_and_recovers_slowly() {
         let mb = |m: u64| m << 20;
         // 2026-12-08 log: 6860 MB in use of a 6779 MB budget, pool at 2375.
-        assert_eq!(follow_step(mb(2375), mb(2375), mb(6860), mb(6779)), mb(2375 - 81 - 128));
+        assert_eq!(follow_step(mb(2375), mb(2375), mb(2375), FOLLOW_ROOM, mb(6860), mb(6779)), mb(2375 - 81 - 128));
         // No limit: the title's 3977 MB, guarded 384 MB short of a 6770 MB card budget.
-        assert_eq!(follow_step(mb(3977), mb(3977), mb(6500), mb(6770) - FOLLOW_GUARD), mb(3977 - 114 - 128));
-        assert_eq!(follow_step(mb(3977), mb(3977), mb(6300), mb(6770) - FOLLOW_GUARD), mb(3977));
+        assert_eq!(follow_step(mb(3977), mb(3977), mb(3977), FOLLOW_ROOM, mb(6500), mb(6770) - FOLLOW_GUARD), mb(3977 - 114 - 128));
+        assert_eq!(follow_step(mb(3977), mb(3977), mb(3977), FOLLOW_ROOM, mb(6300), mb(6770) - FOLLOW_GUARD), mb(3977));
         // Never under half the base.
-        assert_eq!(follow_step(mb(1300), mb(2400), mb(8000), mb(6000)), mb(1200));
+        assert_eq!(follow_step(mb(1300), mb(2400), mb(2400), FOLLOW_ROOM, mb(8000), mb(6000)), mb(1200));
         // Room again: one step up, capped at the base.
-        assert_eq!(follow_step(mb(2000), mb(2375), mb(6000), mb(7045)), mb(2064));
-        assert_eq!(follow_step(mb(2350), mb(2375), mb(6000), mb(7045)), mb(2375));
+        assert_eq!(follow_step(mb(2000), mb(2375), mb(2375), FOLLOW_ROOM, mb(6000), mb(7045)), mb(2064));
+        assert_eq!(follow_step(mb(2350), mb(2375), mb(2375), FOLLOW_ROOM, mb(6000), mb(7045)), mb(2375));
         // Close to the budget: held.
-        assert_eq!(follow_step(mb(2000), mb(2375), mb(6800), mb(7045)), mb(2000));
+        assert_eq!(follow_step(mb(2000), mb(2375), mb(2375), FOLLOW_ROOM, mb(6800), mb(7045)), mb(2000));
+        // Dynamic automatic budget (0.2.17 log: 2375 MB pool, 6499 MB of 6995 in use): raised a
+        // step past the base while more than DYN_GUARD + DYN_ROOM is free, never past the ceiling.
+        let (ceil, sys) = (mb(2375) + DYN_RAISE_MAX, mb(6995) - DYN_GUARD);
+        assert_eq!(follow_step(mb(2375), mb(2375), ceil, DYN_ROOM, mb(6499), sys), mb(2439));
+        assert_eq!(follow_step(ceil, mb(2375), ceil, DYN_ROOM, mb(6000), sys), ceil);
+        // Held inside the band, lowered (below the base too) once less than DYN_GUARD is free.
+        assert_eq!(follow_step(mb(2500), mb(2375), ceil, DYN_ROOM, mb(6700), sys), mb(2500));
+        assert_eq!(follow_step(mb(2500), mb(2375), ceil, DYN_ROOM, mb(6900), sys), mb(2500 - 97 - 128));
     }
 
     #[test]
