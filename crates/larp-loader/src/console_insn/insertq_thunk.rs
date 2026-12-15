@@ -170,7 +170,7 @@ fn span(at: u64, n: usize) -> Option<(u64, usize)> {
 }
 
 #[cfg(windows)]
-pub(super) use host::{patch, resumes};
+pub(super) use host::{configure, patch, resumes};
 
 #[cfg(windows)]
 mod host {
@@ -197,7 +197,6 @@ mod host {
     static USED: AtomicU64 = AtomicU64::new(0);
 
     /// Reads [`SWITCH`] once: on unless it says off.
-    #[allow(dead_code)]
     pub(in super::super) fn configure() {
         let on = std::env::var(SWITCH).ok().is_none_or(|v| {
             let s = v.trim();

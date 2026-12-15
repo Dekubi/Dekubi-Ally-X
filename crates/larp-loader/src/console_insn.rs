@@ -484,6 +484,12 @@ static ZEROED: AtomicU64 = AtomicU64::new(0);
 static LOGGED: AtomicU32 = AtomicU32::new(0);
 mod insertq_thunk;
 
+/// Reads this module's switches; call once before running title code.
+#[cfg(windows)]
+pub(crate) fn configure() {
+    insertq_thunk::configure();
+}
+
 /// A thread is replacing a `clwb` (see [`jump_over`]) or an `insertq` ([`insertq_thunk`]).
 #[cfg(windows)]
 static REPLACING: AtomicBool = AtomicBool::new(false);
