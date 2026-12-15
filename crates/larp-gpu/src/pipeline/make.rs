@@ -2176,7 +2176,8 @@ fn worker_count() -> (usize, usize, usize) {
     } else {
         (workers, while_held)
     };
-    let in_play = in_play_workers_for(workers);
+    // An explicit LARP_PRELOAD_THREADS count wins over the in-play cap, as over the AMD cap.
+    let in_play = if asked.is_some() { workers } else { in_play_workers_for(workers) };
     tracing::info!(workers, while_held, in_play, logical, ram_gib = ?ram_gib, "host pipeline workers: started");
     (workers, while_held, in_play)
 }
