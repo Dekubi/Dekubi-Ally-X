@@ -73,7 +73,7 @@ impl Cutter {
 fn packed(size: u64) -> bool {
     size <= MOST
 }
-const _: () = assert!(MOST % STEP == 0);
+const _: () = assert!(MOST.is_multiple_of(STEP));
 
 /// The heap being filled.
 struct Filling {
