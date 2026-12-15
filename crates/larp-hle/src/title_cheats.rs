@@ -1693,7 +1693,7 @@ fn joaat(s: &str) -> u32 {
     h.wrapping_add(h << 15)
 }
 
-/// Known RAGE / GTA weather type names matched against `g_pWeatherTypeTable` hashes.
+/// Known RAGE weather type names matched against `g_pWeatherTypeTable` hashes.
 const KNOWN_WEATHER_NAMES: &[&str] = &[
     "EXTRASUNNY",
     "CLEAR",
@@ -7089,7 +7089,7 @@ fn refresh_all_catalogs(base: usize, manual: bool) -> String {
 /// hash marks an animal / non-human ped (`JOAAT("SPECIES_<animal>")`, e.g. `0x43f8c23f` = `SPECIES_deer`).
 const PED_SPECIES_HUMAN: u32 = 0xf6a7_0676;
 
-/// Known RAGE / GTA / wildlife animal species tokens hashed as `SPECIES_<key>` (and `<key>` / `a_c_<key>`)
+/// Known RAGE / wildlife animal species tokens hashed as `SPECIES_<key>` (and `<key>` / `a_c_<key>`)
 /// to resolve `CPedModelInfo + 0x264` species hashes into human-readable animal names.
 const KNOWN_PED_SPECIES: &[(&str, &str)] = &[
     // Reptiles & Amphibians
