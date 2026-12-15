@@ -805,7 +805,6 @@ fn evaluate_inputs(
     };
 
     let mut guard = FEATURE.lock().unwrap_or_else(|e| e.into_inner());
-    let _ngx_lock = crate::dlss::lock();
 
     // Allocate params and create/recreate NGX Feature 15 for `size`.
     let needs_create = guard
