@@ -102,6 +102,16 @@ try {
         }
     } else { Write-Warning "Intel libxess.dll not found at ${xessDll}: XeSS will be missing from the package." }
 
+    # NVIDIA Reflex 2 Frame Warp (owner's call, with NVIDIA's permission, 2026-12-15): the signed
+    # nvngx_latewarp.dll from a local Steam game, in dlss\ beside the exe. Other NVIDIA DLLs stay out.
+    $lw = @('Cyberpunk 2077\bin\x64', 'The Finals\Discovery\Binaries\Win64') |
+        ForEach-Object { Join-Path ${env:ProgramFiles(x86)} "Steam\steamapps\common\$_\nvngx_latewarp.dll" } |
+        Where-Object { Test-Path $_ } | Select-Object -First 1
+    if ($lw -and (Get-AuthenticodeSignature $lw).SignerCertificate.Subject -like 'CN=NVIDIA Corporation*') {
+        New-Item -ItemType Directory -Force (Join-Path $dir 'dlss') | Out-Null
+        Copy-Item $lw (Join-Path $dir 'dlss\nvngx_latewarp.dll')
+    } else { Write-Warning "nvngx_latewarp.dll (NVIDIA-signed) not found in Steam: Reflex 2 Frame Warp will be missing from the package." }
+
     # A clean SunshineMenu-Larp: never the personal menu.log or online.cfg.
     $menu = Join-Path $proj 'SunshineMenu-Larp\SunshineMenu-Larp'
     if (-not (Test-Path (Join-Path $menu 'storymenu.dll'))) { $menu = Join-Path $proj 'SunshineMenu-Larp' }
