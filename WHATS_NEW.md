@@ -3,7 +3,7 @@
 ## 0.2.16
 
 Full CPU, memory, VRAM, shader, upscaler, launcher, and F10 overlay update. **The first start rebuilds the shader cache once** (for the new NVIDIA float fast path, FMA shadow fix, and vectorized SRV loads); later starts are normal.
-- **Fixes after review and first play tests:** Reflex 2 + Frame Generation no longer warps generated frames while the mouse is still (fixes the FPS drop), Frame Warp frees its VRAM on resize, an explicit Texture detail (`full` too) is no longer lowered by Dynamic VRAM, the window filter works under Frame Generation, `LARP_PATCH_INSERTQ` is actually on, and an explicit `LARP_PRELOAD_THREADS` count is kept in play.
+- **Fixes after review and first play tests:** Reflex 2 + Frame Generation no longer warps generated frames while the mouse is still (fixes the FPS drop), Frame Warp frees its VRAM on resize, an explicit Texture detail (`full` too) is no longer lowered by Dynamic VRAM, the window filter works under Frame Generation, and `LARP_PATCH_INSERTQ` is actually on.
 - **New upscalers & 16-mode Window Filter (Launcher + F10 overlay):**
   - **Intel XeSS 2.0.2 DX12** (`xess`, choice 5; runs on NVIDIA, AMD, and Intel SM 6.4+ GPUs) with Intel-signed `libxess.dll` and Intel license bundled.
   - **Dekubi temporal** (`dekubi-temporal`, choice 6; built-in HLSL compute temporal super-resolution + HDR-safe spectral sharpening, runs on any D3D12 GPU with zero external DLLs).
