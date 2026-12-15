@@ -90,12 +90,9 @@ impl Config {
                 )
             })
         };
-        let with_fg = !get("LARP_FRAME_WARP_WITH_FG").is_some_and(|v| {
-            matches!(
-                v.trim().to_ascii_lowercase().as_str(),
-                "0" | "off" | "false" | "no"
-            )
-        });
+        // Off by default: warping generated frames as well as rendered ones showed the camera
+        // late and doubled on turns (owner, 2026-12-15); NVIDIA pairs Frame Warp with no FG.
+        let with_fg = flag("LARP_FRAME_WARP_WITH_FG");
         let manual_scale = get("LARP_FRAME_WARP_SCALE")
             .and_then(|v| v.trim().parse::<f32>().ok())
             .filter(|v| v.is_finite() && *v > 0.0)
@@ -142,8 +139,8 @@ pub fn wanted() -> bool {
 
 /// Whether Frame Warp should actively capture inputs and warp frames right now.
 ///
-/// Works both standalone (`host::present`) and alongside `dlssfg` Frame Generation
-/// (`dlssfg::show`, unless `LARP_FRAME_WARP_WITH_FG=0`). Only steps aside for external
+/// Works standalone (`host::present`); alongside `dlssfg` Frame Generation (`dlssfg::show`)
+/// only with `LARP_FRAME_WARP_WITH_FG=1`, else it pauses while frames are generated. Only steps aside for external
 /// swap-chain frame generators (`xefg` / Streamline `slfg`) whose generated frames bypass us.
 #[inline]
 pub(crate) fn active() -> bool {
