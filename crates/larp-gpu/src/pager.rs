@@ -377,7 +377,7 @@ static CEIL: AtomicU64 = AtomicU64::new(0);
 /// does not always thin back down when the card's memory is needed again, so the raise stays bounded.
 const DYN_RAISE_MAX: u64 = 512 << 20;
 /// What a dynamic automatic budget keeps free of the system's budget (lowered below it).
-const DYN_GUARD: u64 = 192 << 20;
+const DYN_GUARD: u64 = 256 << 20;
 /// The free memory past [`DYN_GUARD`] a dynamic raise of [`FOLLOW_STEP`] needs (hysteresis).
 const DYN_ROOM: u64 = 128 << 20;
 
@@ -1816,7 +1816,7 @@ mod tests {
         assert_eq!(follow_step(ceil, mb(2375), ceil, DYN_ROOM, mb(6000), sys), ceil);
         // Held inside the band, lowered (below the base too) once less than DYN_GUARD is free.
         assert_eq!(follow_step(mb(2500), mb(2375), ceil, DYN_ROOM, mb(6700), sys), mb(2500));
-        assert_eq!(follow_step(mb(2500), mb(2375), ceil, DYN_ROOM, mb(6900), sys), mb(2500 - 97 - 128));
+        assert_eq!(follow_step(mb(2500), mb(2375), ceil, DYN_ROOM, mb(6900), sys), mb(2500 - 161 - 128));
     }
 
     #[test]
