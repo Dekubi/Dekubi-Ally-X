@@ -232,6 +232,16 @@ pub fn note_look_read() {
     LOOK_READ.store(true, Relaxed);
 }
 
+/// The title did not read the mouse for its camera (menu, radial wheel, mouse as right
+/// stick): the cameras it hands over have no baseline, and older ones are forgotten.
+pub fn note_look_skipped() {
+    if !LOOK_READ.swap(false, Relaxed) {
+        return;
+    }
+    let mut ring = HANDED.lock().unwrap_or_else(|e| e.into_inner());
+    ring.0 = [None; 16];
+}
+
 /// The title hands a camera looking along `forward` (world space) to its renderer
 /// (`larp-hle` title camera hook).
 pub fn note_handed_camera(forward: [f32; 3]) {
@@ -257,9 +267,11 @@ pub(crate) fn mouse_for_view(from_world: &[[f32; 4]; 4]) -> (i64, i64) {
     let fwd = [-from_world[0][2], -from_world[1][2], -from_world[2][2]];
     let ring = HANDED.lock().unwrap_or_else(|e| e.into_inner());
     let mut best: Option<(f32, (i64, i64))> = None;
-    for h in ring.0.iter().flatten() {
+    // Oldest to newest, so on a tie (a camera standing still) the newest wins.
+    let len = ring.0.len();
+    for h in (0..len).filter_map(|k| ring.0[(ring.1 + k) % len].as_ref()) {
         let dot = h.forward[0] * fwd[0] + h.forward[1] * fwd[1] + h.forward[2] * fwd[2];
-        if best.is_none_or(|(b, _)| dot > b) {
+        if best.is_none_or(|(b, _)| dot >= b) {
             best = Some((dot, h.mouse));
         }
     }

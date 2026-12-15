@@ -213,11 +213,13 @@ unsafe extern "C" fn look_returned(_rax: u64, slot: *mut u64) {
     unsafe { *slot = ret };
 
     if !mouse::mouse_captured() {
+        larp_gpu::latewarp::note_look_skipped();
         clear_motion();
         LAST_LOOK_US.store(now_us(), Ordering::Relaxed);
         return;
     }
     if cached_radial_wheel_active() || mouse::right_stick_mouse_active() {
+        larp_gpu::latewarp::note_look_skipped();
         clear_motion();
         return;
     }
