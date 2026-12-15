@@ -221,6 +221,8 @@ unsafe extern "C" fn look_returned(_rax: u64, slot: *mut u64) {
         clear_motion();
         return;
     }
+    // The camera this tick makes holds the mouse up to here: Frame Warp's baseline for it.
+    larp_gpu::latewarp::note_look_read();
     let (dx, dy) = take_motion(block as usize);
     if dx == 0 && dy == 0 {
         return;

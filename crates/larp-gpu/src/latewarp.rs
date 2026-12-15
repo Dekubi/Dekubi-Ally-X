@@ -203,6 +203,86 @@ pub fn add_mouse_delta(dx: i32, dy: i32) {
     MOUSE_Y.fetch_add(i64::from(dy), Relaxed);
 }
 
+/// The mouse totals when the title last read the mouse for its camera (`note_look_read`), and
+/// whether it has: the baseline of the camera it hands over next.
+static LOOK_X: AtomicI64 = AtomicI64::new(0);
+static LOOK_Y: AtomicI64 = AtomicI64::new(0);
+static LOOK_READ: AtomicBool = AtomicBool::new(false);
+
+/// A camera the title handed to its renderer: its forward direction and the mouse totals it
+/// was made from.
+#[derive(Clone, Copy)]
+struct Handed {
+    forward: [f32; 3],
+    mouse: (i64, i64),
+}
+
+/// The last cameras handed over (a ring), to find a dispatched frame's own.
+static HANDED: Mutex<([Option<Handed>; 16], usize)> = Mutex::new(([None; 16], 0));
+
+/// The title reads the mouse for its camera now (`larp-hle` mousehook): what came in up to
+/// here is in the camera it makes; what comes later is the warp's to make up.
+pub fn note_look_read() {
+    if !wanted() {
+        return;
+    }
+    let (x, y) = mouse_totals();
+    LOOK_X.store(x, Relaxed);
+    LOOK_Y.store(y, Relaxed);
+    LOOK_READ.store(true, Relaxed);
+}
+
+/// The title hands a camera looking along `forward` (world space) to its renderer
+/// (`larp-hle` title camera hook).
+pub fn note_handed_camera(forward: [f32; 3]) {
+    if !wanted() || !LOOK_READ.load(Relaxed) {
+        return;
+    }
+    let len = (forward[0] * forward[0] + forward[1] * forward[1] + forward[2] * forward[2]).sqrt();
+    if !(len > 1e-3 && len.is_finite()) {
+        return;
+    }
+    let forward = forward.map(|v| v / len);
+    let mouse = (LOOK_X.load(Relaxed), LOOK_Y.load(Relaxed));
+    let mut ring = HANDED.lock().unwrap_or_else(|e| e.into_inner());
+    let at = ring.1 % ring.0.len();
+    ring.0[at] = Some(Handed { forward, mouse });
+    ring.1 = ring.1.wrapping_add(1);
+}
+
+/// The mouse totals a frame drawn with `from_world` was made from: those of the handed-over
+/// camera looking the same way, else (no mouse hook, or no match) the totals now.
+pub(crate) fn mouse_for_view(from_world: &[[f32; 4]; 4]) -> (i64, i64) {
+    let now = mouse_totals();
+    let fwd = [-from_world[0][2], -from_world[1][2], -from_world[2][2]];
+    let ring = HANDED.lock().unwrap_or_else(|e| e.into_inner());
+    let mut best: Option<(f32, (i64, i64))> = None;
+    for h in ring.0.iter().flatten() {
+        let dot = h.forward[0] * fwd[0] + h.forward[1] * fwd[1] + h.forward[2] * fwd[2];
+        if best.is_none_or(|(b, _)| dot > b) {
+            best = Some((dot, h.mouse));
+        }
+    }
+    // About 0.5 degrees: the same camera, not a neighbour of a turn.
+    let found = best.filter(|(dot, _)| *dot > 0.99996).map(|(_, m)| m);
+    static FOUND: AtomicU32 = AtomicU32::new(0);
+    static MISSED: AtomicU32 = AtomicU32::new(0);
+    let (f, m) = if found.is_some() {
+        (FOUND.fetch_add(1, Relaxed) + 1, MISSED.load(Relaxed))
+    } else {
+        (FOUND.load(Relaxed), MISSED.fetch_add(1, Relaxed) + 1)
+    };
+    if f + m == 600 {
+        tracing::info!(
+            matched = f,
+            missed = m,
+            best_dot = best.map(|(d, _)| d),
+            "Frame Warp: frames matched to the camera the title made them from (their mouse baseline)"
+        );
+    }
+    found.unwrap_or(now)
+}
+
 struct Calibrator {
     prev_view: Option<[[f32; 4]; 4]>,
     prev_mouse: (i64, i64),
@@ -1011,6 +1091,21 @@ fn evaluate_inputs(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn handed_camera_gives_its_mouse_baseline() {
+        super::set(true);
+        let view = super::view_rotation(0.3, -0.1);
+        let fwd = [-view[0][2], -view[1][2], -view[2][2]];
+        super::MOUSE_X.store(100, std::sync::atomic::Ordering::Relaxed);
+        super::note_look_read();
+        super::note_handed_camera(fwd.map(|v| v * 2.0));
+        super::MOUSE_X.store(160, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(super::mouse_for_view(&view).0, 100);
+        let other = super::view_rotation(1.2, 0.0);
+        assert_eq!(super::mouse_for_view(&other).0, 160);
+        super::WANTED_OVERRIDE.store(0, std::sync::atomic::Ordering::Relaxed);
+    }
+
     use super::*;
     use std::collections::HashMap;
 

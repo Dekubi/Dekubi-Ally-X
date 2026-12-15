@@ -1163,7 +1163,8 @@ pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
     }
     list.hold(Box::new(copies.clone()));
     COPIED.fetch_add(1, Relaxed);
-    let mouse = crate::latewarp::mouse_totals();
+    let camera = CAMERA_SOURCE.get().and_then(|read| read());
+    let mut mouse = crate::latewarp::mouse_totals();
     let inputs = Inputs {
         copies,
         render: d.render,
@@ -1180,13 +1181,19 @@ pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
         depth_inverted: d.depth_inverted,
         vectors_jittered: d.vectors_jittered,
         vectors_at_output: d.vectors_at_output,
-        camera: CAMERA_SOURCE.get().and_then(|read| read()),
+        camera,
         mouse,
     };
+    let mut inputs = inputs;
     if latewarp
         && let Some(view) = inputs.camera.as_ref().and_then(|c| View::of(c, &inputs))
     {
-        crate::latewarp::on_camera_captured(single(&view.from_world), mouse, inputs.reset);
+        // The mouse the frame's camera was made from (when the title read it), not the
+        // mouse now: what came in between is not drawn, so the warp makes it up too.
+        let from_world = single(&view.from_world);
+        mouse = crate::latewarp::mouse_for_view(&from_world);
+        inputs.mouse = mouse;
+        crate::latewarp::on_camera_captured(from_world, mouse, inputs.reset);
     }
     let key = title_list as usize;
     let mut pending = held(&PENDING);
