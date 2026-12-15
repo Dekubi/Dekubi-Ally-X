@@ -106,7 +106,8 @@ impl Target {
             Target::AntiLag2 => Some("off"),
             Target::FrameGeneration => Some("off"),
             Target::FrameGenerator => Some("DLSS where the card has it, else FSR"),
-            Target::TextureDetail => Some("full"),
+            // Auto: full, lowered by Dynamic VRAM only when that is on (an explicit choice is kept).
+            Target::TextureDetail => Some("auto (full)"),
             Target::NvapiCvv => Some("off"),
             Target::HdrTonemap { field: 0 } => Some("off"),
             Target::HdrTonemap { field: 1 } => Some("display"),
