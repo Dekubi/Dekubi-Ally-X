@@ -599,6 +599,9 @@ struct FgFrameState {
 }
 
 static FEATURE: Mutex<Option<FeatureState>> = Mutex::new(None);
+/// Features replaced for a new size: a list of the host's or of frame generation's own queue
+/// may still use them, so they are released in [`before_resize`], once the card is idle.
+static RETIRED: Mutex<Vec<FeatureState>> = Mutex::new(Vec::new());
 static FG_FRAME: Mutex<Option<FgFrameState>> = Mutex::new(None);
 
 /// Stashes the latest depth + camera snapshot for `dlssfg::show()` so both generated
@@ -635,10 +638,11 @@ pub(crate) fn before_resize() {
     // No list holds the scratch textures any more: free them, not only the old sizes past four.
     *SCRATCH.lock().unwrap_or_else(|e| e.into_inner()) = (None, Vec::new());
     let mut guard = FEATURE.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(state) = guard.take()
-        && let Some(ngx) = crate::dlss::ngx()
-    {
-        let _lock = crate::dlss::lock();
+    let mut retired = std::mem::take(&mut *RETIRED.lock().unwrap_or_else(|e| e.into_inner()));
+    retired.extend(guard.take());
+    let Some(ngx) = crate::dlss::ngx() else { return };
+    let _lock = crate::dlss::lock();
+    for state in retired {
         if !state.handle.is_null() {
             // SAFETY: handle created by `ngx.create`, GPU is idle before resize.
             unsafe { (ngx.release)(state.handle) };
@@ -814,22 +818,12 @@ fn evaluate_inputs(
     let needs_create = guard
         .as_ref()
         .is_none_or(|s| s.handle.is_null() || s.size != size);
-    if needs_create && guard.is_some() {
-        // The old handle may still be in a list the card runs: wait for it as before a resize,
-        // and before `dlss::lock()`, which the lists being waited for may need.
-        crate::host::settle_for_suspend();
-    }
     let _ngx_lock = crate::dlss::lock();
     if needs_create {
+        // The old feature may still be in a list the card runs (the host's or frame
+        // generation's own queue): keep it until `before_resize`, when the card is idle.
         if let Some(old) = guard.take() {
-            if !old.handle.is_null() {
-                // SAFETY: handle created by `ngx.create`.
-                unsafe { (ngx.release)(old.handle) };
-            }
-            if !old.params.is_null() {
-                // SAFETY: params allocated by `ngx.allocate`.
-                unsafe { (ngx.destroy)(old.params) };
-            }
+            RETIRED.lock().unwrap_or_else(|e| e.into_inner()).push(old);
         }
         let mut params = std::ptr::null_mut();
         // SAFETY: NGX export under `dlss::lock()`.
