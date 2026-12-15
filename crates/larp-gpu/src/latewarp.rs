@@ -632,6 +632,8 @@ fn set_subrect(map: &Map, key: &str, w: u32, h: u32) {
 /// Releases the NGX Feature 15 handle before a swap chain resize (caller ensures GPU is idle).
 pub(crate) fn before_resize() {
     *FG_FRAME.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    // No list holds the scratch textures any more: free them, not only the old sizes past four.
+    *SCRATCH.lock().unwrap_or_else(|e| e.into_inner()) = (None, Vec::new());
     let mut guard = FEATURE.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(state) = guard.take()
         && let Some(ngx) = crate::dlss::ngx()
