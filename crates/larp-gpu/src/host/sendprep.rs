@@ -542,6 +542,11 @@ pub(crate) fn execute(host: &super::Host, lists: &[This], queue: usize) -> bool 
     true
 }
 
+/// Whether groups are really sent apart (not only planned and timed).
+pub(crate) fn live() -> bool {
+    mode() == LIVE
+}
+
 /// Whether the switch is on (`crate::queue` then routes through [`execute`]).
 pub(crate) fn on() -> bool {
     mode() != OFF

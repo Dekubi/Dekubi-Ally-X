@@ -321,8 +321,9 @@ fn submit_cut(this: This, lists: &[This]) {
     let late = first > 0 && crate::host::late();
     // `LARP_SEND_AS_PREPARED` (`crate::host::sendprep`): a concurrent signal
     // or wait on this title queue goes after every group of the submission.
+    // Only a live split holds the queue across its groups; report mode stays an observer.
     let sent = late && crate::host::sendprep::on() && {
-        let _held = lock(&queue(this).held);
+        let _held = crate::host::sendprep::live().then(|| lock(&queue(this).held));
         crate::host::sendprep::execute(host, &lists[..first], crate::queues::for_kind(queue(this).kind))
     };
     if late && !sent {
