@@ -811,6 +811,12 @@ fn evaluate_inputs(
     let needs_create = guard
         .as_ref()
         .is_none_or(|s| s.handle.is_null() || s.size != size);
+    if needs_create && guard.is_some() {
+        // The old handle may still be in a list the card runs: wait for it as before a resize,
+        // and before `dlss::lock()`, which the lists being waited for may need.
+        crate::host::settle_for_suspend();
+    }
+    let _ngx_lock = crate::dlss::lock();
     if needs_create {
         if let Some(old) = guard.take() {
             if !old.handle.is_null() {
@@ -867,7 +873,10 @@ fn evaluate_inputs(
     }
 
     let state = guard.as_mut().expect("feature state initialized above");
-    state.frame_id = state.frame_id.wrapping_add(1);
+    // One FrameID per rendered frame; its generated frames share it.
+    if rendered {
+        state.frame_id = state.frame_id.wrapping_add(1);
+    }
 
     // Prepare scratch input/output textures and copy back buffer -> `read`.
     // SAFETY: `list` is open; `back` enters in COPY_SOURCE; `read` rests in NON_PIXEL_SHADER_RESOURCE;
