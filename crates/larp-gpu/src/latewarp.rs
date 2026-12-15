@@ -843,13 +843,20 @@ fn evaluate_inputs(
         return false;
     };
     let rendered_view = source_view_override.unwrap_or(frame_view);
+    // Only the title's own frames are rendered frames; generated ones come with a source camera.
+    // Counted before the skip below, so a later frame's FrameID is never one of an older frame.
+    let rendered = source_view_override.is_none();
+    static RENDERED_ID: AtomicU32 = AtomicU32::new(0);
+    let frame_id = if rendered {
+        RENDERED_ID.fetch_add(1, Relaxed).wrapping_add(1)
+    } else {
+        RENDERED_ID.load(Relaxed)
+    };
     // The mouse has not moved since the frame was captured: generated frames keep their
     // interpolated camera and real frames their own, so nothing is warped.
     if dx == 0 && dy == 0 {
         return false;
     }
-    // Only the title's own frames are rendered frames; generated ones come with a source camera.
-    let rendered = source_view_override.is_none();
 
     // Verify user-supplied `nvngx_latewarp.dll` once.
     if let Err(why) = DLL_CHECKED.get_or_init(find_latewarp_dll) {
@@ -951,9 +958,7 @@ fn evaluate_inputs(
 
     let state = guard.as_mut().expect("feature state initialized above");
     // One FrameID per rendered frame; its generated frames share it.
-    if rendered {
-        state.frame_id = state.frame_id.wrapping_add(1);
-    }
+    state.frame_id = frame_id;
 
     // Prepare scratch input/output textures and copy back buffer -> `read`.
     // SAFETY: `list` is open; `back` enters in COPY_SOURCE; `read` rests in NON_PIXEL_SHADER_RESOURCE;
