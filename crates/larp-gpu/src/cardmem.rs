@@ -216,9 +216,14 @@ static TEXTURE_DROP: AtomicU64 = AtomicU64::new(0);
 static TEXTURE_DROP_PLACED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
-/// The player's texture detail: `levels` below the title's choice.
-pub fn ask_texture_drop(levels: u32) {
-    let levels = levels.min(MOST_TEXTURE_DROP);
+/// Whether Texture detail is left at its default (Auto): only then may
+/// `LARP_DYNAMIC_VRAM` drop levels; an explicit choice, "full" too, wins.
+static TEXTURE_AUTO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// The player's texture detail: `levels` below the title's choice (`None`: the default, Auto).
+pub fn ask_texture_drop(levels: Option<u32>) {
+    TEXTURE_AUTO.store(levels.is_none(), Relaxed);
+    let levels = levels.unwrap_or(0).min(MOST_TEXTURE_DROP);
     if TEXTURE_DROP.swap(u64::from(levels), Relaxed) != u64::from(levels) {
         tracing::info!("card memory: streamed textures {levels} levels below the title's choice");
     }
@@ -232,7 +237,7 @@ const MOST_TEXTURE_DROP: u32 = 2;
 /// chooses.
 pub fn texture_drop() -> u32 {
     let manual = TEXTURE_DROP.load(Relaxed) as u32;
-    if manual > 0 {
+    if manual > 0 || !TEXTURE_AUTO.load(Relaxed) {
         return manual;
     }
     DYNAMIC_DROP.load(Relaxed) as u32
@@ -306,7 +311,7 @@ pub(crate) fn tick_dynamic_vram() {
     if !dynamic_vram_enabled() {
         return;
     }
-    if TEXTURE_DROP.load(Relaxed) != 0 {
+    if TEXTURE_DROP.load(Relaxed) != 0 || !TEXTURE_AUTO.load(Relaxed) {
         DYNAMIC_DROP.store(0, Relaxed);
         DYNAMIC_PRESSURE_TICKS.store(0, Relaxed);
         DYNAMIC_CALM_TICKS.store(0, Relaxed);
