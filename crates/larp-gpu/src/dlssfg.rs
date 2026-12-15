@@ -1111,17 +1111,17 @@ pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
     // Streamline's frame generation (`crate::slfg`) tags the same copies;
     // Reflex 2 Frame Warp (`crate::latewarp`) uses the same depth and camera.
     let latewarp = crate::latewarp::active();
-    if generated_each() == 0
-        && !(crate::slfg::live() && asked() != 0)
-        && !crate::xefg::presents()
-        && !latewarp
-    {
+    let generating =
+        generated_each() != 0 || (crate::slfg::live() && asked() != 0) || crate::xefg::presents();
+    if !generating && !latewarp {
         return;
     }
     // ANR-FG / LSFG read no depth or motion vectors: no copies of them.
     if running() == Some(Generator::Anr) && !latewarp {
         return;
     }
+    // Frame Warp alone reads only depth: the motion vectors are copied for frame generation.
+    let vectors_wanted = generating && running() != Some(Generator::Anr);
     let _zone = larp_tracy::zone!("frame generation: copy the frame's inputs");
     let (Some(depth), Some(vectors)) = (
         crate::resource::host_resource(d.depth),
@@ -1134,23 +1134,32 @@ pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
     };
     const COPY_SOURCE: u32 = 0x800;
     crate::list::uses(list, d.depth, COPY_SOURCE);
-    crate::list::uses(list, d.vectors, COPY_SOURCE);
+    if vectors_wanted {
+        crate::list::uses(list, d.vectors, COPY_SOURCE);
+    }
     crate::cardzones::own(list, CARD_INPUTS);
+    let copied = if vectors_wanted { 2 } else { 1 };
     // SAFETY: an open host list; the title's two textures in the layouts
     // it hands them to its upscaler in, which shaders read and so a copy
     // may (`crate::barriers`); our two, which every list leaves in their
     // state of rest.
     unsafe {
-        list.list.ResourceBarrier(&[
-            transition(&copies.depth, INPUT_REST, D3D12_RESOURCE_STATE_COPY_DEST),
-            transition(&copies.vectors, INPUT_REST, D3D12_RESOURCE_STATE_COPY_DEST),
-        ]);
+        list.list.ResourceBarrier(
+            &[
+                transition(&copies.depth, INPUT_REST, D3D12_RESOURCE_STATE_COPY_DEST),
+                transition(&copies.vectors, INPUT_REST, D3D12_RESOURCE_STATE_COPY_DEST),
+            ][..copied],
+        );
         list.list.CopyResource(&copies.depth, depth);
-        list.list.CopyResource(&copies.vectors, vectors);
-        list.list.ResourceBarrier(&[
-            transition(&copies.depth, D3D12_RESOURCE_STATE_COPY_DEST, INPUT_REST),
-            transition(&copies.vectors, D3D12_RESOURCE_STATE_COPY_DEST, INPUT_REST),
-        ]);
+        if vectors_wanted {
+            list.list.CopyResource(&copies.vectors, vectors);
+        }
+        list.list.ResourceBarrier(
+            &[
+                transition(&copies.depth, D3D12_RESOURCE_STATE_COPY_DEST, INPUT_REST),
+                transition(&copies.vectors, D3D12_RESOURCE_STATE_COPY_DEST, INPUT_REST),
+            ][..copied],
+        );
     }
     list.hold(Box::new(copies.clone()));
     COPIED.fetch_add(1, Relaxed);
