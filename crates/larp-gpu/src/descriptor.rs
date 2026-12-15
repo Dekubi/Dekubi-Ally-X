@@ -1478,7 +1478,39 @@ static ENDED: std::sync::Mutex<std::collections::VecDeque<(u64, u32)>> =
 static ENDED_COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 /// Entries [`ENDED`] keeps: after more releases than this between two asks,
 /// the asker is told that it does not have them all.
-const ENDED_LOG: usize = 1 << 14;
+const ENDED_LOG: usize = STREAM_HISTORY;
+
+/// A zoom/aim can replace tens of thousands of views in one frame. If either
+/// history overflows, the next draw has to revisit the entire heap. Grow only
+/// as entries arrive, up to 10 MiB combined (larpcity/larp#4910).
+const STREAM_HISTORY: usize = 1 << 18;
+
+/// Both logs assign consecutive numbers under their write lock. Index the
+/// requested window directly, even when later changes have arrived. `None`
+/// preserves the full-scan fallback if any requested entry is lost.
+fn history_window(first: u64, len: usize, after: u64, upto: u64) -> Option<std::ops::Range<usize>> {
+    if upto <= after {
+        return Some(0..0);
+    }
+    let start = usize::try_from((after + 1).checked_sub(first)?).ok()?;
+    let end = usize::try_from(upto.checked_sub(first)?).ok()?.checked_add(1)?;
+    (end <= len).then_some(start..end)
+}
+
+#[test]
+fn streaming_history_retains_bursts_and_detects_gaps() {
+    let burst = 48_000;
+    assert_eq!(history_window(1, STREAM_HISTORY, 0, burst), Some(0..48_000));
+    assert_eq!(history_window(101, STREAM_HISTORY, 100, 104), Some(0..4));
+    assert_eq!(history_window(101, STREAM_HISTORY, 99, 104), None);
+    assert_eq!(history_window(101, 3, 100, 104), None);
+    assert_eq!(history_window(101, 3, 100, 103), Some(0..3));
+    assert_eq!(history_window(101, 3, 103, 103), Some(0..0));
+    assert_eq!(
+        history_window(u64::MAX, 1, u64::MAX - 1, u64::MAX),
+        Some(0..1)
+    );
+}
 
 /// How many table entries releases have ended so far. A record read after
 /// this count names a view a later release ends only with a later count.
@@ -1493,17 +1525,8 @@ pub(crate) fn ended_in(after: u64, upto: u64) -> Option<Vec<u32>> {
         return Some(Vec::new());
     }
     let log = ENDED.lock().unwrap_or_else(|e| e.into_inner());
-    if log.front().is_none_or(|e| e.0 > after + 1) {
-        return None;
-    }
-    Some(
-        log.iter()
-            .rev()
-            .skip_while(|e| e.0 > upto)
-            .take_while(|e| e.0 > after)
-            .map(|e| e.1)
-            .collect(),
-    )
+    let range = history_window(log.front()?.0, log.len(), after, upto)?;
+    Some(log.range(range).rev().map(|e| e.1).collect())
 }
 
 /// The table entry the record at `handle` names, if it names one: a view of

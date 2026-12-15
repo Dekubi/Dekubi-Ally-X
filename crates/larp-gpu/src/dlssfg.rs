@@ -912,6 +912,8 @@ struct Inputs {
     vectors_jittered: bool,
     vectors_at_output: bool,
     camera: Option<Camera>,
+    /// Cumulative raw mouse totals at the moment this frame's camera was captured.
+    mouse: (i64, i64),
 }
 
 static COPIES: Mutex<Option<Arc<InputCopies>>> = Mutex::new(None);
@@ -1067,6 +1069,34 @@ pub(crate) fn take_for_xefg() -> Option<XefgInputs> {
     })
 }
 
+/// What NVIDIA Reflex 2 Frame Warp ([`crate::latewarp`]) takes of the frame the title presents next.
+pub(crate) struct LatewarpInputs {
+    pub(crate) depth: ID3D12Resource,
+    pub(crate) depth_size: [u32; 2],
+    pub(crate) depth_inverted: bool,
+    pub(crate) reset: bool,
+    pub(crate) camera: Option<([[f32; 4]; 4], [[f32; 4]; 4])>,
+    pub(crate) mouse: (i64, i64),
+}
+
+/// The inputs of the last frame submitted, taken for Frame Warp. Depth rests in [`INPUT_REST`].
+pub(crate) fn take_for_latewarp() -> Option<LatewarpInputs> {
+    let i = held(&SUBMITTED).take()?;
+    let camera = i
+        .camera
+        .as_ref()
+        .and_then(|c| View::of(c, &i))
+        .map(|v| (single(&v.from_world), single(&v.to_clip)));
+    Some(LatewarpInputs {
+        depth: i.copies.depth.clone(),
+        depth_size: i.render,
+        depth_inverted: i.depth_inverted,
+        reset: i.reset,
+        camera,
+        mouse: i.mouse,
+    })
+}
+
 /// The state our input copies rest in between lists.
 pub(crate) const XEFG_INPUT_STATE: D3D12_RESOURCE_STATES = INPUT_REST;
 
@@ -1078,14 +1108,20 @@ pub(crate) const CARD_INPUTS: &str = "layer: frame generation's copies of depth 
 /// `title_list`: the frame's depth and motion vectors are copied where the
 /// dispatch stands, and its camera is read.
 pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
-    // Streamline's frame generation (`crate::slfg`) tags the same copies.
-    if generated_each() == 0 && !(crate::slfg::live() && asked() != 0) && !crate::xefg::presents() {
+    // Streamline's frame generation (`crate::slfg`) tags the same copies;
+    // Reflex 2 Frame Warp (`crate::latewarp`) uses the same depth and camera.
+    let latewarp = crate::latewarp::active();
+    let generating =
+        generated_each() != 0 || (crate::slfg::live() && asked() != 0) || crate::xefg::presents();
+    if !generating && !latewarp {
         return;
     }
     // ANR-FG / LSFG read no depth or motion vectors: no copies of them.
-    if running() == Some(Generator::Anr) {
+    if running() == Some(Generator::Anr) && !latewarp {
         return;
     }
+    // Frame Warp alone reads only depth: the motion vectors are copied for frame generation.
+    let vectors_wanted = generating && running() != Some(Generator::Anr);
     let _zone = larp_tracy::zone!("frame generation: copy the frame's inputs");
     let (Some(depth), Some(vectors)) = (
         crate::resource::host_resource(d.depth),
@@ -1098,26 +1134,36 @@ pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
     };
     const COPY_SOURCE: u32 = 0x800;
     crate::list::uses(list, d.depth, COPY_SOURCE);
-    crate::list::uses(list, d.vectors, COPY_SOURCE);
+    if vectors_wanted {
+        crate::list::uses(list, d.vectors, COPY_SOURCE);
+    }
     crate::cardzones::own(list, CARD_INPUTS);
+    let copied = if vectors_wanted { 2 } else { 1 };
     // SAFETY: an open host list; the title's two textures in the layouts
     // it hands them to its upscaler in, which shaders read and so a copy
     // may (`crate::barriers`); our two, which every list leaves in their
     // state of rest.
     unsafe {
-        list.list.ResourceBarrier(&[
-            transition(&copies.depth, INPUT_REST, D3D12_RESOURCE_STATE_COPY_DEST),
-            transition(&copies.vectors, INPUT_REST, D3D12_RESOURCE_STATE_COPY_DEST),
-        ]);
+        list.list.ResourceBarrier(
+            &[
+                transition(&copies.depth, INPUT_REST, D3D12_RESOURCE_STATE_COPY_DEST),
+                transition(&copies.vectors, INPUT_REST, D3D12_RESOURCE_STATE_COPY_DEST),
+            ][..copied],
+        );
         list.list.CopyResource(&copies.depth, depth);
-        list.list.CopyResource(&copies.vectors, vectors);
-        list.list.ResourceBarrier(&[
-            transition(&copies.depth, D3D12_RESOURCE_STATE_COPY_DEST, INPUT_REST),
-            transition(&copies.vectors, D3D12_RESOURCE_STATE_COPY_DEST, INPUT_REST),
-        ]);
+        if vectors_wanted {
+            list.list.CopyResource(&copies.vectors, vectors);
+        }
+        list.list.ResourceBarrier(
+            &[
+                transition(&copies.depth, D3D12_RESOURCE_STATE_COPY_DEST, INPUT_REST),
+                transition(&copies.vectors, D3D12_RESOURCE_STATE_COPY_DEST, INPUT_REST),
+            ][..copied],
+        );
     }
     list.hold(Box::new(copies.clone()));
     COPIED.fetch_add(1, Relaxed);
+    let mouse = crate::latewarp::mouse_totals();
     let inputs = Inputs {
         copies,
         render: d.render,
@@ -1135,7 +1181,13 @@ pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
         vectors_jittered: d.vectors_jittered,
         vectors_at_output: d.vectors_at_output,
         camera: CAMERA_SOURCE.get().and_then(|read| read()),
+        mouse,
     };
+    if latewarp
+        && let Some(view) = inputs.camera.as_ref().and_then(|c| View::of(c, &inputs))
+    {
+        crate::latewarp::on_camera_captured(single(&view.from_world), mouse, inputs.reset);
+    }
     let key = title_list as usize;
     let mut pending = held(&PENDING);
     // A list may record another upscaler dispatch before it is submitted.
@@ -1701,6 +1753,7 @@ impl Presenting {
         // Copied where it has the window's size, drawn stretched where not.
         let whole = [pictures.made_for.0, pictures.made_for.1] == size
             && !crate::planes::exposure_active()
+            && !crate::planes::window_filter_active()
             && crate::planes::aspect_viewport(size).is_none();
         // The layer's panel over the picture, if one shows: its buffer.
         let mut panel = None;
@@ -1720,21 +1773,33 @@ impl Presenting {
                 if whole {
                     to(&mut state, D3D12_RESOURCE_STATE_COPY_DEST);
                     list.CopyResource(&back, source);
-                }
-                if !whole || !pictures.over.is_empty() {
+                } else {
                     to(&mut state, D3D12_RESOURCE_STATE_RENDER_TARGET);
-                    if !whole {
-                        crate::planes::record(
-                            host,
-                            list,
-                            &back,
-                            size,
-                            format,
-                            source,
-                            DXGI_FORMAT(pictures.made_for.2),
-                            false,
-                        );
+                    crate::planes::record(
+                        host,
+                        list,
+                        &back,
+                        size,
+                        format,
+                        source,
+                        DXGI_FORMAT(pictures.made_for.2),
+                        false,
+                    );
+                }
+                // NVIDIA Reflex 2 Frame Warp (`crate::latewarp`) warps both generated and real
+                // frames before separate interface planes (`pictures.over`), RenoDX, and the F10 overlay.
+                if crate::latewarp::active() {
+                    let fg_slot = match shown {
+                        Shown::Generated(i) => Some((i, pictures.generated.len() + 1)),
+                        Shown::Kept => None,
+                    };
+                    to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                    if crate::latewarp::record_for_fg(list, &back, format, size, fg_slot) {
+                        state = D3D12_RESOURCE_STATE_COPY_DEST;
                     }
+                }
+                if !pictures.over.is_empty() {
+                    to(&mut state, D3D12_RESOURCE_STATE_RENDER_TARGET);
                     for (plane, viewed) in &pictures.over {
                         crate::planes::record(
                             host, list, &back, size, format, plane, *viewed, true,
@@ -2522,6 +2587,21 @@ pub(crate) fn present(
     let Some(inputs) = inputs else {
         return aside(p, &NO_INPUTS);
     };
+    if crate::latewarp::active() {
+        let camera = inputs
+            .camera
+            .as_ref()
+            .and_then(|c| View::of(c, &inputs))
+            .map(|v| (single(&v.from_world), single(&v.to_clip)));
+        crate::latewarp::set_fg_frame(LatewarpInputs {
+            depth: inputs.copies.depth.clone(),
+            depth_size: inputs.render,
+            depth_inverted: inputs.depth_inverted,
+            reset: inputs.reset,
+            camera,
+            mouse: inputs.mouse,
+        });
+    }
     let Some(view) = inputs
         .camera
         .as_ref()
@@ -3052,6 +3132,7 @@ pub(crate) fn before_resize() {
     p.anew = true;
     p.earlier = None;
     p.wait();
+    crate::latewarp::before_resize();
 }
 
 /// Whether the steps between shown pictures start when the card has made

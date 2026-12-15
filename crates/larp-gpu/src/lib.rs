@@ -21,7 +21,9 @@ mod allocators;
 mod anr_fg;
 pub mod antilag;
 mod askwhy;
+pub mod background;
 mod barriers;
+mod bgidle;
 mod bufobj;
 pub mod bvh;
 mod byteviews;
@@ -33,12 +35,15 @@ pub mod console;
 #[cfg(feature = "diagnostics")]
 mod constcheck;
 pub mod copyback;
+mod copyheaps;
 #[cfg(feature = "diagnostics")]
 mod copystat;
 /// The diagnostics build's counting allocator, for the binary to wrap its
 /// own in.
 #[cfg(feature = "diagnostics")]
 pub use copystat::Counting;
+mod cpusample;
+pub mod dekubi_temporal;
 pub mod descriptor;
 pub mod device;
 pub mod dlss;
@@ -46,6 +51,7 @@ pub mod dlssfg;
 /// The programs of the title's depth of field, listed; nothing acts on them yet.
 pub mod dof;
 mod draw;
+mod drivercache;
 pub mod dxgi;
 pub mod fence;
 pub mod ffx;
@@ -65,6 +71,7 @@ mod host;
 mod hostmem;
 pub(crate) mod hudless;
 mod indirect;
+pub mod latewarp;
 pub mod list;
 #[cfg(feature = "diagnostics")]
 mod loopreport;
@@ -93,6 +100,7 @@ mod pickwatch;
 pub mod pieces;
 pub mod pipeline;
 mod pix;
+mod placedrt;
 pub mod planes;
 mod poolheap;
 mod primitive;
@@ -108,6 +116,7 @@ pub mod root;
 pub mod rootsize;
 mod rrdecode;
 mod rt;
+mod sessionwatch;
 mod safecopy;
 mod sampler;
 pub mod shader_cache;
@@ -146,6 +155,7 @@ pub mod wcheap;
 #[cfg(feature = "diagnostics")]
 mod writers;
 mod xefg;
+pub mod xess;
 
 pub use host::{
     WindowMessageHandler, alt_enter, dispatch_presenter_message, on_alt_enter, on_every_report,
@@ -231,3 +241,4 @@ pub use watch::{
 };
 
 pub mod hud_layout;
+pub use host::frame_draws;

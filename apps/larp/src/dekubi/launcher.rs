@@ -176,8 +176,8 @@ const SIDE_W: i32 = 190;
 const CONTENT_X: i32 = SIDE_W + 20;
 const PAGES: [&str; 6] = ["Game", "Display", "Upscaling", "HDR", "Mods", "Controls"];
 /// The page each combo (`LABELS` order) and each check box (`build_controls` order) is on.
-const COMBO_PAGE: [usize; 6] = [0, 1, 2, 2, 2, 3];
-const CHECK_PAGE: [usize; 6] = [0, 4, 1, 0, 0, 1];
+const COMBO_PAGE: [usize; 8] = [0, 1, 2, 2, 2, 3, 1, 2];
+const CHECK_PAGE: [usize; 9] = [0, 4, 1, 0, 0, 1, 2, 1, 1];
 const CARD1_RECT: RECT = RECT {
     left: CONTENT_X,
     top: 76,
@@ -200,8 +200,8 @@ Change keys in the game: F10 > Controls (saved to controls.ini).";
 const MODS_TEXT: &str = "Mod DLL: a mod menu loaded with the game (for example SunshineMenu).\r\n\
 Cheats and Dekubi Online: F5 in the game.";
 
-const ID_COMBO: i32 = 101; // + 0..5
-const ID_CHECK: i32 = 111; // + 0..5
+const ID_COMBO: i32 = 101; // + 0..6
+const ID_CHECK: i32 = 111; // + 0..8
 const ID_PLAY: i32 = 131;
 const ID_PRECOMPILE: i32 = 132;
 const ID_QUIT: i32 = 133;
@@ -218,8 +218,8 @@ const CBN_SELCHANGE: u32 = 1;
 /// The controls, kept for the window procedure (the one thread that has a window).
 #[derive(Clone, Copy)]
 struct Ui {
-    combos: [HWND; 6],
-    checks: [HWND; 6],
+    combos: [HWND; 8],
+    checks: [HWND; 9],
     last_run: HWND,
     status: HWND,
     bar: HWND,
@@ -718,8 +718,8 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
         let dark_cfd = wide("DarkMode_CFD");
         let none = [0u16];
         let mut ui = Ui {
-            combos: [std::ptr::null_mut(); 6],
-            checks: [std::ptr::null_mut(); 6],
+            combos: [std::ptr::null_mut(); 8],
+            checks: [std::ptr::null_mut(); 9],
             last_run: std::ptr::null_mut(),
             status: std::ptr::null_mut(),
             bar: std::ptr::null_mut(),
@@ -747,7 +747,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
         let mut paged: Vec<(HWND, usize)> = Vec::new();
         let mut next_y = [CARD1_RECT.top + 16; 6];
         let row_x = CONTENT_X + 16;
-        for i in 0..6 {
+        for i in 0..TABLES.len() {
             let page = COMBO_PAGE[i];
             let y = next_y[page];
             next_y[page] += 40;
@@ -777,6 +777,9 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             ("Skip intro movie", choice.skip_intro),
             ("Skip logo movies", choice.skip_logos),
             ("Dynamic FPS", choice.dynamic_fps),
+            ("Smooth frame pacing (FG)", choice.even_pacing),
+            ("Dynamic VRAM (Auto mip drop)", choice.dynamic_vram),
+            ("Boost recording threads (6-8 cores)", choice.record_priority),
         ];
         for (i, (text, on)) in checks.into_iter().enumerate() {
             let page = CHECK_PAGE[i];
@@ -903,7 +906,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
 fn read_choice(ui: &Ui) -> Choice {
     // SAFETY: messages to this window's own controls.
     let (combos, check) = unsafe {
-        let combos: [usize; 6] = std::array::from_fn(|i| {
+        let combos: [usize; 8] = std::array::from_fn(|i| {
             let n = SendMessageW(ui.combos[i], CB_GETCURSEL, 0, 0);
             usize::try_from(n)
                 .unwrap_or(DEFAULTS[i])
@@ -921,6 +924,9 @@ fn read_choice(ui: &Ui) -> Choice {
         skip_intro: check(3),
         skip_logos: check(4),
         dynamic_fps: check(5),
+        even_pacing: check(6),
+        dynamic_vram: check(7),
+        record_priority: check(8),
     }
 }
 

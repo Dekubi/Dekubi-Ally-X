@@ -497,6 +497,9 @@ fn lay_out(
             return Err(Why::NoHeap);
         };
         crate::hostmem::heap(crate::hostmem::Pool::AliasPool, &heap);
+        if crate::residency::alias_pool() {
+            crate::residency::set_heap(&host.device, &heap, crate::residency::Priority::Critical);
+        }
         crate::host::name(&heap, || {
             format!(
                 "the alias pool {:#x}+{:#x}, heap {n}",
@@ -547,7 +550,7 @@ fn lay_out(
 
 /// The size and alignment of a texture of `desc` made castable to `casts`,
 /// where there are any and the host has the call that says.
-fn castable_info(
+pub(crate) fn castable_info(
     host: &crate::host::Host,
     desc: &D3D12_RESOURCE_DESC,
     casts: &[u32],

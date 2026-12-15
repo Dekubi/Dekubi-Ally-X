@@ -76,6 +76,7 @@ pub fn sources() -> &'static [&'static str] {
         include_str!("emit/container.rs"),
         include_str!("emit/halves.rs"),
         include_str!("emit/lower.rs"),
+        include_str!("emit/lower/w32_barrier.rs"),
         include_str!("emit/made.rs"),
         include_str!("emit/mod.rs"),
         include_str!("emit/sampler.rs"),
@@ -127,8 +128,16 @@ pub fn aux_sources() -> &'static [&'static str] {
 /// The switches the translation of a shader reads (`LARP_...`): part of
 /// what a kept translation was made with.
 pub const SWITCHES: &[&str] = &[
+    "LARP_BVH_FENCES",
+    "LARP_COHERENT_VIEWS",
+    "LARP_F16_NATIVE",
+    "LARP_FMA_SPLIT",
+    "LARP_HOST_FLOAT",
+    "LARP_JOIN_EDGES",
     "LARP_LOOP_REPORT",
     "LARP_MESH_EDGE_FLAGS",
     "LARP_SHADER_LOOP_LIMIT",
     "LARP_SHADER_OPT",
+    "LARP_SMEM_VEC",
+    "LARP_W32_BARRIER_OPT",
 ];

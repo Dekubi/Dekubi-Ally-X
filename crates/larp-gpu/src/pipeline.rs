@@ -136,9 +136,117 @@ pub(crate) struct Translated {
     pub(crate) threads: Option<[u32; 3]>,
     /// Its code is a replacement's (`crate::shader_replace`), not the translation's.
     pub(crate) replaced: bool,
+    /// Host DXIL bytecode; shed after warmup (`LARP_SHED_DXIL`) and reloaded
+    /// from the on-disk shader cache on demand (`Shader::dxil_bytes`).
+    pub(crate) dxil: Mutex<Option<Arc<[u8]>>>,
+}
+
+/// Whether translated DXIL blobs are shed once warmup finishes (default on;
+/// `LARP_SHED_DXIL=0` disables). Ported from VODKA / DarlingLucia `03ad2d8`.
+fn shed_dxil_enabled_from(val: Option<&str>) -> bool {
+    !val.is_some_and(|v| {
+        matches!(
+            v.trim().to_ascii_lowercase().as_str(),
+            "0" | "off" | "false" | "no"
+        )
+    })
+}
+
+fn shed_dxil_enabled() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| shed_dxil_enabled_from(std::env::var("LARP_SHED_DXIL").ok().as_deref()))
+}
+
+fn reload_dxil(container: &[u8], quad: bool) -> Option<Arc<[u8]>> {
+    let reloaded = if quad {
+        crate::shader_cache::host_shader_quad_masked(container)
+    } else {
+        crate::shader_cache::host_shader(container)
+    };
+    match reloaded {
+        Ok(host) => Some(Arc::from(host.dxil)),
+        Err(e) => {
+            tracing::warn!(
+                error = %e,
+                quad,
+                "shader: shed DXIL could not be reloaded from shader cache"
+            );
+            None
+        }
+    }
+}
+
+fn shed_slot(slot: &OnceLock<Option<Translated>>, container: &[u8], quad: bool) -> Option<u64> {
+    let t = slot.get()?.as_ref()?;
+    if t.replaced || container.is_empty() {
+        return None;
+    }
+    let mut guard = t.dxil.lock().unwrap_or_else(|e| e.into_inner());
+    let held = guard.as_ref()?;
+    let bytes = held.len() as u64;
+    // Verify the shader cache holds the exact bytecode before shedding.
+    let probe = reload_dxil(container, quad)?;
+    if probe.as_ref() != held.as_ref() {
+        return None;
+    }
+    *guard = None;
+    KEPT[3].fetch_sub(bytes, std::sync::atomic::Ordering::Relaxed);
+    Some(bytes)
+}
+
+/// Drops translated DXIL bytecodes from non-replaced shaders once warmup has
+/// finished, keeping `Shader::container` and binding metadata resident.
+pub(crate) fn shed_dxil() {
+    if !shed_dxil_enabled() {
+        return;
+    }
+    let snapshot: Vec<Arc<Shader>> = {
+        let guard = SHADERS.lock().unwrap_or_else(|e| e.into_inner());
+        guard
+            .as_ref()
+            .map(|m| m.values().cloned().collect())
+            .unwrap_or_default()
+    };
+    let mut count = 0u64;
+    let mut freed = 0u64;
+    for s in &snapshot {
+        for quad in [false, true] {
+            let slot = if quad { &s.quad } else { &s.translated };
+            if let Some(bytes) = shed_slot(slot, &s.container, quad) {
+                count += 1;
+                freed += bytes;
+            }
+        }
+    }
+    if count > 0 {
+        tracing::info!(
+            count,
+            freed_mb = format_args!("{:.1}", freed as f64 / (1024.0 * 1024.0)),
+            "shader translations: shed DXIL blobs after warmup (LARP_SHED_DXIL; reloaded on demand)"
+        );
+    }
 }
 
 impl Shader {
+    /// Returns the host DXIL bytecode for this shader, reloading from the
+    /// on-disk shader cache on demand if it was shed by [`shed_dxil`].
+    pub(crate) fn dxil_bytes(&self, quad: bool) -> Option<Arc<[u8]>> {
+        let t = if quad {
+            self.quad_translated()?
+        } else {
+            self.translated()?
+        };
+        if let Some(bytes) = t.dxil.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            return Some(Arc::clone(bytes));
+        }
+        if !t.host.dxil.is_empty() {
+            return Some(Arc::from(t.host.dxil.as_slice()));
+        }
+        if t.replaced || self.container.is_empty() {
+            return None;
+        }
+        reload_dxil(&self.container, quad)
+    }
     /// The translation, made on first use; a shader that does not
     /// translate is logged once.
     pub(crate) fn translated(&self) -> Option<&Translated> {
@@ -187,7 +295,7 @@ impl Shader {
                 }
                 Err(_) => crate::shader_replace::untranslated(&self.hash, self.stage),
             }
-            if let Ok(t) = &done {
+            if let Ok(t) = &mut done {
                 crate::halves::translated(&self.hash, self.stage, &t.host);
                 #[cfg(feature = "diagnostics")]
                 if let [made, left] = t.host.lds_meetings
@@ -205,11 +313,11 @@ impl Shader {
                          since they met"
                     );
                 }
+                let raw = std::mem::take(&mut t.host.dxil);
+                let len = raw.len() as u64;
+                *t.dxil.get_mut().unwrap_or_else(|e| e.into_inner()) = Some(Arc::from(raw));
                 KEPT[2].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                KEPT[3].fetch_add(
-                    t.host.dxil.len() as u64,
-                    std::sync::atomic::Ordering::Relaxed,
-                );
+                KEPT[3].fetch_add(len, std::sync::atomic::Ordering::Relaxed);
             }
             match &done {
                 Ok(t) => tracing::trace!(
@@ -294,9 +402,14 @@ impl Shader {
             let done = translate(&self.container, true);
             drop(zone);
             match done {
-                Ok(t) => {
+                Ok(mut t) => {
                     let first = depth_first(&self.container);
                     let stores = t.stores || t.stores_images;
+                    let raw = std::mem::take(&mut t.host.dxil);
+                    let len = raw.len() as u64;
+                    *t.dxil.get_mut().unwrap_or_else(|e| e.into_inner()) = Some(Arc::from(raw));
+                    KEPT[2].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    KEPT[3].fetch_add(len, std::sync::atomic::Ordering::Relaxed);
                     tracing::trace!(
                         hash = %self.hash,
                         depth_tested_first_on_the_console = first,
@@ -372,13 +485,15 @@ fn depth_first(container: &[u8]) -> bool {
 /// its first stage `first` (`larp_shader::emit::quad_mask_ps`): it reads
 /// nothing of the title's and stores nothing.
 pub(crate) fn quad_mask_stage(first: &Shader) -> Option<Arc<Shader>> {
-    let host = match larp_shader::emit::quad_mask_ps(&first.translated()?.host.dxil) {
+    let first_dxil = first.dxil_bytes(false)?;
+    let mut host = match larp_shader::emit::quad_mask_ps(&first_dxil) {
         Ok(host) => host,
         Err(e) => {
             tracing::warn!(first = %first.hash, error = %e, "quad mask variant: no pixel stage made");
             return None;
         }
     };
+    let dxil = Mutex::new(Some(Arc::from(std::mem::take(&mut host.dxil))));
     let translated = OnceLock::new();
     let _ = translated.set(Some(Translated {
         host,
@@ -388,6 +503,7 @@ pub(crate) fn quad_mask_stage(first: &Shader) -> Option<Arc<Shader>> {
         stores_images: false,
         threads: None,
         replaced: false,
+        dxil,
     }));
     Some(Arc::new(Shader {
         stage: "pixel",
@@ -467,6 +583,7 @@ fn native_half(
         stores_images,
         threads,
         replaced: false,
+        dxil: Mutex::new(None),
     }
 }
 
@@ -993,6 +1110,7 @@ static FUNCTIONS: Table<24> = {
 
 mod blobs;
 pub(crate) use blobs::{WindowsIdentity, set_windows_identity};
+mod catalog;
 mod created;
 pub(crate) mod host;
 mod known;

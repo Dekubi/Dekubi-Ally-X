@@ -216,9 +216,14 @@ static TEXTURE_DROP: AtomicU64 = AtomicU64::new(0);
 static TEXTURE_DROP_PLACED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
-/// The player's texture detail: `levels` below the title's choice.
-pub fn ask_texture_drop(levels: u32) {
-    let levels = levels.min(MOST_TEXTURE_DROP);
+/// Whether Texture detail is left at its default (Auto): only then may
+/// `LARP_DYNAMIC_VRAM` drop levels; an explicit choice, "full" too, wins.
+static TEXTURE_AUTO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// The player's texture detail: `levels` below the title's choice (`None`: the default, Auto).
+pub fn ask_texture_drop(levels: Option<u32>) {
+    TEXTURE_AUTO.store(levels.is_none(), Relaxed);
+    let levels = levels.unwrap_or(0).min(MOST_TEXTURE_DROP);
     if TEXTURE_DROP.swap(u64::from(levels), Relaxed) != u64::from(levels) {
         tracing::info!("card memory: streamed textures {levels} levels below the title's choice");
     }
@@ -231,7 +236,123 @@ const MOST_TEXTURE_DROP: u32 = 2;
 /// The levels below the title's choice; read at every band the title
 /// chooses.
 pub fn texture_drop() -> u32 {
-    TEXTURE_DROP.load(Relaxed) as u32
+    let manual = TEXTURE_DROP.load(Relaxed) as u32;
+    if manual > 0 || !TEXTURE_AUTO.load(Relaxed) {
+        return manual;
+    }
+    DYNAMIC_DROP.load(Relaxed) as u32
+}
+
+/// `LARP_DYNAMIC_VRAM=1` (off by default): when Texture Detail is Auto (0),
+/// temporarily drops 1–2 streamed mip levels if VRAM stays >= 95% of budget
+/// and restores them once VRAM drops below 82%. Never overrides an explicit
+/// user Texture Detail choice.
+static DYNAMIC_DROP: AtomicU64 = AtomicU64::new(0);
+static DYNAMIC_PRESSURE_TICKS: AtomicU64 = AtomicU64::new(0);
+static DYNAMIC_CALM_TICKS: AtomicU64 = AtomicU64::new(0);
+
+/// Live override for dynamic VRAM mip drop from the F10 overlay: 0 = env default, 1 = off, 2 = on.
+static DYNAMIC_VRAM_OVERRIDE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Sets or clears the live dynamic-VRAM override (called from the F10 settings overlay).
+pub fn ask_dynamic_vram(on: Option<bool>) {
+    let val = match on {
+        None => 0,
+        Some(false) => 1,
+        Some(true) => 2,
+    };
+    DYNAMIC_VRAM_OVERRIDE.store(val, Relaxed);
+    if val == 1 {
+        DYNAMIC_DROP.store(0, Relaxed);
+        DYNAMIC_PRESSURE_TICKS.store(0, Relaxed);
+        DYNAMIC_CALM_TICKS.store(0, Relaxed);
+    }
+}
+
+/// Status string for the F10 settings overlay.
+pub fn dynamic_vram_status() -> String {
+    if !dynamic_vram_enabled() {
+        return String::new();
+    }
+    let drop = DYNAMIC_DROP.load(Relaxed);
+    if drop > 0 {
+        format!("Active: -{drop} mip level(s) under VRAM pressure.")
+    } else {
+        "Active: monitoring VRAM (Auto texture detail only).".to_owned()
+    }
+}
+
+fn dynamic_vram_enabled() -> bool {
+    match DYNAMIC_VRAM_OVERRIDE.load(Relaxed) {
+        1 => return false,
+        2 => return true,
+        _ => {}
+    }
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("LARP_DYNAMIC_VRAM").is_ok_and(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "on" | "yes"
+            )
+        });
+        if on {
+            tracing::info!(
+                "LARP_DYNAMIC_VRAM=1: automatic mip drop under >=95% VRAM pressure (Auto Texture Detail only)"
+            );
+        }
+        on
+    })
+}
+
+/// Updates `DYNAMIC_DROP` once per frame when `LARP_DYNAMIC_VRAM=1` and
+/// Texture Detail is Auto (`TEXTURE_DROP == 0`).
+pub(crate) fn tick_dynamic_vram() {
+    if !dynamic_vram_enabled() {
+        return;
+    }
+    if TEXTURE_DROP.load(Relaxed) != 0 || !TEXTURE_AUTO.load(Relaxed) {
+        DYNAMIC_DROP.store(0, Relaxed);
+        DYNAMIC_PRESSURE_TICKS.store(0, Relaxed);
+        DYNAMIC_CALM_TICKS.store(0, Relaxed);
+        return;
+    }
+    let Some(f) = figures() else { return };
+    if f.budget == 0 {
+        return;
+    }
+    let pct = f.used.saturating_mul(100) / f.budget;
+    let cur = DYNAMIC_DROP.load(Relaxed);
+    if pct >= 95 {
+        DYNAMIC_CALM_TICKS.store(0, Relaxed);
+        let ticks = DYNAMIC_PRESSURE_TICKS.fetch_add(1, Relaxed) + 1;
+        let target = if pct >= 98 { 2 } else { 1 };
+        if ticks >= 120 && cur < target {
+            DYNAMIC_DROP.store(target, Relaxed);
+            DYNAMIC_PRESSURE_TICKS.store(0, Relaxed);
+            tracing::info!(
+                vram_pct = pct,
+                drop_levels = target,
+                "LARP_DYNAMIC_VRAM: lowering streamed texture detail under VRAM pressure"
+            );
+        }
+    } else if pct < 82 && cur > 0 {
+        DYNAMIC_PRESSURE_TICKS.store(0, Relaxed);
+        let ticks = DYNAMIC_CALM_TICKS.fetch_add(1, Relaxed) + 1;
+        if ticks >= 300 {
+            let next = cur.saturating_sub(1);
+            DYNAMIC_DROP.store(next, Relaxed);
+            DYNAMIC_CALM_TICKS.store(0, Relaxed);
+            tracing::info!(
+                vram_pct = pct,
+                drop_levels = next,
+                "LARP_DYNAMIC_VRAM: restoring streamed texture detail after VRAM pressure eased"
+            );
+        }
+    } else {
+        DYNAMIC_PRESSURE_TICKS.store(0, Relaxed);
+        DYNAMIC_CALM_TICKS.store(0, Relaxed);
+    }
 }
 
 /// The title's band choice is the layer's: [`ask_texture_drop`] reaches it.
@@ -246,6 +367,15 @@ pub fn texture_drop_status() -> String {
     } else {
         larp_core::i18n::text("status.texture_drop_inactive").to_owned()
     }
+}
+
+/// Percentage of the card's budget at which [`pressed`] reports VRAM pressure.
+pub(crate) const NEAR_PCT: u64 = 90;
+
+/// Whether the card's memory is near its budget (`>= NEAR_PCT%` or past its target).
+pub(crate) fn pressed() -> bool {
+    let Some(f) = figures() else { return false };
+    f.budget > 0 && (f.used >= f.target() || f.used.saturating_mul(100) >= f.budget.saturating_mul(NEAR_PCT))
 }
 
 /// Whether the streamed textures' heaps may grow by `bytes`: the use, with
@@ -323,6 +453,30 @@ pub(crate) const PLACED_SMALL_SAVED: usize = 8;
 const COUNTS: usize = 9;
 
 static COUNT: [AtomicU64; COUNTS] = [const { AtomicU64::new(0) }; COUNTS];
+
+/// Whether small host copies are packed into shared 256 KiB heaps (`crate::copyheaps`,
+/// `LARP_PACK_COPIES`; ported from larpcity/larp main). Default on for AMD cards under
+/// 10 GB on Windows; `LARP_PACK_COPIES=1` or `0` overrides for any card.
+pub(crate) fn pack_copies() -> bool {
+    const PACK_UNDER: u64 = 10 << 30;
+    static ASKED: std::sync::LazyLock<Option<bool>> = std::sync::LazyLock::new(|| {
+        match std::env::var("LARP_PACK_COPIES").ok().as_deref().map(str::trim) {
+            Some("1") => Some(true),
+            Some("0") => Some(false),
+            _ => None,
+        }
+    });
+    static BY_CARD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    ASKED.unwrap_or_else(|| match BY_CARD.get() {
+        Some(&pack) => pack,
+        None => figures().is_some_and(|f| {
+            *BY_CARD.get_or_init(|| {
+                let amd = crate::host::host_if_initialized().is_some_and(|h| h.is_amd());
+                amd && !crate::host::on_wine() && f.budget < PACK_UNDER
+            })
+        }),
+    })
+}
 
 /// Counts `n` of `what` (one of the constants above).
 pub(crate) fn add(what: usize, n: u64) {

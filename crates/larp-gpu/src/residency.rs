@@ -109,6 +109,21 @@ pub(crate) fn enabled() -> bool {
     })
 }
 
+/// Whether the shared alias pool's heaps (`crate::poolheap`) are tagged
+/// [`Priority::Critical`], matching committed render targets and depth buffers
+/// (`LARP_RESIDENCY_ALIAS_POOL`, default on; ported from larpcity/larp #3789, #4650).
+pub(crate) fn alias_pool() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = enabled() && flag_on(std::env::var_os("LARP_RESIDENCY_ALIAS_POOL").as_deref());
+        tracing::info!(
+            on,
+            "residency: shared alias pool heaps at Critical priority (LARP_RESIDENCY_ALIAS_POOL)"
+        );
+        on
+    })
+}
+
 /// Classifies a committed texture's `D3D12_RESOURCE_FLAGS` bitmask into a
 /// residency tier, or `None` to leave read-only/streamed textures at WDDM's
 /// default `NORMAL` priority.

@@ -1168,6 +1168,8 @@ static COARSE_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::n
 /// last).
 pub(crate) fn tick() {
     COARSE_MS.fetch_max(now_ms(), Ordering::Relaxed);
+    crate::heaps::sweep_if_pressed();
+    crate::cardmem::tick_dynamic_vram();
 }
 
 /// This moment, for telling later how long ago it was ([`long_ago`]): the
@@ -1329,6 +1331,33 @@ pub(crate) fn references(object: &impl Interface) -> u32 {
 #[inline]
 fn should_sweep_before_submit(behind: bool, now: u64, last_swept: u64) -> bool {
     !behind || now > last_swept + SWEEP_SETTLE_MS
+}
+
+/// `LARP_SWEEP_SETTLE=1`: restores the legacy 5 s cadence before `sweep()`
+/// when flights stay in the air (default off = 1 s sweep; ported from larpcity/larp main).
+fn sweep_settle() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("LARP_SWEEP_SETTLE")
+            .ok()
+            .is_some_and(|v| {
+                let s = v.trim();
+                s == "1"
+                    || s.eq_ignore_ascii_case("on")
+                    || s.eq_ignore_ascii_case("true")
+                    || s.eq_ignore_ascii_case("yes")
+            })
+    })
+}
+
+/// Whether [`Host::sweep`] runs now: with no flights in the air, at once;
+/// behind flights, once a second, or with `LARP_SWEEP_SETTLE=1` after `SWEEP_SETTLE_MS`.
+fn sweep_due(behind: bool, settle: bool, now: u64, last_swept: u64) -> bool {
+    if !behind || settle {
+        should_sweep_before_submit(behind, now, last_swept)
+    } else {
+        now > last_swept + 1000
+    }
 }
 
 /// Once a second, before a submission starts: lets go of what nothing
@@ -2156,6 +2185,29 @@ fn stood(since: std::time::Instant) {
     CARD_CLOCK_US[2].fetch_add(since.elapsed().as_micros() as u64, Ordering::Relaxed);
 }
 
+/// Whether the card's clock runs ([`Host::card_clock`]): set the first time
+/// it is wanted ([`card_clock_wanted`]), then for the rest of the run.
+static CARD_CLOCK_RUNS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// `LARP_CARD_CLOCK=always`: the card's clock runs from the first send,
+/// else only once it is wanted ([`card_clock_wanted`]).
+fn card_clock_always() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("LARP_CARD_CLOCK").is_ok_and(|v| v.trim().eq_ignore_ascii_case("always"))
+    })
+}
+
+/// Whether the card's clock is to run: its only readers are the performance
+/// panel's GPU row (once the panel has been shown this run), `LARP_CARD_TIMES`,
+/// and debug logging. Until then no send pays the clock's signal, lock and wake-ups.
+fn card_clock_wanted() -> bool {
+    card_clock_always()
+        || crate::overlay::perf::ever_shown()
+        || crate::cardzones::times()
+        || tracing::enabled!(tracing::Level::DEBUG)
+}
+
 /// What [`CARD_CLOCK_US`] is measured with.
 struct CardClock {
     /// A fence per host queue.
@@ -2495,6 +2547,30 @@ pub(crate) static LISTS: [std::sync::atomic::AtomicU64; 4] =
 /// 250 ms).
 pub(crate) fn private_bytes() -> u64 {
     process_ram().1
+}
+
+/// System-wide commit total and limit in bytes (ported from larpcity/larp).
+pub(crate) fn system_commit() -> Option<(u64, u64)> {
+    use windows_sys::Win32::System::ProcessStatus::{
+        K32GetPerformanceInfo, PERFORMANCE_INFORMATION,
+    };
+    let size = size_of::<PERFORMANCE_INFORMATION>() as u32;
+    let mut info = PERFORMANCE_INFORMATION {
+        cb: size,
+        ..Default::default()
+    };
+    // SAFETY: the buffer and its size describe a writable PERFORMANCE_INFORMATION.
+    if unsafe { K32GetPerformanceInfo(&mut info, size) } == 0
+        || info.PageSize == 0
+        || info.CommitLimit == 0
+    {
+        return None;
+    }
+    let page = info.PageSize as u64;
+    Some((
+        (info.CommitTotal as u64).saturating_mul(page),
+        (info.CommitLimit as u64).saturating_mul(page),
+    ))
 }
 
 /// The process's memory in bytes from the same one-counter read as
@@ -3416,12 +3492,12 @@ fn create() -> windows::core::Result<Host> {
         crate::tdr::log();
         #[cfg(feature = "aftermath")]
         crate::aftermath::initialize(&device);
-        // The runtime's background work (the driver compiling shaders again
-        // on the "D3D Background Thread"s, for minutes after pipelines were
-        // made or loaded) is left as it is: while those threads ran, the
-        // same shot took 1,000-1,200 ms a frame, and 830-950 ms from the
-        // moment they stopped (one run), but whether
-        // the card is slower with the shaders it then keeps is not known.
+        // Switch off D3D12 background shader recompilation by default
+        // (`LARP_D3D12_BACKGROUND=1` restores it); if refused without Windows
+        // Developer Mode, `bgidle` (`LARP_D3D_BG_IDLE`) lowers those threads
+        // to idle priority.
+        crate::background::at_device(&device);
+        crate::drivercache::start();
         // the widest wave the GPU runs: 32 (NVIDIA) gets console wave64 compute programs whose
         // cross-lane code stays in 32-lane halves translated for waves of 32
         let mut o1 = D3D12_FEATURE_DATA_D3D12_OPTIONS1::default();
@@ -3470,11 +3546,17 @@ fn create() -> windows::core::Result<Host> {
         let adapter = CreateDXGIFactory2::<IDXGIFactory4>(DXGI_CREATE_FACTORY_FLAGS(0))
             .and_then(|factory| factory.EnumAdapterByLuid::<IDXGIAdapter3>(device.GetAdapterLuid()))
             .ok();
-        let nvidia = adapter
+        let vendor_id = adapter
             .as_ref()
             .and_then(|a| a.GetDesc1().ok())
-            .is_some_and(|d| d.VendorId == 0x10de);
+            .map(|d| d.VendorId);
+        let nvidia = vendor_id == Some(0x10de);
+        let amd = vendor_id == Some(0x1002);
         larp_shader::emit::set_host_nvidia(nvidia);
+        larp_shader::emit::set_host_amd(amd);
+        if amd && larp_shader::emit::coherent_views_enabled() {
+            tracing::info!("AMD coherent UAV views enabled (LARP_COHERENT_VIEWS)");
+        }
         if nvidia && larp_shader::emit::host_float_bits() != 0 {
             tracing::info!(
                 bits = larp_shader::emit::host_float_bits(),
@@ -8746,10 +8828,18 @@ impl Host {
         }
     }
 
-    /// The card's clock ([`CARD_CLOCK_US`]), made at the first send.
+    /// The card's clock ([`CARD_CLOCK_US`]), made at the first send once it
+    /// is wanted ([`card_clock_wanted`]; `LARP_CARD_CLOCK=always`: at the
+    /// first send). `None` until then.
     fn card_clock(&self) -> Option<&'static CardClock> {
         static CLOCK: OnceLock<Option<CardClock>> = OnceLock::new();
         static WATCH: std::sync::Once = std::sync::Once::new();
+        if !CARD_CLOCK_RUNS.load(Ordering::Relaxed) {
+            if !card_clock_wanted() {
+                return None;
+            }
+            CARD_CLOCK_RUNS.store(true, Ordering::Relaxed);
+        }
         let clock = CLOCK
             .get_or_init(|| {
                 // SAFETY: plain fences on our device.
@@ -12072,7 +12162,8 @@ impl Host {
         static SWEPT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         static SWEEPING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         let now = now_ms();
-        if should_sweep_before_submit(behind, now, SWEPT.load(Ordering::Relaxed))
+        let last = SWEPT.load(Ordering::Relaxed);
+        if sweep_due(behind, sweep_settle(), now, last)
             && let Some(_guard) = try_enter_sweep(&SWEEPING)
         {
             sweep();
@@ -16696,6 +16787,9 @@ impl Meter {
             busy,
         );
         crate::overlay::perf::second(busy, copy_mb);
+        crate::list::record_priority_line();
+        crate::sessionwatch::second(elapsed.as_secs_f64(), fps, gpu, draws);
+        crate::placedrt::second();
         crate::hostmem::second();
         crate::heapfeed::line(frames);
         copy_line(frames);
@@ -16905,6 +16999,7 @@ impl Meter {
                 ],
                 busy,
             ) = std::mem::take(&mut self.headline).figures();
+            LAST_FRAME_DRAWS.store(draws.max(0.0) as u32, Ordering::Relaxed);
             tracing::info!(
                 "{fps:.1} fps, {ms:.1} ms/frame ({cpu:.1} ms preparing: copies {copy_ms:.1} ms {copy_mb:.1} MB; {gpu:.1} ms \
                  on the GPU; {back_ms:.1} ms copying back {back_mb:.1} MB), {draws:.0} draws/frame; dropped per frame: \
@@ -16977,6 +17072,14 @@ impl Meter {
                 });
         });
     }
+}
+
+static LAST_FRAME_DRAWS: AtomicU32 = AtomicU32::new(0);
+
+/// Last reported mean draws per frame (used by `LARP_SUBRENDER_LPT` to skip light scenes).
+#[inline]
+pub fn frame_draws() -> u32 {
+    LAST_FRAME_DRAWS.load(Ordering::Relaxed)
 }
 
 #[cfg(test)]
@@ -19036,6 +19139,7 @@ impl Host {
         // exposure adjustment is active; otherwise it is drawn through `planes`.
         let whole = own == (width, height)
             && !crate::planes::exposure_active()
+            && !crate::planes::window_filter_active()
             && crate::planes::aspect_viewport([width, height]).is_none();
         if !over.is_empty() {
             static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -19065,6 +19169,7 @@ impl Host {
             // As before a resize: nothing of ours still holds a back buffer.
             settle_now(WHY_SYNC);
             crate::dlssfg::before_resize();
+            crate::latewarp::before_resize();
             crate::slfg::resizing();
             // Not the window shown in any more: until a swap chain is made
             // for another, the helpers that read it find none.
@@ -19085,6 +19190,7 @@ impl Host {
             // Presents sent ahead hold back buffers until they have run.
             settle_now(WHY_SYNC);
             crate::dlssfg::before_resize();
+            crate::latewarp::before_resize();
             crate::slfg::resizing();
             // SAFETY: no back buffer is held; every submission was waited for.
             let resized = unsafe {
@@ -19209,27 +19315,37 @@ impl Host {
             let drawn = !whole || !over.is_empty();
             let mut state = D3D12_RESOURCE_STATE_PRESENT;
             let to = |state: &mut D3D12_RESOURCE_STATES, next: D3D12_RESOURCE_STATES| {
-                list.ResourceBarrier(&[transition(&back, *state, next)]);
-                *state = next;
+                if *state != next {
+                    list.ResourceBarrier(&[transition(&back, *state, next)]);
+                    *state = next;
+                }
             };
             if whole {
                 to(&mut state, D3D12_RESOURCE_STATE_COPY_DEST);
                 list.CopyResource(&back, texture);
-            }
-            if drawn {
+            } else {
                 to(&mut state, D3D12_RESOURCE_STATE_RENDER_TARGET);
-                if !whole {
-                    crate::planes::record(
-                        self,
-                        list,
-                        &back,
-                        [width, height],
-                        format,
-                        texture,
-                        format,
-                        false,
-                    );
+                crate::planes::record(
+                    self,
+                    list,
+                    &back,
+                    [width, height],
+                    format,
+                    texture,
+                    format,
+                    false,
+                );
+            }
+            // NVIDIA Reflex 2 Frame Warp (`crate::latewarp`) warps the rendered scene before separate
+            // interface planes (`over`) and the F10 overlay are drawn on top.
+            if crate::latewarp::active() {
+                to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                if crate::latewarp::record(list, &back, format, [width, height]) {
+                    state = D3D12_RESOURCE_STATE_COPY_DEST;
                 }
+            }
+            if !over.is_empty() {
+                to(&mut state, D3D12_RESOURCE_STATE_RENDER_TARGET);
                 for plane in &over {
                     crate::planes::record(
                         self,
@@ -20321,6 +20437,38 @@ impl Host {
         let buffer = self.uav_buffer_from(&heap, lead, size)?;
         note_buffer("unordered access, over a heap of its own", &buffer, size);
         Some((buffer, heap))
+    }
+
+    /// A heap of `bytes` in the card's memory for buffers only (`crate::copyheaps`;
+    /// ported from larpcity/larp main).
+    #[track_caller]
+    pub(crate) fn buffer_heap(&self, pool: Pool, bytes: u64) -> Option<ID3D12Heap> {
+        crate::made::at("card heap", bytes);
+        MADE[4].fetch_add(1, Ordering::Relaxed);
+        MADE[5].fetch_add(bytes, Ordering::Relaxed);
+        let desc = D3D12_HEAP_DESC {
+            SizeInBytes: bytes.max(1),
+            Properties: D3D12_HEAP_PROPERTIES {
+                Type: D3D12_HEAP_TYPE_DEFAULT,
+                ..Default::default()
+            },
+            Alignment: 0,
+            Flags: D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS,
+        };
+        let mut heap: Option<ID3D12Heap> = None;
+        // SAFETY: plain creation.
+        let made = unsafe { self.device.CreateHeap(&desc, &mut heap) };
+        match made.as_ref().ok().and(heap) {
+            Some(heap) => {
+                crate::hostmem::heap(pool, &heap);
+                crate::residency::set_heap(&self.device, &heap, crate::residency::Priority::Elevated);
+                Some(heap)
+            }
+            None => {
+                tracing::warn!(error = ?made.err(), bytes, "host buffers: no heap in the card's memory for buffers");
+                None
+            }
+        }
     }
 
     /// A buffer as [`Host::uav_buffer`]'s of `size` bytes placed at byte

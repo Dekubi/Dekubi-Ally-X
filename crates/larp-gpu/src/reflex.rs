@@ -60,7 +60,7 @@
 
 use std::collections::VecDeque;
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Instant;
 
@@ -437,9 +437,73 @@ fn sleep_enabled() -> bool {
 }
 
 /// The title's update thread is about to run a game tick: the driver's
+/// Lock-free simulation-to-present latency tracker for the performance overlay.
+static LATENCY_EPOCH: OnceLock<Instant> = OnceLock::new();
+static TICK_RING_FRAME: [AtomicU64; 16] = [const { AtomicU64::new(0) }; 16];
+static TICK_RING_US: [AtomicU64; 16] = [const { AtomicU64::new(0) }; 16];
+static LAST_TICK_US: AtomicU64 = AtomicU64::new(0);
+static LATENCY_US: AtomicU32 = AtomicU32::new(0);
+
+#[inline]
+fn now_us() -> u64 {
+    LATENCY_EPOCH
+        .get_or_init(Instant::now)
+        .elapsed()
+        .as_micros() as u64
+}
+
+fn record_tick_start(frame: u64) {
+    let t = now_us();
+    LAST_TICK_US.store(t, Relaxed);
+    if frame != 0 {
+        let slot = (frame as usize) & 15;
+        TICK_RING_US[slot].store(t, Relaxed);
+        TICK_RING_FRAME[slot].store(frame, Relaxed);
+    }
+}
+
+fn record_present_done(frame: u64) {
+    let now = now_us();
+    let started = if frame != 0 {
+        let slot = (frame as usize) & 15;
+        if TICK_RING_FRAME[slot].load(Relaxed) == frame {
+            TICK_RING_US[slot].load(Relaxed)
+        } else {
+            LAST_TICK_US.load(Relaxed)
+        }
+    } else {
+        LAST_TICK_US.load(Relaxed)
+    };
+    if started == 0 || now <= started {
+        return;
+    }
+    let sample = (now - started).min(500_000) as u32;
+    let prev = LATENCY_US.load(Relaxed);
+    let next = if prev == 0 {
+        sample
+    } else {
+        ((u64::from(prev) * 7 + u64::from(sample)) / 8) as u32
+    };
+    LATENCY_US.store(next, Relaxed);
+}
+
+/// Smoothed simulation-to-present PC latency in milliseconds, for the performance overlay.
+pub(crate) fn latency_ms() -> Option<f32> {
+    let us = LATENCY_US.load(Relaxed);
+    (us > 0).then(|| us as f32 / 1000.0)
+}
+
+/// Whether NVIDIA Reflex low-latency mode is currently active.
+pub(crate) fn is_active() -> bool {
+    ACTIVE.load(Relaxed)
+}
+
 /// sleep, then the simulation of a new frame begins.
 pub fn tick_begin() {
-    let Some(api) = api() else { return };
+    let Some(api) = api() else {
+        record_tick_start(0);
+        return;
+    };
     let frame = number();
     if sleep_enabled() {
         let _zone = larp_tracy::zone!("Reflex: the driver's sleep before the game tick");
@@ -455,6 +519,7 @@ pub fn tick_begin() {
         }
         slept(before.elapsed().as_micros() as u64);
     }
+    record_tick_start(frame);
     TICK.store(frame, Relaxed);
     mark(api, frame, Kind::SimulationStart);
 }
@@ -557,6 +622,7 @@ pub(crate) fn presenting() -> u64 {
 
 /// The present [`present_begin`] opened has been made.
 pub(crate) fn present_end(frame: u64) {
+    record_present_done(frame);
     if frame != 0
         && let Some(api) = api()
     {

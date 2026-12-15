@@ -73,6 +73,35 @@ try {
         else { Write-Warning "xess\LICENSE.txt not found at ${xlic}: Intel's license must ship with the XeSS DLLs." }
     } else { Write-Warning "xess\libxess_fg.dll not found at ${xess}: XeSS-FG will be missing from the package." }
 
+    # AMD FidelityFX SDK v2.4.0 signed DX12 DLLs (MIT license; ffx.rs looks in fsr\ beside the exe).
+    $fsr = Join-Path $proj 'ReVIctory\bin\fidelityfx-2.4.0'
+    $fsrDlls = 'amd_fidelityfx_loader_dx12.dll', 'amd_fidelityfx_upscaler_dx12.dll', 'amd_fidelityfx_framegeneration_dx12.dll'
+    if (Test-Path (Join-Path $fsr $fsrDlls[0])) {
+        New-Item -ItemType Directory -Force (Join-Path $dir 'fsr') | Out-Null
+        foreach ($d in $fsrDlls) {
+            $src = Join-Path $fsr $d
+            if (Test-Path $src) { Copy-Item $src (Join-Path $dir 'fsr') }
+        }
+        $flic = Join-Path $fsr 'LICENSE.txt'
+        if (Test-Path $flic) {
+            Copy-Item $flic (Join-Path $dir 'fsr\LICENSE.txt')
+            New-Item -ItemType Directory -Force (Join-Path $dir 'licenses') | Out-Null
+            Copy-Item $flic (Join-Path $dir 'licenses\amd-fidelityfx-LICENSE.txt')
+        }
+    } else { Write-Warning "AMD FidelityFX SDK 2.4.0 DLLs not found at ${fsr}: FSR will be missing from the package." }
+
+    # Intel XeSS 2.0.2 DX12 runtime (signed by Intel Corporation) + Intel license.
+    $xessDll = Join-Path $proj 'OptiScaler\external\xess\bin\libxess.dll'
+    if (Test-Path $xessDll) {
+        Copy-Item $xessDll (Join-Path $dir 'libxess.dll')
+        $xessLic = Join-Path $proj 'OptiScaler\external\xess\LICENSE.txt'
+        if (Test-Path $xessLic) {
+            $licDir = Join-Path $dir 'LICENSES'
+            New-Item -ItemType Directory -Force $licDir | Out-Null
+            Copy-Item $xessLic (Join-Path $licDir 'Intel-XeSS-LICENSE.txt')
+        }
+    } else { Write-Warning "Intel libxess.dll not found at ${xessDll}: XeSS will be missing from the package." }
+
     # A clean SunshineMenu-Larp: never the personal menu.log or online.cfg.
     $menu = Join-Path $proj 'SunshineMenu-Larp\SunshineMenu-Larp'
     if (-not (Test-Path (Join-Path $menu 'storymenu.dll'))) { $menu = Join-Path $proj 'SunshineMenu-Larp' }
@@ -107,8 +136,10 @@ Tip: Edit SunshineMenu-Larp\data\online.cfg to set your nick= and password= (UDP
         # The script keeps them under <to>\Streamline\bin\x64; larp looks in dlss\ and streamline\ beside the exe.
         Set-Content (Join-Path $dir 'Get NVIDIA DLSS.cmd') -Encoding ascii -Value @'
 @echo off
-rem Downloads the NVIDIA files DLSS and DLSS frame generation need (about 70 MB, from NVIDIA's GitHub,
-rem under NVIDIA's licences) and puts them in dlss\ and streamline\ beside this program. RTX cards only. Run it once.
+rem Downloads the NVIDIA files DLSS, Ray Reconstruction, and DLSS Frame Generation need (about 70 MB, from
+rem NVIDIA's GitHub, under NVIDIA's licences), stages local Reflex 2 Frame Warp (nvngx_latewarp.dll) if found
+rem in Steam (Cyberpunk 2077 / THE FINALS), and puts them in dlss\ and streamline\ beside this program.
+rem RTX cards only. Run it once.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Get-NVIDIA-SDKs.ps1" -To "%~dp0nvidia-sdk"
 if errorlevel 1 goto done
 xcopy /Y /I /Q "%~dp0nvidia-sdk\Streamline\bin\x64\*" "%~dp0dlss\" >nul

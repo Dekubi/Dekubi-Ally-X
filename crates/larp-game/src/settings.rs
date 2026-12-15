@@ -33,8 +33,8 @@ pub enum Target {
     /// The render size while an upscaler of ours answers the title's, as
     /// a part of the output size (`apps/larp` `fsr_render_size`).
     UpscalerScale,
-    /// The driver's low latency mode (`larp_gpu::reflex`): 0 off, 1 on,
-    /// 2 on with boost.
+    /// The driver's low latency mode (`larp_gpu::reflex` + `larp_gpu::latewarp`):
+    /// 0 off, 1 on, 2 on with boost, 3 Reflex 2 (Frame Warp), 4 Reflex 2 + boost.
     Reflex,
     /// AMD Radeon Anti-Lag 2 (`larp_gpu::antilag`): 0 off, 1 on.
     AntiLag2,
@@ -48,6 +48,12 @@ pub enum Target {
     Exposure,
     HudPlacement,
     HudScale,
+    /// Live window scaling filter (`DEKUBI_WINDOW_FILTER`, 0..=15).
+    WindowFilter,
+    /// Live smooth frame pacing (`LARP_EVEN_PACING`): 0 off, 1 on.
+    EvenPacing,
+    /// Live dynamic VRAM mip drop for Auto texture detail (`LARP_DYNAMIC_VRAM`): 0 off, 1 on.
+    DynamicVram,
     /// The pictures frame generation makes to each of the title's frames
     /// (`larp_gpu::dlssfg`): 0 none, 1 to 5.
     FrameGeneration,
@@ -91,6 +97,9 @@ impl Target {
             Target::UpscalerScale => Some("performance"),
             Target::Sharpening => Some("off"),
             Target::Exposure => Some("0.0 EV"),
+            Target::WindowFilter => Some("bilinear"),
+            Target::EvenPacing => Some("off"),
+            Target::DynamicVram => Some("off"),
             Target::HudPlacement => Some("centered"),
             Target::HudScale => Some("100%"),
             Target::Reflex => Some("on"),
@@ -120,6 +129,9 @@ impl Target {
             | Target::HudPlacement
             | Target::HudScale
             | Target::Exposure
+            | Target::WindowFilter
+            | Target::EvenPacing
+            | Target::DynamicVram
             | Target::FrameGeneration
             | Target::FrameGenerator
             | Target::TextureDetail
@@ -353,7 +365,7 @@ pub const SETTINGS: &[Setting] = &[
         key: "upscaler",
         page: Page::Picture,
         label: "Upscaler",
-        about: "What upscales the picture: NVIDIA DLSS, AMD FSR (FSR 4 on the AMD cards that have it, else FSR 3.1) or DittoSR (its folder dittosr beside larp.exe, or LARP_DITTOSR_PATH), in place of the title's own, which renders at two thirds of the output size (off). dlss-rr: DLSS Ray Reconstruction (denoises and upscales from the G-buffer's guides; needs nvngx_dlssd.dll in the DLSS model folder; Super Resolution stands in where the guides or the camera are missing; LARP_DLSS_RR_PRESET picks its model).",
+        about: "What upscales the picture: NVIDIA DLSS, AMD FSR (FSR 4 on the AMD cards that have it, else FSR 3.1), DittoSR, DLSS Ray Reconstruction (dlss-rr), Intel XeSS (xess, runs on any SM 6.4+ GPU), or Dekubi temporal (dekubi-temporal, built-in HLSL compute, runs on any D3D12 GPU).",
         target: Target::Upscaler,
         choices: &[
             c("off", 0.0),
@@ -361,6 +373,8 @@ pub const SETTINGS: &[Setting] = &[
             c("fsr", 2.0),
             c("dittosr", 3.0),
             c("dlss-rr", 4.0),
+            c("xess", 5.0),
+            c("dekubi-temporal", 6.0),
         ],
         when: When::Reset,
         env: Some("LARP_UPSCALER"),
@@ -455,6 +469,33 @@ pub const SETTINGS: &[Setting] = &[
         env: Some("LARP_EXPOSURE"),
     },
     Setting {
+        key: "window_filter",
+        page: Page::Picture,
+        label: "Window filter",
+        about: "Scaling and sharpening filter applied when presenting to the window (live, no restart). Bilinear (default) keeps the zero-copy fast path at native resolution.",
+        target: Target::WindowFilter,
+        choices: &[
+            c("bilinear", 0.0),
+            c("nearest", 1.0),
+            c("bicubic", 2.0),
+            c("gaussian", 3.0),
+            c("scalefx", 4.0),
+            c("fsr1", 5.0),
+            c("lanczos", 6.0),
+            c("spline1", 7.0),
+            c("area", 8.0),
+            c("mmpx", 9.0),
+            c("rcas", 10.0),
+            c("cas", 11.0),
+            c("hermite", 12.0),
+            c("xbrz", 13.0),
+            c("jinc", 14.0),
+            c("dekubi-spatial", 15.0),
+        ],
+        when: When::Now,
+        env: Some("DEKUBI_WINDOW_FILTER"),
+    },
+    Setting {
         key: "frame_generation",
         page: Page::Picture,
         label: "Frame generation",
@@ -487,12 +528,28 @@ pub const SETTINGS: &[Setting] = &[
         env: Some("LARP_FRAME_GENERATOR"),
     },
     Setting {
+        key: "even_pacing",
+        page: Page::Picture,
+        label: "Smooth frame pacing",
+        about: "Space frames at least one interval apart instead of catching up early after a late frame. Reduces judder with frame generation (live, no restart).",
+        target: Target::EvenPacing,
+        choices: &[c("off", 0.0), c("on", 1.0)],
+        when: When::Now,
+        env: Some("LARP_EVEN_PACING"),
+    },
+    Setting {
         key: "reflex",
         page: Page::Picture,
         label: "NVIDIA Reflex",
-        about: "The driver starts each frame's game tick as late as the card can take the frame, so what the pad does shows sooner. Boost also holds the card at its highest clock. NVIDIA cards.",
+        about: "The driver starts each frame's game tick as late as the card can take the frame, so input shows sooner. Boost also holds the card at its highest clock. Reflex 2 adds Frame Warp (requires user-supplied nvngx_latewarp.dll in dlss\\; paused while frame generation runs). NVIDIA cards.",
         target: Target::Reflex,
-        choices: &[c("off", 0.0), c("on", 1.0), c("boost", 2.0)],
+        choices: &[
+            c("off", 0.0),
+            c("on", 1.0),
+            c("boost", 2.0),
+            c("reflex 2", 3.0),
+            c("reflex 2 + boost", 4.0),
+        ],
         when: When::Now,
         env: Some("LARP_REFLEX"),
     },
@@ -519,6 +576,16 @@ pub const SETTINGS: &[Setting] = &[
         ],
         when: When::Now,
         env: Some("LARP_TEXTURE_DETAIL"),
+    },
+    Setting {
+        key: "dynamic_vram",
+        page: Page::Picture,
+        label: "Dynamic VRAM (Auto mip drop)",
+        about: "When Texture detail is Auto, temporarily drops 1–2 streamed mip levels if VRAM stays >= 95% of budget and restores them below 82%. Never overrides an explicit Texture detail choice (live).",
+        target: Target::DynamicVram,
+        choices: &[c("off", 0.0), c("on", 1.0)],
+        when: When::Now,
+        env: Some("LARP_DYNAMIC_VRAM"),
     },
     Setting {
         key: "nvapi_cvv",

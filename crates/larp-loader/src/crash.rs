@@ -110,6 +110,8 @@ fn title_output() -> String {
 
 /// Installs the handlers; call once before running title code.
 pub fn report_crashes() {
+    #[cfg(windows)]
+    crate::console_insn::configure();
     unsafe extern "system" fn filter(info: *const EXCEPTION_POINTERS) -> i32 {
         // SAFETY: the system passes the exception being dispatched.
         unsafe { report_unhandled(info) };
@@ -547,6 +549,53 @@ fn access_violation_detail(
 /// # Safety
 /// See [`report_unhandled`].
 unsafe fn report(what: &str, info: *const EXCEPTION_POINTERS, to_file: bool) {
+    // Re-entry guard (W1a): if a crash happens inside `report` itself (for
+    // example inside the global allocator on a corrupted thread heap), do not
+    // allocate again or recurse into a stack overflow; write a fixed notice
+    // straight to stderr with `WriteFile` and return.
+    thread_local! {
+        static IN_REPORT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    struct Guard;
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            IN_REPORT.with(|flag| flag.set(false));
+        }
+    }
+    if IN_REPORT.with(|flag| flag.replace(true)) {
+        use std::ffi::c_void;
+        use windows_sys::Win32::Foundation::HANDLE;
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetStdHandle(n_std_handle: u32) -> HANDLE;
+            fn WriteFile(
+                h_file: HANDLE,
+                lp_buffer: *const c_void,
+                n_number_of_bytes_to_write: u32,
+                lp_number_of_bytes_written: *mut u32,
+                lp_overlapped: *mut c_void,
+            ) -> i32;
+        }
+        const STD_ERROR_HANDLE: u32 = (-12i32) as u32;
+        const MSG: &[u8] = b"larp: recursive exception inside crash::report (skipping allocation)\n";
+        let mut written = 0u32;
+        // SAFETY: static byte buffer, stderr handle queried from OS.
+        unsafe {
+            let stderr = GetStdHandle(STD_ERROR_HANDLE);
+            if !stderr.is_null() {
+                WriteFile(
+                    stderr,
+                    MSG.as_ptr().cast(),
+                    MSG.len() as u32,
+                    &mut written,
+                    std::ptr::null_mut(),
+                );
+            }
+        }
+        return;
+    }
+    let _guard = Guard;
+
     if info.is_null() {
         let text = format!("larp: {what}: null exception pointers\n");
         eprint!("{text}");
