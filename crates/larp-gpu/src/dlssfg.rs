@@ -912,8 +912,8 @@ struct Inputs {
     vectors_jittered: bool,
     vectors_at_output: bool,
     camera: Option<Camera>,
-    /// Cumulative raw mouse totals at the moment this frame's camera was captured.
-    mouse: (i64, i64),
+    /// The input this frame's camera was made from (Frame Warp).
+    input: crate::latewarp::Baseline,
 }
 
 static COPIES: Mutex<Option<Arc<InputCopies>>> = Mutex::new(None);
@@ -1076,7 +1076,7 @@ pub(crate) struct LatewarpInputs {
     pub(crate) depth_inverted: bool,
     pub(crate) reset: bool,
     pub(crate) camera: Option<([[f32; 4]; 4], [[f32; 4]; 4])>,
-    pub(crate) mouse: (i64, i64),
+    pub(crate) input: crate::latewarp::Baseline,
 }
 
 /// The inputs of the last frame submitted, taken for Frame Warp. Depth rests in [`INPUT_REST`].
@@ -1093,7 +1093,7 @@ pub(crate) fn take_for_latewarp() -> Option<LatewarpInputs> {
         depth_inverted: i.depth_inverted,
         reset: i.reset,
         camera,
-        mouse: i.mouse,
+        input: i.input,
     })
 }
 
@@ -1164,7 +1164,6 @@ pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
     list.hold(Box::new(copies.clone()));
     COPIED.fetch_add(1, Relaxed);
     let camera = CAMERA_SOURCE.get().and_then(|read| read());
-    let mut mouse = crate::latewarp::mouse_totals();
     let inputs = Inputs {
         copies,
         render: d.render,
@@ -1182,18 +1181,17 @@ pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
         vectors_jittered: d.vectors_jittered,
         vectors_at_output: d.vectors_at_output,
         camera,
-        mouse,
+        input: Default::default(),
     };
     let mut inputs = inputs;
     if latewarp
         && let Some(view) = inputs.camera.as_ref().and_then(|c| View::of(c, &inputs))
     {
-        // The mouse the frame's camera was made from (when the title read it), not the
-        // mouse now: what came in between is not drawn, so the warp makes it up too.
+        // The input the frame's camera was made from (when the title read it), not the
+        // input now: what came in between is not drawn, so the warp makes it up too.
         let from_world = single(&view.from_world);
-        mouse = crate::latewarp::mouse_for_view(&from_world);
-        inputs.mouse = mouse;
-        crate::latewarp::on_camera_captured(from_world, mouse, inputs.reset);
+        inputs.input = crate::latewarp::baseline_for_view(&from_world);
+        crate::latewarp::on_camera_captured(from_world, inputs.input, inputs.reset);
     }
     let key = title_list as usize;
     let mut pending = held(&PENDING);
@@ -2606,7 +2604,7 @@ pub(crate) fn present(
             depth_inverted: inputs.depth_inverted,
             reset: inputs.reset,
             camera,
-            mouse: inputs.mouse,
+            input: inputs.input,
         });
     }
     let Some(view) = inputs

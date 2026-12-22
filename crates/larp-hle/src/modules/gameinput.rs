@@ -1138,6 +1138,8 @@ impl State {
         };
         let capture = mapped && mouse::mouse_captured();
         let fallback = (!any_pad).then(PadState::default);
+        // The stick turned furthest, of all pads (Frame Warp).
+        let mut look = (0.0f32, 0.0f32);
         for (slot, pad) in pads.into_iter().chain([fallback]).enumerate() {
             // The keyboard also presses every connected pad: hosts list
             // pads that press nothing (a keyboard's analog-joystick
@@ -1146,9 +1148,18 @@ impl State {
             // start screen) never heard the keyboard.
             let keys = self.taps[slot].poll(typed, capture && pad.is_some(), now);
             let pad = pad.map(|p| with_keys(p, &keys));
+            if let Some(p) = &pad
+                && p.right_x.hypot(p.right_y) > look.0.hypot(look.1)
+            {
+                look = (p.right_x, p.right_y);
+            }
             self.update(devices, slot, pad.map(Value::Pad), now, &mut events);
         }
         self.update(devices, KEYBOARD, Some(Value::Keys(keys)), now, &mut events);
+        if larp_gpu::latewarp::wanted() {
+            let vehicle = crate::vehicle::seat() != crate::vehicle::Seat::None;
+            larp_gpu::latewarp::note_stick(look.0, look.1, vehicle);
+        }
         events
     }
 
