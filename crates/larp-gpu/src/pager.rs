@@ -1208,6 +1208,7 @@ impl Drop for WaiterGuard<'_> {
 /// `LARP_PAGER_PARK` (default on; `0`/`off`/`false`/`no` to disable):
 /// parks a streaming thread for up to 1 ms after 16 consecutive refused
 /// allocations until `free_map` releases matching budget/slots (upstream #3746).
+/// `yield`: it only gives up its turn on the processor instead (VODKA 0.7.5).
 fn pager_park_enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
@@ -1222,6 +1223,14 @@ fn pager_park_enabled() -> bool {
             tracing::info!("LARP_PAGER_PARK=0: pager refusal parking disabled");
         }
         on
+    })
+}
+
+/// `LARP_PAGER_PARK=yield`.
+fn pager_yields() -> bool {
+    static YIELD: OnceLock<bool> = OnceLock::new();
+    *YIELD.get_or_init(|| {
+        std::env::var("LARP_PAGER_PARK").is_ok_and(|v| v.trim().eq_ignore_ascii_case("yield"))
     })
 }
 
@@ -1245,7 +1254,11 @@ fn backoff_refusal(kind: RefusalKind) {
     });
     REFUSAL_SPIN_ACTIVE.set(true);
     if should_wait {
-        kind.wait_timeout(epoch, REFUSAL_BACKOFF);
+        if pager_yields() {
+            std::thread::yield_now();
+        } else {
+            kind.wait_timeout(epoch, REFUSAL_BACKOFF);
+        }
     }
 }
 
