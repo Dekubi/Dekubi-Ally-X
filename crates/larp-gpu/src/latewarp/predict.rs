@@ -141,7 +141,15 @@ impl Axis {
             && scale.abs() >= MIN_PER_COUNT
             && (!self.known || (scale - self.told).abs() > 0.04 * self.told.abs())
         {
-            *self = Self { per_count: scale, told: scale, known: true, trust: 5, ..Self::default() };
+            // The title's word: believed as much as the last scale was (aiming down sights).
+            *self = Self {
+                per_count: scale,
+                told: scale,
+                known: true,
+                trust: self.trust.max(5),
+                eased: self.eased,
+                ..Self::default()
+            };
         }
         self.judge(counts, angle);
         let w = (f64::from(self.trust) / f64::from(TRUST_ON)).clamp(0.0, 1.0);
@@ -316,17 +324,21 @@ impl Predictor {
         let (yaw, pitch, moved) = camera_delta(&v, view);
         let up = |m: &M4| [0, 1, 2].map(|i| f64::from(m[i][1]));
         let (a, b) = (up(&v), up(view));
-        // The mouse at the dispatch and the one the camera was made from are apart: no turn is
-        // read across a change from one to the other.
         if reset
             || dt == 0
             || dt > MAX_FRAME_NS
-            || (input.matched, input.mouse_read, input.vehicle) != (p.matched, p.mouse_read, p.vehicle)
+            || (input.mouse_read, input.vehicle) != (p.mouse_read, p.vehicle)
             || yaw.hypot(pitch) > 0.61
             || moved > 6.0
             || a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < 0.9
         {
             self.forget();
+            return;
+        }
+        // The input at the dispatch and the one the camera was made from are apart: nothing is
+        // learned across a change from one to the other. The motion known so far still holds: a
+        // single frame not matched must not drop the lead.
+        if input.matched != p.matched {
             return;
         }
         let mouse = [
@@ -483,7 +495,10 @@ impl Predictor {
             [0.0; 2]
         };
         let stick_held = self.stick != [0.0; 2] || self.stick_mean.iter().any(|s| s.abs() >= 0.02);
-        let (turn, driven) = if left != [0.0; 2] || (!stick_held && self.mouse_turned) {
+        // A nudge of the mouse does not take the camera from a held stick.
+        let least = if stick_held { 8.0 } else { 1.0 };
+        let moved = left[0].hypot(left[1]) >= least;
+        let (turn, driven) = if moved || (!stick_held && self.mouse_turned) {
             let scale: [f64; 2] = std::array::from_fn(|i| {
                 tuning.manual_scale.unwrap_or_else(|| self.axes[i].weighted()) * tuning.sign[i]
             });
@@ -615,7 +630,7 @@ mod tests {
         assert!((a.weighted() - 0.001).abs() < 1e-5);
         // Aiming down sights: half the scale, from this frame on.
         a.observe(10.0, 0.005, 0.0005);
-        assert!(a.weighted() < 0.0005);
+        assert!(a.weighted() > 0.0004 && a.weighted() <= 0.0005);
     }
 
     /// Frames every 40 ms of a mouse at 1000 counts/s and `per_count`, each shown 60 ms after
@@ -711,15 +726,21 @@ mod tests {
     }
 
     #[test]
-    fn a_cut_or_another_baseline_forgets_the_motion_not_the_scale() {
+    fn a_cut_forgets_the_motion_not_the_scale() {
         let mut p = Predictor::new();
         let (frame, now) = pan(&mut p, 0.0002, 1);
         let scale = p.axes[0].weighted();
         assert!(scale > 0.0);
-        let unmatched = Baseline { matched: false, ns: frame.ns + 40 * MS, ..frame };
-        p.observe(&level(), unmatched, now, false);
+        // One frame whose camera was not found: the lead goes on.
+        let view = p.prev.unwrap().0;
+        let next = Baseline { matched: false, ns: frame.ns + 40 * MS, ..frame };
+        p.observe(&view, next, now, false);
+        assert!(p.turn(&next, [0.0; 2], 1.0, 0, now + 40 * MS, &tuning()).turn[0] > 0.0);
+        // A cut.
+        let next = Baseline { ns: next.ns + 40 * MS, ..next };
+        p.observe(&level(), next, now, true);
         assert_eq!((p.cam_ns, p.cam_rate), (0, [0.0; 2]));
         assert_eq!(p.axes[0].weighted(), scale);
-        assert_eq!(p.turn(&unmatched, [0.0; 2], 1.0, 0, now, &tuning()), Turn::default());
+        assert_eq!(p.turn(&next, [0.0; 2], 1.0, 0, now, &tuning()), Turn::default());
     }
 }

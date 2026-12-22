@@ -201,15 +201,24 @@ impl Targets {
             .wide_depth();
         let uav = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
         let wide = texture_desc(layout.wide(), format, uav);
+        // Another upscaler quality changes only the depth.
+        let same = held.filter(|t| (t.key.0, t.key.1, t.key.2) == (key.0, key.1, key.2));
+        let (color, out) = match same {
+            Some(t) => (t.color.clone(), t.out.clone()),
+            None => (
+                make_resource(&wide, READ_REST, "frame warp's wide picture")?,
+                make_resource(&wide, super::WRITE_REST, "frame warp's wide output")?,
+            ),
+        };
         Ok(Targets {
             key,
-            color: make_resource(&wide, READ_REST, "frame warp's wide picture")?,
+            color,
             depth: make_resource(
                 &texture_desc(deepest, DXGI_FORMAT_R32_FLOAT, uav),
                 READ_REST,
                 "frame warp's wide depth",
             )?,
-            out: make_resource(&wide, super::WRITE_REST, "frame warp's wide output")?,
+            out,
         })
     }
 

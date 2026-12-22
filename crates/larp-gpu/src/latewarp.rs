@@ -47,7 +47,7 @@
 //!   (`LARP_FRAME_WARP_MAX_DEG`, default 1.9 deg) and the stick's vertical part
 //!   (`LARP_FRAME_WARP_PITCH`, 0 to 1, default 0) are also available for live RTX tuning.
 //! - `LARP_FRAME_WARP_PREDICT=0` goes back to the plain counts-times-scale turn of 0.2.17 (up to
-//!   12 deg by default).
+//!   12 deg by default, no border).
 
 use std::ffi::{CStr, CString, c_void};
 use std::path::PathBuf;
@@ -137,7 +137,9 @@ impl Config {
         // Whole blocks of 8, at most 256.
         let edge_pad = get("LARP_FRAME_WARP_EDGE_PAD")
             .and_then(|v| v.trim().parse::<u32>().ok())
-            .map_or(DEFAULT_EDGE_PAD, |v| v.min(256).next_multiple_of(8));
+            .map_or(if predict { DEFAULT_EDGE_PAD } else { 0 }, |v| {
+                v.min(256).next_multiple_of(8)
+            });
         Self {
             enabled_env: flag("LARP_FRAME_WARP"),
             with_fg,
@@ -264,6 +266,12 @@ static LOOK_SCALE: AtomicU64 = AtomicU64::new(0);
 pub fn note_look_scale(right: f32, down: f32) {
     let bits = u64::from(right.to_bits()) << 32 | u64::from(down.to_bits());
     LOOK_SCALE.store(bits, Relaxed);
+    // Said after the look's read, of the same look: its camera is handed over later.
+    if wanted()
+        && let Some(read) = &mut look().read
+    {
+        read.scale = [right, down];
+    }
 }
 
 /// The input as it is now.
@@ -343,6 +351,9 @@ pub fn note_handed_camera(forward: [f32; 3]) {
     };
     let mut look = look();
     let Some(input) = look.read else { return };
+    if !input.mouse_read && !config().predict {
+        return;
+    }
     let at = look.next % look.handed.len();
     look.handed[at] = Some(Handed {
         forward,
@@ -974,6 +985,10 @@ fn aim(
     let sign = |invert| if invert { -1.0 } else { 1.0 };
     let sign = [sign(cfg.invert_x), sign(cfg.invert_y)];
     if !cfg.predict {
+        // Dispatched before Frame Warp was switched on.
+        if inputs.input.ns == 0 {
+            return None;
+        }
         let mouse = predictor(|p| p.mouse());
         let (dx, dy) = (mouse.0 - inputs.input.mouse.0, mouse.1 - inputs.input.mouse.1);
         // The mouse has not moved since: nothing is warped.
@@ -1335,8 +1350,8 @@ mod tests {
         let view = view_rotation(0.3, -0.1);
         let fwd = [-view[0][2], -view[1][2], -view[2][2]];
         add_mouse_delta(100, 0);
-        note_look_scale(0.0015, 0.002);
         note_look_read();
+        note_look_scale(0.0015, 0.002);
         let read = predictor(|p| p.mouse());
         note_handed_camera(fwd.map(|v| v * 2.0));
         add_mouse_delta(60, 0);
@@ -1503,7 +1518,7 @@ mod tests {
         assert!((c.max_rad - DEFAULT_MAX_DEG.to_radians()).abs() < 1e-6);
         assert!(c.predict && c.with_fg && c.edge_pad == 96 && c.stick_pitch == 0.0);
         let plain = Config::parse(|k| (k == "LARP_FRAME_WARP_PREDICT").then(|| "0".to_owned()));
-        assert!(!plain.predict && (plain.max_rad - PLAIN_MAX_DEG.to_radians()).abs() < 1e-6);
+        assert!(!plain.predict && plain.edge_pad == 0 && (plain.max_rad - PLAIN_MAX_DEG.to_radians()).abs() < 1e-6);
         let pad = |v: &str| {
             Config::parse(|k| (k == "LARP_FRAME_WARP_EDGE_PAD").then(|| v.to_owned())).edge_pad
         };
