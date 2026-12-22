@@ -15,6 +15,14 @@ $dist = Join-Path $proj "dist\Dekubi-Larp-$Version"
 $dir = Join-Path $dist "Dekubi X $Version"
 $zip = Join-Path $dist "Dekubi-Larp-$Version-portable.zip"
 
+# A redistributable whose source folder is gone: the newest earlier package's copy.
+function Find-Shipped([string]$Relative) {
+    Get-ChildItem (Join-Path $proj 'dist\Dekubi-Larp-*\Dekubi X *') -Directory |
+        Where-Object { $_.FullName -ne $dir -and (Test-Path (Join-Path $_.FullName $Relative)) } |
+        Sort-Object { [version]($_.Name -replace '^Dekubi X ', '') } -Descending |
+        Select-Object -First 1 | ForEach-Object { Join-Path $_.FullName $Relative }
+}
+
 Push-Location $root
 try {
     if (-not $SkipBuild) {
@@ -41,7 +49,8 @@ try {
     Copy-Item (Join-Path $root 'WHATS_NEW.md') $dir
     # RenoDX (MIT): its notice ships with the grading code built into the exe.
     $renodx = Join-Path $proj 'renodx\LICENSE'
-    if (Test-Path $renodx) {
+    if (-not (Test-Path $renodx)) { $renodx = Find-Shipped 'licenses\renodx-LICENSE.txt' }
+    if ($renodx -and (Test-Path $renodx)) {
         New-Item -ItemType Directory -Force (Join-Path $dir 'licenses') | Out-Null
         Copy-Item $renodx (Join-Path $dir 'licenses\renodx-LICENSE.txt')
     } else { Write-Warning "renodx\LICENSE not found at ${renodx}: RenoDX's MIT notice must ship with the package." }
@@ -76,7 +85,16 @@ try {
     # AMD FidelityFX SDK v2.4.0 signed DX12 DLLs (MIT license; ffx.rs looks in fsr\ beside the exe).
     $fsr = Join-Path $proj 'ReVIctory\bin\fidelityfx-2.4.0'
     $fsrDlls = 'amd_fidelityfx_loader_dx12.dll', 'amd_fidelityfx_upscaler_dx12.dll', 'amd_fidelityfx_framegeneration_dx12.dll'
-    if (Test-Path (Join-Path $fsr $fsrDlls[0])) {
+    if (-not (Test-Path (Join-Path $fsr $fsrDlls[0]))) {
+        $shipped = Find-Shipped "fsr\$($fsrDlls[0])"
+        if ($shipped) { $fsr = Split-Path $shipped -Parent }
+    }
+    $signed = @($fsrDlls | Where-Object {
+        $f = Join-Path $fsr $_
+        (Test-Path $f) -and ($sig = Get-AuthenticodeSignature $f).Status -eq 'Valid' -and
+            $sig.SignerCertificate.Subject -like 'CN=Advanced Micro Devices*'
+    })
+    if ($signed.Count -eq $fsrDlls.Count) {
         New-Item -ItemType Directory -Force (Join-Path $dir 'fsr') | Out-Null
         foreach ($d in $fsrDlls) {
             $src = Join-Path $fsr $d
@@ -88,7 +106,7 @@ try {
             New-Item -ItemType Directory -Force (Join-Path $dir 'licenses') | Out-Null
             Copy-Item $flic (Join-Path $dir 'licenses\amd-fidelityfx-LICENSE.txt')
         }
-    } else { Write-Warning "AMD FidelityFX SDK 2.4.0 DLLs not found at ${fsr}: FSR will be missing from the package." }
+    } else { Write-Warning "AMD FidelityFX SDK 2.4.0 DLLs (all three, AMD-signed) not found at ${fsr}: FSR will be missing from the package." }
 
     # Intel XeSS 2.0.2 DX12 runtime (signed by Intel Corporation) + Intel license.
     $xessDll = Join-Path $proj 'OptiScaler\external\xess\bin\libxess.dll'
@@ -101,6 +119,16 @@ try {
             Copy-Item $xessLic (Join-Path $licDir 'Intel-XeSS-LICENSE.txt')
         }
     } else { Write-Warning "Intel libxess.dll not found at ${xessDll}: XeSS will be missing from the package." }
+
+    # NVIDIA Reflex 2 Frame Warp (owner's call, with NVIDIA's permission, 2026-12-15): the signed
+    # nvngx_latewarp.dll from a local Steam game, in dlss\ beside the exe. Other NVIDIA DLLs stay out.
+    $lw = @('Cyberpunk 2077\bin\x64', 'The Finals\Discovery\Binaries\Win64') |
+        ForEach-Object { Join-Path ${env:ProgramFiles(x86)} "Steam\steamapps\common\$_\nvngx_latewarp.dll" } |
+        Where-Object { Test-Path $_ } | Select-Object -First 1
+    if ($lw -and (Get-AuthenticodeSignature $lw).SignerCertificate.Subject -like 'CN=NVIDIA Corporation*') {
+        New-Item -ItemType Directory -Force (Join-Path $dir 'dlss') | Out-Null
+        Copy-Item $lw (Join-Path $dir 'dlss\nvngx_latewarp.dll')
+    } else { Write-Warning "nvngx_latewarp.dll (NVIDIA-signed) not found in Steam: Reflex 2 Frame Warp will be missing from the package." }
 
     # A clean SunshineMenu-Larp: never the personal menu.log or online.cfg.
     $menu = Join-Path $proj 'SunshineMenu-Larp\SunshineMenu-Larp'

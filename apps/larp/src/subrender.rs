@@ -1,5 +1,6 @@
-//! More recording threads than the title's build has: eight, or what
-//! `LARP_SUBRENDER_WORKERS` asks (6 to 8; 5 leaves the title as it is).
+//! More recording threads than the title's build has: half the PC's
+//! logical processors (6 to 8), or what `LARP_SUBRENDER_WORKERS` asks
+//! (6 to 8; 5 leaves the title as it is).
 //!
 //! The title records its parallel render phases on five threads, a count
 //! compiled into it: its per-thread data are static arrays of five (by the
@@ -692,11 +693,19 @@ fn tag_stub(s: &Subrender) -> Vec<u8> {
     stub
 }
 
+/// The recording threads where nothing is asked: half the PC's logical processors, 6 at least
+/// (above the build's, so the title's async compute stays as it is) and `most` at most. Eight on
+/// six cores get in each other's way (VODKA, skuza-oss).
+fn default_workers(most: usize, threads: usize) -> Option<usize> {
+    (most > BUILT).then(|| (threads / 2).clamp(BUILT + 1, most))
+}
+
 /// The recording threads to run, if more than the build's: what
-/// `LARP_SUBRENDER_WORKERS` asks for, else `most`.
+/// `LARP_SUBRENDER_WORKERS` asks for, else [`default_workers`].
 fn asked(most: usize) -> Option<usize> {
     let Ok(text) = std::env::var("LARP_SUBRENDER_WORKERS") else {
-        return (most > BUILT).then_some(most);
+        let threads = std::thread::available_parallelism().map_or(16, |n| n.get());
+        return default_workers(most, threads);
     };
     match text.trim().parse::<usize>() {
         Ok(n) if n == BUILT => None,
@@ -1024,4 +1033,16 @@ fn place(s: &'static Subrender, base: usize, tls: u32, threads: usize) -> Result
         &with_last(&s.count, &(threads as u32).to_le_bytes()),
     )?;
     Ok(s.replay.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_recording_threads_follow_the_processor() {
+        let of = |threads| default_workers(8, threads);
+        assert_eq!([4, 12, 14, 16, 32].map(of), [Some(6), Some(6), Some(7), Some(8), Some(8)]);
+        assert_eq!(default_workers(BUILT, 16), None);
+    }
 }

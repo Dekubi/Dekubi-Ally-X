@@ -213,14 +213,18 @@ unsafe extern "C" fn look_returned(_rax: u64, slot: *mut u64) {
     unsafe { *slot = ret };
 
     if !mouse::mouse_captured() {
+        larp_gpu::latewarp::note_look_skipped();
         clear_motion();
         LAST_LOOK_US.store(now_us(), Ordering::Relaxed);
         return;
     }
     if cached_radial_wheel_active() || mouse::right_stick_mouse_active() {
+        larp_gpu::latewarp::note_look_skipped();
         clear_motion();
         return;
     }
+    // The camera this tick makes holds the mouse up to here: Frame Warp's baseline for it.
+    larp_gpu::latewarp::note_look_read();
     let (dx, dy) = take_motion(block as usize);
     if dx == 0 && dy == 0 {
         return;
@@ -254,6 +258,9 @@ unsafe extern "C" fn look_returned(_rax: u64, slot: *mut u64) {
             // (-heading), the mouse up (-dy) raises the pitch.
             let dh = -(dx as f32) * sens * sx;
             let dp = if invert_y { dy as f32 } else { -(dy as f32) } * sens * sy;
+            // Frame Warp turns to the right and down.
+            let down = if invert_y { -sens } else { sens } * sy;
+            larp_gpu::latewarp::note_look_scale(sens * sx, down);
             let heading_ptr = (block as *mut u8).cast::<f32>();
             let pitch_ptr = (block as *mut u8).add(0x04).cast::<f32>();
             let cur_h = heading_ptr.read_unaligned();

@@ -35,18 +35,25 @@
 //!   depth buffer and captures its rendered `WorldToView` / `ViewToClip` matrices, and resets
 //!   the late-mouse accumulator via [`on_camera_captured`].
 //! - Raw mouse deltas (`WM_INPUT`) arrive asynchronously via [`add_mouse_delta`].
-//! - Right before present (`crate::host::present`), [`record`] rotates the rendered `WorldToView`
-//!   matrix by the late mouse delta accumulated since camera capture, evaluates NGX Feature 15
-//!   onto a scratch UAV texture, and copies the warped picture back to the swap chain back buffer.
-//! - Sensitivity (radians per mouse count) self-calibrates from consecutive rendered cameras vs.
-//!   the mouse counts accumulated between them, or can be pinned with `LARP_FRAME_WARP_SCALE`.
-//!   Sign overrides (`LARP_FRAME_WARP_INVERT_X`, `LARP_FRAME_WARP_INVERT_Y`) and max angle clamp
-//!   (`LARP_FRAME_WARP_MAX_DEG`, default 12 deg) are also available for live RTX tuning.
+//! - Right before present (`crate::host::present`), [`record`] turns the rendered `WorldToView`
+//!   matrix to where the player looks by then ([`predict`]: the mouse counts since the input the
+//!   frame was made from, or the camera's own rate under a held stick), evaluates NGX Feature 15
+//!   and copies the warped picture back to the swap chain back buffer.
+//! - The picture gets a mirrored border for the warp first ([`margin`]): `LARP_FRAME_WARP_EDGE_PAD`
+//!   pixels a side, default 96, 0 for none.
+//! - Radians per mouse count come from the title's own look (`note_look_scale`), else from
+//!   consecutive cameras and the counts between them, or are pinned with `LARP_FRAME_WARP_SCALE`.
+//!   Sign overrides (`LARP_FRAME_WARP_INVERT_X`, `LARP_FRAME_WARP_INVERT_Y`), the greatest turn
+//!   (`LARP_FRAME_WARP_MAX_DEG`, default 1.9 deg) and the stick's vertical part
+//!   (`LARP_FRAME_WARP_PITCH`, 0 to 1, default 0) are also available for live RTX tuning.
+//! - `LARP_FRAME_WARP_PREDICT=0` goes back to the plain counts-times-scale turn of 0.2.17 (up to
+//!   12 deg by default, no border).
 
 use std::ffi::{CStr, CString, c_void};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
+use std::time::Instant;
 
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
@@ -56,6 +63,12 @@ use crate::dlss::{Map, Params};
 use crate::host::transition;
 use crate::mvfg::{make_resource, texture_desc, write_format};
 
+mod margin;
+mod predict;
+
+pub(crate) use predict::Baseline;
+use predict::{Predictor, Tuning, camera_delta, position};
+
 /// `NVSDK_NGX_Feature_Reserved15` (Frame Warp / Latewarp).
 const LATEWARP_FEATURE: i32 = 15;
 
@@ -63,7 +76,12 @@ const LATEWARP_FEATURE: i32 = 15;
 const DEFAULT_RAD_PER_COUNT: f32 = 0.0015;
 const MIN_RAD_PER_COUNT: f32 = 0.0001;
 const MAX_RAD_PER_COUNT: f32 = 0.05;
-const DEFAULT_MAX_DEG: f32 = 12.0;
+const DEFAULT_MAX_DEG: f32 = 1.9;
+/// The default without the prediction.
+const PLAIN_MAX_DEG: f32 = 12.0;
+/// A smaller turn (degrees) is not worth a warp.
+const MIN_TURN_DEG: f64 = 0.02;
+const DEFAULT_EDGE_PAD: u32 = 96;
 /// Minimum consistent camera/mouse samples before auto-calibrated warp engages (`chasmlol` trust gate).
 const TRUST_ON: u32 = 3;
 const TRUST_MAX: u32 = 20;
@@ -78,6 +96,9 @@ struct Config {
     max_rad: f32,
     invert_x: bool,
     invert_y: bool,
+    predict: bool,
+    stick_pitch: f64,
+    edge_pad: u32,
 }
 
 impl Config {
@@ -90,12 +111,16 @@ impl Config {
                 )
             })
         };
-        let with_fg = !get("LARP_FRAME_WARP_WITH_FG").is_some_and(|v| {
-            matches!(
-                v.trim().to_ascii_lowercase().as_str(),
-                "0" | "off" | "false" | "no"
-            )
-        });
+        let not_off = |name: &str| {
+            !get(name).is_some_and(|v| {
+                matches!(
+                    v.trim().to_ascii_lowercase().as_str(),
+                    "0" | "off" | "false" | "no"
+                )
+            })
+        };
+        let with_fg = not_off("LARP_FRAME_WARP_WITH_FG");
+        let predict = not_off("LARP_FRAME_WARP_PREDICT");
         let manual_scale = get("LARP_FRAME_WARP_SCALE")
             .and_then(|v| v.trim().parse::<f32>().ok())
             .filter(|v| v.is_finite() && *v > 0.0)
@@ -103,8 +128,18 @@ impl Config {
         let max_deg = get("LARP_FRAME_WARP_MAX_DEG")
             .and_then(|v| v.trim().parse::<f32>().ok())
             .filter(|v| v.is_finite())
-            .unwrap_or(DEFAULT_MAX_DEG)
-            .clamp(1.0, 30.0);
+            .unwrap_or(if predict { DEFAULT_MAX_DEG } else { PLAIN_MAX_DEG })
+            .clamp(0.5, 30.0);
+        let stick_pitch = get("LARP_FRAME_WARP_PITCH")
+            .and_then(|v| v.trim().parse::<f64>().ok())
+            .filter(|v| v.is_finite())
+            .map_or(0.0, |v| v.clamp(0.0, 1.0));
+        // Whole blocks of 8, at most 256.
+        let edge_pad = get("LARP_FRAME_WARP_EDGE_PAD")
+            .and_then(|v| v.trim().parse::<u32>().ok())
+            .map_or(if predict { DEFAULT_EDGE_PAD } else { 0 }, |v| {
+                v.min(256).next_multiple_of(8)
+            });
         Self {
             enabled_env: flag("LARP_FRAME_WARP"),
             with_fg,
@@ -112,6 +147,9 @@ impl Config {
             max_rad: max_deg.to_radians(),
             invert_x: flag("LARP_FRAME_WARP_INVERT_X"),
             invert_y: flag("LARP_FRAME_WARP_INVERT_Y"),
+            predict,
+            stick_pitch,
+            edge_pad,
         }
     }
 }
@@ -179,28 +217,196 @@ pub fn status() -> String {
     "Frame Warp active (NGX 15)".to_owned()
 }
 
-/// Monotonic cumulative raw mouse counts (never zeroed — each frame snapshots its own baseline
-/// at camera capture, eliminating async reset races between recording and present threads).
-static MOUSE_X: AtomicI64 = AtomicI64::new(0);
-static MOUSE_Y: AtomicI64 = AtomicI64::new(0);
+/// Everything the prediction knows: the mouse and stick so far (never zeroed: each frame keeps
+/// the input its camera was made from, [`Baseline`]) and the camera's motion.
+static PREDICTOR: Mutex<Option<Predictor>> = Mutex::new(None);
 
-/// Returns the current monotonic cumulative raw mouse counts `(x, y)`.
-#[inline]
-pub(crate) fn mouse_totals() -> (i64, i64) {
-    (MOUSE_X.load(Relaxed), MOUSE_Y.load(Relaxed))
+fn predictor<T>(with: impl FnOnce(&mut Predictor) -> T) -> T {
+    let mut held = PREDICTOR.lock().unwrap_or_else(|e| e.into_inner());
+    with(held.get_or_insert_with(Predictor::new))
+}
+
+/// Nanoseconds since the first call, never 0.
+fn now_ns() -> u64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_nanos() as u64 + 1
 }
 
 /// Records raw relative mouse counts from `WM_INPUT` (called from `larp-hle` mouse handler).
 #[inline]
 pub fn add_mouse_delta(dx: i32, dy: i32) {
-    if dx == 0 && dy == 0 {
+    if (dx == 0 && dy == 0) || !wanted() {
         return;
     }
+    let now = now_ns();
+    predictor(|p| p.push_mouse(now, dx, dy));
+}
+
+/// The right stick as the title gets it (-1 to 1, up positive), and whether the player sits in
+/// a vehicle (`larp-hle` gameinput, at each poll).
+pub fn note_stick(x: f32, y: f32, vehicle: bool) {
+    VEHICLE.store(vehicle, Relaxed);
+    let now = now_ns();
+    predictor(|p| p.push_stick(now, x, y));
+}
+
+static VEHICLE: AtomicBool = AtomicBool::new(false);
+static FIRST_PERSON: AtomicBool = AtomicBool::new(false);
+
+/// The first-person view is on (`larp-hle` firstperson).
+pub fn set_first_person(on: bool) {
+    FIRST_PERSON.store(on, Relaxed);
+}
+
+/// The title's own turn per mouse count (radians, right and down), as `f32` bits.
+static LOOK_SCALE: AtomicU64 = AtomicU64::new(0);
+
+/// How far the title turns its camera per mouse count now (`larp-hle` mousehook): radians to
+/// the right and down, zoom and sensitivity in them.
+pub fn note_look_scale(right: f32, down: f32) {
+    let bits = u64::from(right.to_bits()) << 32 | u64::from(down.to_bits());
+    LOOK_SCALE.store(bits, Relaxed);
+    // Said after the look's read, of the same look: its camera is handed over later.
+    if wanted()
+        && let Some(read) = &mut look().read
+    {
+        read.scale = [right, down];
+    }
+}
+
+/// The input as it is now.
+fn input_now(mouse_read: bool) -> Baseline {
+    let ns = now_ns();
+    let bits = LOOK_SCALE.load(Relaxed);
+    let (mouse, stick) = predictor(|p| (p.mouse(), p.stick_at(ns)));
+    Baseline {
+        mouse,
+        stick,
+        ns,
+        scale: [f32::from_bits((bits >> 32) as u32), f32::from_bits(bits as u32)],
+        mouse_read,
+        matched: false,
+        vehicle: VEHICLE.load(Relaxed),
+    }
+}
+
+/// A camera the title handed to its renderer: its forward direction and the input it was made
+/// from.
+#[derive(Clone, Copy)]
+struct Handed {
+    forward: [f32; 3],
+    input: Baseline,
+}
+
+/// The title's look: the input at its last read, and the last cameras handed over (a ring), to
+/// find a dispatched frame's own.
+struct Look {
+    read: Option<Baseline>,
+    handed: [Option<Handed>; 16],
+    next: usize,
+}
+
+static LOOK: Mutex<Look> = Mutex::new(Look {
+    read: None,
+    handed: [None; 16],
+    next: 0,
+});
+
+fn look() -> std::sync::MutexGuard<'static, Look> {
+    LOOK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn note_look(mouse_read: bool) {
     if !wanted() {
         return;
     }
-    MOUSE_X.fetch_add(i64::from(dx), Relaxed);
-    MOUSE_Y.fetch_add(i64::from(dy), Relaxed);
+    let input = input_now(mouse_read);
+    let mut look = look();
+    if look.read.is_some_and(|r| r.mouse_read != mouse_read) {
+        look.handed = [None; 16];
+    }
+    look.read = Some(input);
+}
+
+/// The title reads the mouse for its camera now (`larp-hle` mousehook): what came in up to
+/// here is in the camera it makes; what comes later is the warp's to make up.
+pub fn note_look_read() {
+    note_look(true);
+}
+
+/// The title did not read the mouse for its camera (menu, radial wheel, mouse as right
+/// stick): the mouse does not turn the cameras it hands over, and older ones are forgotten.
+pub fn note_look_skipped() {
+    note_look(false);
+}
+
+/// The title hands a camera looking along `forward` (world space) to its renderer
+/// (`larp-hle` title camera hook).
+pub fn note_handed_camera(forward: [f32; 3]) {
+    if !wanted() {
+        return;
+    }
+    let Some(forward) = normalize3(forward).filter(|f| f.iter().all(|v| v.is_finite())) else {
+        return;
+    };
+    let mut look = look();
+    let Some(input) = look.read else { return };
+    if !input.mouse_read && !config().predict {
+        return;
+    }
+    let at = look.next % look.handed.len();
+    look.handed[at] = Some(Handed {
+        forward,
+        input: Baseline { matched: true, ..input },
+    });
+    look.next = look.next.wrapping_add(1);
+}
+
+/// The input a frame drawn with `from_world` was made from: that of the handed-over camera
+/// looking the same way, else (no look hook, or no match) the input now.
+pub(crate) fn baseline_for_view(from_world: &[[f32; 4]; 4]) -> Baseline {
+    let fwd = [-from_world[0][2], -from_world[1][2], -from_world[2][2]];
+    let (best, looked) = {
+        let look = look();
+        let mut best: Option<(f32, Baseline)> = None;
+        // Oldest to newest, so on a tie (a camera standing still) the newest wins.
+        let len = look.handed.len();
+        for h in (0..len).filter_map(|k| look.handed[(look.next + k) % len].as_ref()) {
+            let dot = dot3(h.forward, fwd);
+            if best.is_none_or(|(b, _)| dot >= b) {
+                best = Some((dot, h.input));
+            }
+        }
+        (best, look.read)
+    };
+    // About 0.5 degrees: the same camera, not a neighbour of a turn.
+    let found = best.filter(|(dot, _)| *dot > 0.99996).map(|(_, input)| input);
+    count_match(found.is_some(), best.map(|(dot, _)| dot));
+    // Without a look hook there is no telling whether the title takes the mouse: as before,
+    // it does.
+    found.unwrap_or_else(|| input_now(looked.is_none_or(|r| r.mouse_read)))
+}
+
+/// Says every 600 frames how many found the camera they were made from.
+fn count_match(matched: bool, best_dot: Option<f32>) {
+    /// Matched, with no camera handed over, with none close enough.
+    static COUNTS: [AtomicU32; 3] = [const { AtomicU32::new(0) }; 3];
+    let kind = match (matched, best_dot) {
+        (true, _) => 0,
+        (false, None) => 1,
+        (false, Some(_)) => 2,
+    };
+    COUNTS[kind].fetch_add(1, Relaxed);
+    if COUNTS.iter().map(|c| c.load(Relaxed)).sum::<u32>() >= 600 {
+        let [matched, none_handed, none_close] = COUNTS.each_ref().map(|c| c.swap(0, Relaxed));
+        tracing::info!(
+            matched,
+            none_handed,
+            none_close,
+            best_dot,
+            "Frame Warp: of the last 600 frames, those matched to the camera the title made them from (their input baseline)"
+        );
+    }
 }
 
 struct Calibrator {
@@ -304,10 +510,13 @@ static CALIBRATOR: Mutex<Calibrator> = Mutex::new(Calibrator::new());
 
 /// Called when a frame's camera is captured at upscaler dispatch (`dlssfg::dispatched`).
 ///
-/// Feeds the signed sensitivity calibrator with the frame's camera and cumulative mouse snapshot.
-pub(crate) fn on_camera_captured(from_world: [[f32; 4]; 4], mouse: (i64, i64), reset: bool) {
-    if let Ok(mut cal) = CALIBRATOR.lock() {
-        cal.update(from_world, mouse, reset);
+/// Feeds the prediction (or the plain turn's calibrator) with the frame's camera and its input.
+pub(crate) fn on_camera_captured(from_world: [[f32; 4]; 4], input: Baseline, reset: bool) {
+    if config().predict {
+        let now = now_ns();
+        predictor(|p| p.observe(&from_world, input, now, reset));
+    } else if let Ok(mut cal) = CALIBRATOR.lock() {
+        cal.update(from_world, input.mouse, reset);
     }
 }
 
@@ -361,6 +570,22 @@ pub(crate) fn warp_world_to_view(
     mul4(&rendered, &rot)
 }
 
+/// `view` turned in place by `[right, down]` radians: about the world's up (Z), as the title
+/// turns, then about the camera's own right.
+fn turned(view: &[[f32; 4]; 4], [right, down]: [f64; 2]) -> [[f32; 4]; 4] {
+    // The world's up in camera space, and the turn about it (Rodrigues).
+    let [x, y, z] = [view[2][0], view[2][1], view[2][2]];
+    let (s, c) = (right as f32).sin_cos();
+    let t = 1.0 - c;
+    let yaw = [
+        [c + x * x * t, x * y * t + z * s, x * z * t - y * s, 0.0],
+        [x * y * t - z * s, c + y * y * t, y * z * t + x * s, 0.0],
+        [x * z * t + y * s, y * z * t - x * s, c + z * z * t, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    mul4(&mul4(view, &yaw), &view_rotation(0.0, down as f32))
+}
+
 fn normalize3(v: [f32; 3]) -> Option<[f32; 3]> {
     let len = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
     if len > 1e-6 {
@@ -409,15 +634,17 @@ pub(crate) fn interpolate_world_to_view(
     let up_raw = lerp3(prev_up, curr_up);
     let right = normalize3(cross3(up_raw, back))?;
     let up = cross3(back, right);
-    let trans = lerp3(
-        [prev[3][0], prev[3][1], prev[3][2]],
-        [curr[3][0], curr[3][1], curr[3][2]],
-    );
+    // Half-way between where the cameras are, not between their translations: those are the
+    // position in each camera's own axes, and far from the world's origin their middle is
+    // metres off once the camera turns.
+    let (a, b) = (position(&prev), position(&curr));
+    let at: [f64; 3] = std::array::from_fn(|i| a[i] + (b[i] - a[i]) * f64::from(t));
+    let along = |axis: [f32; 3]| -(0..3).map(|i| at[i] * f64::from(axis[i])).sum::<f64>() as f32;
     Some([
         [right[0], up[0], back[0], 0.0],
         [right[1], up[1], back[1], 0.0],
         [right[2], up[2], back[2], 0.0],
-        [trans[0], trans[1], trans[2], 1.0],
+        [along(right), along(up), along(back), 1.0],
     ])
 }
 
@@ -542,45 +769,63 @@ fn find_latewarp_dll() -> Result<PathBuf, String> {
     ))
 }
 
+#[derive(Clone)]
 struct Scratch {
     key: ([u32; 2], i32),
     read: ID3D12Resource,
-    write: ID3D12Resource,
+    /// What the warp writes: made only where the picture gets no border ([`margin`]).
+    write: Option<ID3D12Resource>,
+    wide: Option<margin::Targets>,
 }
 
 const READ_REST: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 const WRITE_REST: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_COPY_SOURCE;
 
+/// The textures in use, and replaced ones a list may still use.
 static SCRATCH: Mutex<(Option<Scratch>, Vec<Scratch>)> = Mutex::new((None, Vec::new()));
 
+/// The textures for a warp of `size`: with `layout` the bordered ones, else a plain output.
 fn scratch(
     size: [u32; 2],
     format: DXGI_FORMAT,
-) -> Result<(ID3D12Resource, ID3D12Resource), String> {
+    layout: Option<(&margin::Layout, &ID3D12Resource)>,
+) -> Result<Scratch, String> {
     let mut slot = SCRATCH.lock().unwrap_or_else(|e| e.into_inner());
     let concrete = write_format(format);
     let key = (size, concrete.0);
-    if let Some(s) = slot.0.as_ref().filter(|s| s.key == key) {
-        return Ok((s.read.clone(), s.write.clone()));
+    let held = slot.0.clone().filter(|s| s.key == key);
+    let mut now = match held {
+        Some(s) => s,
+        None => Scratch {
+            key,
+            read: make_resource(
+                &texture_desc(size, concrete, D3D12_RESOURCE_FLAG_NONE),
+                READ_REST,
+                "frame warp source",
+            )?,
+            write: None,
+            wide: None,
+        },
+    };
+    let mut replaced = slot.0.as_ref().is_some_and(|s| s.key != key);
+    if let Some((layout, depth)) = layout {
+        let made = margin::Targets::of(now.wide.as_ref(), layout, concrete, depth)?;
+        replaced |= now.wide.as_ref().is_some_and(|w| !w.same_as(&made));
+        now.wide = Some(made);
+    } else if now.write.is_none() {
+        now.write = Some(make_resource(
+            &texture_desc(size, concrete, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS),
+            WRITE_REST,
+            "frame warp output",
+        )?);
     }
-    let read = make_resource(
-        &texture_desc(size, concrete, D3D12_RESOURCE_FLAG_NONE),
-        READ_REST,
-        "frame warp source",
-    )?;
-    let write = make_resource(
-        &texture_desc(size, concrete, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS),
-        WRITE_REST,
-        "frame warp output",
-    )?;
-    let made = (read.clone(), write.clone());
-    if let Some(old) = slot.0.replace(Scratch { key, read, write }) {
+    if let Some(old) = slot.0.replace(now.clone()).filter(|_| replaced) {
         slot.1.push(old);
         if slot.1.len() > 4 {
             slot.1.remove(0);
         }
     }
-    Ok(made)
+    Ok(now)
 }
 
 struct FeatureState {
@@ -670,10 +915,7 @@ pub(crate) fn record(
     let Some(inputs) = crate::dlssfg::take_for_latewarp() else {
         return false;
     };
-    let (mx, my) = mouse_totals();
-    let dx = (mx - inputs.mouse.0).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
-    let dy = (my - inputs.mouse.1).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
-    evaluate_inputs(list, back, format, size, &inputs, None, dx, dy, config().max_rad)
+    evaluate_inputs(list, back, format, size, &inputs, None)
 }
 
 /// Records NVIDIA Reflex 2 Frame Warp inside `dlssfg::show()` for both generated and real frames.
@@ -705,7 +947,7 @@ pub(crate) fn record_for_fg(
                 depth_inverted: src.curr.depth_inverted,
                 reset: src.curr.reset,
                 camera: src.curr.camera,
-                mouse: src.curr.mouse,
+                input: src.curr.input,
             },
             src.prev_view,
         )
@@ -724,37 +966,98 @@ pub(crate) fn record_for_fg(
         let Some(interp) = interpolate_world_to_view(prev, curr_view, t) else {
             return false;
         };
-        Some(interp)
+        Some((interp, place + 1))
     } else {
         None
     };
-    let (mx, my) = mouse_totals();
-    let dx = (mx - inputs.mouse.0).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
-    let dy = (my - inputs.mouse.1).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
-    evaluate_inputs(
-        list,
-        back,
-        format,
-        size,
-        &inputs,
-        source_view,
-        dx,
-        dy,
-        config().max_rad,
-    )
+    evaluate_inputs(list, back, format, size, &inputs, source_view)
 }
 
-#[allow(clippy::too_many_arguments)]
+/// Where the camera should look for a frame shown now, if that is worth a warp. `generated`:
+/// the half-way camera and the number (from 1) of a generated frame.
+fn aim(
+    inputs: &crate::dlssfg::LatewarpInputs,
+    frame_view: &[[f32; 4]; 4],
+    to_clip: &[[f32; 4]; 4],
+    generated: Option<([[f32; 4]; 4], usize)>,
+) -> Option<[[f32; 4]; 4]> {
+    let cfg = config();
+    let sign = |invert| if invert { -1.0 } else { 1.0 };
+    let sign = [sign(cfg.invert_x), sign(cfg.invert_y)];
+    if !cfg.predict {
+        // Dispatched before Frame Warp was switched on.
+        if inputs.input.ns == 0 {
+            return None;
+        }
+        let mouse = predictor(|p| p.mouse());
+        let (dx, dy) = (mouse.0 - inputs.input.mouse.0, mouse.1 - inputs.input.mouse.1);
+        // The mouse has not moved since: nothing is warped.
+        if (dx, dy) == (0, 0) {
+            return None;
+        }
+        let (sx, sy) = CALIBRATOR.lock().ok()?.scales(cfg)?;
+        let yaw = dx as f32 * sx * sign[0] as f32;
+        let pitch = dy as f32 * sy * sign[1] as f32;
+        let target = warp_world_to_view(*frame_view, yaw, pitch, cfg.max_rad);
+        let rendered = generated.map_or(*frame_view, |(view, _)| view);
+        return (forward_angle(&rendered, &target) < MAX_TOTAL_WARP_RAD).then_some(target);
+    }
+    let (rendered, slot) = generated.unwrap_or((*frame_view, 0));
+    let behind = if slot == 0 {
+        [0.0; 2]
+    } else {
+        let (right, down, _) = camera_delta(&rendered, frame_view);
+        [right, down]
+    };
+    // The vertical field of view against about 54 degrees: zoomed in, the same turn shows more.
+    let fov = 2.0 * (1.0 / f64::from(to_clip[1][1])).atan().abs();
+    let zoom = (fov / 0.95).clamp(0.45, 1.0);
+    let tuning = Tuning {
+        reach: f64::from(cfg.max_rad),
+        manual_scale: cfg.manual_scale.map(f64::from),
+        sign,
+        stick_pitch: cfg.stick_pitch,
+        first_person: FIRST_PERSON.load(Relaxed),
+    };
+    let now = now_ns();
+    let turn = predictor(|p| p.turn(&inputs.input, behind, zoom, slot, now, &tuning));
+    let degrees = turn.turn[0].hypot(turn.turn[1]).to_degrees();
+    let warped = degrees >= MIN_TURN_DEG;
+    count_turn(warped, degrees, turn.age_ms);
+    // In place: a generated frame keeps the position its picture was made at.
+    warped.then(|| turned(&rendered, turn.turn))
+}
+
+/// Says every 600 shown frames how many were warped, and by how much.
+fn count_turn(warped: bool, degrees: f64, age_ms: f64) {
+    static SUMS: Mutex<(u32, u32, f64, f64)> = Mutex::new((0, 0, 0.0, 0.0));
+    let mut sums = SUMS.lock().unwrap_or_else(|e| e.into_inner());
+    sums.0 += 1;
+    if warped {
+        sums.1 += 1;
+        sums.2 += degrees;
+        sums.3 += age_ms;
+    }
+    if sums.0 >= 600 {
+        let (shown, warped, degrees, age) = std::mem::take(&mut *sums);
+        let mean = |sum: f64| sum / f64::from(warped.max(1));
+        tracing::info!(
+            shown,
+            warped,
+            mean_turn_deg = format_args!("{:.2}", mean(degrees)),
+            mean_input_age_ms = format_args!("{:.0}", mean(age)),
+            "Frame Warp: the last frames shown"
+        );
+    }
+}
+
 fn evaluate_inputs(
     list: &ID3D12GraphicsCommandList,
     back: &ID3D12Resource,
     format: DXGI_FORMAT,
     size: [u32; 2],
     inputs: &crate::dlssfg::LatewarpInputs,
-    source_view_override: Option<[[f32; 4]; 4]>,
-    dx: i32,
-    dy: i32,
-    max_rad: f32,
+    generated: Option<([[f32; 4]; 4], usize)>,
 ) -> bool {
     if inputs.reset {
         return false;
@@ -762,14 +1065,19 @@ fn evaluate_inputs(
     let Some((frame_view, view_to_clip)) = inputs.camera else {
         return false;
     };
-    let rendered_view = source_view_override.unwrap_or(frame_view);
-    // The mouse has not moved since the frame was captured: generated frames keep their
-    // interpolated camera and real frames their own, so nothing is warped.
-    if dx == 0 && dy == 0 {
-        return false;
-    }
+    let rendered_view = generated.map_or(frame_view, |(view, _)| view);
     // Only the title's own frames are rendered frames; generated ones come with a source camera.
-    let rendered = source_view_override.is_none();
+    // Counted before the skip below, so a later frame's FrameID is never one of an older frame.
+    let rendered = generated.is_none();
+    static RENDERED_ID: AtomicU32 = AtomicU32::new(0);
+    let frame_id = if rendered {
+        RENDERED_ID.fetch_add(1, Relaxed).wrapping_add(1)
+    } else {
+        RENDERED_ID.load(Relaxed)
+    };
+    let Some(target_view) = aim(inputs, &frame_view, &view_to_clip, generated) else {
+        return false;
+    };
 
     // Verify user-supplied `nvngx_latewarp.dll` once.
     if let Err(why) = DLL_CHECKED.get_or_init(find_latewarp_dll) {
@@ -787,22 +1095,27 @@ fn evaluate_inputs(
         return false;
     };
 
-    let cfg = config();
-    let Some((scale_x, scale_y)) = CALIBRATOR.lock().ok().and_then(|c| c.scales(cfg)) else {
-        return false;
+    let depth_size = if inputs.depth_size.contains(&0) {
+        size
+    } else {
+        inputs.depth_size
     };
-
-    let sign_x = if cfg.invert_x { -1.0 } else { 1.0 };
-    let sign_y = if cfg.invert_y { -1.0 } else { 1.0 };
-    let yaw = (dx as f32) * scale_x * sign_x;
-    let pitch = (dy as f32) * scale_y * sign_y;
-    let target_view = warp_world_to_view(frame_view, yaw, pitch, max_rad);
-    if forward_angle(&rendered_view, &target_view) >= MAX_TOTAL_WARP_RAD {
-        return false;
+    // With a border where there is room and memory for one; a failure is not tried again.
+    static NO_BORDER: AtomicBool = AtomicBool::new(false);
+    let mut layout = (!NO_BORDER.load(Relaxed))
+        .then(|| margin::Layout::new(size, depth_size, config().edge_pad))
+        .flatten();
+    let mut made = scratch(size, format, layout.as_ref().map(|l| (l, &inputs.depth)));
+    if layout.is_some()
+        && let Err(why) = &made
+    {
+        tracing::warn!("Frame Warp: no mirrored border: {why}");
+        NO_BORDER.store(true, Relaxed);
+        layout = None;
+        made = scratch(size, format, None);
     }
-
-    let (read, write) = match scratch(size, format) {
-        Ok(pair) => pair,
+    let scratch = match made {
+        Ok(scratch) => scratch,
         Err(why) => {
             static SAID: AtomicBool = AtomicBool::new(false);
             if !SAID.swap(true, Relaxed) {
@@ -811,6 +1124,15 @@ fn evaluate_inputs(
             return false;
         }
     };
+    let read = &scratch.read;
+    // What NGX gets: the picture, its depth, where to write, and their sizes.
+    let bordered = layout.as_ref().zip(scratch.wide.as_ref());
+    let (source, depth, write, size, depth_size) = match (&bordered, &scratch.write) {
+        (Some((l, wide)), _) => (&wide.color, &wide.depth, &wide.out, l.wide(), l.wide_depth()),
+        (None, Some(write)) => (read, &inputs.depth, write, size, depth_size),
+        (None, None) => return false,
+    };
+    let view_to_clip = bordered.map_or(view_to_clip, |(l, _)| l.widen(view_to_clip));
 
     let mut guard = FEATURE.lock().unwrap_or_else(|e| e.into_inner());
 
@@ -871,24 +1193,38 @@ fn evaluate_inputs(
 
     let state = guard.as_mut().expect("feature state initialized above");
     // One FrameID per rendered frame; its generated frames share it.
-    if rendered {
-        state.frame_id = state.frame_id.wrapping_add(1);
-    }
+    state.frame_id = frame_id;
 
     // Prepare scratch input/output textures and copy back buffer -> `read`.
     // SAFETY: `list` is open; `back` enters in COPY_SOURCE; `read` rests in NON_PIXEL_SHADER_RESOURCE;
     // `write` rests in COPY_SOURCE; `inputs.depth` rests in NON_PIXEL_SHADER_RESOURCE.
     unsafe {
         list.ResourceBarrier(&[
-            transition(&read, READ_REST, D3D12_RESOURCE_STATE_COPY_DEST),
-            transition(&write, WRITE_REST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
+            transition(read, READ_REST, D3D12_RESOURCE_STATE_COPY_DEST),
+            transition(write, WRITE_REST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
         ]);
-        list.CopyResource(&read, back);
+        list.CopyResource(read, back);
         list.ResourceBarrier(&[transition(
-            &read,
+            read,
             D3D12_RESOURCE_STATE_COPY_DEST,
             READ_REST,
         )]);
+    }
+    if let Some((layout, wide)) = bordered
+        && let Err(why) = margin::fill(list, layout, read, &inputs.depth, wide)
+    {
+        // The next frame is warped without one.
+        tracing::warn!("Frame Warp: no mirrored border: {why}");
+        NO_BORDER.store(true, Relaxed);
+        // SAFETY: as above; `write` goes back to its state of rest.
+        unsafe {
+            list.ResourceBarrier(&[transition(
+                write,
+                D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                WRITE_REST,
+            )]);
+        }
+        return false;
     }
 
     let map = Map {
@@ -901,27 +1237,16 @@ fn evaluate_inputs(
     let m_rendered_view = flatten_m4(&rendered_view);
     let m_rendered_clip = flatten_m4(&view_to_clip);
 
-    let depth_w = if inputs.depth_size[0] != 0 {
-        inputs.depth_size[0]
-    } else {
-        size[0]
-    };
-    let depth_h = if inputs.depth_size[1] != 0 {
-        inputs.depth_size[1]
-    } else {
-        size[1]
-    };
-
     map.set_resource(c"Latewarp.Backbuffer", std::ptr::null_mut());
-    map.set_resource(c"Latewarp.HudlessColor", read.as_raw());
+    map.set_resource(c"Latewarp.HudlessColor", source.as_raw());
     map.set_resource(c"Latewarp.UIColorAlpha", std::ptr::null_mut());
-    map.set_resource(c"Depth", inputs.depth.as_raw());
+    map.set_resource(c"Depth", depth.as_raw());
     map.set_resource(c"MotionVectors", std::ptr::null_mut());
     map.set_resource(c"Latewarp.NoWarpMask", std::ptr::null_mut());
     map.set_resource(c"Output", write.as_raw());
 
     set_subrect(&map, "Latewarp.HudlessColor", size[0], size[1]);
-    set_subrect(&map, "Latewarp.Depth", depth_w, depth_h);
+    set_subrect(&map, "Latewarp.Depth", depth_size[0], depth_size[1]);
     set_subrect(&map, "Latewarp.Output", size[0], size[1]);
     set_subrect(&map, "Latewarp.Backbuffer", size[0], size[1]);
     set_subrect(&map, "Latewarp.UIColorAlpha", size[0], size[1]);
@@ -975,7 +1300,7 @@ fn evaluate_inputs(
         // Restore `write` to its resting state; leave `back` untouched in COPY_SOURCE.
         unsafe {
             list.ResourceBarrier(&[transition(
-                &write,
+                write,
                 D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
                 WRITE_REST,
             )]);
@@ -987,14 +1312,17 @@ fn evaluate_inputs(
     // SAFETY: transitions `write` -> COPY_SOURCE and `back` -> COPY_DEST, then copies.
     unsafe {
         list.ResourceBarrier(&[
-            transition(&write, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, WRITE_REST),
+            transition(write, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, WRITE_REST),
             transition(
                 back,
                 D3D12_RESOURCE_STATE_COPY_SOURCE,
                 D3D12_RESOURCE_STATE_COPY_DEST,
             ),
         ]);
-        list.CopyResource(back, &write);
+        match bordered {
+            Some((layout, wide)) => margin::cut(list, layout, wide, back),
+            None => list.CopyResource(back, write),
+        }
     }
 
     static LOGGED_FIRST: AtomicBool = AtomicBool::new(false);
@@ -1003,6 +1331,8 @@ fn evaluate_inputs(
             width = size[0],
             height = size[1],
             depth_inverted = inputs.depth_inverted,
+            border = layout.map_or(0, |l| l.pad),
+            predict = config().predict,
             "Frame Warp: first warped frame evaluated (NGX 15)"
         );
     }
@@ -1013,6 +1343,46 @@ fn evaluate_inputs(
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    #[test]
+    fn handed_camera_gives_its_input() {
+        set(true);
+        let view = view_rotation(0.3, -0.1);
+        let fwd = [-view[0][2], -view[1][2], -view[2][2]];
+        add_mouse_delta(100, 0);
+        note_look_read();
+        note_look_scale(0.0015, 0.002);
+        let read = predictor(|p| p.mouse());
+        note_handed_camera(fwd.map(|v| v * 2.0));
+        add_mouse_delta(60, 0);
+        let found = baseline_for_view(&view);
+        assert!(found.matched && found.mouse_read);
+        assert_eq!((found.mouse, found.scale), (read, [0.0015, 0.002]));
+        let other = baseline_for_view(&view_rotation(1.2, 0.0));
+        assert!(!other.matched && other.mouse.0 == read.0 + 60);
+        // The mouse is not the camera's any more: no old camera is matched.
+        note_look_skipped();
+        let menu = baseline_for_view(&view);
+        assert!(!menu.matched && !menu.mouse_read);
+        WANTED_OVERRIDE.store(0, Relaxed);
+    }
+
+    #[test]
+    fn interpolated_camera_is_half_way_far_from_the_origin() {
+        let place = |view: [[f32; 4]; 4], at: [f64; 3]| {
+            let mut view = view;
+            for j in 0..3 {
+                view[3][j] = -(0..3).map(|i| at[i] * f64::from(view[i][j])).sum::<f64>() as f32;
+            }
+            view
+        };
+        let prev = place(identity(), [3000.0, 20.0, 4000.0]);
+        let curr = place(view_rotation(0.08, 0.0), [3001.0, 20.0, 4000.0]);
+        let mid = position(&interpolate_world_to_view(prev, curr, 0.5).unwrap());
+        for (is, want) in mid.into_iter().zip([3000.5, 20.0, 4000.0]) {
+            assert!((is - want).abs() < 0.01, "{mid:?}");
+        }
+    }
 
     fn identity() -> [[f32; 4]; 4] {
         [
@@ -1146,6 +1516,13 @@ mod tests {
         assert!(!c.invert_x);
         assert!(!c.invert_y);
         assert!((c.max_rad - DEFAULT_MAX_DEG.to_radians()).abs() < 1e-6);
+        assert!(c.predict && c.with_fg && c.edge_pad == 96 && c.stick_pitch == 0.0);
+        let plain = Config::parse(|k| (k == "LARP_FRAME_WARP_PREDICT").then(|| "0".to_owned()));
+        assert!(!plain.predict && plain.edge_pad == 0 && (plain.max_rad - PLAIN_MAX_DEG.to_radians()).abs() < 1e-6);
+        let pad = |v: &str| {
+            Config::parse(|k| (k == "LARP_FRAME_WARP_EDGE_PAD").then(|| v.to_owned())).edge_pad
+        };
+        assert_eq!([pad("0"), pad("50"), pad("9999"), pad("x")], [0, 56, 256, 96]);
 
         let mut env = HashMap::new();
         env.insert("LARP_FRAME_WARP", "1");

@@ -318,7 +318,15 @@ fn submit_cut(this: This, lists: &[This]) {
             first < lists.len()
         )
     });
-    if first > 0 && crate::host::late() {
+    let late = first > 0 && crate::host::late();
+    // `LARP_SEND_AS_PREPARED` (`crate::host::sendprep`): a concurrent signal
+    // or wait on this title queue goes after every group of the submission.
+    // Only a live split holds the queue across its groups; report mode stays an observer.
+    let sent = late && crate::host::sendprep::on() && {
+        let _held = crate::host::sendprep::live().then(|| lock(&queue(this).held));
+        crate::host::sendprep::execute(host, &lists[..first], crate::queues::for_kind(queue(this).kind))
+    };
+    if late && !sent {
         // Sent to the card and not waited for: their host sides are taken
         // from the title's lists (which it may reset before they have run)
         // and come back, with their tables' slots, when they are settled.
@@ -329,7 +337,7 @@ fn submit_cut(this: This, lists: &[This]) {
             crate::queues::for_kind(queue(this).kind),
             [0; 2],
         );
-    } else if first > 0 {
+    } else if first > 0 && !late {
         let now: Vec<_> = lists[..first]
             .iter()
             .flat_map(|&l| crate::list::host_lists_of(l))
