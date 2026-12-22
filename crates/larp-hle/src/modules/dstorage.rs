@@ -28,7 +28,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::ffi::{CStr, c_char, c_void};
 use std::os::windows::fs::FileExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle};
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -642,10 +642,9 @@ fn scheduler() -> Option<&'static Scheduler> {
             .unwrap_or(default_workers);
         let started = (0..workers)
             .filter(|i| {
-                let leading = *i < LEADING && priority_raised();
                 std::thread::Builder::new()
                     .name(format!("dstorage {i}"))
-                    .spawn(move || work(scheduler, leading))
+                    .spawn(|| work(scheduler))
                     .is_ok()
             })
             .count();
@@ -681,9 +680,10 @@ fn depth_now() -> (usize, usize) {
         .fold((0, 0), |(w, r), l| (w + l.reads.len(), r + l.running.len()))
 }
 
-/// Workers that may rise to the title's own priority for an urgent read. The rest stay below
-/// it: all of them at it would take the processor from the threads that make the frame.
-const LEADING: usize = 4;
+/// Workers that may be at the title's own priority at once, for urgent reads. The rest stay
+/// below it: all of them at it would take the processor from the threads that make the frame.
+const RAISED_MOST: usize = 4;
+static RAISED: AtomicUsize = AtomicUsize::new(0);
 
 /// Whether a read is to run at the title's priority: a full processor (driving fast) otherwise
 /// keeps the workers, below every title thread, from running at all, and the world comes in
@@ -692,14 +692,15 @@ fn urgent(waiting: usize, waited: Duration) -> bool {
     waiting >= 8 || waited >= Duration::from_millis(4)
 }
 
-/// `LARP_DSTORAGE_PRIORITY` (on unless `0`/`off`/`false`/`no`): the first workers rise for urgent reads.
-fn priority_raised() -> bool {
-    std::env::var("LARP_DSTORAGE_PRIORITY").map_or(true, |v| {
+/// `LARP_DSTORAGE_PRIORITY` (on unless `0`/`off`/`false`/`no`): workers rise for urgent reads.
+fn rises() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LARP_DSTORAGE_PRIORITY").map_or(true, |v| {
         !matches!(
             v.trim().to_ascii_lowercase().as_str(),
             "0" | "off" | "false" | "no"
         )
-    })
+    }))
 }
 
 /// Puts this worker at the title's priority or below it.
@@ -716,9 +717,8 @@ fn set_raised(raised: bool) {
     unsafe { SetThreadPriority(GetCurrentThread(), priority) };
 }
 
-/// A worker: runs the next read of the most deserving queue. `leading`: it rises for urgent
-/// reads ([`LEADING`]).
-fn work(scheduler: &'static Scheduler, leading: bool) {
+/// A worker: runs the next read of the most deserving queue.
+fn work(scheduler: &'static Scheduler) {
     set_raised(false);
     let mut raised = false;
     let mut lanes = scheduler.lock();
@@ -728,6 +728,7 @@ fn work(scheduler: &'static Scheduler, leading: bool) {
                 // Not under the lock; then look again, for what came in meanwhile.
                 drop(lanes);
                 set_raised(false);
+                RAISED.fetch_sub(1, Ordering::Relaxed);
                 raised = false;
                 lanes = scheduler.lock();
                 continue;
@@ -739,9 +740,18 @@ fn work(scheduler: &'static Scheduler, leading: bool) {
             continue;
         };
         drop(lanes);
-        if leading && job.urgent != raised {
-            raised = job.urgent;
-            set_raised(raised);
+        if raised && !job.urgent {
+            set_raised(false);
+            RAISED.fetch_sub(1, Ordering::Relaxed);
+            raised = false;
+        } else if !raised && job.urgent && rises() {
+            let room = |n| (n < RAISED_MOST).then_some(n + 1);
+            raised = RAISED
+                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, room)
+                .is_ok();
+            if raised {
+                set_raised(true);
+            }
         }
         stats::started(job.queued);
         let result = execute(&job.request, job.into.as_ref());
