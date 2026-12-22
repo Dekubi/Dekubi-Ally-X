@@ -30,6 +30,7 @@ use std::os::windows::fs::FileExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant};
 
 use larp_formats::bcpack::{self, Tables};
 use larp_gpu::mips::Destination;
@@ -242,12 +243,29 @@ fn staging_override() -> Option<u64> {
     })
 }
 
+/// The staging bytes to allow where the title asks for `size`: what the player set, else at
+/// least a floor by installed memory (VODKA, skuza-oss). The title's 32 MiB hold a few reads of
+/// a fast drive's worth, and driving then waits on them. (`ullTotalPhys >> 30` rounds down.)
+fn staging_for(set: Option<u64>, size: u64, ram_gib: Option<u64>) -> u64 {
+    let floor = match ram_gib {
+        Some(gb) if gb >= 20 => 96 << 20,
+        Some(gb) if gb >= 14 => 64 << 20,
+        _ => STAGING,
+    };
+    set.unwrap_or(size.max(floor))
+}
+
 /// The title asks for 32 MiB and stops if this fails.
 extern "system" fn set_staging_buffer_size(_: Factory, size: u32) -> HRESULT {
-    let effective = staging_override().unwrap_or_else(|| u64::from(size));
+    let effective = staging_for(staging_override(), u64::from(size), total_ram_gib());
     tracing::debug!(requested = size, effective, "dstorage: staging buffer size");
     if let Some(scheduler) = scheduler() {
-        scheduler.lock().staging = effective;
+        let mut lanes = scheduler.lock();
+        lanes.staging = effective;
+        // A read that had no room may have it now.
+        if std::mem::take(&mut lanes.starved) {
+            scheduler.work.notify_all();
+        }
     }
     S_OK
 }
@@ -460,7 +478,7 @@ struct Scheduler {
 
 /// Priority weights per class (low, normal, high and real-time), as the
 /// console's: about 10x per level, counted against request sizes.
-const COST: [u64; 3] = [100, 10, 1];
+const COST: [u64; 4] = [1000, 100, 10, 1];
 /// The console's default staging buffer.
 const STAGING: u64 = 32 << 20;
 /// Maximum smaller requests that may bypass a blocked minimum-virtual-time
@@ -490,9 +508,9 @@ struct Lanes {
     /// Weighted round robin: each class's virtual time (bytes × cost), and
     /// the time of the last start; within a class, the lane clock of the
     /// last start.
-    clock: [u64; 3],
+    clock: [u64; 4],
     now: u64,
-    lane_now: [u64; 3],
+    lane_now: [u64; 4],
 }
 
 /// A queue's requests in the scheduler.
@@ -506,7 +524,7 @@ struct Lane {
     /// Submitted, by sequence number: reads not started (with when they
     /// were submitted, and their destination: [`Command::Read`]), status
     /// entries not written, reads running, and failures not yet reported.
-    reads: VecDeque<(u64, Request, Stamp, Option<Destination>)>,
+    reads: VecDeque<(u64, Request, Submitted, Option<Destination>)>,
     statuses: VecDeque<(u64, Status)>,
     /// Reads running, each with its destination range if it names an
     /// address ([`Request::address_destination`]).
@@ -520,6 +538,13 @@ struct Lane {
 // references atomically.
 unsafe impl Send for Lane {}
 
+/// When a batch was submitted (the stamp is empty in ordinary builds).
+#[derive(Clone, Copy)]
+struct Submitted {
+    stamp: Stamp,
+    at: Instant,
+}
+
 /// A read a worker runs.
 struct Job {
     lane: u64,
@@ -529,6 +554,8 @@ struct Job {
     into: Option<Destination>,
     staging: u64,
     queued: Stamp,
+    /// It waited, or many wait behind it ([`urgent`]).
+    urgent: bool,
 }
 
 // SAFETY: as for `Lane`.
@@ -592,12 +619,12 @@ fn scheduler() -> Option<&'static Scheduler> {
                     next_id: 0,
                     next_seq: 0,
                     staged: 0,
-                    staging: staging_override().unwrap_or(STAGING),
+                    staging: staging_for(staging_override(), STAGING, total_ram_gib()),
                     starved: false,
                     blocked: None,
-                    clock: [0; 3],
+                    clock: [0; 4],
                     now: 0,
-                    lane_now: [0; 3],
+                    lane_now: [0; 4],
                 }),
                 work: Condvar::new(),
                 finished: Condvar::new(),
@@ -615,9 +642,10 @@ fn scheduler() -> Option<&'static Scheduler> {
             .unwrap_or(default_workers);
         let started = (0..workers)
             .filter(|i| {
+                let leading = *i < LEADING && priority_raised();
                 std::thread::Builder::new()
                     .name(format!("dstorage {i}"))
-                    .spawn(|| work(scheduler))
+                    .spawn(move || work(scheduler, leading))
                     .is_ok()
             })
             .count();
@@ -653,19 +681,57 @@ fn depth_now() -> (usize, usize) {
         .fold((0, 0), |(w, r), l| (w + l.reads.len(), r + l.running.len()))
 }
 
-/// A worker: runs the next read of the most deserving queue.
-fn work(scheduler: &'static Scheduler) {
-    #[cfg(windows)]
-    // SAFETY: pseudo-handle is valid for the current thread; keep decompression below title threads.
-    unsafe {
-        windows_sys::Win32::System::Threading::SetThreadPriority(
-            windows_sys::Win32::System::Threading::GetCurrentThread(),
-            windows_sys::Win32::System::Threading::THREAD_PRIORITY_BELOW_NORMAL,
-        );
-    }
+/// Workers that may rise to the title's own priority for an urgent read. The rest stay below
+/// it: all of them at it would take the processor from the threads that make the frame.
+const LEADING: usize = 4;
+
+/// Whether a read is to run at the title's priority: a full processor (driving fast) otherwise
+/// keeps the workers, below every title thread, from running at all, and the world comes in
+/// late (VODKA, skuza-oss).
+fn urgent(waiting: usize, waited: Duration) -> bool {
+    waiting >= 8 || waited >= Duration::from_millis(4)
+}
+
+/// `LARP_DSTORAGE_PRIORITY` (on unless `0`/`off`/`false`/`no`): the first workers rise for urgent reads.
+fn priority_raised() -> bool {
+    std::env::var("LARP_DSTORAGE_PRIORITY").map_or(true, |v| {
+        !matches!(
+            v.trim().to_ascii_lowercase().as_str(),
+            "0" | "off" | "false" | "no"
+        )
+    })
+}
+
+/// Puts this worker at the title's priority or below it.
+fn set_raised(raised: bool) {
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL, THREAD_PRIORITY_NORMAL,
+    };
+    let priority = if raised {
+        THREAD_PRIORITY_NORMAL
+    } else {
+        THREAD_PRIORITY_BELOW_NORMAL
+    };
+    // SAFETY: the pseudo-handle is the current thread's.
+    unsafe { SetThreadPriority(GetCurrentThread(), priority) };
+}
+
+/// A worker: runs the next read of the most deserving queue. `leading`: it rises for urgent
+/// reads ([`LEADING`]).
+fn work(scheduler: &'static Scheduler, leading: bool) {
+    set_raised(false);
+    let mut raised = false;
     let mut lanes = scheduler.lock();
     loop {
         let Some(mut job) = lanes.start() else {
+            if raised {
+                // Not under the lock; then look again, for what came in meanwhile.
+                drop(lanes);
+                set_raised(false);
+                raised = false;
+                lanes = scheduler.lock();
+                continue;
+            }
             lanes = scheduler
                 .work
                 .wait(lanes)
@@ -673,6 +739,10 @@ fn work(scheduler: &'static Scheduler) {
             continue;
         };
         drop(lanes);
+        if leading && job.urgent != raised {
+            raised = job.urgent;
+            set_raised(raised);
+        }
         stats::started(job.queued);
         let result = execute(&job.request, job.into.as_ref());
         // Release source staging budget before synchronous mip landing so another
@@ -778,9 +848,10 @@ impl Lanes {
             }
             bypass_id
         };
+        let waiting = self.lanes.values().map(|l| l.reads.len()).sum();
         let lane = self.lanes.get_mut(&id)?;
         let class = lane.class;
-        let (seq, request, queued, into) = lane.reads.pop_front()?;
+        let (seq, request, submitted, into) = lane.reads.pop_front()?;
         let staging = staging_bytes(&request);
         lane.running.insert(seq, request.address_destination());
         self.staged += staging;
@@ -795,7 +866,8 @@ impl Lanes {
             request,
             into,
             staging,
-            queued,
+            queued: submitted.stamp,
+            urgent: urgent(waiting, submitted.at.elapsed()),
         })
     }
 
@@ -837,14 +909,17 @@ impl Lanes {
         if lane.reads.is_empty() {
             lane.clock = lane.clock.max(self.lane_now[class]);
         }
-        let now = Stamp::now();
+        let now = Submitted {
+            stamp: Stamp::now(),
+            at: Instant::now(),
+        };
         for command in lane.unsubmitted.drain(..) {
             let seq = self.next_seq;
             self.next_seq += 1;
             match command {
                 Command::Read(request, into) => lane.reads.push_back((seq, request, now, into)),
                 Command::Status(mut status) => {
-                    status.submitted = now;
+                    status.submitted = now.stamp;
                     lane.statuses.push_back((seq, status));
                 }
             }
@@ -857,7 +932,7 @@ impl Lanes {
 impl Lane {
     fn new(priority: i8, capacity: u16) -> Lane {
         Lane {
-            class: priority.clamp(-1, 1).wrapping_add(1) as usize,
+            class: priority.clamp(-1, 2).wrapping_add(1) as usize,
             capacity: usize::from(capacity),
             clock: 0,
             unsubmitted: Vec::new(),
@@ -1773,6 +1848,29 @@ mod queue_tests {
     }
 
     #[test]
+    fn staging_has_a_floor_by_memory_unless_set() {
+        let mb = |n: u64| n << 20;
+        assert_eq!(staging_for(None, mb(32), Some(31)), mb(96));
+        assert_eq!(staging_for(None, mb(32), Some(15)), mb(64));
+        assert_eq!(staging_for(None, mb(32), Some(8)), mb(32));
+        assert_eq!(staging_for(None, mb(32), None), mb(32));
+        assert_eq!(staging_for(None, mb(128), Some(31)), mb(128));
+        assert_eq!(staging_for(Some(mb(16)), mb(32), Some(31)), mb(16));
+    }
+
+    #[test]
+    fn reads_are_urgent_once_they_wait_or_pile_up() {
+        let ms = Duration::from_millis;
+        assert!(!urgent(7, ms(3)) && urgent(8, ms(0)) && urgent(1, ms(4)));
+    }
+
+    #[test]
+    fn real_time_queues_have_a_class_of_their_own() {
+        let class = |p| Lane::new(p, 64).class;
+        assert_eq!([-2, -1, 0, 1, 2, 9].map(class), [0, 0, 1, 2, 3, 3]);
+    }
+
+    #[test]
     fn dstorage_workers_are_capped_by_installed_memory() {
         assert_eq!(dstorage_workers_for(Some(15), 16), 4);
         assert_eq!(dstorage_workers_for(Some(16), 16), 4);
@@ -1802,9 +1900,9 @@ mod queue_tests {
             staging,
             starved: false,
             blocked: None,
-            clock: [0; 3],
+            clock: [0; 4],
             now: 0,
-            lane_now: [0; 3],
+            lane_now: [0; 4],
         }
     }
 
