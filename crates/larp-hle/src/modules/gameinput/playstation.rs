@@ -851,7 +851,10 @@ pub(super) fn parse(pad: Sony, report: &[u8], bluetooth: bool) -> Option<PadStat
     }
     let bytes = &report[buttons..buttons + 3];
     // 0 to 255 with 128 centred; down is positive on the pad, up here.
-    let axis = |v: u8| ((f32::from(v) - 127.5) / 127.5).clamp(-1.0, 1.0);
+    let axis = |v: u8| {
+        let from_centre = f32::from(v) - 128.0;
+        from_centre / if v < 128 { 128.0 } else { 127.0 }
+    };
     Some(PadState {
         buttons: BUTTONS
             .iter()
@@ -2236,7 +2239,7 @@ mod tests {
     }
 
     // Ported from VIscosity's hid.rs tests (commit d8db7a0), adapted to
-    // this reader: sticks centre at 127.5 here, so 128 reads as nearly 0.
+    // this reader: sticks centre at 128, which reads as exactly 0.
 
     /// A DualSense USB report: sticks, triggers, counter, three button
     /// bytes, the rest zero.
@@ -2250,7 +2253,7 @@ mod tests {
     }
 
     fn at_rest(v: f32) -> bool {
-        v.abs() < 0.01
+        v == 0.0
     }
 
     #[test]
