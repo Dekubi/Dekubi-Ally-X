@@ -2994,6 +2994,7 @@ pub fn rain_height_range(blake3_hex: &str, base: usize) {
 /// at its own points. Call before the title runs, after the settings are
 /// loaded.
 pub fn settings(blake3_hex: &str, base: usize) {
+    probe_buffers_follow_level(blake3_hex, base);
     let Some(m) = larp_game::hooks::hooks(blake3_hex).and_then(|h| h.settings.as_ref()) else {
         tracing::warn!(
             "hook: none for this build (frame_settings_mgr_apply): the title's settings are not changed"
@@ -3718,6 +3719,23 @@ pub fn speech(blake3_hex: &str, base: usize) {
                 f.rva
             ),
         }
+    }
+}
+
+/// The title sizes the screen probe buffers, and the filters over them, for the closest probe
+/// spacing of any level since the start: after Ultra the lower levels filter 16 times the probes
+/// they place, until a restart. This keeps the current level's size (VODKA 0.9.0).
+fn probe_buffers_follow_level(blake3_hex: &str, base: usize) {
+    if blake3_hex != RETAIL_BUILD {
+        return;
+    }
+    // cmp r15d, esi; cmovae r15d, esi -> mov r15d, esi
+    const OLD: [u8; 7] = [0x41, 0x39, 0xf7, 0x44, 0x0f, 0x43, 0xfe];
+    const NEW: [u8; 7] = [0x41, 0x89, 0xf7, 0x0f, 0x1f, 0x40, 0x00];
+    // SAFETY: whole instructions of the mapped title, compared first; no title thread runs yet.
+    match unsafe { larp_loader::patch(base + 0x1ee_805e, &OLD, &NEW) } {
+        Ok(()) => tracing::info!("global illumination: probe buffers follow the current level"),
+        Err(e) => tracing::warn!("global illumination: probe buffers left as the title sizes them: {e}"),
     }
 }
 
