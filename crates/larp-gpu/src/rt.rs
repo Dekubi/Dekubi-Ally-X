@@ -2412,6 +2412,16 @@ pub(crate) fn built(list: usize, count: u32, descs: *const u8) {
                 ),
                 None => (job.info.ResultDataMaxSizeInBytes, "a build"),
             };
+            // An update that must be a full build, in a range too small for one: the structure
+            // that stands there stays, as [`record_jobs`] keeps it for short scratch.
+            if standing.is_none()
+                && job.flags & 0x20 != 0
+                && range_at(dest).is_some_and(|(_, range, _)| range > 0 && need > range)
+                && map_read().as_ref().and_then(|m| m.get(&dest)).is_some_and(|s| s.top == job.top)
+            {
+                C[C_LARGER].fetch_add(1, Ordering::Relaxed);
+                continue;
+            }
             let Some((block, span)) = placed(dest, need, what) else {
                 continue;
             };
@@ -3721,6 +3731,9 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
             let mut flags = job.flags;
             let update = flags & 0x20 != 0;
             let signature = job.signature;
+            // An update made a full build, over a structure that still works: it stays when
+            // the full build does not fit.
+            let mut keep_standing = false;
             if update && !mapped.as_ref().is_some_and(|s| s.1 == Some(signature)) {
                 C[C_UPDATE_WITHOUT].fetch_add(1, Ordering::Relaxed);
                 static SAID: std::sync::Once = std::sync::Once::new();
@@ -3728,10 +3741,11 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
                     SAID.call_once(|| {
                         tracing::warn!(
                             top = job.top,
-                            "ray tracing: an update with other flags or geometry than its structure was built with; built whole (said once)"
+                            "ray tracing: an update with other flags or geometry than its structure was built with; made a full build where that fits (said once)"
                         );
                     });
                 }
+                keep_standing = mapped.as_ref().is_some_and(|s| s.0 == job.top);
                 flags &= !0x20;
             }
             // SAFETY: a live buffer.
@@ -3778,7 +3792,9 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
                 };
                 if writes > *spanned {
                     C[C_LARGER].fetch_add(1, Ordering::Relaxed);
-                    gone(m, job.dest);
+                    if !keep_standing {
+                        gone(m, job.dest);
+                    }
                     continue;
                 }
             }
@@ -3792,7 +3808,9 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
                 // than the title gave it)
                 Some((_, range)) if need > range => {
                     C[C_SCRATCH_SHORT].fetch_add(1, Ordering::Relaxed);
-                    gone(m, job.dest);
+                    if !keep_standing {
+                        gone(m, job.dest);
+                    }
                     continue;
                 }
                 Some((at, _)) => scratch_at.push(Ok(at)),
