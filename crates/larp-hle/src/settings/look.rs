@@ -115,6 +115,10 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
                 &[
                     "+controls",
                     "+prompts",
+                    "left_stick_sensitivity",
+                    "left_stick_curve",
+                    "right_stick_sensitivity",
+                    "right_stick_curve",
                     "+ds_triggers",
                     "+ds_trigger_strength",
                     "+ds_lightbar",

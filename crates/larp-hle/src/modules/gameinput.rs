@@ -26,6 +26,7 @@ use crate::{HleExport, HleModule};
 
 mod haptics;
 pub mod mouse;
+pub(crate) mod sticks;
 mod taps;
 mod playstation;
 mod ps5_trigger;
@@ -1151,7 +1152,7 @@ impl State {
             // stand-in is gone, so a title waiting on "its" pad (at its
             // start screen) never heard the keyboard.
             let keys = self.taps[slot].poll(typed, capture && pad.is_some(), now);
-            let pad = pad.map(|p| with_keys(p, &keys));
+            let pad = pad.map(|p| with_keys(sticks::shaped(p, crate::mousehook::pad_gameplay), &keys));
             if let Some(p) = &pad
                 && p.right_x.hypot(p.right_y) > look.0.hypot(look.1)
             {

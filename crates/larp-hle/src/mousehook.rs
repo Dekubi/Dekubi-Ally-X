@@ -36,6 +36,8 @@ const UI_FRONTEND_ACTIVE: usize = 0x0984_8c01;
 const USER_PAUSE: usize = 0x0abb_e2e0;
 const MENU_PAUSE: usize = 0x0abb_e2e1;
 const SYS_PAUSE: usize = 0x0744_6278;
+const EXTRA_PAUSE: usize = 0x0745_3ed0;
+const UI_MODAL_MGR: usize = 0x09e2_4df8;
 const LOCAL_PLAYER: usize = 0x0ab5_6e38;
 const UI_HUD_MGR: usize = 0x0999_abd8;
 const HUD_STD_STATE_VFN: usize = 0x04df_8430;
@@ -364,6 +366,40 @@ pub fn is_radial_wheel_active() -> bool {
         }
     }
     false
+}
+
+/// The known build's image, for [`pad_gameplay`]; the hook is not needed.
+static SCREENS: AtomicUsize = AtomicUsize::new(0);
+
+/// `base` is the mapped image of build 1.0.2.1.
+pub(crate) fn set_screens(base: usize) {
+    SCREENS.store(base, Ordering::Release);
+}
+
+/// Whether the player is in the world for certain: no front end, pause, map, shop, wheel or dialog.
+pub(crate) fn pad_gameplay() -> bool {
+    let base = SCREENS.load(Ordering::Acquire);
+    if base == 0 || crate::mapmouse::is_map_active() {
+        return false;
+    }
+    // SAFETY: `SCREENS` is set only for the known build; the RVAs lie in its `.data`, and the pointers there are
+    // checked before they are read through.
+    unsafe {
+        let word = |rva: usize| ((base + rva) as *const u64).read_unaligned();
+        let modal = word(UI_MODAL_MGR);
+        [UI_FRONTEND_ACTIVE, USER_PAUSE, MENU_PAUSE, SYS_PAUSE]
+            .iter()
+            .all(|rva| *((base + rva) as *const u8) == 0)
+            && ((base + EXTRA_PAUSE) as *const u32).read_unaligned() == 0
+            && ptr_ok(word(LOCAL_PLAYER))
+            && ptr_ok(modal)
+            && ((modal + 0x14) as *const u32).read_unaligned() == 0
+            && hud_table(base).is_some_and(|(entries, count)| {
+                ![HUD_PAUSE_MENU, HUD_SHOP_MENU, HUD_QUICK_SELECT]
+                    .iter()
+                    .any(|&hash| hud_comp_visible(base, entries, count, hash))
+            })
+    }
 }
 
 /// Places the look hook when `LARP_MOUSE_CAMERA=direct` and the image is

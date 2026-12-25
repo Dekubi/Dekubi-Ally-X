@@ -196,6 +196,9 @@ pub fn keyboard_driving() -> bool {
 /// # Safety
 /// `base` is the mapped title image and no title thread runs yet.
 pub unsafe fn install(blake3_hex: &str, base: usize) {
+    if blake3_hex.to_ascii_lowercase().starts_with(BUILD_1_0_2_1) {
+        crate::mousehook::set_screens(base);
+    }
     let driving = mouse::keyboard_driving_wanted();
     let ac_mode = mouse::vehicle_auto_center_mode();
     let hook_auto_center = ac_mode != AutoCenterMode::On || crate::mousehook::active();

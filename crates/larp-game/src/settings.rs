@@ -52,6 +52,10 @@ pub enum Target {
     WindowFilter,
     /// Live smooth frame pacing (`LARP_EVEN_PACING`): 0 off, 1 on.
     EvenPacing,
+    /// How strong a stick of the player's pad is in play: 1 as it comes.
+    StickSensitivity { right: bool },
+    /// The curve of a stick of the player's pad in play: 0 as it comes, 1 softer near its rest.
+    StickCurve { right: bool },
     /// Milliseconds the keyboard's gas key takes to full throttle (0: at once).
     GasRamp,
     /// Missing rain in free roam brought back (`apps/larp` `rain`): 0 off, 1 on.
@@ -110,6 +114,8 @@ impl Target {
             Target::WindowFilter => Some("bilinear"),
             Target::EvenPacing => Some("off"),
             Target::GasRamp => Some("off"),
+            Target::StickSensitivity { .. } => Some("100%"),
+            Target::StickCurve { .. } => Some("linear"),
             Target::RainFix => Some("as the launcher"),
             Target::DynamicVram => Some("off"),
             Target::HudPlacement => Some("centered"),
@@ -147,6 +153,8 @@ impl Target {
             | Target::WindowFilter
             | Target::EvenPacing
             | Target::GasRamp
+            | Target::StickSensitivity { .. }
+            | Target::StickCurve { .. }
             | Target::RainFix
             | Target::DynamicVram
             | Target::FrameGeneration
@@ -308,6 +316,22 @@ pub fn renamed_key(key: &str) -> Option<&'static str> {
         .find(|(old, _)| *old == key)
         .map(|&(_, new)| new)
 }
+
+const STICK_SCALES: &[Choice] = &[
+    c("25%", 0.25),
+    c("50%", 0.50),
+    c("60%", 0.60),
+    c("70%", 0.70),
+    c("80%", 0.80),
+    c("90%", 0.90),
+    c("100%", 1.0),
+    c("110%", 1.10),
+    c("120%", 1.20),
+    c("130%", 1.30),
+    c("140%", 1.40),
+    c("150%", 1.50),
+    c("200%", 2.0),
+];
 
 /// Every option, in the order of the file and the menu. Left out of the
 /// title's graphics, advanced graphics and video parts: what the layer's
@@ -555,6 +579,46 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("off", 0.0), c("on", 1.0)],
         when: When::Now,
         env: Some("LARP_EVEN_PACING"),
+    },
+    Setting {
+        key: "left_stick_sensitivity",
+        page: Page::Picture,
+        label: "Left stick sensitivity",
+        about: "Controller only, in play. Below 100%, a full push moves and steers less.",
+        target: Target::StickSensitivity { right: false },
+        choices: STICK_SCALES,
+        when: When::Now,
+        env: None,
+    },
+    Setting {
+        key: "left_stick_curve",
+        page: Page::Picture,
+        label: "Left stick curve",
+        about: "Controller only, in play. Quadratic softens small moves and keeps the full push.",
+        target: Target::StickCurve { right: false },
+        choices: &[c("linear", 0.0), c("quadratic", 1.0)],
+        when: When::Now,
+        env: None,
+    },
+    Setting {
+        key: "right_stick_sensitivity",
+        page: Page::Picture,
+        label: "Right stick sensitivity",
+        about: "Controller only, in play. Below 100%, a full push turns the camera more slowly.",
+        target: Target::StickSensitivity { right: true },
+        choices: STICK_SCALES,
+        when: When::Now,
+        env: None,
+    },
+    Setting {
+        key: "right_stick_curve",
+        page: Page::Picture,
+        label: "Right stick curve",
+        about: "Controller only, in play. Quadratic softens small moves and keeps the full push.",
+        target: Target::StickCurve { right: true },
+        choices: &[c("linear", 0.0), c("quadratic", 1.0)],
+        when: When::Now,
+        env: None,
     },
     Setting {
         key: "gas_ramp",
