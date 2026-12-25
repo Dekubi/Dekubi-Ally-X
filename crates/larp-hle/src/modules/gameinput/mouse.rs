@@ -3301,18 +3301,19 @@ fn apply_driving_overrides(
     // Move up / down are gas / brake, Shift / Ctrl lean, and the handbrake key
     // sends A (in `eval_buttons`). In normal driving, LMB fires RB without RMB
     // strobing the LB wheel; in Cinematic Camera, RMB / LMB stay LT / RT so
-    // `SPEED 1 / 2 / 3 [RMB] [LMB]` prompts work directly alongside W / S.
-    if cinematic {
+    // `SPEED 1 / 2 / 3 [RMB] [LMB]` prompts work directly alongside W / S, as
+    // do the radial wheel's.
+    if cinematic || radial_wheel_active {
         *left_trigger = (*left_trigger).max(on_any(&cfg.move_down));
         *right_trigger = (*right_trigger).max(on_any(&cfg.move_up));
     } else {
         *left_trigger = on(cfg.left_trigger_vk).max(on_any(&cfg.move_down));
         *right_trigger = on(cfg.right_trigger_vk).max(on_any(&cfg.move_up));
-        if !radial_wheel_active && (mb & MB_LEFT) != 0 {
+        if (mb & MB_LEFT) != 0 {
             *buttons |= RIGHT_SHOULDER;
         }
     }
-    *left_y = on(0x10) - on(0x11);
+    *left_y = if radial_wheel_active { 0.0 } else { on(0x10) - on(0x11) };
 }
 
 /// F10's gas ramp: milliseconds to full throttle, 0 off.
@@ -3606,7 +3607,8 @@ pub(super) fn mnk_pad(keys: &[KeyState]) -> PadState {
     let mut buttons = if flying {
         eval_flight_buttons(&cfg, keys, mb, direct_active)
     } else {
-        eval_buttons(&cfg, keys, mb, driving, cinematic, direct_active)
+        // The wheel shows plain button caps: Space, Shift and Ctrl are those there.
+        eval_buttons(&cfg, keys, mb, driving && !wheel_open, cinematic, direct_active)
     };
 
     let wheel = WHEEL_ACCUM.swap(0, Ordering::Relaxed);
@@ -4671,6 +4673,20 @@ mod tests {
             0,
             "LMB must not press RB while the radial wheel is open"
         );
+        // The wheel's LT / RT stay what the mouse pressed, beside gas, and nothing leans.
+        let (mut lt, mut rt, mut ly) = (1.0, 0.0, 1.0);
+        apply_driving_overrides(
+            &cfg,
+            &[ks(b'W'), ks(0x10)],
+            MB_RIGHT,
+            true,
+            false,
+            &mut wheel_buttons,
+            &mut lt,
+            &mut rt,
+            &mut ly,
+        );
+        assert_eq!((wheel_buttons, lt, rt, ly), (0, 1.0, 1.0, 0.0));
 
         // In Cinematic Camera, RMB / LMB stay LT / RT for Auto Drive speed controls.
         let (mut cin_buttons, mut cin_lt, mut cin_rt, mut cin_ly) = (0u32, 1.0, 1.0, 0.0);
