@@ -1062,7 +1062,7 @@ pub(super) static STARS: std::sync::atomic::AtomicBool = std::sync::atomic::Atom
 fn star_lights(stars: u8, at: std::time::Duration) -> u8 {
     match stars {
         0..=5 => [0, 0x04, 0x0A, 0x15, 0x1B, 0x1F][usize::from(stars)],
-        _ if at.as_millis() / 500 % 2 == 0 => 0x1F,
+        _ if (at.as_millis() / 500).is_multiple_of(2) => 0x1F,
         _ => 0,
     }
 }
