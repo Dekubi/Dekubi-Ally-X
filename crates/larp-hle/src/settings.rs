@@ -675,22 +675,35 @@ pub fn console_from_command_line(given: bool) {
 }
 
 /// Runs `replace` again while Windows denies it: a scanner can hold the file
-/// for a moment (VODKA 0.7.4). About 0.15 s in all.
-fn retry_denied(mut replace: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
-    for ms in [5, 10, 20, 40, 80] {
-        match replace() {
-            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
-                std::thread::sleep(std::time::Duration::from_millis(ms));
+/// for a moment (VODKA 0.7.4). About 0.15 s in all, on the thread that reads input: once that
+/// was not enough (`gave_up`; a read-only file) there is one try only, until one succeeds.
+fn retry_denied(
+    gave_up: &AtomicBool,
+    mut replace: impl FnMut() -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    const SHARING_VIOLATION: i32 = 32;
+    let held = |e: &std::io::Error| {
+        e.kind() == std::io::ErrorKind::PermissionDenied
+            || e.raw_os_error() == Some(SHARING_VIOLATION)
+    };
+    let mut done = replace();
+    if !gave_up.load(Ordering::Relaxed) {
+        for ms in [5, 10, 20, 40, 80] {
+            if !done.as_ref().is_err_and(held) {
+                break;
             }
-            done => return done,
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+            done = replace();
         }
     }
-    replace()
+    gave_up.store(done.as_ref().is_err_and(held), Ordering::Relaxed);
+    done
 }
 
 /// Puts `new` in place of `path`.
 pub(crate) fn replace_file(new: &Path, path: &Path) -> std::io::Result<()> {
-    retry_denied(|| std::fs::rename(new, path))
+    static GAVE_UP: AtomicBool = AtomicBool::new(false);
+    retry_denied(&GAVE_UP, || std::fs::rename(new, path))
 }
 
 /// Writes the file's text, through a new file put in its place.
@@ -1534,22 +1547,28 @@ mod tests {
 
 #[cfg(test)]
 mod replace_tests {
-    use super::retry_denied;
+    use super::{AtomicBool, retry_denied};
     use std::io::{Error, ErrorKind};
 
     #[test]
     fn a_denied_replace_is_tried_again_and_other_errors_are_not() {
-        let mut calls = 0;
-        let mut fail = |times, kind| {
-            calls = 0;
-            let done = retry_denied(|| {
+        let gave_up = AtomicBool::new(false);
+        let fail = |times, error: fn() -> Error| {
+            let mut calls = 0;
+            let done = retry_denied(&gave_up, || {
                 calls += 1;
-                if calls > times { Ok(()) } else { Err(Error::from(kind)) }
+                if calls > times { Ok(()) } else { Err(error()) }
             });
             (done.is_ok(), calls)
         };
-        assert_eq!(fail(2, ErrorKind::PermissionDenied), (true, 3));
-        assert_eq!(fail(99, ErrorKind::PermissionDenied), (false, 6));
-        assert_eq!(fail(1, ErrorKind::NotFound), (false, 1));
+        let denied = || Error::from(ErrorKind::PermissionDenied);
+        assert_eq!(fail(2, denied), (true, 3));
+        assert_eq!(fail(2, || Error::from_raw_os_error(32)), (true, 3));
+        assert_eq!(fail(1, || Error::from(ErrorKind::NotFound)), (false, 1));
+        // Denied to the end: the next saves do not wait, until one succeeds.
+        assert_eq!(fail(99, denied), (false, 6));
+        assert_eq!(fail(99, denied), (false, 1));
+        assert_eq!(fail(0, denied), (true, 1));
+        assert_eq!(fail(2, denied), (true, 3));
     }
 }

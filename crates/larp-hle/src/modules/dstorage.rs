@@ -759,6 +759,7 @@ fn depth_now() -> (usize, usize) {
 
 /// Workers that may be at the title's own priority at once, for urgent reads. The rest stay
 /// below it: all of them at it would take the processor from the threads that make the frame.
+/// (The two workers of [`shield`] can come on top, within its time allowance.)
 const RAISED_MOST: usize = 4;
 static RAISED: AtomicUsize = AtomicUsize::new(0);
 
