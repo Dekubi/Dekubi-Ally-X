@@ -4085,6 +4085,14 @@ static HAIL_EMITTER_BACKUP: Mutex<Option<(usize, [u8; 0x110])>> = Mutex::new(Non
 /// Whether we enabled the wind-speed override for snow/blizzard (so `Off`/`Ground` only
 /// clears our own wind override).
 static SNOW_WIND_OVERRIDE_ACTIVE: AtomicBool = AtomicBool::new(false);
+/// The snow cheat drives the precipitation ([`WEATHER_PTFX_DENSITY_OVERRIDE`]).
+static SNOW_FALLS: AtomicBool = AtomicBool::new(false);
+
+/// Whether the snow cheat's flakes fall: Rain Fix writes the same value and must
+/// leave it alone meanwhile, whatever number is in it.
+pub fn snow_falls() -> bool {
+    SNOW_FALLS.load(Relaxed)
+}
 /// One-time diagnostic dump of the weather particle emitter table on first snow activation.
 static WEATHER_EMITTERS_LOGGED: AtomicBool = AtomicBool::new(false);
 
@@ -4292,6 +4300,9 @@ fn set_snow_mode(base: usize, mode: u8) -> Result<String, String> {
     }
 
     patch_hail_emitter_for_snow(base, ptfx.is_some());
+    if ptfx.is_some() {
+        SNOW_FALLS.store(true, Relaxed);
+    }
 
     let (density, heaviness, hail) = ptfx.unwrap_or((-1.0, -1.0, -1.0));
     unsafe {
@@ -4312,6 +4323,9 @@ fn set_snow_mode(base: usize, mode: u8) -> Result<String, String> {
         );
         std::ptr::write_volatile((base + WEATHER_PTFX_HAIL_OVERRIDE) as *mut f32, hail);
         std::ptr::write_volatile((base + WEATHER_PTFX_EMITTER_OVERRIDE) as *mut i32, -1);
+    }
+    if ptfx.is_none() {
+        SNOW_FALLS.store(false, Relaxed);
     }
 
     tracing::info!(

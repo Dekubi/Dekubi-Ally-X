@@ -609,6 +609,12 @@ struct State {
 }
 
 impl State {
+    /// The snow cheat has taken the density over, maybe with the number of ours
+    /// in it: it is not ours to put back.
+    fn snow_took_over(&mut self) {
+        self.fx = None;
+    }
+
     fn release_fx(&mut self, fx: &AtomicU32) {
         if let Some((original, mine)) = self.fx.take() {
             let _ = fx.compare_exchange(mine, original, Ordering::Relaxed, Ordering::Relaxed);
@@ -863,8 +869,12 @@ pub(crate) unsafe fn tick() {
     let Some(site) = SITE.get() else { return };
     let enabled = larp_hle::settings::rain_fix().unwrap_or(site.default_on);
     let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
+    let snow = larp_hle::snow_falls();
+    if snow {
+        state.snow_took_over();
+    }
     // SAFETY: SITE was validated at install and the caller keeps the records live.
-    unsafe { tick_at(site, &mut state, enabled) }
+    unsafe { tick_at(site, &mut state, enabled && !snow) }
 }
 
 // Same safety requirements as tick, with a validated site and exclusive state.
@@ -1470,6 +1480,22 @@ mod tests {
         state.update(Some(types), None, &world.fx);
         assert_eq!(world.intensity(), -1.0);
         assert_eq!(types.preset(17), Some(0));
+    }
+
+    #[test]
+    fn the_snow_cheats_density_stays_even_with_the_number_of_ours() {
+        let world = World::new();
+        let types = world.init();
+        let mut state = State::default();
+        world.fx.store((-1.0f32).to_bits(), Ordering::Relaxed);
+        state.update(Some(types), Some(WET), &world.fx);
+        let ours = world.intensity();
+        assert!(ours > 0.0);
+        // The cheat writes the same number: nothing in it tells the two apart.
+        state.snow_took_over();
+        state.update(Some(types), None, &world.fx);
+        assert_eq!(world.intensity(), ours);
+        assert_eq!(types.preset(17), Some(world.dry.as_ptr() as usize));
     }
 
     #[test]

@@ -83,6 +83,7 @@ pub use larp_gpu::wcdemand;
 pub use larp_gpu::wcheap;
 pub use larp_gpu::xess;
 pub use modules::xmem::alias_pool_pages;
+pub use title_cheats::snow_falls;
 pub use registry::{HleExport, HleModule, registry};
 
 use larp_loader::{ImportResolver, Provenance, Resolution};
