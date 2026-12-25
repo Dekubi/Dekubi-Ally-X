@@ -277,7 +277,12 @@ unsafe fn take(group: usize) {
         let left = std::slice::from_raw_parts(left, FRAME);
         let right = std::slice::from_raw_parts(right, FRAME);
         if let Some(ring) = lock().as_mut() {
-            ring.push(left, right);
+            // Silence rather than nothing, so the player stays in step.
+            if super::pads_still() {
+                ring.push(&[0.0; FRAME], &[0.0; FRAME]);
+            } else {
+                ring.push(left, right);
+            }
         }
     }
 }

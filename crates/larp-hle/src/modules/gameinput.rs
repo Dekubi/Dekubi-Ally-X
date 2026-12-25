@@ -268,6 +268,46 @@ static HOST_PAD_USED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
 /// The last press came from a pad, not the keyboard.
 static LAST_FROM_PAD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
+/// The title's Vibration & Haptics Strength is at 0.
+static VIBRATION_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The title's Vibration & Haptics Strength, 0 to 10; anything else is ignored. The title
+/// scales its own effects by it, but at 0 can still ask for some.
+pub(crate) fn set_vibration_strength(strength: u32) {
+    if strength <= 10 && VIBRATION_OFF.swap(strength == 0, Ordering::Relaxed) != (strength == 0) {
+        tracing::info!(strength, "pads: the title's Vibration & Haptics Strength");
+    }
+}
+
+/// The pads give nothing back now: the title has vibration off, or the keyboard was used last.
+fn pads_still() -> bool {
+    VIBRATION_OFF.load(Ordering::Relaxed) || !LAST_FROM_PAD.load(Ordering::Relaxed)
+}
+
+/// The motor levels to send a pad now, if any: (asked for last, sent last) is `pad`, `asked`
+/// what the title asked for since. They stop once when the pads go still, and the newest come
+/// back after.
+fn motors_now(pad: &mut (u32, u32), asked: Option<u32>, still: bool) -> Option<u32> {
+    pad.0 = asked.unwrap_or(pad.0);
+    let now = if still { 0 } else { pad.0 };
+    let send = asked.is_some() && !still || now != pad.1;
+    pad.1 = now;
+    send.then_some(now)
+}
+
+#[test]
+fn the_motors_stop_for_the_keyboard_and_come_back_with_the_pad() {
+    let mut pad = (0, 0);
+    assert_eq!(motors_now(&mut pad, Some(5), false), Some(5));
+    assert_eq!(motors_now(&mut pad, Some(5), false), Some(5), "each request goes out");
+    assert_eq!(motors_now(&mut pad, None, false), None);
+    assert_eq!(motors_now(&mut pad, None, true), Some(0));
+    assert_eq!(motors_now(&mut pad, Some(7), true), None);
+    assert_eq!(motors_now(&mut pad, None, false), Some(7));
+    assert_eq!(motors_now(&mut pad, Some(0), false), Some(0));
+    assert_eq!(motors_now(&mut pad, None, true), None);
+}
+
 struct PadActivity([AtomicU64; PADS]);
 
 impl PadActivity {
@@ -959,6 +999,8 @@ pub struct Hub {
     /// thread has not set yet: [`RUMBLE_SET`], the low motor's level << 16,
     /// the high's.
     rumble: [AtomicU64; PADS],
+    /// [`motors_now`]'s, per pad; the rumble thread's alone.
+    motors: Mutex<[(u32, u32); PADS]>,
     state: Mutex<State>,
     /// A device callback returned.
     returned: Condvar,
@@ -991,6 +1033,7 @@ impl Hub {
             devices: std::array::from_fn(Device::new),
             rumbler: Mutex::new(source.rumbler()),
             rumble: [const { AtomicU64::new(0) }; PADS],
+            motors: Mutex::new([(0, 0); PADS]),
             source: Mutex::new(source),
             state: Mutex::new(State {
                 mapped: true,
@@ -1040,9 +1083,11 @@ impl Hub {
     /// Sets on the host the motor levels the title asked for since the last
     /// time, the newest per pad.
     fn rumble(&self) {
-        for (slot, wanted) in self.rumble.iter().enumerate() {
+        let still = pads_still();
+        for (slot, (wanted, pad)) in self.rumble.iter().zip(lock(&self.motors).iter_mut()).enumerate() {
             let wanted = wanted.swap(0, Ordering::Relaxed);
-            if wanted & RUMBLE_SET != 0 {
+            let asked = (wanted & RUMBLE_SET != 0).then_some(wanted as u32);
+            if let Some(wanted) = motors_now(pad, asked, still) {
                 (lock(&self.rumbler))(slot, (wanted >> 16) as u16, wanted as u16);
             }
         }

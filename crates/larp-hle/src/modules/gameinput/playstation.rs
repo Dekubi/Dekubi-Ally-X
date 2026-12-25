@@ -1751,7 +1751,8 @@ mod host {
             if event.is_null() {
                 break 'pad "no event";
             }
-            let wanted_triggers = triggers();
+            // Here, not in `triggers`: its tests share the process with others that use the keyboard.
+            let wanted_triggers = if super::super::pads_still() { Triggers::default() } else { triggers() };
             let lightbar = lightbar();
             let need_lightbar = lightbar.is_some() && lightbar != sent_lightbar;
             let speaker = speaks && speaker::wants(id, jack);
