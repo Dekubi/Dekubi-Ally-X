@@ -674,11 +674,30 @@ pub fn console_from_command_line(given: bool) {
     CONSOLE_FROM_COMMAND_LINE.store(given, Ordering::Relaxed);
 }
 
+/// Runs `replace` again while Windows denies it: a scanner can hold the file
+/// for a moment (VODKA 0.7.4). About 0.15 s in all.
+fn retry_denied(mut replace: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
+    for ms in [5, 10, 20, 40, 80] {
+        match replace() {
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+            }
+            done => return done,
+        }
+    }
+    replace()
+}
+
+/// Puts `new` in place of `path`.
+pub(crate) fn replace_file(new: &Path, path: &Path) -> std::io::Result<()> {
+    retry_denied(|| std::fs::rename(new, path))
+}
+
 /// Writes the file's text, through a new file put in its place.
 fn save(path: &Path, text: &str) -> std::io::Result<()> {
     let new = path.with_extension("ini.new");
     std::fs::write(&new, text)?;
-    std::fs::rename(&new, path)
+    replace_file(&new, path)
 }
 
 /// Reads the settings file at `path`, writing it with its defaults first
@@ -1510,5 +1529,27 @@ mod tests {
         assert_eq!(parse(s, "0"), Some(Some(0)));
         assert_eq!(parse(s, "1"), Some(Some(1)));
         assert_eq!(parse(s, "boost"), None);
+    }
+}
+
+#[cfg(test)]
+mod replace_tests {
+    use super::retry_denied;
+    use std::io::{Error, ErrorKind};
+
+    #[test]
+    fn a_denied_replace_is_tried_again_and_other_errors_are_not() {
+        let mut calls = 0;
+        let mut fail = |times, kind| {
+            calls = 0;
+            let done = retry_denied(|| {
+                calls += 1;
+                if calls > times { Ok(()) } else { Err(Error::from(kind)) }
+            });
+            (done.is_ok(), calls)
+        };
+        assert_eq!(fail(2, ErrorKind::PermissionDenied), (true, 3));
+        assert_eq!(fail(99, ErrorKind::PermissionDenied), (false, 6));
+        assert_eq!(fail(1, ErrorKind::NotFound), (false, 1));
     }
 }

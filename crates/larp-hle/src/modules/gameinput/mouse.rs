@@ -1065,7 +1065,7 @@ fn save_atomic(path: &Path, text: &str) -> std::io::Result<()> {
     }
     let tmp = path.with_extension("ini.new");
     std::fs::write(&tmp, text)?;
-    std::fs::rename(&tmp, path)
+    crate::settings::replace_file(&tmp, path)
 }
 
 fn sync_atomics(s: &LiveStore) {
