@@ -633,18 +633,22 @@ impl<'a> Lower<'a> {
             200,
             &[rq],
         );
+        // DXR gives the status and t on a miss too, the triangle's and the instance's values
+        // only on a hit: read elsewhere they can hang RDNA 4 cards, so a branch, not a select.
+        let on_hit = self.begin_guarded(Some(hit));
+        let r = self.cur;
         let front = self
             .s
-            .op(d, "rayQuery_StateScalar.i1", Attr::ReadOnly, i1, 192, &[rq]);
+            .op(r, "rayQuery_StateScalar.i1", Attr::ReadOnly, i1, 192, &[rq]);
         let needs_bary = site
             .outputs
             .iter()
             .any(|o| matches!(o.1, Meaning::BaryI | Meaning::BaryJ));
-        let bary = needs_bary.then(|| self.query_barycentrics(d, rq, true));
-        let fields = self.query_fields(d, rq, true);
+        let bary = needs_bary.then(|| self.query_barycentrics(r, rq, true));
+        let fields = self.query_fields(r, rq, true);
         // (for the samples: the geometry index itself)
         let geometry = self.s.op(
-            d,
+            r,
             "rayQuery_StateScalar.i32",
             Attr::ReadOnly,
             i32t,
@@ -652,9 +656,12 @@ impl<'a> Lower<'a> {
             &[rq],
         );
         let (fls, zero, no_t) = (self.s.m.bool(false), self.s.m.i32(0), self.s.m.f32(0));
-        let mut values = vec![(hit, fls), (t, no_t), (front, fls), (geometry, zero)];
-        values.extend(bary.iter().flatten().map(|&v| (v, no_t)));
-        values.extend(fields.iter().map(|&v| (v, zero)));
+        let mut read = vec![(front, fls), (geometry, zero)];
+        read.extend(bary.iter().flatten().map(|&v| (v, no_t)));
+        read.extend(fields.iter().map(|&v| (v, zero)));
+        let got = self.end_guarded(on_hit, &read);
+        let mut values = vec![(hit, fls), (t, no_t)];
+        values.extend(got.iter().zip(&read).map(|(&v, &(_, miss))| (v, miss)));
         let out = self.end_guarded(gate, &values);
         let j = self.cur;
         let (hit, t, front, geometry) = (out[0], self.as_int(out[1]), out[2], out[3]);
