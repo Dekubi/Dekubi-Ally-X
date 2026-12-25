@@ -91,6 +91,7 @@ use crate::host::HostList;
 
 // D3D12_BARRIER_SYNC bits.
 pub(crate) const SYNC_NONE: u32 = 0;
+const SYNC_CLEAR_UAV: u32 = 0x8000;
 pub(crate) const SYNC_ALL: u32 = 0x1;
 const SYNC_DEPTH_STENCIL: u32 = 0x20;
 const SYNC_COMPUTE_SHADING: u32 = 0x80;
@@ -441,6 +442,27 @@ pub(crate) fn record_textures(list: &ID3D12GraphicsCommandList, barriers: &[Text
             "a host list is no ID3D12GraphicsCommandList7 ({e})"
         )),
     }
+}
+
+/// Has the copies recorded next on `list`, a list of the layer's own, wait for everything
+/// ahead of them. (A legacy UAV barrier orders no copy behind a shader's write; VODKA 0.9.2.)
+pub(crate) fn before_copies(list: &ID3D12GraphicsCommandList) {
+    match list.cast::<ID3D12GraphicsCommandList7>() {
+        Ok(list7) => record(&list7, &[Wait::CopyBefore.global()], &[]),
+        Err(e) => crate::host::fail(format_args!(
+            "a host list is no ID3D12GraphicsCommandList7 ({e})"
+        )),
+    }
+}
+
+/// Has a copy out of a buffer, recorded next on `list`, wait for what this list's shaders, clears
+/// and copies wrote ([`before_copies`] says why; without it falling rain could go missing, VODKA).
+pub(crate) fn before_buffer_read(list: &HostList) {
+    let written = Global {
+        sync: [SYNC_ALL_SHADING | SYNC_CLEAR_UAV | SYNC_COPY, SYNC_COPY],
+        access: [ACCESS_UNORDERED_ACCESS | ACCESS_COPY_DEST, ACCESS_COPY_SOURCE],
+    };
+    record(&list.list7, &[written], &[]);
 }
 
 /// The barriers that take the whole of a depth texture from the common
