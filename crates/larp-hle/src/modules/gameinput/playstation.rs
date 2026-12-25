@@ -268,7 +268,8 @@ fn parse_lightbar_color(raw: &str) -> Option<[u8; 3]> {
         return Some(title_presets::LIGHTBAR_WHITE);
     }
     let hex = s.strip_prefix('#').unwrap_or(s);
-    if hex.len() != 6 {
+    // `from_str_radix` also takes a sign, and a cut inside a character would panic.
+    if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
     let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
@@ -1735,6 +1736,8 @@ mod host {
         };
         let mut sent_lightbar: Option<[u8; 3]> = None;
         let mut write_failed = false;
+        // A trigger report that failed was sent again; one that works clears it.
+        let mut retried = false;
         // The speaker as it was asked for last, and whether the pad has it on.
         let speaks = kind == Sony::DualSense && !bluetooth;
         let (mut sent_speaker, mut speaker_on, mut jack) = (false, false, None);
@@ -1758,7 +1761,7 @@ mod host {
             {
                 let outgoing_triggers = resolve_trigger_transition(sent_triggers, wanted_triggers);
                 sent = wanted;
-                sent_triggers = wanted_triggers;
+                let before = std::mem::replace(&mut sent_triggers, wanted_triggers);
                 sent_lightbar = lightbar;
                 let mut report = rumble_report_with_lightbar(
                     kind,
@@ -1774,6 +1777,10 @@ mod host {
                     speaker::set_report(&mut report[1..], speaker);
                 }
                 let written = write(handle, wrote, &report);
+                if !written && !retried {
+                    sent_triggers = before;
+                }
+                retried = !written;
                 if written && speaker != speaker_on {
                     speaker_on = speaker;
                     speaker::path_set(id, speaker);
@@ -1965,7 +1972,8 @@ mod host {
             right: effect_off(),
         };
         let report = rumble_report_with_lightbar(kind, bluetooth, output_len, 0, 0, off, None);
-        if !write(handle, wrote, &report) {
+        // Once more when it fails: a stiff trigger would stay so.
+        if !write(handle, wrote, &report) && !write(handle, wrote, &report) {
             tracing::debug!(
                 pad = kind.name(),
                 bluetooth,
@@ -2703,7 +2711,12 @@ mod tests {
             parse_lightbar_color("red "),
             Some(title_presets::LIGHTBAR_RED)
         );
-        assert_eq!(parse_lightbar_color("invalid"), None);
+        for bad in [
+            "invalid", "a\u{20ac}bc", "#ab\u{20ac}d", "\u{e9}\u{e9}\u{e9}", "#+f+f+f", "ff00+1", "#ff00zz", "",
+            "#", "abcde", "abcdef0", "##123456",
+        ] {
+            assert_eq!(parse_lightbar_color(bad), None, "{bad:?}");
+        }
     }
 
     static STATE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

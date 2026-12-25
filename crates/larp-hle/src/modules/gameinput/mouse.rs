@@ -560,6 +560,7 @@ fn parse_vk(name: &str) -> Option<u8> {
         }
     }
     if let Some(hex) = s.strip_prefix("0X")
+        && hex.bytes().all(|b| b.is_ascii_hexdigit()) // no sign
         && let Ok(v) = u8::from_str_radix(hex, 16)
     {
         return Some(v);
@@ -4483,6 +4484,10 @@ mod tests {
 
     #[test]
     fn parse_vk_supports_extended_keys() {
+        assert_eq!(parse_vk("0x41"), Some(0x41));
+        for bad in ["0x+41", "0x+1", "0x", "0x-1", "0x\u{20ac}"] {
+            assert_eq!(parse_vk(bad), None, "{bad}");
+        }
         assert_eq!(parse_vk("SHIFT"), Some(0x10));
         assert_eq!(parse_vk("LSHIFT"), Some(0xA0));
         assert_eq!(parse_vk("RCTRL"), Some(0xA3));
