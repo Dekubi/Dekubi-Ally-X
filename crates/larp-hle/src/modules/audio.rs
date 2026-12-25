@@ -20,7 +20,7 @@ use std::alloc::Layout;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard, OnceLock, RwLock, RwLockReadGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, RwLock, RwLockReadGuard};
 use std::time::Instant;
 
 use super::xasync::{E_INVALIDARG, E_NOTIMPL};
@@ -59,11 +59,28 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 struct Block {
     size: usize,
     apu: u32,
-    layout: Layout,
     /// From the non-cached heap (`APU_ALLOC_NONCACHED`).
     non_cached: bool,
+    mem: Arc<BlockMemory>,
+}
+
+/// A block's memory: freed with its last user, so a block the title frees while a decoder reads or
+/// writes it ([`heap_bytes`]) goes when that is done (VODKA 0.7.3).
+struct BlockMemory {
+    ptr: usize,
+    layout: Layout,
     /// Held in the process's working set (`LARP_AUDIO_LOCK`).
     locked: bool,
+}
+
+impl Drop for BlockMemory {
+    fn drop(&mut self) {
+        if self.locked {
+            unlock_audio_pages(self.ptr as *mut u8, self.layout.size());
+        }
+        // SAFETY: allocated by `heap_alloc` with this layout; nobody else has it.
+        unsafe { std::alloc::dealloc(self.ptr as *mut u8, self.layout) };
+    }
 }
 
 struct Heap {
@@ -179,9 +196,8 @@ fn heap_alloc(size: usize, align: usize, non_cached: bool) -> Result<(*mut u8, u
         Block {
             size,
             apu,
-            layout,
             non_cached,
-            locked,
+            mem: Arc::new(BlockMemory { ptr: ptr as usize, layout, locked }),
         },
     );
     heap.by_apu.insert(apu, ptr as usize);
@@ -199,13 +215,8 @@ fn heap_free(ptr: *mut u8) {
         return;
     };
     heap.by_apu.remove(&block.apu);
-    heap.give_back(block.apu, block.apu + block.layout.size() as u32);
+    heap.give_back(block.apu, block.apu + block.mem.layout.size() as u32);
     drop(heap);
-    if block.locked {
-        unlock_audio_pages(ptr, block.layout.size());
-    }
-    // SAFETY: allocated by `heap_alloc` with this layout.
-    unsafe { std::alloc::dealloc(ptr, block.layout) };
 }
 
 /// An opt-in `LARP_*` switch: set (`1`, `on`, `true`) means on; unset, `0`,
@@ -367,16 +378,41 @@ fn heap_range_fits(size: usize, offset: usize, len: usize) -> bool {
     offset.checked_add(len).is_some_and(|end| end <= size)
 }
 
+/// Bytes of a heap block, whose memory stays while they are used.
+struct HeapBytes {
+    _mem: Arc<BlockMemory>,
+    at: *mut u8,
+    len: usize,
+}
+
+impl std::ops::Deref for HeapBytes {
+    type Target = [u8];
+    fn deref(&self) -> &[u8] {
+        // SAFETY: inside the block's memory, which `_mem` keeps; the title and the audio hardware
+        // share it like on the console.
+        unsafe { std::slice::from_raw_parts(self.at, self.len) }
+    }
+}
+
+impl std::ops::DerefMut for HeapBytes {
+    fn deref_mut(&mut self) -> &mut [u8] {
+        // SAFETY: as `deref`.
+        unsafe { std::slice::from_raw_parts_mut(self.at, self.len) }
+    }
+}
+
 /// `len` bytes of title memory at a device address, if one heap block holds
 /// them all.
-fn heap_bytes<'a>(apu: u32, len: usize) -> Option<&'a mut [u8]> {
+fn heap_bytes(apu: u32, len: usize) -> Option<HeapBytes> {
     let heap = lock(&HEAP);
     let (&start, &host) = heap.by_apu.range(..=apu).next_back()?;
     let offset = (apu - start) as usize;
-    heap_range_fits(heap.blocks[&host].size, offset, len)
-        // SAFETY: inside a live heap block, which the title and the audio
-        // hardware share like on the console.
-        .then(|| unsafe { std::slice::from_raw_parts_mut((host + offset) as *mut u8, len) })
+    let block = &heap.blocks[&host];
+    heap_range_fits(block.size, offset, len).then(|| HeapBytes {
+        _mem: block.mem.clone(),
+        at: (host + offset) as *mut u8,
+        len,
+    })
 }
 
 pub extern "system" fn ApuAlloc(
@@ -445,8 +481,8 @@ pub extern "system" fn ApuHeapGetState(state: *mut ApuHeapState, flags: u32) -> 
         s.bytes_allocated = s.bytes_allocated.saturating_add(block.size as u32);
         s.bytes_lost = s
             .bytes_lost
-            .saturating_add((block.layout.size() - block.size) as u32);
-        used += block.layout.size() as u64;
+            .saturating_add((block.mem.layout.size() - block.size) as u32);
+        used += block.mem.layout.size() as u64;
     }
     s.bytes_free = u64::from(heap.sizes[usize::from(non_cached)]).saturating_sub(used) as u32;
     s.largest_free_block = s.bytes_free;
@@ -621,12 +657,12 @@ fn save_carry(context: ContextWords, decoder: &xma::Decoder) -> bool {
     if address == 0 {
         return false;
     }
-    let Some(out) = heap_bytes(address, CARRY_MARK_BYTES) else {
+    let Some(mut out) = heap_bytes(address, CARRY_MARK_BYTES) else {
         return false;
     };
     let mut carries = lock(&CARRIES);
     // A marker already there names a carry nobody went on from: replaced.
-    if let Some(old) = carry_mark(out, channels) {
+    if let Some(old) = carry_mark(&out, channels) {
         carries.kept.remove(&old);
     }
     let key = carries.next;
@@ -650,8 +686,8 @@ fn resume_carry(context: ContextWords, channels: usize, rate: u32) -> Option<xma
     if address == 0 {
         return None;
     }
-    let bytes = heap_bytes(address, CARRY_MARK_BYTES)?;
-    let key = carry_mark(bytes, channels)?;
+    let mut bytes = heap_bytes(address, CARRY_MARK_BYTES)?;
+    let key = carry_mark(&bytes, channels)?;
     bytes[..4].fill(0);
     let carry = lock(&CARRIES).kept.remove(&key)?;
     let mut decoder = xma::Decoder::new(channels, rate);
@@ -1019,7 +1055,7 @@ fn step(context: Context, voice: &mut Voice, ring: &Mutex<Taken>) -> bool {
     // write position; samples are ready before the ring lock is taken.
     let write = decoding.field(0, 27, 5) % size;
     let address = decoding.get(7) as usize + write as usize * BLOCK_BYTES;
-    let Some(out) = heap_bytes(address as u32, BLOCK_BYTES) else {
+    let Some(mut out) = heap_bytes(address as u32, BLOCK_BYTES) else {
         return false;
     };
     let take = voice.pcm.len().min(SAMPLES_PER_BLOCK);
@@ -1109,9 +1145,9 @@ fn decode(context: &mut DecoderContext<'_>, voice: &mut Voice) -> bool {
     };
     let mut at = context.field(2, 0, 26) as usize;
     if at < 32 {
-        at = 32 + xma::packet(data, 0).map_or(0, |p| p.first_frame_bit as usize);
+        at = 32 + xma::packet(&data, 0).map_or(0, |p| p.first_frame_bit as usize);
     }
-    let Some(frame) = xma::read_frame_into(data, at, &mut voice.frame_buf) else {
+    let Some(frame) = xma::read_frame_into(&data, at, &mut voice.frame_buf) else {
         // This input is used up.
         context.set_field(0, 20 + current, 1, 0);
         return true;
@@ -1188,7 +1224,7 @@ fn dump_input(index: u32, context: ContextWords) {
     let _ = std::fs::write(dir.join(format!("{n:02}-{index}.ctx")), words);
     let _ = std::fs::write(
         dir.join(format!("{n:02}-{index}.xma")),
-        input.unwrap_or_default(),
+        input.as_deref().unwrap_or_default(),
     );
 }
 
@@ -1612,6 +1648,19 @@ pub(crate) fn module() -> HleModule {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_block_freed_in_use_keeps_its_memory_until_then() {
+        let (ptr, apu) = heap_alloc(4096, 2048, false).unwrap();
+        let mut held = heap_bytes(apu, 16).unwrap();
+        let memory = Arc::downgrade(&held._mem);
+        heap_free(ptr);
+        assert!(memory.upgrade().is_some());
+        held[0] = 7;
+        assert_eq!(held[0], 7);
+        drop(held);
+        assert!(memory.upgrade().is_none());
+    }
 
     #[test]
     fn heap_range_check_rejects_overflow_and_out_of_bounds() {
