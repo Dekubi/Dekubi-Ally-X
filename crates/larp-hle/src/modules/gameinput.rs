@@ -68,7 +68,7 @@ pub fn stop_playstation_rumble() -> bool {
 }
 
 /// Whether an XInput pad (an Xbox pad, or one a remapper shows as one) is in
-/// any of the four slots right now. Asked once at start for the prompt style:
+/// any of the four slots right now, or a pad that SDL will read. Asked once at start for the prompt style:
 /// an empty slot can take up to ~67 ms to answer.
 #[cfg(windows)]
 pub fn xinput_pad_present() -> bool {
@@ -77,7 +77,7 @@ pub fn xinput_pad_present() -> bool {
         let mut state = XINPUT_STATE::default();
         // SAFETY: room for the state.
         unsafe { XInputGetState(slot, &mut state) == 0 }
-    })
+    }) || sdl::pad_present()
 }
 
 #[cfg(not(windows))]

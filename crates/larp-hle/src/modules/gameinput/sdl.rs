@@ -140,19 +140,58 @@ api! {
     rumble_gamepad: c"SDL_RumbleGamepad" => unsafe extern "C" fn(Gamepad, u16, u16, u32) -> bool,
 }
 
+/// Where `SDL3.dll` is looked for: `LARP_SDL_PATH`'s folder or the executable's.
+fn dll() -> Result<PathBuf, String> {
+    let folder = match std::env::var_os("LARP_SDL_PATH").filter(|p| !p.is_empty()) {
+        Some(folder) => PathBuf::from(folder),
+        None => std::env::current_exe()
+            .map_err(|e| format!("no SDL3.dll: the executable's folder is not known ({e})"))?
+            .parent()
+            .map(PathBuf::from)
+            .unwrap_or_default(),
+    };
+    Ok(folder.join("SDL3.dll"))
+}
+
+/// Whether a pad only SDL reads is likely there, for the prompts picked before SDL starts:
+/// its DLL is in place and Windows lists a joystick or gamepad.
+pub(super) fn pad_present() -> bool {
+    use windows_sys::Win32::UI::Input::{
+        GetRawInputDeviceInfoW, GetRawInputDeviceList, RAWINPUTDEVICELIST, RID_DEVICE_INFO, RIDI_DEVICEINFO,
+        RIM_TYPEHID,
+    };
+    if !dll().is_ok_and(|path| path.is_file()) {
+        return false;
+    }
+    const ENTRY: u32 = size_of::<RAWINPUTDEVICELIST>() as u32;
+    let mut count = 0;
+    // SAFETY: with no list it writes the count alone.
+    unsafe { GetRawInputDeviceList(std::ptr::null_mut(), &mut count, ENTRY) };
+    // SAFETY: plain data.
+    let mut list = vec![unsafe { std::mem::zeroed::<RAWINPUTDEVICELIST>() }; count as usize];
+    // SAFETY: room for `count` entries.
+    let got = unsafe { GetRawInputDeviceList(list.as_mut_ptr(), &mut count, ENTRY) };
+    // `u32::MAX` when it fails, as when a device came between the two calls.
+    if got == u32::MAX {
+        return false;
+    }
+    list.iter().take(got as usize).filter(|d| d.dwType == RIM_TYPEHID).any(|d| {
+        // SAFETY: plain data; its size goes with it, and a HID device fills `hid`.
+        unsafe {
+            let mut info: RID_DEVICE_INFO = std::mem::zeroed();
+            let mut size = size_of::<RID_DEVICE_INFO>() as u32;
+            info.cbSize = size;
+            let read = GetRawInputDeviceInfoW(d.hDevice, RIDI_DEVICEINFO, (&raw mut info).cast(), &mut size);
+            // Generic desktop: 4 joystick, 5 gamepad.
+            read != u32::MAX && read != 0 && info.Anonymous.hid.usUsagePage == 1 && matches!(info.Anonymous.hid.usUsage, 4 | 5)
+        }
+    })
+}
+
 impl Api {
-    /// `SDL3.dll` from `LARP_SDL_PATH`'s folder or the executable's, and its
-    /// path.
+    /// `SDL3.dll` from [`dll`], and its path.
     fn load() -> Result<(Api, PathBuf), String> {
-        let folder = match std::env::var_os("LARP_SDL_PATH").filter(|p| !p.is_empty()) {
-            Some(folder) => PathBuf::from(folder),
-            None => std::env::current_exe()
-                .map_err(|e| format!("no SDL3.dll: the executable's folder is not known ({e})"))?
-                .parent()
-                .map(PathBuf::from)
-                .unwrap_or_default(),
-        };
-        let path = folder.join("SDL3.dll");
+        let path = dll()?;
         let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
         // SAFETY: a terminated path.
         let module = unsafe { LoadLibraryW(wide.as_ptr()) };
