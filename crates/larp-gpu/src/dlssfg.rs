@@ -696,8 +696,6 @@ mod dlssg_version_tests {
         .collect()
     }
 
-    /// #4191: with no `fsr\` folder the menu said only that the layer does
-    /// not answer the title's upscaler, not that the runtime is missing.
     #[test]
     fn history_gap_enforces_both_strict_limits_and_recovers() {
         use super::{Duration, history_gap};
@@ -718,6 +716,8 @@ mod dlssg_version_tests {
         assert_eq!(usual, Some(ms(16)));
     }
 
+    /// #4191: with no `fsr\` folder the menu said only that the layer does
+    /// not answer the title's upscaler, not that the runtime is missing.
     #[test]
     fn a_generator_not_prepared_says_why_its_runtime_is_not_there() {
         let said = no_upscaler(Some("no fsr/amd_fidelityfx_loader_dx12.dll"));

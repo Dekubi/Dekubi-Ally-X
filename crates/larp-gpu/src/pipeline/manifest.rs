@@ -49,6 +49,7 @@ const RECORD: usize = 32;
 /// Variables of these names change nothing a blob's name follows from:
 /// runtime knobs, logging and this switch itself.
 const RUNTIME_ONLY: &[&str] = &[
+    "LARP_ALLOW_TAA_OFF",
     "LARP_PRELOAD",
     "LARP_KEEP_GRAPHICS_PIPELINES",
     "LARP_KEEP_DRAWN_PIPELINES",
