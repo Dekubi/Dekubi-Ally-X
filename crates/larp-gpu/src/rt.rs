@@ -905,6 +905,50 @@ impl Refusal {
     }
 }
 
+/// What D3D12 wants the same in a build and its updates (VODKA 0.7.1): the level, the flags but
+/// PERFORM_UPDATE and ALLOW_COMPACTION, the counts, formats and flags of the geometry. An update
+/// with others is undefined and can hang the card.
+fn signature(
+    top: bool,
+    flags: u32,
+    count: u32,
+    geometries: &[D3D12_RAYTRACING_GEOMETRY_DESC],
+) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (top, flags & !(0x20 | ALLOW_COMPACTION), count, geometries.len()).hash(&mut h);
+    for d in geometries {
+        // SAFETY: triangle descriptions (`geometry` makes only those).
+        let t = unsafe { &d.Anonymous.Triangles };
+        (d.Flags.0, t.VertexFormat.0, t.VertexCount).hash(&mut h);
+        (t.IndexFormat.0, t.IndexCount, t.Transform3x4 != 0).hash(&mut h);
+    }
+    h.finish()
+}
+
+#[cfg(test)]
+#[test]
+fn an_update_must_match_its_build() {
+    let geometry = |vertices, address| D3D12_RAYTRACING_GEOMETRY_DESC {
+        Anonymous: D3D12_RAYTRACING_GEOMETRY_DESC_0 {
+            Triangles: D3D12_RAYTRACING_GEOMETRY_TRIANGLES_DESC {
+                VertexCount: vertices,
+                VertexBuffer: D3D12_GPU_VIRTUAL_ADDRESS_AND_STRIDE {
+                    StartAddress: address,
+                    StrideInBytes: 12,
+                },
+                ..Default::default()
+            },
+        },
+        ..Default::default()
+    };
+    let built = signature(false, 0x1 | ALLOW_COMPACTION, 1, &[geometry(30, 0x1000)]);
+    assert_eq!(built, signature(false, 0x21, 1, &[geometry(30, 0x2000)]));
+    assert_ne!(built, signature(false, 0x21, 1, &[geometry(33, 0x1000)]));
+    assert_ne!(built, signature(false, 0x25, 1, &[geometry(30, 0x1000)]));
+    assert_ne!(built, signature(true, 0x21, 1, &[]));
+}
+
 // ---- the map ----
 
 /// The layer's record of a host structure, by its name in [`MAP`].
@@ -924,8 +968,8 @@ struct Structure {
     /// names it. `None` in a slab or a block made whole.
     span: Option<Arc<Span>>,
     top: bool,
-    /// Built with `ALLOW_UPDATE`.
-    updatable: bool,
+    /// Built with `ALLOW_UPDATE`: the [`signature`] an update of it must have.
+    updatable: Option<u64>,
     /// A top level: the bottom levels alive when it was built (what its instances may name).
     holds: Option<Arc<Holds>>,
     /// A bottom level's copy of its positions, a top level's instance
@@ -2294,6 +2338,8 @@ struct Job {
     instances: Option<(u64, u32)>,
     /// Top level: its instance array's range ([`instance_array`]).
     array: Option<Arc<Range>>,
+    /// Its [`signature`], taken with the sizes: the build sets addresses in `geometries` later.
+    signature: u64,
     /// The host's sizes of the structure, built in full ([`size_job`]).
     info: D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO,
     /// A build's: the [`Block`] its destination lies in ([`placed`]). `None` for a rehydrate's
@@ -2354,7 +2400,7 @@ pub(crate) fn built(list: usize, count: u32, descs: *const u8) {
                     map_read()
                         .as_ref()
                         .and_then(|m| m.get(&dest))
-                        .filter(|s| s.top == job.top && s.updatable)
+                        .filter(|s| s.updatable == Some(job.signature))
                         .map(|s| s.size)
                 })
                 .flatten();
@@ -2734,6 +2780,7 @@ fn job(dest: u64, inputs: u64) -> Option<Job> {
         transforms: Vec::new(),
         instances: None,
         array: None,
+        signature: 0,
         info: D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO::default(),
         block: None,
         span: None,
@@ -2820,6 +2867,7 @@ fn size_job(ready: &Ready, job: &mut Job) {
     for g in job.positions.iter().map(|p| p.0) {
         geometries[g].Anonymous.Triangles.VertexBuffer.StartAddress = stand_in;
     }
+    job.signature = signature(job.top, job.flags, job.count, &geometries);
     let instances = if job.top && job.count > 0 {
         stand_in
     } else {
@@ -3672,8 +3720,18 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
             });
             let mut flags = job.flags;
             let update = flags & 0x20 != 0;
-            if update && !mapped.as_ref().is_some_and(|s| s.0 == job.top && s.1) {
+            let signature = job.signature;
+            if update && !mapped.as_ref().is_some_and(|s| s.1 == Some(signature)) {
                 C[C_UPDATE_WITHOUT].fetch_add(1, Ordering::Relaxed);
+                static SAID: std::sync::Once = std::sync::Once::new();
+                if mapped.as_ref().is_some_and(|s| s.0 == job.top && s.1.is_some()) {
+                    SAID.call_once(|| {
+                        tracing::warn!(
+                            top = job.top,
+                            "ray tracing: an update with other flags or geometry than its structure was built with; built whole (said once)"
+                        );
+                    });
+                }
                 flags &= !0x20;
             }
             // SAFETY: a live buffer.
@@ -3823,7 +3881,7 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
                     lease,
                     span,
                     top: job.top,
-                    updatable: flags & 0x1 != 0,
+                    updatable: (flags & 0x1 != 0).then_some(signature),
                     holds,
                     range,
                     ranges,
