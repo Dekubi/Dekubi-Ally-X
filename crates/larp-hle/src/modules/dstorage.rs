@@ -36,6 +36,7 @@ use larp_formats::bcpack::{self, Tables};
 use larp_gpu::mips::Destination;
 
 mod destinations;
+mod shield;
 mod stats;
 mod store;
 
@@ -627,6 +628,9 @@ struct Job {
     queued: Stamp,
     /// It waited, or many wait behind it ([`urgent`]).
     urgent: bool,
+    /// Its lane's class, and whether it waited long: what [`shield`] protects.
+    class: usize,
+    aged: bool,
 }
 
 // SAFETY: as for `Lane`.
@@ -714,10 +718,10 @@ fn scheduler() -> Option<&'static Scheduler> {
             .map(|n| n.clamp(1, 64))
             .unwrap_or(default_workers);
         let started = (0..workers)
-            .filter(|i| {
+            .filter(|&i| {
                 std::thread::Builder::new()
                     .name(format!("dstorage {i}"))
-                    .spawn(|| work(scheduler))
+                    .spawn(move || work(scheduler, i))
                     .is_ok()
             })
             .count();
@@ -774,19 +778,24 @@ fn rises() -> bool {
 /// Puts this worker at the title's priority or below it.
 fn set_raised(raised: bool) {
     use windows_sys::Win32::System::Threading::{
-        GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL, THREAD_PRIORITY_NORMAL,
+        THREAD_PRIORITY_BELOW_NORMAL, THREAD_PRIORITY_NORMAL,
     };
-    let priority = if raised {
+    set_priority(if raised {
         THREAD_PRIORITY_NORMAL
     } else {
         THREAD_PRIORITY_BELOW_NORMAL
-    };
+    });
+}
+
+/// Sets this thread's priority; false if Windows refuses.
+fn set_priority(priority: i32) -> bool {
+    use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority};
     // SAFETY: the pseudo-handle is the current thread's.
-    unsafe { SetThreadPriority(GetCurrentThread(), priority) };
+    unsafe { SetThreadPriority(GetCurrentThread(), priority) != 0 }
 }
 
 /// A worker: runs the next read of the most deserving queue.
-fn work(scheduler: &'static Scheduler) {
+fn work(scheduler: &'static Scheduler, reader: usize) {
     set_raised(false);
     let mut raised = false;
     let mut lanes = scheduler.lock();
@@ -808,7 +817,16 @@ fn work(scheduler: &'static Scheduler) {
             continue;
         };
         drop(lanes);
-        if raised && !job.urgent {
+        let mut guard = None;
+        if shield::on() && shield::eligible(reader, &job) {
+            guard = shield::raise();
+        }
+        if guard.is_some() {
+            // The guard puts the worker below the title when it ends.
+            if std::mem::take(&mut raised) {
+                RAISED.fetch_sub(1, Ordering::Relaxed);
+            }
+        } else if raised && !job.urgent {
             set_raised(false);
             RAISED.fetch_sub(1, Ordering::Relaxed);
             raised = false;
@@ -826,7 +844,7 @@ fn work(scheduler: &'static Scheduler) {
         // Release source staging budget before synchronous mip landing so another
         // queued read can enter staging without waiting on GPU upload scheduling.
         if matches!(job.into, Some(Destination::Buffer(_))) && job.staging > 0 {
-            let mut lanes = scheduler.lock();
+            let mut lanes = shield::lock(&scheduler.lanes, &mut guard);
             lanes.release_staging(&mut job);
             if std::mem::take(&mut lanes.starved) {
                 scheduler.work.notify_all();
@@ -842,12 +860,18 @@ fn work(scheduler: &'static Scheduler) {
             larp_gpu::mips::landed(into, result.is_ok());
         }
         stats::finished(&job.request, *result.as_ref().unwrap_or(&Served::Failed));
-        lanes = scheduler.lock();
+        lanes = shield::lock(&scheduler.lanes, &mut guard);
         lanes.finish(&job, result.map(drop));
         if std::mem::take(&mut lanes.starved) {
             scheduler.work.notify_all();
         }
         scheduler.finished.notify_all();
+        if let Some(guard) = guard {
+            // Not under the lock.
+            drop(lanes);
+            drop(guard);
+            lanes = scheduler.lock();
+        }
     }
 }
 
@@ -983,6 +1007,7 @@ impl Lanes {
         self.clock[class] += size * COST[class];
         self.lane_now[class] = arrival_floor.unwrap_or(lane.clock);
         lane.clock += size;
+        let waited = submitted.at.elapsed();
         Some(Job {
             lane: id,
             seq,
@@ -990,7 +1015,9 @@ impl Lanes {
             into,
             staging,
             queued: submitted.stamp,
-            urgent: urgent(waiting, submitted.at.elapsed()),
+            urgent: urgent(waiting, waited),
+            class,
+            aged: waited >= Duration::from_millis(8),
         })
     }
 
@@ -1676,7 +1703,7 @@ fn read_from(request: &Request, out: &mut [u8]) -> Result<(), HRESULT> {
         if done == out.len() {
             break Ok(());
         }
-        match file.seek_read(&mut out[done..], request.offset + done as u64) {
+        match shield::file_read(|| file.seek_read(&mut out[done..], request.offset + done as u64)) {
             Ok(0) => break Err(END_OF_FILE),
             Ok(n) => done += n,
             Err(error) => break Err(from_win32(&error)),
