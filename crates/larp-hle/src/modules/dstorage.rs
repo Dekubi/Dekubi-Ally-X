@@ -1475,7 +1475,9 @@ fn execute(request: &Request, into: Option<&Destination>) -> Result<Served, HRES
         // faults into the guard like the title's own writes.
         // Opening title pages before file I/O leaves them exposed throughout
         // the disk wait, and reports a write even if no bytes could be read.
-        let bytes = if options & MEMORY_SOURCE == 0 {
+        // A mip handle's buffer is our own memory, never guarded: read straight into it.
+        let ours = matches!(into, Some(Destination::Buffer(_)));
+        let bytes = if options & MEMORY_SOURCE == 0 && !ours {
             let mut data = vec![0; size];
             read_into(request, &mut data).map_err(|hr| fail(hr, "reading the plain source"))?;
             Some(data)
@@ -1698,21 +1700,67 @@ fn read_from(request: &Request, out: &mut [u8]) -> Result<(), HRESULT> {
     let state = &unsafe { &*request.source.cast::<Instance<File>>() }.state;
     let reader = state.reader();
     let file = reader.as_ref().unwrap_or(&state.file);
-    let mut done = 0;
-    let read = loop {
-        if done == out.len() {
-            break Ok(());
-        }
-        match shield::file_read(|| file.seek_read(&mut out[done..], request.offset + done as u64)) {
-            Ok(0) => break Err(END_OF_FILE),
-            Ok(n) => done += n,
-            Err(error) => break Err(from_win32(&error)),
-        }
-    };
+    let read = read_exact_with(
+        out,
+        request.offset,
+        |buf, at| shield::file_read(|| file.seek_read(buf, at)),
+        shield::retry_wait,
+    );
     if let Some(reader) = reader {
         state.readers.lock().unwrap_or_else(|e| e.into_inner()).push(reader);
     }
     read
+}
+
+/// Waits before a read Windows had no resources for is tried again, in
+/// milliseconds (about 1.5 s in all; VODKA, skuza-oss #2619 and #4657).
+const RETRY_WAITS_MS: [u64; 8] = [2, 5, 10, 20, 50, 100, 300, 1000];
+
+/// Whether Windows was short of memory or of its own resources: the same read
+/// may succeed a moment later.
+fn is_transient(error: &std::io::Error) -> bool {
+    use windows_sys::Win32::Foundation as win;
+    error.raw_os_error().is_some_and(|code| {
+        matches!(
+            code as u32,
+            win::ERROR_NOT_ENOUGH_MEMORY
+                | win::ERROR_OUTOFMEMORY
+                | win::ERROR_NO_SYSTEM_RESOURCES
+                | win::ERROR_NONPAGED_SYSTEM_RESOURCES
+                | win::ERROR_PAGED_SYSTEM_RESOURCES
+                | win::ERROR_WORKING_SET_QUOTA
+                | win::ERROR_COMMITMENT_LIMIT
+        )
+    })
+}
+
+/// Fills `out` from `offset`, going on where a short or refused read stopped.
+fn read_exact_with(
+    out: &mut [u8],
+    offset: u64,
+    mut read: impl FnMut(&mut [u8], u64) -> std::io::Result<usize>,
+    mut wait: impl FnMut(Duration),
+) -> Result<(), HRESULT> {
+    let mut done = 0;
+    let mut waits = RETRY_WAITS_MS.iter();
+    while done < out.len() {
+        match read(&mut out[done..], offset + done as u64) {
+            Ok(0) => return Err(END_OF_FILE),
+            Ok(n) => done += n,
+            Err(error) => {
+                let retry = waits.next().filter(|_| is_transient(&error));
+                let Some(&ms) = retry else {
+                    return Err(from_win32(&error));
+                };
+                static SAID: std::sync::Once = std::sync::Once::new();
+                SAID.call_once(|| {
+                    tracing::warn!(%error, "dstorage: Windows had no resources for a read; trying again (said once)");
+                });
+                wait(Duration::from_millis(ms));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Runs `fill` on the destination's first `len` bytes; `fill` returns how
@@ -1736,9 +1784,16 @@ fn into_destination(
             // SAFETY: the buffer holds the request's `destination_size`
             // bytes, at least `len`, and the request's hold keeps them until
             // it has run.
+            let whole = request.destination_size as usize;
             let out =
-                unsafe { std::slice::from_raw_parts_mut(request.destination.cast::<u8>(), len) };
-            return fill(out).map(drop);
+                unsafe { std::slice::from_raw_parts_mut(request.destination.cast::<u8>(), whole) };
+            let written = fill(&mut out[..len])?;
+            // A pooled buffer holds an earlier read's bytes, and its detiling reads
+            // them all: what this request does not bring is zeros.
+            if let Some(rest) = out.get_mut(written..) {
+                rest.fill(0);
+            }
+            return Ok(());
         }
         // (None: a page destination, which `execute` fails before.)
         Some(Destination::Refused) | None => return Err(E_INVALIDARG),
@@ -2258,6 +2313,39 @@ mod queue_tests {
         lanes.blocked = Some(BlockedWinner { lane: 1, seq, bypasses: MAX_HOL_BYPASS });
         assert_eq!(lanes.start().unwrap().lane, 1);
         release(array);
+    }
+
+    #[test]
+    fn a_read_short_of_resources_is_tried_again_where_it_stopped() {
+        let error = |code| Err(std::io::Error::from_raw_os_error(code));
+        for code in [8, 14, 1450, 1451, 1452, 1453, 1455] {
+            assert!(is_transient(&std::io::Error::from_raw_os_error(code)));
+        }
+        let run = |steps: Vec<std::io::Result<usize>>, last: i32| {
+            let mut steps = steps.into_iter();
+            let mut waits = Vec::new();
+            let mut out = [0u8; 4];
+            let result = read_exact_with(
+                &mut out,
+                17,
+                |buf, at| {
+                    assert_eq!(at + buf.len() as u64, 21);
+                    let n = steps.next().unwrap_or_else(|| error(last))?;
+                    buf[..n].fill(1);
+                    Ok(n)
+                },
+                |d| waits.push(d.as_millis() as u64),
+            );
+            (result, waits, out)
+        };
+        let (result, waits, out) = run(vec![Ok(2), error(1450), error(8), Ok(2)], 5);
+        assert_eq!((result, out), (Ok(()), [1; 4]));
+        assert_eq!(waits, [2, 5]);
+        let (result, waits, _) = run(vec![Ok(2)], 1450);
+        assert_eq!((result, waits), (Err(0x8007_05AAu32 as i32), RETRY_WAITS_MS.to_vec()));
+        let (result, waits, _) = run(vec![Ok(2), error(5)], 1450);
+        assert_eq!((result, waits), (Err(0x8007_0005u32 as i32), vec![]));
+        assert_eq!(run(vec![Ok(3), Ok(0)], 5).0, Err(END_OF_FILE));
     }
 
     #[test]
