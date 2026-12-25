@@ -2555,6 +2555,50 @@ fn register_raw_mouse_inner(hwnd: usize, force_retarget: bool) -> bool {
     }
 }
 
+/// Whether raw mouse input has to be registered for `ours` again. `owner` is the window it goes to now (0: the
+/// one in front, which gets it as before), `None` when nobody has it any more. An overlay's window that is still
+/// open (`alive`) is not fought.
+#[cfg(any(windows, test))]
+fn raw_mouse_lost(owner: Option<usize>, ours: usize, alive: impl Fn(usize) -> bool) -> bool {
+    owner.is_none_or(|owner| owner != ours && owner != 0 && !alive(owner))
+}
+
+/// Takes raw mouse input back after an overlay (such as NVIDIA's) redirected it and closed: Windows keeps one
+/// target per process, and nothing gives it back.
+#[cfg(windows)]
+fn reclaim_raw_mouse(hwnd: usize) {
+    use windows_sys::Win32::UI::Input::{GetRegisteredRawInputDevices, RAWINPUTDEVICE};
+    use windows_sys::Win32::UI::WindowsAndMessaging::IsWindow;
+    let mut list = [RAWINPUTDEVICE::default(); 32];
+    let mut count = list.len() as u32;
+    // SAFETY: `list` has room for `count` entries of the size given.
+    let got = unsafe {
+        GetRegisteredRawInputDevices(list.as_mut_ptr(), &mut count, size_of::<RAWINPUTDEVICE>() as u32)
+    };
+    let Some(devices) = list.get(..got as usize) else {
+        return; // could not be read
+    };
+    let owner = devices
+        .iter()
+        .find(|d| d.usUsagePage == 0x01 && d.usUsage == 0x02)
+        .map(|d| d.hwndTarget as usize);
+    // SAFETY: a plain query; a stale handle gives 0.
+    if raw_mouse_lost(owner, hwnd, |w| unsafe { IsWindow(w as _) } != 0) && os_register_raw_mouse(hwnd as _) {
+        tracing::info!("mouse: Raw Input taken back after another window had it");
+    }
+}
+
+/// Has the captured window look about once a second whether raw mouse input still comes to it, on its own thread.
+#[cfg(windows)]
+fn check_raw_mouse_owner() {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    let now = super::now();
+    if is_captured() && now.saturating_sub(LAST.load(Ordering::Relaxed)) >= 1_000_000 {
+        LAST.store(now, Ordering::Relaxed);
+        os_post_cursor_sync(capture_hwnd());
+    }
+}
+
 #[cfg(windows)]
 fn clear_raw_input_hwnd(hwnd: usize) -> bool {
     if hwnd == 0 {
@@ -2811,6 +2855,14 @@ pub fn handle_window_message(
     }
 
     match message {
+        // `check_raw_mouse_owner`'s, or a cursor sync.
+        wm::WM_NULL => {
+            #[cfg(not(test))]
+            if owns_capture(target) {
+                reclaim_raw_mouse(target);
+            }
+            false
+        }
         wm::WM_SIZE | wm::WM_MOVE => {
             if owns_capture(target) {
                 os_clip_center(hwnd);
@@ -3455,6 +3507,8 @@ fn ijkl_right_stick(keys: &[KeyState], flying: bool, flight: &FlightBinds) -> (f
 /// Builds a `PadState` from PC Mouse & Keyboard when `LARP_CONTROLS=mnk` or mouse is captured.
 pub(super) fn mnk_pad(keys: &[KeyState]) -> PadState {
     let cfg = load_config();
+    #[cfg(windows)]
+    check_raw_mouse_owner();
 
     let direct_active = crate::mousehook::active();
     let captured = CAPTURED.load(Ordering::Relaxed);
@@ -3672,6 +3726,16 @@ mod tests {
     use super::*;
 
     static MOUSE_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn raw_mouse_input_is_taken_back_only_from_a_window_that_is_gone() {
+        let lost = |owner, alive| raw_mouse_lost(owner, 7, |_| alive);
+        assert!(!lost(Some(7), true));
+        assert!(!lost(Some(0), false), "follows the window in front");
+        assert!(!lost(Some(9), true), "the overlay is still open");
+        assert!(lost(Some(9), false));
+        assert!(lost(None, false));
+    }
 
     #[test]
     #[cfg(windows)]
