@@ -103,11 +103,11 @@ RaytracingAccelerationStructure scene1 : register(t249, space1);
 // The host top level of structure view 2 (table at root parameter 1, dword 48; sites 4, 5).
 RaytracingAccelerationStructure scene2 : register(t250, space1);
 // The queries of sites 1 to 5.
-static RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES> _q1;
-static RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES> _q2;
-static RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES> _q3;
-static RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> _q4;
-static RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> _q5;
+static RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> _q1;
+static RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> _q2;
+static RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> _q3;
+static RayQuery<RAY_FLAG_FORCE_NON_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> _q4;
+static RayQuery<RAY_FLAG_FORCE_NON_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> _q5;
 
 // The views the code takes from the view heap by index, typed as the translation's handles.
 Buffer<float4> heap_Buffer_float4(uint i) { Buffer<float4> r = ResourceDescriptorHeap[i]; return r; }
@@ -858,12 +858,23 @@ void comp_main()
                                             {
                                                 _q1_hit = _q1.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
                                                 _q1_t = _q1.CommittedRayT();
-                                                _q1_front = _q1.CommittedTriangleFrontFace();
-                                                _q1_bary = _q1.CommittedTriangleBarycentrics();
-                                                _q1_contribution = _q1_hit ? _q1.CommittedInstanceContributionToHitGroupIndex() : 0u;
-                                                _q1_instance_index = _q1_hit ? _q1.CommittedInstanceIndex() : 0u;
-                                                _q1_geometry = _q1_hit ? (_q1.CommittedGeometryIndex() << 8u) : 0u;
-                                                _q1_primitive = _q1_hit ? _q1.CommittedPrimitiveIndex() : 0u;
+                                                [branch]
+                                                if (_q1_hit)
+                                                {
+                                                    _q1_front = _q1.CommittedTriangleFrontFace();
+                                                    _q1_bary = _q1.CommittedTriangleBarycentrics();
+                                                    _q1_contribution = _q1.CommittedInstanceContributionToHitGroupIndex();
+                                                    _q1_instance_index = _q1.CommittedInstanceIndex();
+                                                    _q1_geometry = _q1.CommittedGeometryIndex() << 8u;
+                                                    _q1_primitive = _q1.CommittedPrimitiveIndex();
+                                                }
+                                                else
+                                                {
+                                                    _q1_contribution = 0u;
+                                                    _q1_instance_index = 0u;
+                                                    _q1_geometry = 0u;
+                                                    _q1_primitive = 0u;
+                                                }
                                             }
                                             _4296 = _q1_hit ? (_q1_front ? 254u : 255u) : 0u;
                                             _4297 = _q1_count;
@@ -1590,12 +1601,23 @@ void comp_main()
                                                 {
                                                     _q2_hit = _q2.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
                                                     _q2_t = _q2.CommittedRayT();
-                                                    _q2_front = _q2.CommittedTriangleFrontFace();
-                                                    _q2_bary = _q2.CommittedTriangleBarycentrics();
-                                                    _p23_contribution = _q2_hit ? _q2.CommittedInstanceContributionToHitGroupIndex() : 0u;
-                                                    _p23_instance_index = _q2_hit ? _q2.CommittedInstanceIndex() : 0u;
-                                                    _p23_geometry = _q2_hit ? (_q2.CommittedGeometryIndex() << 8u) : 0u;
-                                                    _p23_primitive = _q2_hit ? _q2.CommittedPrimitiveIndex() : 0u;
+                                                    [branch]
+                                                    if (_q2_hit)
+                                                    {
+                                                        _q2_front = _q2.CommittedTriangleFrontFace();
+                                                        _q2_bary = _q2.CommittedTriangleBarycentrics();
+                                                        _p23_contribution = _q2.CommittedInstanceContributionToHitGroupIndex();
+                                                        _p23_instance_index = _q2.CommittedInstanceIndex();
+                                                        _p23_geometry = _q2.CommittedGeometryIndex() << 8u;
+                                                        _p23_primitive = _q2.CommittedPrimitiveIndex();
+                                                    }
+                                                    else
+                                                    {
+                                                        _p23_contribution = 0u;
+                                                        _p23_instance_index = 0u;
+                                                        _p23_geometry = 0u;
+                                                        _p23_primitive = 0u;
+                                                    }
                                                 }
                                                 _8187 = _q2_count;
                                                 _8188 = _4937;
@@ -1838,12 +1860,23 @@ void comp_main()
                                                             {
                                                                 _q3_hit = _q3.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
                                                                 _q3_t = _q3.CommittedRayT();
-                                                                _q3_front = _q3.CommittedTriangleFrontFace();
-                                                                _q3_bary = _q3.CommittedTriangleBarycentrics();
-                                                                _p23_contribution = _q3_hit ? _q3.CommittedInstanceContributionToHitGroupIndex() : 0u;
-                                                                _p23_instance_index = _q3_hit ? _q3.CommittedInstanceIndex() : 0u;
-                                                                _p23_geometry = _q3_hit ? (_q3.CommittedGeometryIndex() << 8u) : 0u;
-                                                                _p23_primitive = _q3_hit ? _q3.CommittedPrimitiveIndex() : 0u;
+                                                                [branch]
+                                                                if (_q3_hit)
+                                                                {
+                                                                    _q3_front = _q3.CommittedTriangleFrontFace();
+                                                                    _q3_bary = _q3.CommittedTriangleBarycentrics();
+                                                                    _p23_contribution = _q3.CommittedInstanceContributionToHitGroupIndex();
+                                                                    _p23_instance_index = _q3.CommittedInstanceIndex();
+                                                                    _p23_geometry = _q3.CommittedGeometryIndex() << 8u;
+                                                                    _p23_primitive = _q3.CommittedPrimitiveIndex();
+                                                                }
+                                                                else
+                                                                {
+                                                                    _p23_contribution = 0u;
+                                                                    _p23_instance_index = 0u;
+                                                                    _p23_geometry = 0u;
+                                                                    _p23_primitive = 0u;
+                                                                }
                                                             }
                                                             _21064 = _q3_count;
                                                             _21067 = _8316;

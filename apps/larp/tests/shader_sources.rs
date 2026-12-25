@@ -42,3 +42,45 @@ fn a_full_listing_keeps_every_path() {
     let listed = shader_sources::collect_paths(sources, paths.clone().into_iter().map(Ok)).unwrap();
     assert_eq!(listed, paths);
 }
+
+/// The triangle's and the instance's values of a committed hit may only be read where there is
+/// one: a read on a miss can hang RDNA 4 cards. Each read must sit in an `if` that says so.
+#[test]
+fn committed_hit_reads_sit_behind_a_hit_test() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shaders/replace");
+    let indent = |l: &str| l.len() - l.trim_start().len();
+    let mut reads = 0;
+    let mut bare = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if !path.extension().is_some_and(|e| e == "hlsl" || e == "hlsli") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        for (i, line) in lines.iter().enumerate() {
+            let getter = line.split(".Committed").skip(1).any(|r| {
+                !r.starts_with("Status(") && !r.starts_with("RayT(")
+            });
+            if !getter || line.trim_start().starts_with("//") {
+                continue;
+            }
+            reads += 1;
+            let mut inside = indent(line);
+            let guarded = lines[..i].iter().rev().take(80).any(|l| {
+                let code = l.trim();
+                if code.is_empty() || code == "{" || indent(l) >= inside {
+                    return false;
+                }
+                inside = indent(l);
+                code.starts_with("if (")
+                    && (code.contains("hit") || code.contains("COMMITTED_TRIANGLE_HIT"))
+            });
+            if !guarded {
+                bare.push(format!("{}:{}", path.display(), i + 1));
+            }
+        }
+    }
+    assert!(reads > 1000, "only {reads} reads found");
+    assert!(bare.is_empty(), "reads without a hit test: {bare:#?}");
+}
