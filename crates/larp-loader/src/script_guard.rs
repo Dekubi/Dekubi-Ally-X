@@ -11,7 +11,7 @@
 //!
 //! Each fault is checked against the title's live code, the registers its instructions leave and the script
 //! thread. Anything else, and a place that repeats without the title getting on, goes to the crash report.
-//! The handler only counts; `fault_notes` logs it.
+//! The handler only counts: [`script_guard_notice`] has a normal thread say it.
 //!
 //! The entity search answer is from the LinkoArts fork of larp, the interpreter's frame layout from
 //! clancy-larp by ka1qux (commits c1b11e4a1 and 14749f486, crates/clancy-loader/src/script_vm.rs and
@@ -26,13 +26,9 @@ use windows_sys::Win32::Foundation::EXCEPTION_ACCESS_VIOLATION;
 use windows_sys::Win32::System::Diagnostics::Debug::{CONTEXT, EXCEPTION_RECORD, WriteProcessMemory};
 use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
-use crate::crash::read_bytes as read;
-use crate::fault_notes::worth_a_line;
-use crate::frame_batch_take::TITLE_HASH;
+use crate::script_report::{LOAD_RVA, TITLE_HASH, read, script, word};
 
-/// The fault in the interpreter's 32-bit load.
-const LOAD_RVA: usize = 0x3de5030;
-/// The load: `mov rcx,[r13]`, `mov rdx,[rcx-8]`, `mov edx,[rdx]` (the fault), `jmp`.
+/// The interpreter's 32-bit load: `mov rcx,[r13]`, `mov rdx,[rcx-8]`, `mov edx,[rdx]` (the fault), `jmp`.
 const LOAD_START: usize = LOAD_RVA - 8;
 const LOAD: [u8; 15] = [0x49, 0x8b, 0x4d, 0x00, 0x48, 0x8b, 0x51, 0xf8, 0x8b, 0x12, 0xe9, 0xab, 0x2d, 0x00, 0x00];
 /// The interpreter's branch: goes on with the instruction at `rsi + rcx`.
@@ -84,9 +80,6 @@ const GIVEN_UP: usize = 3;
 pub fn enable_script_guard(hash: &str, base: usize) -> bool {
     let on = hash == TITLE_HASH && base != 0 && load_code(base) && search_code(base);
     GUARDED_BASE.store(if on { base } else { 0 }, Ordering::Relaxed);
-    if on {
-        crate::fault_notes::start();
-    }
     on
 }
 
@@ -106,10 +99,9 @@ fn has<const N: usize>(base: usize, rva: usize, code: [u8; N]) -> bool {
 /// What the guard has done so far.
 pub(crate) struct Counts([u64; 4]);
 
-/// The counts for a crash report, if it did anything. No lock and no allocation.
+/// The counts for a crash report, if the guard is on. No lock and no allocation.
 pub(crate) fn counts() -> Option<Counts> {
-    let counts = now();
-    (counts.0 != [0; 4]).then_some(counts)
+    (GUARDED_BASE.load(Ordering::Relaxed) != 0).then(now)
 }
 
 fn now() -> Counts {
@@ -127,13 +119,22 @@ impl fmt::Display for Counts {
     }
 }
 
-/// Logs the counts if there is something new; `said` are those already told ([`crate::fault_notes`]).
-pub(crate) fn say(said: &mut [u64; 4]) {
+/// What a normal thread should log, if there is something new: each of the first eight of a kind, then each
+/// doubling. For one thread that asks now and then.
+pub fn script_guard_notice() -> Option<String> {
+    static SAID: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
     let counts = now();
-    if counts.0.iter().zip(&*said).any(|(&n, &said)| worth_a_line(n, said)) {
-        *said = counts.0;
-        tracing::warn!("{counts}");
+    let new = |(said, &n): (&AtomicU64, &u64)| {
+        let said = said.load(Ordering::Relaxed);
+        n > said && (said < 8 || n >= 2 * said)
+    };
+    if !SAID.iter().zip(&counts.0).any(new) {
+        return None;
     }
+    for (said, &n) in SAID.iter().zip(&counts.0) {
+        said.store(n, Ordering::Relaxed);
+    }
+    Some(counts.to_string())
 }
 
 /// For the exception handler: `true` if `ctx` now goes on past the fault. `false` leaves everything as it was.
@@ -144,7 +145,6 @@ pub(crate) fn recover(fault: &EXCEPTION_RECORD, ctx: &mut CONTEXT) -> bool {
     }
     let Some(kind) = recover_for(base, fault, ctx, Instant::now) else { return false };
     COUNTS[kind].fetch_add(1, Ordering::Relaxed);
-    crate::fault_notes::wake();
     kind != GIVEN_UP
 }
 
@@ -214,7 +214,7 @@ fn release(base: usize, address: usize, ctx: &CONTEXT) -> Option<(usize, usize)>
         && stack.is_multiple_of(8)
         && top.is_multiple_of(8)
         // The script, the block and the instruction after it with its operands.
-        && script(ctx)? == RELEASE_PROGRAM
+        && script(ctx)?.0 == RELEASE_PROGRAM
         && read(block)? == RELEASE_BLOCKS[handle]
         && read::<10>(next).is_some();
     sound.then_some((handle, slot))
@@ -227,16 +227,6 @@ fn search(base: usize, address: usize, ctx: &CONTEXT) -> Option<usize> {
         && (ctx.R14, ctx.R15, ctx.Rbx, ctx.Rbp) == (0, 0x40, 0, 0)
         && search_code(base);
     sound.then(|| word((ctx.Rsp as usize).checked_add(0x60)?))?
-}
-
-fn word(address: usize) -> Option<usize> {
-    read(address).map(usize::from_le_bytes)
-}
-
-/// The id of the script the interpreter runs, from the program in its frame.
-fn script(ctx: &CONTEXT) -> Option<u32> {
-    let program = word((ctx.Rsp as usize).checked_add(0x50)?)?;
-    read(program.checked_add(0x10)?).map(u32::from_le_bytes)
 }
 
 fn write(address: usize, value: usize) -> bool {
@@ -356,6 +346,7 @@ mod tests {
                 values: vec![7; 4],
             };
             it.program[0x10 / 8] = RELEASE_PROGRAM as usize;
+            it.program[0xe8 / 8] = it.code.as_ptr() as usize;
             it.frame[0x50 / 8] = it.program.as_ptr() as usize;
             it.frame[0x58 / 8] = page as usize;
             it.frame[0x70 / 8] = page as usize + 0x90;
@@ -545,7 +536,7 @@ mod tests {
     }
 
     #[test]
-    fn arms_only_for_the_known_code_and_counts() {
+    fn arms_only_for_the_known_code_and_counts_for_a_normal_thread() {
         let mut image = image();
         let base = image.as_ptr() as usize;
         let frame = [0usize; 16];
@@ -561,8 +552,15 @@ mod tests {
         assert!(enable_script_guard(TITLE_HASH, base));
         assert!(recover(&record, &mut { ctx }));
         assert_eq!(counts().unwrap().0[SEARCHES], 1);
-        assert!(counts().unwrap().to_string().contains("answered 1 times"));
-        // Nothing more once it is off.
+        let said = script_guard_notice().unwrap();
+        assert!(said.contains("answered 1 times"), "{said}");
+        // Nothing new, and nothing done once it is off.
+        COUNTS[SEARCHES].store(8, Ordering::Relaxed);
+        assert!(script_guard_notice().is_some());
+        COUNTS[SEARCHES].store(15, Ordering::Relaxed);
+        assert!(script_guard_notice().is_none());
+        COUNTS[SEARCHES].store(16, Ordering::Relaxed);
+        assert!(script_guard_notice().is_some());
         assert!(!enable_script_guard("other image", base));
         assert!(!recover(&record, &mut { ctx }));
     }

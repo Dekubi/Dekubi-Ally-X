@@ -1108,11 +1108,6 @@ thread_local! {
     static GONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Whether [`without_skips`] leaves out the cautious half of its stall guard (the skips kept
-/// in front of a region that reads lanes and has any loop): for a console wave64 compute
-/// program that the guard leaves at 64 lanes on a host of 32-lane waves, which refuses its
-/// pipeline, so the program would not run at all ([`without_stall_guard`]). A skip in front
-/// of a loop that provably never ends for a wave with no lane is kept either way.
 pub(crate) fn stall_guard_off() -> bool {
     STALL_GUARD_OFF.get()
 }
@@ -1642,9 +1637,6 @@ pub(crate) fn without_skips(p: &Program, deep: bool) -> Option<Program> {
                 .any(|i| i.name().starts_with("v_readfirstlane") || i.name().starts_with("v_readlane"))
         });
         let start: State = (first, b, facts);
-        // A loop that provably never ends for a wave with no lane is always guarded. The
-        // second test (a region that reads lanes and has any loop at all) is a cautious one
-        // that also holds for loops bounded by scalar counters, which end on any wave.
         let cautious = !stall_guard_off() && !(gone_on() && loops_open()) && reads_lanes;
         decided_cycle(start.clone()) || cautious && any_cycle(start)
     };
@@ -1840,40 +1832,11 @@ fn contains(set: &RegSet, reg: Reg) -> bool {
     set[i / 64] >> (i % 64) & 1 != 0
 }
 
-/// In [`Reg`] order, which is also index order. Ported from slatefield's
-/// sparse register-set walk in VIctory/Darner: most blocks use only a
-/// handful of the 513 possible registers.
+/// In [`Reg`] order, which is also index order.
 fn members(set: &RegSet) -> impl Iterator<Item = Reg> + '_ {
-    let (mut word, mut bits) = (0, set[0]);
-    std::iter::from_fn(move || {
-        loop {
-            if bits != 0 {
-                let at = word * 64 + bits.trailing_zeros() as usize;
-                bits &= bits - 1;
-                return (at < REGS).then(|| reg_at(at));
-            }
-            word += 1;
-            bits = *set.get(word)?;
-        }
-    })
-}
-
-#[cfg(test)]
-#[test]
-fn sparse_members_match_a_full_scan_in_register_order() {
-    let verify = |set: RegSet| {
-        let scan = (0..REGS)
-            .filter(|&i| (set[i / 64] >> (i % 64)) & 1 != 0)
-            .map(reg_at);
-        assert!(members(&set).eq(scan));
-    };
-    verify([0; REGS.div_ceil(64)]);
-    verify([u64::MAX; REGS.div_ceil(64)]); // Includes padding in the final word.
-    let mut spread = [0; REGS.div_ceil(64)];
-    for i in [0, 63, 64, 255, 256, 257, 319, 320, REGS - 1] {
-        insert(&mut spread, reg_at(i));
-        verify(spread);
-    }
+    (0..REGS)
+        .filter(|&i| set[i / 64] >> (i % 64) & 1 != 0)
+        .map(reg_at)
 }
 
 /// `outs` is sorted by register, and holds every register live out.

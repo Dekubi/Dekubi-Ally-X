@@ -11,7 +11,7 @@
 //! the resolving list has run (`crate::list` `resolve_queries`).
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::object::{self, E_INVALIDARG, HRESULT, Iid, Object, QUERY_HEAP, Table, This, guid};
@@ -108,9 +108,7 @@ pub(crate) extern "system" fn create(
         return E_INVALIDARG;
     };
     tracing::debug!(?desc, "query heap: created");
-    let words = (0..desc.count)
-        .map(|_| [AtomicU64::new(OLD), AtomicU64::new(0)])
-        .collect();
+    let words = (0..desc.count).map(|_| [AtomicU64::new(OLD), AtomicU64::new(0)]).collect();
     let heap = Box::new(Heap {
         object: Object::new(&FUNCTIONS),
         desc,
@@ -144,12 +142,7 @@ static FUNCTIONS: Table<24> = {
 /// queries answered: the heap's answers (to be held by the resolving list)
 /// and the address of each answer of `first..first + n` that is in the heap
 /// (the rest are not resolved, counted). `None`: not one the layer answers.
-pub(crate) fn resolved(
-    this: This,
-    kind: u32,
-    first: u32,
-    n: u32,
-) -> Option<(Arc<Answers>, Vec<usize>)> {
+pub(crate) fn resolved(this: This, kind: u32, first: u32, n: u32) -> Option<(Arc<Answers>, Vec<usize>)> {
     count(C_RESOLVES + type_place(kind), 1);
     count(C_RESOLVED + type_place(kind), u64::from(n));
     if kind != OCCLUSION {
@@ -201,21 +194,11 @@ pub(crate) struct OnList {
     /// A title query is open on the list: its draws are told
     /// ([`drawn`]).
     open: std::sync::atomic::AtomicBool,
-    /// True once any occlusion query segment/open query was recorded on the
-    /// list since its last reset (even after `EndQuery` / `close` cleared `open`).
-    touched: std::sync::atomic::AtomicBool,
 }
 
 impl OnList {
     pub(crate) fn open(&self) -> bool {
         self.open.load(Ordering::Relaxed)
-    }
-    pub(crate) fn has_work(&self) -> bool {
-        self.open() || self.touched.load(Ordering::Relaxed)
-    }
-    #[cfg(test)]
-    pub(crate) fn mark_touched_for_test(&self) {
-        self.touched.store(true, Ordering::Relaxed);
     }
     /// The list's steps name `answers` (a resolve's): held until its reset.
     pub(crate) fn hold(&self, answers: Arc<Answers>) {
@@ -228,8 +211,7 @@ impl OnList {
 
 #[derive(Default)]
 struct Queries {
-    /// Host query heaps and their mapped read-back buffers, kept over
-    /// resets.
+    /// Owned until reset, including repeated executions of one recording.
     chunks: Vec<Chunk>,
     /// Slots taken since the reset, from the first chunk's first on.
     used: u32,
@@ -250,6 +232,56 @@ struct Chunk {
 // SAFETY: D3D12 objects are free-threaded; `data` is a persistent mapping
 // read once the list has run.
 unsafe impl Send for Chunk {}
+
+const MAX_POOLED_CHUNKS: usize = 32;
+static CHUNK_POOL: ChunkPool<Chunk> = ChunkPool::new();
+
+struct ChunkPool<T> {
+    idle: Mutex<Vec<T>>,
+}
+
+impl<T> ChunkPool<T> {
+    const fn new() -> Self {
+        Self { idle: Mutex::new(Vec::new()) }
+    }
+
+    fn acquire(&self, make: impl FnOnce() -> Option<T>) -> Option<T> {
+        let idle = self.idle.lock().unwrap_or_else(|e| e.into_inner()).pop();
+        // A driver allocation must never block another list's reset.
+        idle.or_else(make)
+    }
+
+    fn release(&self, chunks: &mut Vec<T>) {
+        if chunks.is_empty() {
+            return;
+        }
+        {
+            let mut idle = self.idle.lock().unwrap_or_else(|e| e.into_inner());
+            let keep = chunks.len().min(MAX_POOLED_CHUNKS - idle.len());
+            idle.extend(chunks.drain(chunks.len() - keep..));
+        }
+        // Release excess driver resources outside the pool lock.
+        chunks.clear();
+    }
+
+    fn prewarm(&self, count: usize, mut make: impl FnMut() -> Option<T>) {
+        let target = count.min(MAX_POOLED_CHUNKS);
+        let present = self.idle.lock().unwrap_or_else(|e| e.into_inner()).len();
+        for _ in present..target {
+            let Some(chunk) = make() else { break };
+            let mut idle = self.idle.lock().unwrap_or_else(|e| e.into_inner());
+            if idle.len() >= target {
+                break;
+            }
+            idle.push(chunk);
+        }
+    }
+}
+
+/// Optional gameplay startup warmup, after the host device is published.
+pub(crate) fn prewarm(count: usize) {
+    CHUNK_POOL.prewarm(count, chunk);
+}
 
 /// A title query open on a host list.
 pub(crate) struct Open {
@@ -299,17 +331,12 @@ impl Queries {
 
     /// Ends the open segment, if any: its count goes to every open query.
     fn end_segment(&mut self, list: &crate::host::HostList) {
-        let Some(slot) = self.segment.take() else {
-            return;
-        };
+        let Some(slot) = self.segment.take() else { return };
         let chunk = &self.chunks[(slot / CHUNK) as usize];
         // SAFETY: an open list; our heap, the slot begun on it.
         unsafe {
-            list.list.EndQuery(
-                &chunk.heap,
-                windows::Win32::Graphics::Direct3D12::D3D12_QUERY_TYPE_OCCLUSION,
-                slot % CHUNK,
-            )
+            list.list
+                .EndQuery(&chunk.heap, windows::Win32::Graphics::Direct3D12::D3D12_QUERY_TYPE_OCCLUSION, slot % CHUNK)
         };
         for q in &mut self.open {
             q.segments += 1;
@@ -324,7 +351,7 @@ impl Queries {
         }
         let slot = self.used;
         if (slot / CHUNK) as usize >= self.chunks.len() {
-            match chunk() {
+            match CHUNK_POOL.acquire(chunk) {
                 Some(c) => self.chunks.push(c),
                 None => {
                     for q in &mut self.open {
@@ -344,11 +371,8 @@ impl Queries {
         // SAFETY: an open list and our heap; no other host occlusion query
         // is active on it.
         unsafe {
-            list.list.BeginQuery(
-                &chunk.heap,
-                windows::Win32::Graphics::Direct3D12::D3D12_QUERY_TYPE_OCCLUSION,
-                slot % CHUNK,
-            )
+            list.list
+                .BeginQuery(&chunk.heap, windows::Win32::Graphics::Direct3D12::D3D12_QUERY_TYPE_OCCLUSION, slot % CHUNK)
         };
         self.segment = Some(slot);
     }
@@ -378,11 +402,7 @@ fn finish(list: &crate::host::HostList, q: &Open) {
     };
     if let Some(why) = why {
         count(why, 1);
-        list.defer_write(
-            q.answers.answer(q.index) as *mut u8,
-            crate::queue::Written::Own(OLD),
-            8,
-        );
+        list.defer_write(q.answers.answer(q.index) as *mut u8, crate::queue::Written::Own(OLD), 8);
     }
 }
 
@@ -394,20 +414,14 @@ fn chunk() -> Option<Chunk> {
     let mut heap: Option<ID3D12QueryHeap> = None;
     let mut back: Option<ID3D12Resource> = None;
     let mut data = std::ptr::null_mut();
-    let readback = D3D12_HEAP_PROPERTIES {
-        Type: D3D12_HEAP_TYPE_READBACK,
-        ..Default::default()
-    };
+    let readback = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_READBACK, ..Default::default() };
     let desc = D3D12_RESOURCE_DESC {
         Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
         Width: u64::from(CHUNK) * 8,
         Height: 1,
         DepthOrArraySize: 1,
         MipLevels: 1,
-        SampleDesc: DXGI_SAMPLE_DESC {
-            Count: 1,
-            Quality: 0,
-        },
+        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
         Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
         ..Default::default()
     };
@@ -416,11 +430,7 @@ fn chunk() -> Option<Chunk> {
     let made = unsafe {
         device
             .CreateQueryHeap(
-                &D3D12_QUERY_HEAP_DESC {
-                    Type: D3D12_QUERY_HEAP_TYPE_OCCLUSION,
-                    Count: CHUNK,
-                    NodeMask: 0,
-                },
+                &D3D12_QUERY_HEAP_DESC { Type: D3D12_QUERY_HEAP_TYPE_OCCLUSION, Count: CHUNK, NodeMask: 0 },
                 &mut heap,
             )
             .and_then(|()| {
@@ -433,11 +443,7 @@ fn chunk() -> Option<Chunk> {
                     &mut back,
                 )
             })
-            .and_then(|()| {
-                back.as_ref()
-                    .ok_or_else(windows::core::Error::empty)?
-                    .Map(0, None, Some(&mut data))
-            })
+            .and_then(|()| back.as_ref().ok_or_else(windows::core::Error::empty)?.Map(0, None, Some(&mut data)))
     };
     if let Err(e) = made {
         static ONCE: std::sync::Once = std::sync::Once::new();
@@ -447,11 +453,7 @@ fn chunk() -> Option<Chunk> {
     count(C_CHUNKS, 1);
     crate::hostmem::committed(crate::hostmem::Pool::ReadBack, &readback, back.as_ref()?);
     crate::host::name(back.as_ref()?, || "host occlusion query results".into());
-    Some(Chunk {
-        heap: heap?,
-        back: back?,
-        data: data.cast(),
-    })
+    Some(Chunk { heap: heap?, back: back?, data: data.cast() })
 }
 
 /// The title's `BeginQuery(heap, kind, index)` on host list `list`.
@@ -460,29 +462,18 @@ pub(crate) fn begin(list: &crate::host::HostList, heap: This, kind: u32, index: 
     if kind != OCCLUSION {
         return;
     }
-    let Some(heap) = occlusion(heap, index) else {
-        return;
-    };
+    let Some(heap) = occlusion(heap, index) else { return };
     let mut q = list.queries().state();
-    list.queries().touched.store(true, Ordering::Relaxed);
     q.hold(&heap.answers);
     q.end_segment(list);
     // Begun again while open: what it counted so far is not its answer.
-    if let Some(at) = q
-        .open
-        .iter()
-        .position(|o| Arc::ptr_eq(&o.answers, &heap.answers) && o.index == index)
-    {
+    if let Some(at) = q.open.iter().position(|o| Arc::ptr_eq(&o.answers, &heap.answers) && o.index == index) {
         q.open.remove(at);
         count(C_TWICE, 1);
     }
     if q.open.len() >= OPEN_MOST {
         count(C_FULL, 1);
-        list.defer_write(
-            heap.answers.answer(index) as *mut u8,
-            crate::queue::Written::Own(OLD),
-            8,
-        );
+        list.defer_write(heap.answers.answer(index) as *mut u8, crate::queue::Written::Own(OLD), 8);
         q.begin_segment(list);
         return;
     }
@@ -512,25 +503,14 @@ pub(crate) fn end(list: &crate::host::HostList, heap: This, kind: u32, index: u3
     if kind != OCCLUSION {
         return;
     }
-    let Some(heap) = occlusion(heap, index) else {
-        return;
-    };
+    let Some(heap) = occlusion(heap, index) else { return };
     let mut q = list.queries().state();
-    list.queries().touched.store(true, Ordering::Relaxed);
     q.hold(&heap.answers);
-    match q
-        .open
-        .iter()
-        .position(|o| Arc::ptr_eq(&o.answers, &heap.answers) && o.index == index)
-    {
+    match q.open.iter().position(|o| Arc::ptr_eq(&o.answers, &heap.answers) && o.index == index) {
         None => {
             // Begun on another list, or not at all: not counted here.
             count(C_UNBEGUN, 1);
-            list.defer_write(
-                heap.answers.answer(index) as *mut u8,
-                crate::queue::Written::Own(OLD),
-                8,
-            );
+            list.defer_write(heap.answers.answer(index) as *mut u8, crate::queue::Written::Own(OLD), 8);
         }
         Some(at) => {
             q.end_segment(list);
@@ -540,9 +520,7 @@ pub(crate) fn end(list: &crate::host::HostList, heap: This, kind: u32, index: u3
             q.begin_segment(list);
         }
     }
-    list.queries()
-        .open
-        .store(!q.open.is_empty(), Ordering::Relaxed);
+    list.queries().open.store(!q.open.is_empty(), Ordering::Relaxed);
     #[cfg(feature = "diagnostics")]
     {
         heap.answers.pending(index).store(1, Ordering::Relaxed);
@@ -573,11 +551,7 @@ pub(crate) fn drawn(list: &crate::host::HostList, ran: bool, what: impl FnOnce()
         if !ran {
             count(C_DRAWS_DROPPED, 1);
         }
-        *INSIDE
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .entry(what())
-            .or_default() += 1;
+        *INSIDE.lock().unwrap_or_else(|e| e.into_inner()).entry(what()).or_default() += 1;
     }
     #[cfg(not(feature = "diagnostics"))]
     let _ = what;
@@ -621,7 +595,6 @@ pub(crate) fn take_over(list: &crate::host::HostList, open: Vec<Open>) {
     }
     q.open = open;
     q.begin_segment(list);
-    list.queries().touched.store(true, Ordering::Relaxed);
     list.queries().open.store(true, Ordering::Relaxed);
 }
 
@@ -659,14 +632,8 @@ pub(crate) fn close(list: &crate::host::HostList) {
         // SAFETY: an open list; our heap and read-back buffer, the slots
         // begun and ended on this list.
         unsafe {
-            list.list.ResolveQueryData(
-                &chunk.heap,
-                D3D12_QUERY_TYPE_OCCLUSION,
-                0,
-                (used - from).min(CHUNK),
-                &chunk.back,
-                0,
-            )
+            list.list
+                .ResolveQueryData(&chunk.heap, D3D12_QUERY_TYPE_OCCLUSION, 0, (used - from).min(CHUNK), &chunk.back, 0)
         };
     }
 }
@@ -678,8 +645,75 @@ pub(crate) fn reset(list: &crate::host::HostList) {
     q.segment = None;
     q.open.clear();
     q.held.clear();
-    list.queries().touched.store(false, Ordering::Relaxed);
+    // Deferred Written::Add steps borrow mapped addresses. Only reset after
+    // landing may recycle them. An unreset list drops its chunks outright.
+    CHUNK_POOL.release(&mut q.chunks);
     list.queries().open.store(false, Ordering::Relaxed);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chunks_reuse_only_after_reset_and_allocate_unlocked() {
+        let pool = ChunkPool::new();
+        let mut chunks = vec![pool.acquire(|| {
+            assert!(pool.idle.try_lock().is_ok());
+            Some(7)
+        }).unwrap()];
+        assert_eq!(pool.acquire(|| None), None);
+        pool.release(&mut chunks);
+        assert!(chunks.is_empty());
+        assert_eq!(pool.acquire(|| panic!("expected reuse")), Some(7));
+    }
+
+    #[test]
+    fn prewarm_and_release_bound_idle_chunks() {
+        let pool = ChunkPool::new();
+        let mut made = 0;
+        pool.prewarm(usize::MAX, || {
+            assert!(pool.idle.try_lock().is_ok());
+            made += 1;
+            Some(made)
+        });
+        assert_eq!(made, MAX_POOLED_CHUNKS);
+        pool.prewarm(8, || panic!("already warm"));
+        let mut burst = vec![pool.acquire(|| None).unwrap(), 0, 0];
+        pool.release(&mut burst);
+        assert!(burst.is_empty());
+        assert_eq!(pool.idle.lock().unwrap().len(), MAX_POOLED_CHUNKS);
+    }
+
+    #[test]
+    fn failed_warmup_can_retry_and_excess_drops_unlocked() {
+        struct CheckDrop(std::sync::Weak<ChunkPool<CheckDrop>>);
+        impl Drop for CheckDrop {
+            fn drop(&mut self) {
+                if let Some(pool) = self.0.upgrade() {
+                    assert!(pool.idle.try_lock().is_ok());
+                }
+            }
+        }
+        let pool = Arc::new(ChunkPool::new());
+        pool.prewarm(8, || None);
+        assert!(pool.idle.lock().unwrap().is_empty());
+        pool.prewarm(MAX_POOLED_CHUNKS, || Some(CheckDrop(Arc::downgrade(&pool))));
+        pool.release(&mut vec![CheckDrop(Arc::downgrade(&pool))]);
+        assert_eq!(pool.idle.lock().unwrap().len(), MAX_POOLED_CHUNKS);
+    }
+
+    #[test]
+    fn empty_reset_skips_lock_and_unreset_drop_does_not_recycle() {
+        let pool = ChunkPool::new();
+        let chunk = Arc::new(());
+        let unreset = vec![pool.acquire(|| Some(chunk.clone())).unwrap()];
+        drop(unreset);
+        assert_eq!(Arc::strong_count(&chunk), 1);
+        let idle = pool.idle.lock().unwrap();
+        pool.release(&mut Vec::new());
+        assert!(idle.is_empty());
+    }
 }
 
 // The counters (diagnostics builds).
@@ -765,15 +799,10 @@ pub(crate) fn report(frames: f64) {
         )
     };
     let mut inside: Vec<(String, u64)> =
-        std::mem::take(&mut *INSIDE.lock().unwrap_or_else(|e| e.into_inner()))
-            .into_iter()
-            .collect();
+        std::mem::take(&mut *INSIDE.lock().unwrap_or_else(|e| e.into_inner())).into_iter().collect();
     inside.sort_by(|a, b| b.1.cmp(&a.1));
-    let shown: Vec<String> = inside
-        .iter()
-        .take(6)
-        .map(|(what, n)| format!("{:.1} [{what}]", *n as f64 / frames))
-        .collect();
+    let shown: Vec<String> =
+        inside.iter().take(6).map(|(what, n)| format!("{:.1} [{what}]", *n as f64 / frames)).collect();
     tracing::debug!(
         "  occlusion queries on the host, per frame: begins {}; ends {}; resolves {} of queries {}; outside the \
          heap's count: begun or ended {:.1}, resolved {:.1}; nesting: begins with another open {:.1}, deepest {}; \
@@ -810,11 +839,7 @@ pub(crate) fn report(frames: f64) {
         per(C_CHUNKS),
         per(C_DRAWS),
         per(C_DRAWS_DROPPED),
-        if shown.is_empty() {
-            "none".to_owned()
-        } else {
-            shown.join(", ")
-        },
+        if shown.is_empty() { "none".to_owned() } else { shown.join(", ") },
     );
 }
 

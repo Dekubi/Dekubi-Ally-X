@@ -3,13 +3,16 @@
 //! two (the frames the log reports) is saved as `frame-<n>.png`, at half
 //! size. The target dumps, the operations, cells and bytes are in builds
 //! with diagnostics only: for the frames `LARP_CAPTURE_FRAMES` lists with
-//! `LARP_DUMP_TARGETS` on, and for a frame asked for on demand
+//! `LARP_DUMP_TARGETS` set, and for a frame asked for on demand
 //! ([`key`], F7; or a file named `now` in the folder).
 
 use std::path::PathBuf;
 
+use anyhow::{Context, Result, ensure};
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
+
+pub mod photo;
 
 /// The folder frames go to, if capturing.
 pub(crate) fn folder() -> Option<&'static PathBuf> {
@@ -17,6 +20,18 @@ pub(crate) fn folder() -> Option<&'static PathBuf> {
     FOLDER
         .get_or_init(|| std::env::var_os("LARP_CAPTURE").map(PathBuf::from))
         .as_ref()
+}
+
+/// With `LARP_CAPTURE_SCENE=1`, read back the rendered scene plane directly
+/// instead of the swap-chain back buffer (avoids occluded swap-chain reads).
+pub(crate) fn scene_only() -> bool {
+    static SCENE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *SCENE.get_or_init(|| std::env::var_os("LARP_CAPTURE_SCENE").is_some_and(|v| v != "0" && !v.is_empty()))
+}
+
+fn full_res() -> bool {
+    static FULL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FULL.get_or_init(|| std::env::var_os("LARP_CAPTURE_FULLRES").is_some_and(|v| v != "0" && !v.is_empty()))
 }
 
 /// The frame asked for on demand ([`listed`]), `u64::MAX` for none.
@@ -30,11 +45,7 @@ static NOW: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64
 fn on_demand(frame: u64) -> bool {
     static FRAMES: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     let frames = *FRAMES.get_or_init(|| {
-        std::env::var("LARP_CAPTURE_FRAMES")
-            .ok()
-            .and_then(|n| n.parse().ok())
-            .filter(|&n| n != 0)
-            .unwrap_or(1)
+        std::env::var("LARP_CAPTURE_FRAMES").ok().and_then(|n| n.parse().ok()).filter(|&n| n != 0).unwrap_or(1)
     });
     let now = NOW.load(std::sync::atomic::Ordering::Relaxed);
     now != u64::MAX && frame >= now && frame - now < frames
@@ -53,17 +64,12 @@ fn on_demand(frame: u64) -> bool {
 /// stretch in hand is not taken: part of it is over.
 pub fn key() {
     if folder().is_none() {
-        tracing::warn!(
-            "capture key: no capture folder (LARP_CAPTURE; CAPTURE=1 at the launch); nothing captured"
-        );
+        tracing::warn!("capture key: no capture folder (LARP_CAPTURE; CAPTURE=1 at the launch); nothing captured");
         return;
     }
     let frame = crate::queue::presented() + 3;
     NOW.store(frame, std::sync::atomic::Ordering::Relaxed);
-    tracing::debug!(
-        frame,
-        "capture key: this frame is captured with its targets"
-    );
+    tracing::debug!(frame, "capture key: this frame is captured with its targets");
 }
 
 /// The capture that what is recorded now belongs to, `window` being the
@@ -162,8 +168,7 @@ pub(crate) fn op(list: usize, what: impl FnOnce() -> String) {
     // changed, that late line emptied the file of the frame before: of
     // frames captured in a row, every one but the first and the last kept
     // a dozen lines.
-    static FILES: std::sync::Mutex<Vec<(u64, u64, std::fs::File)>> =
-        std::sync::Mutex::new(Vec::new());
+    static FILES: std::sync::Mutex<Vec<(u64, u64, std::fs::File)>> = std::sync::Mutex::new(Vec::new());
     const OPEN: usize = 3;
     let what = what();
     let mut files = FILES.lock().unwrap_or_else(|e| e.into_inner());
@@ -172,8 +177,7 @@ pub(crate) fn op(list: usize, what: impl FnOnce() -> String) {
         // A frame older than every open one: its file is closed and is not made anew.
         None if files.iter().any(|f| f.0 > frame) => return,
         None => {
-            let Ok(made) = std::fs::File::create(folder.join(format!("frame-{frame}-ops.txt")))
-            else {
+            let Ok(made) = std::fs::File::create(folder.join(format!("frame-{frame}-ops.txt"))) else {
                 return;
             };
             if files.len() == OPEN {
@@ -219,43 +223,28 @@ static RING: std::sync::Mutex<std::collections::VecDeque<String>> =
 #[cfg(feature = "diagnostics")]
 const RING_LINES: usize = 6000;
 
-/// Whether `LARP_CAPTURE_WORLD` is on.
+/// Whether `LARP_CAPTURE_WORLD` is set.
 fn world_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| larp_core::switch::on("LARP_CAPTURE_WORLD"))
+    *ON.get_or_init(|| std::env::var_os("LARP_CAPTURE_WORLD").is_some())
 }
 
 /// The first frame that ran 500 draws or more (`LARP_CAPTURE_WORLD`).
 static WORLD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
 
-/// At the present of `frame`: the draws run on the host so far.
-pub(crate) fn frame_drew(frame: u64, drawn: u64) {
+/// Share the present thread's world-frame classification with HDR startup.
+pub(crate) fn frame_drew(frame: u64, world: bool) {
     use std::sync::atomic::Ordering::Relaxed;
-    static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let before = LAST.swap(drawn, Relaxed);
     if world_on()
-        && drawn.saturating_sub(before) >= 500
-        && WORLD
-            .compare_exchange(u64::MAX, frame, Relaxed, Relaxed)
-            .is_ok()
+        && world
+        && WORLD.compare_exchange(u64::MAX, frame, Relaxed, Relaxed).is_ok()
     {
-        tracing::debug!(
-            frame,
-            "capture: the first frame of 500 draws or more; frames {} and {} are captured",
-            frame + 2,
-            frame + 6
-        );
+        tracing::info!(frame, "capture: the first frame of 500 draws or more; frames {} and {} are captured", frame + 2, frame + 6);
         #[cfg(feature = "diagnostics")]
         if let Some(folder) = folder() {
-            let lines: Vec<String> =
-                std::mem::take(&mut *RING.lock().unwrap_or_else(|e| e.into_inner())).into();
-            let _ = std::fs::write(
-                folder.join("before-world-ops.txt"),
-                lines.join(
-                    "
-",
-                ),
-            );
+            let lines: Vec<String> = std::mem::take(&mut *RING.lock().unwrap_or_else(|e| e.into_inner())).into();
+            let _ = std::fs::write(folder.join("before-world-ops.txt"), lines.join("
+"));
         }
     }
 }
@@ -264,9 +253,7 @@ pub(crate) fn frame_drew(frame: u64, drawn: u64) {
 pub(crate) fn wanted(n: u64) -> bool {
     // Before the world, with `LARP_CAPTURE_WORLD`: every 16th frame too
     // (small pictures of menus, loading screens and title cards).
-    let before_world = world_on()
-        && n.is_multiple_of(16)
-        && WORLD.load(std::sync::atomic::Ordering::Relaxed) == u64::MAX;
+    let before_world = world_on() && n.is_multiple_of(16) && WORLD.load(std::sync::atomic::Ordering::Relaxed) == u64::MAX;
     // In the world: every 8th frame's picture, a timeline of the opening
     // cutscene (its shots do not fall on the same frame numbers from run to
     // run, so single frames cannot be compared between runs).
@@ -274,14 +261,11 @@ pub(crate) fn wanted(n: u64) -> bool {
     // shows for a few frames).
     static EVERY: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     let every = *EVERY.get_or_init(|| {
-        let n = std::env::var("LARP_CAPTURE_WORLD_EVERY")
-            .ok()
-            .and_then(|v| v.trim().parse().ok());
+        let n = std::env::var("LARP_CAPTURE_WORLD_EVERY").ok().and_then(|v| v.trim().parse().ok());
         n.filter(|&n| n != 0).unwrap_or(8)
     });
     let first = WORLD.load(std::sync::atomic::Ordering::Relaxed);
-    let in_world =
-        world_on() && first != u64::MAX && n > first && (n - first).is_multiple_of(every);
+    let in_world = world_on() && first != u64::MAX && n > first && (n - first).is_multiple_of(every);
     folder().is_some() && (n.is_power_of_two() || listed(n) || before_world || in_world)
 }
 
@@ -290,53 +274,117 @@ pub(crate) fn save(n: u64, width: u32, height: u32, pitch: usize, bgra: bool, ro
     save_as(&format!("frame-{n}"), width, height, pitch, bgra, rows);
 }
 
-/// Saves 8-bit RGBA or BGRA rows as `<name>.png`, at half size. The rows
+/// Saves 8-bit RGBA or BGRA rows as `<name>.png`, at half size by default. The rows
 /// are taken here; the picture is compressed and written by a thread of
 /// its own (on the submitting thread that was 18% of its time with every
 /// 8th frame saved: a run's profile).
 fn save_as(name: &str, width: u32, height: u32, pitch: usize, bgra: bool, rows: &[u8]) {
     let Some(folder) = folder() else { return };
-    let (w, h) = ((width / 2).max(1), (height / 2).max(1));
-    // Filter byte 0 per row, then RGB of every other pixel of every other row.
-    let mut raw = Vec::with_capacity((w as usize * 3 + 1) * h as usize);
-    for y in 0..h as usize {
-        raw.push(0);
-        let row = &rows[(2 * y).min(height as usize - 1) * pitch..];
-        for x in 0..w as usize {
-            let p = &row[(2 * x).min(width as usize - 1) * 4..][..3];
-            if bgra {
-                raw.extend([p[2], p[1], p[0]]);
-            } else {
-                raw.extend_from_slice(p);
-            }
-        }
-    }
-    let path = folder.join(format!("{name}.png"));
-    let write = move || {
-        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
-        let mut header = Vec::new();
-        header.extend(w.to_be_bytes());
-        header.extend(h.to_be_bytes());
-        header.extend([8, 2, 0, 0, 0]); // 8-bit RGB
-        chunk(&mut png, b"IHDR", &header);
-        let mut compressed = vec![0u8; zlib_rs::compress_bound(raw.len())];
-        let (idat, rc) =
-            zlib_rs::compress_slice(&mut compressed, &raw, zlib_rs::DeflateConfig::new(3));
-        debug_assert_eq!(rc, zlib_rs::ReturnCode::Ok);
-        chunk(&mut png, b"IDAT", idat);
-        chunk(&mut png, b"IEND", &[]);
-        match std::fs::write(&path, png) {
-            Ok(()) => tracing::trace!(path = %path.display(), "capture: picture saved"),
-            Err(e) => {
-                tracing::warn!(error = %e, path = %path.display(), "capture: picture not saved")
-            }
+    let step = if full_res() { 1 } else { 2 };
+    let rows = match png_rows(width, height, pitch, rows, step, 4, |p| rgb8(p, bgra)) {
+        Ok(rows) => rows,
+        Err(e) => {
+            tracing::warn!(error = %e, "capture: picture not saved");
+            return;
         }
     };
-    if let Err(e) = std::thread::Builder::new()
-        .name("capture".into())
-        .spawn(write)
-    {
+    let path = folder.join(format!("{name}.png"));
+    let write = move || {
+        match rows.encode().and_then(|png| std::fs::write(&path, png).context("writing the PNG")) {
+            Ok(()) => tracing::trace!(path = %path.display(), "capture: picture saved"),
+            Err(e) => tracing::warn!(error = %e, path = %path.display(), "capture: picture not saved"),
+        }
+    };
+    if let Err(e) = std::thread::Builder::new().name("capture".into()).spawn(write) {
         tracing::warn!(error = %e, "capture: picture not saved; no thread for it");
+    }
+}
+
+fn rgb8(p: &[u8], bgra: bool) -> [u8; 3] {
+    if bgra {
+        [p[2], p[1], p[0]]
+    } else {
+        [p[0], p[1], p[2]]
+    }
+}
+
+fn pixel_span(width: u32, height: u32, pitch: usize, pixel_size: usize) -> Option<usize> {
+    let row = (width as usize).checked_mul(pixel_size)?;
+    if row == 0 || row > pitch {
+        return None;
+    }
+    (height.checked_sub(1)? as usize)
+        .checked_mul(pitch)?
+        .checked_add(row)
+}
+
+struct PngRows {
+    width: u32,
+    height: u32,
+    raw: Vec<u8>,
+}
+
+fn png_rows(
+    width: u32,
+    height: u32,
+    pitch: usize,
+    rows: &[u8],
+    step: usize,
+    pixel_size: usize,
+    rgb: impl Fn(&[u8]) -> [u8; 3],
+) -> Result<PngRows> {
+    let span = pixel_span(width, height, pitch, pixel_size)
+        .filter(|&len| len <= rows.len())
+        .context("invalid capture dimensions or row pitch")?;
+    let w = (width as usize / step).max(1);
+    let h = (height as usize / step).max(1);
+    let capacity = w
+        .checked_mul(3)
+        .and_then(|n| n.checked_add(1))
+        .and_then(|n| n.checked_mul(h))
+        .context("capture is too large")?;
+    let mut raw = Vec::new();
+    raw.try_reserve_exact(capacity)?;
+    for row in rows[..span].chunks(pitch).step_by(step).take(h) {
+        raw.push(0); // PNG filter type None.
+        for pixel in row.chunks_exact(pixel_size).step_by(step).take(w) {
+            raw.extend(rgb(pixel));
+        }
+    }
+    Ok(PngRows {
+        width: w as u32,
+        height: h as u32,
+        raw,
+    })
+}
+
+impl PngRows {
+    fn encode(self) -> Result<Vec<u8>> {
+        let Self { width, height, raw } = self;
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        let mut header = [0; 13];
+        header[..4].copy_from_slice(&width.to_be_bytes());
+        header[4..8].copy_from_slice(&height.to_be_bytes());
+        header[8..10].copy_from_slice(&[8, 2]); // 8-bit RGB.
+        chunk(&mut png, b"IHDR", &header);
+        let bound = zlib_rs::compress_bound(raw.len());
+        let mut compressed = Vec::new();
+        compressed.try_reserve_exact(bound)?;
+        compressed.resize(bound, 0);
+        let (idat, rc) =
+            zlib_rs::compress_slice(&mut compressed, &raw, zlib_rs::DeflateConfig::new(3));
+        ensure!(
+            rc == zlib_rs::ReturnCode::Ok,
+            "PNG compression failed: {rc:?}"
+        );
+        ensure!(
+            idat.len() <= i32::MAX as usize,
+            "capture is too large for a PNG chunk"
+        );
+        png.try_reserve_exact(idat.len() + 24)?;
+        chunk(&mut png, b"IDAT", idat);
+        chunk(&mut png, b"IEND", &[]);
+        Ok(png)
     }
 }
 
@@ -445,6 +493,49 @@ fn read_back_of(
     }
 }
 
+fn with_read_back<T>(
+    buffer: &ID3D12Resource,
+    footprint: &D3D12_PLACED_SUBRESOURCE_FOOTPRINT,
+    pixel_size: usize,
+    read: impl FnOnce(u32, u32, usize, &[u8]) -> Result<T>,
+) -> Result<T> {
+    let f = footprint.Footprint;
+    let pitch = f.RowPitch as usize;
+    let len =
+        pixel_span(f.Width, f.Height, pitch, pixel_size).context("invalid capture footprint")?;
+    let offset = usize::try_from(footprint.Offset)?;
+    let end = offset
+        .checked_add(len)
+        .filter(|&n| n <= isize::MAX as usize)
+        .context("capture readback range overflow")?;
+
+    // SAFETY: callers wait for the copy to finish. The checked footprint
+    // fits the mapped buffer and the borrow ends before Unmap.
+    unsafe {
+        ensure!(
+            end as u64 <= buffer.GetDesc().Width,
+            "short capture readback buffer"
+        );
+        let mut data = std::ptr::null_mut();
+        buffer.Map(
+            0,
+            Some(&D3D12_RANGE {
+                Begin: offset,
+                End: end,
+            }),
+            Some(&mut data),
+        )?;
+        let result = if data.is_null() {
+            Err(anyhow::anyhow!("empty capture readback mapping"))
+        } else {
+            let rows = std::slice::from_raw_parts(data.cast::<u8>().add(offset), len);
+            read(f.Width, f.Height, pitch, rows)
+        };
+        buffer.Unmap(0, Some(&D3D12_RANGE { Begin: 0, End: 0 }));
+        result
+    }
+}
+
 /// Saves a frame read back by [`read_back`] (8-bit color only).
 pub(crate) fn save_read_back(
     frame: u64,
@@ -456,24 +547,15 @@ pub(crate) fn save_read_back(
         DXGI_FORMAT_R8G8B8A8_UNORM | DXGI_FORMAT_R8G8B8A8_UNORM_SRGB => false,
         DXGI_FORMAT_B8G8R8A8_UNORM | DXGI_FORMAT_B8G8R8A8_UNORM_SRGB => true,
         other => {
-            tracing::warn!(
-                format = other.0,
-                "capture: picture not saved; not 8-bit colour"
-            );
+            tracing::warn!(format = other.0, "capture: picture not saved; not 8-bit colour");
             return;
         }
     };
-    let mut data = std::ptr::null_mut();
-    // SAFETY: the copy finished (every submission is waited for); the
-    // mapping spans the footprint's rows.
-    unsafe {
-        if buffer.Map(0, None, Some(&mut data)).is_err() {
-            return;
-        }
-        let len = f.RowPitch as usize * f.Height as usize;
-        let rows = std::slice::from_raw_parts(data.cast::<u8>(), len);
-        save(frame, f.Width, f.Height, f.RowPitch as usize, bgra, rows);
-        buffer.Unmap(0, None);
+    if let Err(e) = with_read_back(buffer, footprint, 4, |width, height, pitch, rows| {
+        save(frame, width, height, pitch, bgra, rows);
+        Ok(())
+    }) {
+        tracing::debug!(error = %e, "capture: picture readback failed");
     }
 }
 
@@ -490,7 +572,7 @@ static TARGETS: std::sync::Mutex<Vec<(usize, std::sync::Arc<crate::resource::Hos
 
 /// Whether the targets, cells and bytes of what is recorded now (`window`:
 /// the frame the next present shows) are dumped: a capture asked for on
-/// demand ([`key`], the file `now`), or with `LARP_DUMP_TARGETS` on
+/// demand ([`key`], the file `now`), or with `LARP_DUMP_TARGETS` set
 /// every captured frame ([`recorded`]).
 #[cfg(feature = "diagnostics")]
 fn dumped(window: u64) -> bool {
@@ -498,7 +580,8 @@ fn dumped(window: u64) -> bool {
     // `recorded` first: its `listed` is what finds the file.
     recorded(window).is_some_and(|frame| {
         folder().is_some()
-            && (on_demand(frame) || *ALL.get_or_init(|| larp_core::switch::on("LARP_DUMP_TARGETS")))
+            && (on_demand(frame)
+                || *ALL.get_or_init(|| std::env::var_os("LARP_DUMP_TARGETS").is_some()))
     })
 }
 
@@ -520,9 +603,7 @@ pub(crate) fn note_target(resource: crate::object::This) {
 /// At the present of frame `frame`: saves the noted targets.
 pub(crate) fn dump_targets(frame: u64) {
     let targets = std::mem::take(&mut *TARGETS.lock().unwrap_or_else(|e| e.into_inner()));
-    let Some(host) = crate::host::host() else {
-        return;
-    };
+    let Some(host) = crate::host::host() else { return };
     for (i, (resource, copy)) in targets.iter().enumerate() {
         let texture = &copy.texture;
         // SAFETY: a live resource.
@@ -788,21 +869,13 @@ pub(crate) fn draw_bytes(
             Height: 1,
             DepthOrArraySize: 1,
             MipLevels: 1,
-            SampleDesc: DXGI_SAMPLE_DESC {
-                Count: 1,
-                Quality: 0,
-            },
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
             Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
             ..Default::default()
         };
-        let heap = D3D12_HEAP_PROPERTIES {
-            Type: D3D12_HEAP_TYPE_READBACK,
-            ..Default::default()
-        };
+        let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_READBACK, ..Default::default() };
         let mut buffer: Option<ID3D12Resource> = None;
-        let Some(host) = crate::host::host() else {
-            return;
-        };
+        let Some(host) = crate::host::host() else { return };
         // SAFETY: plain creation.
         let made = unsafe {
             host.device.CreateCommittedResource(
@@ -819,12 +892,7 @@ pub(crate) fn draw_bytes(
             return;
         };
         crate::hostmem::committed(crate::hostmem::Pool::Diagnostics, &heap, &buffer);
-        *guard = Some(Bytes {
-            buffer,
-            next: 0,
-            draws: Vec::new(),
-            full: 0,
-        });
+        *guard = Some(Bytes { buffer, next: 0, draws: Vec::new(), full: 0 });
     }
     let Some(bytes) = guard.as_mut() else { return };
     let mut barrier = false;
@@ -832,8 +900,7 @@ pub(crate) fn draw_bytes(
     for v in views {
         let len = v.len.min(BYTES_SLOT);
         let mut title = vec![0u8; len as usize];
-        let title = (v.address != 0 && crate::host::read_title(v.address as *const u8, &mut title))
-            .then_some(title);
+        let title = (v.address != 0 && crate::host::read_title(v.address as *const u8, &mut title)).then_some(title);
         let host = v.host.and_then(|(buffer, offset, what, held)| {
             // SAFETY: a live resource.
             let width = unsafe { buffer.GetDesc() }.Width;
@@ -841,9 +908,7 @@ pub(crate) fn draw_bytes(
             // view's memory (past that are another copy's bytes).
             let n = len.min(width.saturating_sub(offset)).min(held);
             if n == 0 {
-                return Err(format!(
-                    "{what}: offset {offset:#x} past its end ({width:#x}), or nothing held there"
-                ));
+                return Err(format!("{what}: offset {offset:#x} past its end ({width:#x}), or nothing held there"));
             }
             if bytes.next >= BYTES_SLOTS {
                 bytes.full += 1;
@@ -858,20 +923,10 @@ pub(crate) fn draw_bytes(
             }
             // SAFETY: an open list; both buffers live, the ranges inside
             // them (cut above).
-            unsafe {
-                list.list
-                    .CopyBufferRegion(&bytes.buffer, slot * BYTES_SLOT, &buffer, offset, n)
-            };
+            unsafe { list.list.CopyBufferRegion(&bytes.buffer, slot * BYTES_SLOT, &buffer, offset, n) };
             Ok((slot, n, format!("{what}+{offset:#x}")))
         });
-        reads.push(ByteRead {
-            label: v.label,
-            address: v.address,
-            len,
-            note: v.note,
-            title,
-            host,
-        });
+        reads.push(ByteRead { label: v.label, address: v.address, len, note: v.note, title, host });
     }
     bytes.draws.push((frame, op, stage, notes, reads));
 }
@@ -885,9 +940,7 @@ fn dump_bytes(frame: u64) {
     use std::fmt::Write as _;
     use std::io::Write as _;
     let mut guard = BYTE_READS.lock().unwrap_or_else(|e| e.into_inner());
-    let (Some(bytes), Some(folder)) = (guard.as_mut(), folder()) else {
-        return;
-    };
+    let (Some(bytes), Some(folder)) = (guard.as_mut(), folder()) else { return };
     let (mut mine, later): (Vec<_>, Vec<_>) = bytes.draws.drain(..).partition(|d| d.0 <= frame);
     bytes.draws = later;
     let full = std::mem::take(&mut bytes.full);
@@ -903,10 +956,7 @@ fn dump_bytes(frame: u64) {
     // SAFETY: the copies finished; the mapping spans the slots handed out.
     let host: &[u8] = unsafe {
         if bytes.buffer.Map(0, None, Some(&mut data)).is_err() {
-            tracing::warn!(
-                frame,
-                "LARP_DUMP_DRAW_BYTES: the readback buffer could not be mapped"
-            );
+            tracing::warn!(frame, "LARP_DUMP_DRAW_BYTES: the readback buffer could not be mapped");
             return;
         }
         std::slice::from_raw_parts(data.cast::<u8>(), (BYTES_SLOT * used) as usize)
@@ -950,13 +1000,8 @@ fn dump_bytes(frame: u64) {
                     let common = title.len().min(ours.len());
                     let different = (0..common).filter(|&i| title[i] != ours[i]).count();
                     if different == 0 {
-                        let cut = if ours.len() < title.len() {
-                            " (host cut at the end of what it holds)"
-                        } else {
-                            ""
-                        };
-                        let _ =
-                            writeln!(text, " host {what}: same{cut}\n    both {}", words(title));
+                        let cut = if ours.len() < title.len() { " (host cut at the end of what it holds)" } else { "" };
+                        let _ = writeln!(text, " host {what}: same{cut}\n    both {}", words(title));
                     } else {
                         differ += 1;
                         let _ = writeln!(
@@ -978,15 +1023,7 @@ fn dump_bytes(frame: u64) {
                     if title.is_none() {
                         untitled += 1;
                     }
-                    let _ = writeln!(
-                        text,
-                        " {host_what}; title {}",
-                        if title.is_some() {
-                            "read"
-                        } else {
-                            "unreadable"
-                        }
-                    );
+                    let _ = writeln!(text, " {host_what}; title {}", if title.is_some() { "read" } else { "unreadable" });
                     if let Some(title) = title {
                         let _ = writeln!(text, "    title{}", words(title));
                     }
@@ -1011,10 +1048,7 @@ fn dump_bytes(frame: u64) {
         "draw bytes (LARP_DUMP_DRAW_BYTES): draws and views recorded, views whose host bytes could not be read, \
          whose title bytes could not, and whose two copies differ"
     );
-    let Ok(mut file) = std::fs::File::create(folder.join(format!("frame-{frame}-bytes.txt")))
-    else {
-        return;
-    };
+    let Ok(mut file) = std::fs::File::create(folder.join(format!("frame-{frame}-bytes.txt"))) else { return };
     let _ = writeln!(
         file,
         "draw bytes (LARP_DUMP_DRAW_BYTES): per draw (its line in frame-{frame}-ops.txt), the first bytes of each \
@@ -1060,10 +1094,7 @@ static CELL_READS: std::sync::Mutex<Option<Cells>> = std::sync::Mutex::new(None)
 /// changed ([`cells_of_draw`]): the draw that put something where nothing
 /// should be is then named in `frame-<n>-cells.txt`.
 #[cfg(feature = "diagnostics")]
-pub(crate) fn probe_cells(
-    list: &ID3D12GraphicsCommandList,
-    texture: &ID3D12Resource,
-) -> Option<u64> {
+pub(crate) fn probe_cells(list: &ID3D12GraphicsCommandList, texture: &ID3D12Resource) -> Option<u64> {
     if !dumped(crate::queue::presented() + 1) {
         return None;
     }
@@ -1087,17 +1118,11 @@ pub(crate) fn probe_cells(
                 Height: 1,
                 DepthOrArraySize: 1,
                 MipLevels: 1,
-                SampleDesc: DXGI_SAMPLE_DESC {
-                    Count: 1,
-                    Quality: 0,
-                },
+                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
                 Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
                 ..Default::default()
             };
-            let heap = D3D12_HEAP_PROPERTIES {
-                Type: D3D12_HEAP_TYPE_READBACK,
-                ..Default::default()
-            };
+            let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_READBACK, ..Default::default() };
             let mut buffer: Option<ID3D12Resource> = None;
             // SAFETY: plain creation.
             unsafe {
@@ -1114,12 +1139,7 @@ pub(crate) fn probe_cells(
                     .ok()?;
             }
             crate::hostmem::committed(crate::hostmem::Pool::Diagnostics, &heap, buffer.as_ref()?);
-            *cells = Some(Cells {
-                buffer: buffer?,
-                next: 0,
-                draws: Vec::new(),
-                full: 0,
-            });
+            *cells = Some(Cells { buffer: buffer?, next: 0, draws: Vec::new(), full: 0 });
         }
         let cells = cells.as_mut()?;
         if cells.next + n > CELL_SLOTS {
@@ -1159,18 +1179,9 @@ pub(crate) fn probe_cells(
             let from = D3D12_TEXTURE_COPY_LOCATION {
                 pResource: std::mem::transmute_copy(texture),
                 Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
-                    SubresourceIndex: 0,
-                },
+                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 },
             };
-            let pixel = D3D12_BOX {
-                left: x,
-                top: y,
-                front: 0,
-                right: x + 1,
-                bottom: y + 1,
-                back: 1,
-            };
+            let pixel = D3D12_BOX { left: x, top: y, front: 0, right: x + 1, bottom: y + 1, back: 1 };
             list.CopyTextureRegion(&to, 0, 0, 0, &from, Some(&pixel));
         }
         crate::barriers::record_textures(list, &[back]);
@@ -1184,11 +1195,7 @@ pub(crate) fn probe_cells(
 pub(crate) fn cells_of_draw(op: u64, target: usize, before: u64, after: u64) {
     let window = crate::queue::presented() + 1;
     let frame = recorded(window).unwrap_or(window);
-    if let Some(cells) = CELL_READS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .as_mut()
-    {
+    if let Some(cells) = CELL_READS.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
         cells.draws.push((frame, op, target, before, after));
     }
 }
@@ -1201,9 +1208,7 @@ pub(crate) fn cells_of_draw(op: u64, target: usize, before: u64, after: u64) {
 fn dump_cells(frame: u64) {
     use std::io::Write;
     let mut guard = CELL_READS.lock().unwrap_or_else(|e| e.into_inner());
-    let (Some(cells), Some(folder)) = (guard.as_mut(), folder()) else {
-        return;
-    };
+    let (Some(cells), Some(folder)) = (guard.as_mut(), folder()) else { return };
     let (mine, later): (Vec<_>, Vec<_>) = cells.draws.drain(..).partition(|d| d.0 <= frame);
     cells.draws = later;
     let full = std::mem::take(&mut cells.full);
@@ -1214,10 +1219,7 @@ fn dump_cells(frame: u64) {
     if mine.is_empty() {
         return;
     }
-    let Ok(mut file) = std::fs::File::create(folder.join(format!("frame-{frame}-cells.txt")))
-    else {
-        return;
-    };
+    let Ok(mut file) = std::fs::File::create(folder.join(format!("frame-{frame}-cells.txt"))) else { return };
     let mut data = std::ptr::null_mut();
     // SAFETY: the copies finished; the mapping spans the slots handed out.
     unsafe {
@@ -1280,14 +1282,13 @@ fn dump_one(
         (read, stencil)
     };
     let (read, stencil) = read;
+    list.note_gpu_work();
     list.close();
     host.execute(&[&list]);
     if let Some((buffer, footprint)) = stencil {
         stencil_values(&buffer, &footprint, frame, resource);
     }
-    let Some((buffer, footprint)) = read else {
-        return;
-    };
+    let Some((buffer, footprint)) = read else { return };
     let f = footprint.Footprint;
     let mut data = std::ptr::null_mut();
     // SAFETY: the copy finished; the mapping spans the footprint's rows.
@@ -1317,24 +1318,14 @@ fn dump_one(
             };
             tracing::debug!(?resource, depths = ?most(depths), top_bytes = ?most(tops), "capture: a 24-bit depth plane's values (value, texels)");
         }
-        if let Some(rgba) = to_rgba(
-            f.Format.0 as u32,
-            f.Width as usize,
-            f.Height as usize,
-            pitch,
-            rows,
-        ) {
+        if let Some(rgba) = to_rgba(f.Format.0 as u32, f.Width as usize, f.Height as usize, pitch, rows) {
             let name = format!(
                 "frame-{frame}-{i:02}-{resource:?}-{}x{}-f{}",
                 d.Width, d.Height, d.Format.0
             );
             save_as(&name, f.Width, f.Height, f.Width as usize * 4, false, &rgba);
         } else {
-            tracing::debug!(
-                format = f.Format.0,
-                ?resource,
-                "capture: a target not dumped, for its format"
-            );
+            tracing::debug!(format = f.Format.0, ?resource, "capture: a target not dumped, for its format");
         }
         buffer.Unmap(0, None);
     }
@@ -1402,13 +1393,9 @@ fn stencil_values(
     }
 }
 
-#[cfg(feature = "diagnostics")]
+#[cfg(any(test, feature = "diagnostics"))]
 fn half(h: u16) -> f32 {
-    let (sign, exp, man) = (
-        (h >> 15) as u32,
-        ((h >> 10) & 0x1f) as i32,
-        (h & 0x3ff) as f32,
-    );
+    let (sign, exp, man) = ((h >> 15) as u32, ((h >> 10) & 0x1f) as i32, (h & 0x3ff) as f32);
     let v = match exp {
         0 => man * 2f32.powi(-24),
         31 if man == 0.0 => f32::INFINITY,
@@ -1418,7 +1405,7 @@ fn half(h: u16) -> f32 {
     if sign == 1 { -v } else { v }
 }
 
-#[cfg(feature = "diagnostics")]
+#[cfg(any(test, feature = "diagnostics"))]
 /// A float packed in `bits` with a 5-bit exponent and `man` mantissa bits
 /// (the 11- and 10-bit floats of R11G11B10).
 fn small_float(bits: u32, man: u32) -> f32 {
@@ -1431,17 +1418,16 @@ fn small_float(bits: u32, man: u32) -> f32 {
     }
 }
 
-#[cfg(feature = "diagnostics")]
-/// Rows of a host format as 8-bit RGBA: 8-bit color as is, everything else
-/// as channel values scaled so the largest finite one is white (single
+#[cfg(any(test, feature = "diagnostics"))]
+/// Rows of a host format as 8-bit RGBA: 8-bit and packed BGR colors at full UNORM scale,
+/// other channels scaled so the largest finite one is white (single
 /// channels: lowest black, highest white, as grey). `None` for formats not
 /// handled.
 fn to_rgba(format: u32, w: usize, h: usize, pitch: usize, rows: &[u8]) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(w * h * 4);
     let px = |x: usize, y: usize, n: usize| &rows[y * pitch + x * n..][..n];
     let u16_at = |b: &[u8], i: usize| u16::from_le_bytes([b[2 * i], b[2 * i + 1]]);
-    let u32_at =
-        |b: &[u8], i: usize| u32::from_le_bytes(b[4 * i..4 * i + 4].try_into().unwrap_or([0; 4]));
+    let u32_at = |b: &[u8], i: usize| u32::from_le_bytes(b[4 * i..4 * i + 4].try_into().unwrap_or([0; 4]));
     // Channel values as floats, then scaled.
     type Decode = Box<dyn Fn(&[u8]) -> [f32; 3]>;
     let (n, decode): (usize, Decode) = match format {
@@ -1528,28 +1514,16 @@ fn to_rgba(format: u32, w: usize, h: usize, pitch: usize, rows: &[u8]) -> Option
     let range = (high - low).max(1e-20);
     // How much of the target holds anything: a lit scene and one bright
     // lamp on black have the same highest value.
-    let above = values
-        .iter()
-        .filter(|v| v.iter().any(|c| c.is_finite() && *c > low))
-        .count();
+    let above = values.iter().filter(|v| v.iter().any(|c| c.is_finite() && *c > low)).count();
     let nonzero_percent = above as f32 * 100.0 / values.len().max(1) as f32;
     // Texels with a channel that is no number, and with an infinite one:
     // the range and the share above leave them out, and the picture shows
     // them white.
     let share = |of: fn(&f32) -> bool| {
-        values.iter().filter(|v| v.iter().any(of)).count() as f32 * 100.0
-            / values.len().max(1) as f32
+        values.iter().filter(|v| v.iter().any(of)).count() as f32 * 100.0 / values.len().max(1) as f32
     };
     let (nan_percent, infinite_percent) = (share(|c| c.is_nan()), share(|c| c.is_infinite()));
-    tracing::debug!(
-        format,
-        low,
-        high,
-        nonzero_percent,
-        nan_percent,
-        infinite_percent,
-        "capture: a target's values"
-    );
+    tracing::debug!(format, low, high, nonzero_percent, nan_percent, infinite_percent, "capture: a target's values");
     // Small float colour targets (the 1x1 luminance and exposure targets):
     // every texel's four channels as numbers. The picture has no alpha and
     // eight bits a channel.
@@ -1583,12 +1557,7 @@ fn to_rgba(format: u32, w: usize, h: usize, pitch: usize, rows: &[u8]) -> Option
             }
         }
         let nonzero_bits_percent = set as f32 * 100.0 / (w * h).max(1) as f32;
-        tracing::debug!(
-            format,
-            nonzero_bits_percent,
-            packed_high,
-            "capture: a target's values as packed light"
-        );
+        tracing::debug!(format, nonzero_bits_percent, packed_high, "capture: a target's values as packed light");
         // The same words as plain numbers, by class. Tables of indices and
         // masks say nothing as floats or as packed light: in the title's
         // shadow-mask table 0 is a block in full shadow, a word up to 255
@@ -1659,21 +1628,6 @@ const GRID: u32 = 4;
 const SLOT: u64 = 512;
 
 #[cfg(feature = "diagnostics")]
-/// Whether [`probe`] may copy from a resource: a single-sampled,
-/// non-degenerate TEXTURE2D of one of the 8-bit colour formats the grid's
-/// 256-byte footprints name. The guards [`probe_cells`] applies before it
-/// copies a pixel box: a multisampled, 3D or volume resource, or one under
-/// 64 pixels on a side, is a validation error (device removal on strict
-/// drivers) at `CopyTextureRegion`.
-fn probeable(format: i32, samples: u32, dimension: i32, width: u64, height: u64) -> bool {
-    matches!(format, 27..=29 | 87 | 90 | 91)
-        && samples == 1
-        && dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D.0
-        && width >= 64
-        && height >= 64
-}
-
-#[cfg(feature = "diagnostics")]
 /// Records copies of a grid of pixels of `texture` (8-bit color, in the
 /// copy-source state) into a readback buffer, to tell black frames.
 pub(crate) fn probe(
@@ -1683,7 +1637,7 @@ pub(crate) fn probe(
 ) -> Option<ID3D12Resource> {
     // SAFETY: a live resource.
     let d = unsafe { texture.GetDesc() };
-    if !probeable(d.Format.0, d.SampleDesc.Count, d.Dimension.0, d.Width, d.Height as u64) {
+    if !matches!(d.Format.0, 27..=29 | 87 | 90 | 91) {
         return None;
     }
     let desc = D3D12_RESOURCE_DESC {
@@ -1798,7 +1752,7 @@ pub(crate) fn recent_levels() -> Vec<u8> {
     levels.iter().copied().collect()
 }
 
-#[cfg(all(test, feature = "diagnostics"))]
+#[cfg(test)]
 mod packed_bgr_tests {
     #[test]
     fn packed_bgr_targets_preserve_color_and_skip_row_padding() {

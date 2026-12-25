@@ -24,12 +24,11 @@ fn relative(path: &Path) -> String {
         .join("/")
 }
 
-/// Whether `sources()` leaves this file out: the data tables of the rules
-/// by hash and of the sites, which the registered code beside them reads
-/// (`larp_shader::emit::rules_for`). The tests beside them are listed.
+/// Keep the same exclusions as the translation cache.
 fn exempt(relative: &str) -> bool {
-    relative == "emit/sites/table.rs"
-        || (relative.starts_with("emit/by_hash/") && relative.ends_with(".rs") && !relative.ends_with("_tests.rs"))
+    relative == "emit/sites/table.rs" || relative.starts_with("emit/by_hash/")
+        || relative.ends_with("_tests.rs") || relative.ends_with("/tests.rs")
+        || relative.ends_with("/rr_raw.rs")
 }
 
 /// The files `sources()` should list, with their bytes, sorted by path.
@@ -69,15 +68,8 @@ fn check(files: &[(String, Vec<u8>)], registered: &[&str]) -> Result<(), String>
     Ok(())
 }
 
-/// Every registered source, whichever key it goes to: the core sources
-/// (every translation's key), the scoped ones (the key of the programs that
-/// reach them, `emit::rules_for`) and the auxiliary ones (no key: not run by
-/// `emit::translate`). Since #3683/#3875 a file is in exactly one of them.
 fn registered() -> Vec<&'static str> {
-    let mut all = larp_shader::sources().to_vec();
-    all.extend_from_slice(larp_shader::scoped_sources());
-    all.extend_from_slice(larp_shader::aux_sources());
-    all
+    larp_shader::sources().to_vec()
 }
 
 /// Every source file of the crate but the exempt data tables is registered

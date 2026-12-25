@@ -1,5 +1,8 @@
 # larp (Community Enhanced Fork)
 
+**0.2.20** integrates VODKA 0.9.2 by skuza and contributors under GPL-3.0-or-later. See [credits](CREDITS.md) and [release notes](docs/release-notes/0.2.20.md). To build the full launcher, run `pnpm install --frozen-lockfile` and `pnpm build` in `launcher`, then `cargo build -j 4 --release --locked --manifest-path launcher/src-tauri/Cargo.toml` at the root. The native launcher remains part of the main workspace.
+
+
 [![CI](https://github.com/larpcity/larp/actions/workflows/ci.yml/badge.svg)](https://github.com/larpcity/larp/actions/workflows/ci.yml)
 [![Latest Release](https://img.shields.io/github/v/release/larpcity/larp?label=latest%20stable)](https://github.com/larpcity/larp/releases/latest)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)

@@ -100,9 +100,7 @@
 // - The order of the wave sums: the console adds by DPP rows, here each host wave adds its 32 lanes and
 //   then the two are added (the translation's order).
 
-#include "view_heap_layout.hlsli"
-
-#define P precise
+#define P
 
 cbuffer UserData : register(b0, space0) { uint4 ud[2]; };
 
@@ -116,6 +114,9 @@ SamplerState samp_d : register(s3, space0);              // 0x1b6, 0x00c00000, 0
 SamplerComparisonState samp_f : register(s4, space0);    // 0x3092, 0x00c00000, 0x18500000, 0
 SamplerState samp_c : register(s5, space0);              // 0x92, 0x00c00000, 0x18500000, 0
 
+static const uint NULL_SLOT = 999999u;
+static const uint HEAP_VIEW_SLOT = 606783u;
+static const uint TITLE_LIMIT = 606782u;
 static const uint MAX_BYTE = 2147483584u;
 static const uint MAX_ELEMENT = 134217727u;
 
@@ -895,9 +896,9 @@ Setup setup(uint lx, uint ly, uint3 gid)
     k.f778 = k.s778 > 0.0f;                                       // 0x1380
     // Adapted from larp-more-better (GPL-3.0-or-later), #90. Adjacent groups
     // round the same boundary, independent of which pixel wins the depth vote.
-    float2 groupUV = float2(cbv_f(b1e0, 0x28u), cbv_f(b1e0, 0x2cu)) * 8.0f;
-    float2 begin = saturate(float2(gid.xy) * groupUV) * c1d0 + 0.5f;
-    float2 end = saturate(float2(gid.xy + 1u) * groupUV) * c1d0 + 0.5f;
+    precise float2 groupUV = float2(cbv_f(b1e0, 0x28u), cbv_f(b1e0, 0x2cu)) * 8.0f;
+    precise float2 begin = saturate(float2(gid.xy) * groupUV) * c1d0 + 0.5f;
+    precise float2 end = saturate(float2(gid.xy + 1u) * groupUV) * c1d0 + 0.5f;
     k.cellBegin = uint2(floor(begin));
     k.cellEnd = uint2(floor(end));
     k.wave_k = sat(lmul(k.c760.x, wk));                           // 0x138c v52

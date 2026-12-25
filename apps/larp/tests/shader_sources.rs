@@ -74,7 +74,15 @@ fn committed_hit_reads_sit_behind_a_hit_test() {
                 }
                 inside = indent(l);
                 code.starts_with("if (")
-                    && (code.contains("hit") || code.contains("COMMITTED_TRIANGLE_HIT"))
+                    && (code.contains("hit") || code.contains("COMMITTED_TRIANGLE_HIT") || {
+                        // Generated shaders can name the hit flag with an SSA number.
+                        let flag = code.trim_start_matches("if (").trim_end_matches(')');
+                        let query = line.split(".Committed").next().unwrap().split_whitespace().last().unwrap();
+                        let assignment = format!("{flag} = {query}.CommittedStatus() == COMMITTED_TRIANGLE_HIT;");
+                        lines[..i].iter().rev().take(80)
+                            .find(|prev| prev.trim().starts_with(&format!("{flag} = ")))
+                            .is_some_and(|prev| prev.trim() == assignment)
+                    })
             });
             if !guarded {
                 bare.push(format!("{}:{}", path.display(), i + 1));

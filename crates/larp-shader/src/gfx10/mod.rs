@@ -65,84 +65,43 @@ impl Instruction {
 
 /// Decodes every instruction reachable from offset 0, sorted by offset.
 pub fn decode(code: &[u8]) -> Result<Vec<Instruction>, ShaderError> {
-    walk_code(code, |_, _| false)
-}
-
-/// Optional translation subsystems triggered by a program's GFX10 machine code.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct CodeFeatures {
-    pub bvh: bool,
-    pub perm_or_indexed_vgpr: bool,
-    pub backward_branch: bool,
-}
-
-impl CodeFeatures {
-    pub const ALL: Self = Self {
-        bvh: true,
-        perm_or_indexed_vgpr: true,
-        backward_branch: true,
-    };
-
-    fn is_all(self) -> bool {
-        self.bvh && self.perm_or_indexed_vgpr && self.backward_branch
-    }
-}
-
-/// Conservative, fail-closed feature scan of GFX10 machine code for
-/// `emit::rules_for` cache-key scoping: on any decode or bounds error, returns
-/// [`CodeFeatures::ALL`].
-pub fn scan_features(code: &[u8]) -> CodeFeatures {
-    let mut features = CodeFeatures::default();
-    let res = walk_code(code, |inst, flow| {
-        let name = inst.name();
-        if inst.encoding == Encoding::Mimg && name.is_some_and(|n| n.starts_with("image_bvh")) {
-            features.bvh = true;
-        }
-        if name.is_some_and(|n| n == "v_perm_b32" || n.starts_with("v_movrel")) {
-            features.perm_or_indexed_vgpr = true;
-        }
-        // Treat `s_setpc_b64` conservatively: worklist walk order can visit `s_setpc_b64`
-        // before its preceding `s_getpc_b64`+add run, whereas `ir::build` resolves `far_jump`
-        // over the full sorted decode list and can turn it into a backward loop edge.
-        if name == Some("s_setpc_b64")
-            || matches!(flow, Flow::Jump(target) | Flow::Branch(target) if target <= inst.offset)
-        {
-            features.backward_branch = true;
-        }
-        features.is_all()
-    });
-    if res.is_err() {
-        CodeFeatures::ALL
-    } else {
-        features
-    }
-}
-
-fn walk_code(
-    code: &[u8],
-    mut stop: impl FnMut(&Instruction, Flow) -> bool,
-) -> Result<Vec<Instruction>, ShaderError> {
     if !code.len().is_multiple_of(4) {
         return Err(isa(code.len(), "code size is not a multiple of 4"));
     }
     let words = code.len() / 4;
-    let mut slot = vec![u32::MAX; words];
+    // Straight-line decoding never revisits an offset. Only a branch needs
+    // the visited index, and unused trailing words need no slots.
+    let mut slot = Vec::<u32>::new();
     let mut list: Vec<Instruction> = Vec::with_capacity((words / 2).min(4096));
     let mut pending = vec![0usize];
     while let Some(mut offset) = pending.pop() {
-        while offset >= code.len() || slot[offset / 4] == u32::MAX {
+        while slot.get(offset / 4).is_none_or(|&id| id == u32::MAX) {
             let inst = instruction(code, offset)?;
             let next = offset + 4 * inst.words.len();
             let flow = control(&inst, code.len(), |at| {
+                if slot.is_empty() {
+                    // The first branch can be a compiler-generated far jump.
+                    return list.iter().rev().find(|i| i.offset < at);
+                }
                 let end = at.div_ceil(4).min(slot.len());
                 (0..end)
                     .rev()
                     .find_map(|idx| (slot[idx] != u32::MAX).then(|| &list[slot[idx] as usize]))
             })?;
-            if stop(&inst, flow) {
-                return Ok(list);
+            if slot.is_empty() && matches!(flow, Flow::Jump(_) | Flow::Branch(_)) {
+                // A back edge can target any instruction in the prefix.
+                slot.resize((offset / 4 + 1).max(1024).min(words), u32::MAX);
+                for (i, item) in list.iter().enumerate() {
+                    slot[item.offset / 4] = i as u32;
+                }
             }
-            slot[offset / 4] = list.len() as u32;
+            if !slot.is_empty() {
+                let index = offset / 4;
+                if index >= slot.len() {
+                    slot.resize((slot.len() * 2).max(index + 1).min(words), u32::MAX);
+                }
+                slot[index] = list.len() as u32;
+            }
             list.push(inst);
             match flow {
                 Flow::Next => offset = next,
@@ -154,6 +113,9 @@ fn walk_code(
                 }
             }
         }
+    }
+    if slot.is_empty() {
+        return Ok(list);
     }
     list.sort_unstable_by_key(|i| i.offset);
     if let Some(w) = list
@@ -272,7 +234,12 @@ fn instruction(code: &[u8], offset: usize) -> Result<Instruction, ShaderError> {
         // Literal constant, SDWA, DPP16, DPP8, DPP8 with fetch-inactive.
         let extra = usize::from(matches!(src0, 0xFF | 0xF9 | 0xFA | 0xE9 | 0xEA));
         match w >> 25 {
-            0x3F => (Encoding::Vop1, (w >> 9) & 0xFF, 1 + extra),
+            0x3F => {
+                let opcode = (w >> 9) & 0xFF;
+                // v_nop, v_pipeflush and v_clrexcp ignore SRC0.
+                let len = if matches!(opcode, 0x00 | 0x1b | 0x41) { 1 } else { 1 + extra };
+                (Encoding::Vop1, opcode, len)
+            }
             0x3E => (Encoding::Vopc, (w >> 17) & 0xFF, 1 + extra),
             op => {
                 let mk_ak = name(Encoding::Vop2, op as u16).is_some_and(|n| {
@@ -430,6 +397,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn operandless_vop1_keeps_the_next_instruction() {
+        for opcode in [0, 0x1b, 0x41] {
+            for src in 0..512 {
+                let words = [0x7e00_0000u32 | (opcode << 9) | src, 0xbf81_0000];
+                let code = words.map(u32::to_le_bytes).concat();
+                let decoded = decode(&code).expect("two instructions");
+                assert_eq!(decoded.len(), 2);
+                assert_eq!((decoded[1].offset, decoded[1].name()), (4, Some("s_endpgm")));
+            }
+        }
+        let code = [0x7e00_02ffu32, 123, 0xbf81_0000].map(u32::to_le_bytes).concat();
+        assert_eq!(decode(&code).unwrap()[1].offset, 8);
+    }
+
+    #[test]
+    fn vop3_cmpx_writes_exec_in_either_wave_size() {
+        let code = [0xd411_0005u32, 0x0001_e501, 0xbf81_0000].map(u32::to_le_bytes).concat();
+        let decoded = decode(&code).unwrap();
+        assert_eq!(decoded[0].name(), Some("v_cmpx_lt_f32"));
+        for (wave64, dwords) in [(false, 1), (true, 2)] {
+            let Fields::Valu(v) = decoded[0].fields(wave64) else { panic!("expected a VALU instruction") };
+            assert_eq!(v.dst, Some(Operand::Scalar { code: 126, dwords }));
+        }
+    }
+
+    #[test]
     fn opcode_lut_matches_binary_search_for_all_encodings() {
         use opcodes as t;
         let check = |enc: Encoding, table: &[(u16, &'static str)], max_op: u16| {
@@ -467,15 +460,8 @@ mod tests {
                 0x180..0x200 => (t::VOP1, op - 0x180),
                 _ => (t::VOP3, op),
             };
-            let expected = tbl
-                .binary_search_by_key(&adj, |&(o, _)| o)
-                .ok()
-                .map(|i| tbl[i].1);
-            assert_eq!(
-                name(Encoding::Vop3, op),
-                expected,
-                "Vop3 mismatch at {op:#x}"
-            );
+            let expected = tbl.binary_search_by_key(&adj, |&(o, _)| o).ok().map(|i| tbl[i].1);
+            assert_eq!(name(Encoding::Vop3, op), expected, "Vop3 mismatch at {op:#x}");
         }
         assert_eq!(name(Encoding::Exp, 0), Some("exp"));
     }
@@ -501,10 +487,9 @@ mod tests {
                 "v_qsad_pk_u16_u8" | "v_mqsad_pk_u16_u8" => (2, [2, 1, 2]),
                 "v_mqsad_u32_u8" => (4, [2, 1, 4]),
                 "v_frexp_exp_i32_f64" => (1, [2; 3]),
-                _ if parts.len() == 4 && parts[1] == "cvt" => (
-                    fields::type_dwords(parts[2]),
-                    [fields::type_dwords(parts[3]); 3],
-                ),
+                _ if parts.len() == 4 && parts[1] == "cvt" => {
+                    (fields::type_dwords(parts[2]), [fields::type_dwords(parts[3]); 3])
+                }
                 _ => {
                     let n = fields::type_dwords(parts.last().copied().unwrap_or(""));
                     (n, [n; 3])
@@ -534,73 +519,43 @@ mod tests {
     }
 
     #[test]
-    fn scan_features_detects_bvh_perm_movrel_and_backward_branch_fail_closed() {
-        let to_bytes = |words: &[u32]| -> Vec<u8> { words.iter().flat_map(|w| w.to_le_bytes()).collect() };
-
-        // Plain forward branch + VALU + s_endpgm: no optional feature flags.
-        let plain = to_bytes(&[0xBF85_0002, 0x0600_0200, 0xBF81_0000, 0x0E00_0200, 0xBF81_0000]);
-        assert_eq!(scan_features(&plain), CodeFeatures::default());
-
-        // Backward s_branch (offset 4 -> offset 0: delta = -8 bytes = -2 dwords = 0xFFFE).
-        let back_br = to_bytes(&[0x0600_0200, 0xBF82_FFFE, 0xBF81_0000]);
+    fn first_jump_can_look_back_before_the_index_exists() {
+        // The compiler's PC-relative jump skips word 5. The back edge
+        // targets the prefix decoded before the first jump.
+        let words = [
+            0xbe80_1f00u32, // s_getpc_b64 s[0:1]
+            0x8000_ff00,    // s_add_u32 s0, s0, 20
+            20,
+            0x8201_8001,    // s_addc_u32 s1, s1, 0
+            0xbe80_2000,    // s_setpc_b64 s[0:1]
+            0xbf81_0000,
+            0xbf84_fff9,    // s_cbranch_scc0 to word 0
+            0xbf81_0000,
+        ];
+        let decoded = decode(&words.map(u32::to_le_bytes).concat()).unwrap();
         assert_eq!(
-            scan_features(&back_br),
-            CodeFeatures { backward_branch: true, ..CodeFeatures::default() }
+            decoded.iter().map(|inst| inst.offset).collect::<Vec<_>>(),
+            [0, 4, 12, 16, 24, 28]
         );
+    }
 
-        // v_perm_b32 (VOP3 op 0x344 => 0xD400_0000 | (0x344 << 16)) + s_endpgm.
-        let perm = to_bytes(&[0xD400_0000 | (0x344 << 16), 0x0402_0000, 0xBF81_0000]);
+    #[test]
+    fn decode_fills_reachable_holes_and_ignores_a_trailing_payload() {
+        // Jump ahead, then branch back into a gap. The back edge to the first
+        // instruction must terminate, and the unreachable middle stays absent.
+        let mut words = vec![0u32; 4099];
+        words[0] = 0xbf82_0fff; // s_branch to word 4096
+        words[2] = 0xbf82_fffd; // s_branch to word 0
+        words[4096] = 0xbf84_f001; // s_cbranch_scc0 to word 2
+        words[4097] = 0xbf81_0000; // s_endpgm
+        let mut code: Vec<_> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+        let decoded = decode(&code).unwrap();
         assert_eq!(
-            scan_features(&perm),
-            CodeFeatures { perm_or_indexed_vgpr: true, ..CodeFeatures::default() }
+            decoded.iter().map(|inst| inst.offset).collect::<Vec<_>>(),
+            [0, 8, 16384, 16388]
         );
-
-        // v_movrels_b32 (VOP1 op 0x43, src0=v0 => 0x7E00_8700) + s_endpgm.
-        let movrel = to_bytes(&[0x7E00_0000 | (0x43 << 9) | 256, 0xBF81_0000]);
-        assert_eq!(
-            scan_features(&movrel),
-            CodeFeatures { perm_or_indexed_vgpr: true, ..CodeFeatures::default() }
-        );
-
-        // image_bvh64_intersect_ray (MIMG op 0xE7 => bit 7 in bit 0, VADDR=1 dword0.. + dword1) + s_endpgm.
-        let bvh = to_bytes(&[0xF000_0000 | (0x67u32 << 18) | 1, 0x0000_0000, 0xBF81_0000]);
-        assert_eq!(
-            scan_features(&bvh),
-            CodeFeatures { bvh: true, ..CodeFeatures::default() }
-        );
-
-        // Forward-visited s_setpc_b64 whose far_jump resolves backward only after sorting:
-        // 0x00: s_cbranch_scc0 +1 (-> 0x08, fallthrough 0x04 walked first)
-        // 0x04: s_branch +3 (-> 0x14)
-        // 0x08: s_getpc_b64 s[2:3]
-        // 0x0c: s_add_u32 s2, s2, -8 (2 dwords; target = 0x08 + 4 - 8 = 0x04)
-        // 0x14: s_setpc_b64 s[2:3]
-        let far_jump_back = to_bytes(&[
-            0xBF84_0001,
-            0xBF82_0003,
-            0xBE80_0000 | (2 << 16) | (0x1F << 8),
-            0x8000_0000 | (2 << 16) | (0xFF << 8) | 2,
-            (-8i32) as u32,
-            0xBE80_0000 | (0x20 << 8) | 2,
-        ]);
-        assert!(decode(&far_jump_back).is_ok());
-        assert_eq!(
-            scan_features(&far_jump_back),
-            CodeFeatures { backward_branch: true, ..CodeFeatures::default() }
-        );
-
-        // Fail-closed on empty, unaligned, truncated, or overlapping-instruction code.
-        assert_eq!(scan_features(&[]), CodeFeatures::ALL);
-        assert_eq!(scan_features(&[0, 1, 2]), CodeFeatures::ALL);
-        assert_eq!(scan_features(&to_bytes(&[0xF000_0000 | (0x67u32 << 18) | 1])), CodeFeatures::ALL);
-        let overlap = to_bytes(&[
-            0xBF84_0001,
-            0x8000_0000 | (2 << 16) | (0xFF << 8) | 2,
-            0xBF81_0000,
-            0xBF81_0000,
-        ]);
-        assert!(decode(&overlap).is_err());
-        assert_eq!(scan_features(&overlap), CodeFeatures::ALL);
+        code.resize(code.len() + 32 * 1024, 0xff);
+        assert_eq!(decode(&code).unwrap(), decoded);
     }
 
     #[test]

@@ -87,11 +87,10 @@ const WHO_WORDS: [&str; WHOS] = [
 ];
 
 /// What a refresh was scheduled for: who, and the bytes from its address
-/// the title's call declares (`None`: no size is known). Zero-sized
-/// outside diagnostics builds.
+/// the title's call declares (`None`: no size is known). The binding kind
+/// is also used by the placement mover in release builds.
 #[derive(Clone, Copy)]
 pub(crate) struct Ask {
-    #[cfg(feature = "diagnostics")]
     who: Who,
     /// `u64::MAX`: unknown.
     #[cfg(feature = "diagnostics")]
@@ -111,8 +110,8 @@ impl Ask {
     #[cfg(not(feature = "diagnostics"))]
     #[inline]
     pub(crate) fn new(who: Who, declared: Option<u64>) -> Ask {
-        let _ = (who, declared);
-        Ask {}
+        let _ = declared;
+        Ask { who }
     }
 
     /// Declaring `bytes`.
@@ -134,7 +133,6 @@ impl Ask {
     }
 
     /// Who asked.
-    #[cfg(feature = "diagnostics")]
     pub(crate) fn who(&self) -> Who {
         self.who
     }

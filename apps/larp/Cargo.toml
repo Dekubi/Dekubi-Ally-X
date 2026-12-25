@@ -24,6 +24,7 @@ memchr.workspace = true
 clap.workspace = true
 walkdir.workspace = true
 larp-tracy.workspace = true
+larp-ultrawide.workspace = true
 tracing.workspace = true
 # The card's dedicated memory for the launcher's console default (`dekubi::play::vram_mb`).
 windows = { workspace = true, features = ["Win32_Graphics_Dxgi"] }
@@ -33,6 +34,8 @@ windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Graphic
 embed-resource = "3"
 
 [features]
+pgo-flush = []
+replay = ["larp-gpu/replay"]
 # Debug-level logs and the debugging switches (frame capture, stack dumps,
 # the host debug layer, scripted keys). Off in a plain release build.
 diagnostics = [

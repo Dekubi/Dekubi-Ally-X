@@ -43,10 +43,17 @@ static ALLOCATOR: AtomicUsize = AtomicUsize::new(0);
 /// zeros until [`reserved`].
 static RANGE: [AtomicUsize; 2] = [const { AtomicUsize::new(0) }; 2];
 static PROTECT: AtomicUsize = AtomicUsize::new(0);
-/// Live allocations by address: their lengths, and whether their commit was
-/// made and counted. One whose commit the host refused is live too: the
-/// handler may commit its pages later, which a neighbour's free must leave.
-static LIVE: Mutex<BTreeMap<usize, (usize, bool)>> = Mutex::new(BTreeMap::new());
+
+struct Allocation {
+    len: usize,
+    /// Only successful allocation-time commits contribute to COUNTS[0].
+    counted: bool,
+}
+
+/// The hook returns the address even when the initial commit fails. The
+/// fault handler can commit those pages later, so every live range must
+/// protect its shared pages from a neighbour's free.
+static LIVE: Mutex<BTreeMap<usize, Allocation>> = Mutex::new(BTreeMap::new());
 /// Bytes committed now and at most, pages committed by the handler, and
 /// commits the host refused; then, since [`figures`] last took them, the
 /// commits of [`allocated`], nanoseconds in them, the decommits of
@@ -87,41 +94,87 @@ fn in_range(at: usize) -> bool {
     base != 0 && base <= at && at < RANGE[1].load(Relaxed)
 }
 
-fn live() -> std::sync::MutexGuard<'static, BTreeMap<usize, (usize, bool)>> {
+fn live() -> std::sync::MutexGuard<'static, BTreeMap<usize, Allocation>> {
     LIVE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+fn allocated_with<E>(
+    live: &mut BTreeMap<usize, Allocation>,
+    counts: &[AtomicU64; 8],
+    at: usize,
+    len: usize,
+    commit: impl FnOnce(usize, usize) -> Result<(), E>,
+) -> Result<(), E> {
+    let (from, to) = (at & !(PAGE - 1), (at + len).next_multiple_of(PAGE));
+    let started = std::time::Instant::now();
+    let result = commit(from, to - from);
+    counts[COMMIT_NS].fetch_add(started.elapsed().as_nanos() as u64, Relaxed);
+    counts[COMMITS].fetch_add(1, Relaxed);
+    live.insert(at, Allocation { len, counted: result.is_ok() });
+    if let Err(error) = result {
+        counts[3].fetch_add(1, Relaxed);
+        return Err(error);
+    }
+    let now = counts[0].fetch_add((to - from) as u64, Relaxed) + (to - from) as u64;
+    counts[1].fetch_max(now, Relaxed);
+    Ok(())
+}
+
+fn freeing_with(
+    live: &mut BTreeMap<usize, Allocation>,
+    counts: &[AtomicU64; 8],
+    at: usize,
+    decommit: impl FnOnce(usize, usize),
+) {
+    let Some(Allocation { len, counted }) = live.remove(&at) else {
+        return;
+    };
+    let below = live.range(..at).next_back().map_or(0, |(&a, entry)| a + entry.len);
+    let above = live.range(at..).next().map_or(usize::MAX, |(&a, _)| a);
+    let from = (at & !(PAGE - 1)).max(below.next_multiple_of(PAGE));
+    let to = (at + len).next_multiple_of(PAGE).min(above & !(PAGE - 1));
+    // Each successful commit counts the whole rounded range, including
+    // pages shared with neighbours. Faults have their own counter.
+    if counted {
+        counts[0].fetch_sub(((at + len).next_multiple_of(PAGE) - (at & !(PAGE - 1))) as u64, Relaxed);
+    }
+    if from < to {
+        let started = std::time::Instant::now();
+        decommit(from, to - from);
+        counts[DECOMMIT_NS].fetch_add(started.elapsed().as_nanos() as u64, Relaxed);
+        counts[DECOMMITS].fetch_add(1, Relaxed);
+    }
+}
+
 /// The allocator object `allocator` handed out `[at, at + len)`: its pages
-/// are committed before the caller has the address.
+/// are committed before the caller has the address if the host allows it.
 pub fn allocated(allocator: usize, at: usize, len: usize) {
     if at == 0 || allocator != ALLOCATOR.load(Relaxed) || !in_range(at) {
         return;
     }
     let len = len.max(1);
-    let (from, to) = (at & !(PAGE - 1), (at + len).next_multiple_of(PAGE));
     let mut live = live();
-    let started = std::time::Instant::now();
-    // SAFETY: pages of the heap's reservation; committing a committed page
-    // leaves it as it is.
-    let done = unsafe {
-        VirtualAlloc(
-            from as *const _,
-            to - from,
-            MEM_COMMIT,
-            PROTECT.load(Relaxed) as u32,
-        )
-    };
-    let error = std::io::Error::last_os_error();
-    COUNTS[COMMIT_NS].fetch_add(started.elapsed().as_nanos() as u64, Relaxed);
-    COUNTS[COMMITS].fetch_add(1, Relaxed);
-    live.insert(at, (len, !done.is_null()));
-    if done.is_null() {
-        COUNTS[3].fetch_add(1, Relaxed);
-        tracing::error!(at = format_args!("{at:#x}"), len, %error, "write-combined heap: an allocation's pages could not be committed");
-        return;
+    let result = allocated_with(&mut live, &COUNTS, at, len, |from, size| {
+        // SAFETY: pages of the heap's reservation; committing a committed page
+        // leaves it as it is.
+        let done = unsafe {
+            VirtualAlloc(from as *const _, size, MEM_COMMIT, PROTECT.load(Relaxed) as u32)
+        };
+        if done.is_null() {
+            Err(std::io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
+    });
+    if let Err(error) = result {
+        drop(live);
+        tracing::error!(
+            at = format_args!("{at:#x}"),
+            len,
+            %error,
+            "write-combined heap: an allocation's pages could not be committed"
+        );
     }
-    let now = COUNTS[0].fetch_add((to - from) as u64, Relaxed) + (to - from) as u64;
-    COUNTS[1].fetch_max(now, Relaxed);
 }
 
 /// The allocator object `allocator` is about to free the allocation at
@@ -131,40 +184,19 @@ pub fn freeing(allocator: usize, at: usize) {
         return;
     }
     let mut live = live();
-    let Some((len, counted)) = live.remove(&at) else {
-        return;
-    };
-    let below = live.range(..at).next_back().map_or(0, |(&a, &(n, _))| a + n);
-    let above = live.range(at..).next().map_or(usize::MAX, |(&a, _)| a);
-    let from = (at & !(PAGE - 1)).max(below.next_multiple_of(PAGE));
-    let to = (at + len).next_multiple_of(PAGE).min(above & !(PAGE - 1));
-    // What the commit counted and this does not give back stays counted
-    // with the neighbours that share it: the figure is pages, not bytes
-    // asked for, and a page two allocations share was counted by each.
-    // A refused commit was not counted.
-    if counted {
-        COUNTS[0].fetch_sub(
-            ((at + len).next_multiple_of(PAGE) - (at & !(PAGE - 1))) as u64,
-            Relaxed,
-        );
-    }
-    if from < to {
-        let started = std::time::Instant::now();
+    freeing_with(&mut live, &COUNTS, at, |from, size| {
         // SAFETY: whole pages of the heap's reservation that no live
         // allocation reaches; the allocator has not freed the range yet,
         // so none is handed it meanwhile.
-        unsafe { VirtualFree(from as *mut _, to - from, MEM_DECOMMIT) };
-        COUNTS[DECOMMIT_NS].fetch_add(started.elapsed().as_nanos() as u64, Relaxed);
-        COUNTS[DECOMMITS].fetch_add(1, Relaxed);
-    }
+        unsafe { VirtualFree(from as *mut _, size, MEM_DECOMMIT) };
+    });
 }
 
-/// Bytes of the heap committed for live allocations now and at most (a
-/// page two allocations share counted for each), pages the handler
-/// committed for an access outside a live allocation, and commits the host
-/// refused; then per frame since the last call, commits, milliseconds in
-/// them, decommits and milliseconds in them. `None` while the heap is the
-/// title's own commit.
+/// Bytes committed at allocation time now and at most (a shared page
+/// counted for each successful commit), pages the handler committed on
+/// demand, and refused commits. The per-frame figures since the last call
+/// track commit and decommit counts and elapsed milliseconds. `None`
+/// while the title commits the heap itself.
 pub(crate) fn figures() -> Option<([u64; 4], [f64; 4])> {
     if RANGE[0].load(Relaxed) == 0 {
         return None;
@@ -173,22 +205,16 @@ pub(crate) fn figures() -> Option<([u64; 4], [f64; 4])> {
     let frames = now.saturating_sub(FIGURES_FRAME.swap(now, Relaxed)).max(1) as f64;
     let per_frame = [COMMITS, COMMIT_NS, DECOMMITS, DECOMMIT_NS].map(|i| {
         let n = COUNTS[i].swap(0, Relaxed) as f64 / frames;
-        if i == COMMIT_NS || i == DECOMMIT_NS {
-            n / 1e6
-        } else {
-            n
-        }
+        if i == COMMIT_NS || i == DECOMMIT_NS { n / 1e6 } else { n }
     });
     Some((std::array::from_fn(|i| COUNTS[i].load(Relaxed)), per_frame))
 }
 
-/// Installs the handler for an access of the heap outside a live
-/// allocation, once.
+/// Installs the handler for an access to an uncommitted heap page, once.
 fn install() {
     use windows_sys::Win32::Foundation::{EXCEPTION_ACCESS_VIOLATION, NTSTATUS};
     use windows_sys::Win32::System::Diagnostics::Debug::{
-        AddVectoredExceptionHandler, EXCEPTION_CONTINUE_EXECUTION, EXCEPTION_CONTINUE_SEARCH,
-        EXCEPTION_POINTERS,
+        AddVectoredExceptionHandler, EXCEPTION_CONTINUE_EXECUTION, EXCEPTION_CONTINUE_SEARCH, EXCEPTION_POINTERS,
     };
     unsafe extern "system" fn outside(info: *mut EXCEPTION_POINTERS) -> i32 {
         // SAFETY: the system passes the exception being dispatched.
@@ -204,16 +230,7 @@ fn install() {
         // SAFETY: a page of the heap's reservation. No lock is taken: a
         // free giving the same page back at this moment leaves it to fault
         // once more.
-        if unsafe {
-            VirtualAlloc(
-                page as *const _,
-                PAGE,
-                MEM_COMMIT,
-                PROTECT.load(Relaxed) as u32,
-            )
-        }
-        .is_null()
-        {
+        if unsafe { VirtualAlloc(page as *const _, PAGE, MEM_COMMIT, PROTECT.load(Relaxed) as u32) }.is_null() {
             return EXCEPTION_CONTINUE_SEARCH;
         }
         if COUNTS[2].fetch_add(1, Relaxed) < 8 {
@@ -221,7 +238,7 @@ fn install() {
                 at = format_args!("{at:#x}"),
                 code = format_args!("{:#x}", r.ExceptionAddress as usize),
                 write = what == 1,
-                "write-combined heap: an access outside a live allocation, its page committed"
+                "write-combined heap: an uncommitted page was accessed and committed"
             );
         }
         EXCEPTION_CONTINUE_EXECUTION
@@ -237,31 +254,90 @@ fn install() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows_sys::Win32::System::Memory::{MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE};
+
+    fn zero_counts() -> [AtomicU64; 8] {
+        [const { AtomicU64::new(0) }; 8]
+    }
 
     #[test]
-    fn a_refused_commit_is_not_taken_off_the_count_at_its_free() {
-        // SAFETY: a reservation of the test's own.
-        let base = unsafe {
-            VirtualAlloc(std::ptr::null(), 16 * PAGE, MEM_RESERVE, PAGE_READWRITE) as usize
-        };
-        assert_ne!(base, 0);
-        arm(1);
-        reserved(base, 16 * PAGE, PAGE_READWRITE);
-        let held = || COUNTS[0].load(Relaxed);
-        allocated(1, base, PAGE / 2);
-        assert_eq!(held(), PAGE as u64);
-        // No protection at all: the host refuses the commit.
-        PROTECT.store(0, Relaxed);
-        allocated(1, base + PAGE / 2, PAGE);
-        assert_eq!((held(), COUNTS[3].load(Relaxed)), (PAGE as u64, 1));
-        freeing(1, base + PAGE / 2);
-        assert_eq!(held(), PAGE as u64);
-        freeing(1, base);
-        assert_eq!(held(), 0);
-        RANGE[0].store(0, Relaxed);
-        arm(0);
-        // SAFETY: the reservation made above, no longer the heap's.
-        unsafe { VirtualFree(base as *mut _, 0, MEM_RELEASE) };
+    fn failed_commit_protects_shared_page_without_underflow_on_free() {
+        let base = 0x10000;
+        let half = PAGE / 2;
+        for (failed, neighbour) in [(base, base + half), (base + half, base)] {
+            let mut live = BTreeMap::new();
+            let counts = zero_counts();
+
+            assert!(allocated_with(&mut live, &counts, failed, half, |_, _| Err(())).is_err());
+            assert!(!live[&failed].counted);
+            assert_eq!(counts[0].load(Relaxed), 0);
+            assert_eq!(counts[1].load(Relaxed), 0);
+            assert_eq!(counts[3].load(Relaxed), 1);
+            assert_eq!(counts[COMMITS].load(Relaxed), 1);
+
+            allocated_with(&mut live, &counts, neighbour, half, |_, _| Ok::<(), ()>(())).unwrap();
+            assert_eq!(counts[0].load(Relaxed), PAGE as u64);
+            freeing_with(&mut live, &counts, neighbour, |_, _| panic!("shared page still in use"));
+            assert_eq!(counts[0].load(Relaxed), 0);
+            assert_eq!(counts[DECOMMITS].load(Relaxed), 0);
+
+            let mut decommitted = None;
+            freeing_with(&mut live, &counts, failed, |from, size| {
+                decommitted = Some((from, size));
+            });
+            assert_eq!(decommitted, Some((base, PAGE)));
+            assert!(live.is_empty());
+            assert_eq!(counts[0].load(Relaxed), 0);
+            assert_eq!(counts[DECOMMITS].load(Relaxed), 1);
+        }
+    }
+
+    #[test]
+    fn freeing_failed_commit_first_preserves_neighbours_charge_and_page() {
+        let mut live = BTreeMap::new();
+        let counts = zero_counts();
+        let base = 0x10000;
+        let other = base + PAGE / 2;
+        allocated_with(&mut live, &counts, base, PAGE / 2, |_, _| Ok::<(), ()>(())).unwrap();
+        assert!(allocated_with(&mut live, &counts, other, PAGE, |_, _| Err(())).is_err());
+
+        let mut freed = Vec::new();
+        freeing_with(&mut live, &counts, other, |from, size| freed.push((from, size)));
+        assert_eq!(freed, [(base + PAGE, PAGE)]);
+        assert_eq!(counts[0].load(Relaxed), PAGE as u64);
+        freeing_with(&mut live, &counts, base, |from, size| freed.push((from, size)));
+        assert_eq!(freed, [(base + PAGE, PAGE), (base, PAGE)]);
+        assert_eq!(counts[0].load(Relaxed), 0);
+    }
+
+    #[test]
+    fn live_neighbour_retains_shared_page_until_both_are_freed() {
+        let mut live = BTreeMap::new();
+        let counts = zero_counts();
+
+        assert!(allocated_with(&mut live, &counts, 0x10000, PAGE / 2, |_, _| Ok::<(), ()>(())).is_ok());
+        assert!(allocated_with(
+            &mut live,
+            &counts,
+            0x10000 + PAGE / 2,
+            PAGE / 2,
+            |_, _| Ok::<(), ()>(()),
+        )
+        .is_ok());
+        assert_eq!(counts[0].load(Relaxed), (PAGE * 2) as u64);
+        assert_eq!(counts[1].load(Relaxed), (PAGE * 2) as u64);
+
+        let mut decommitted = None;
+        freeing_with(&mut live, &counts, 0x10000, |from, size| {
+            decommitted = Some((from, size));
+        });
+        assert_eq!(decommitted, None);
+        assert_eq!(counts[0].load(Relaxed), PAGE as u64);
+
+        freeing_with(&mut live, &counts, 0x10000 + PAGE / 2, |from, size| {
+            decommitted = Some((from, size));
+        });
+        assert_eq!(decommitted, Some((0x10000, PAGE)));
+        assert_eq!(counts[0].load(Relaxed), 0);
+        assert_eq!(counts[DECOMMITS].load(Relaxed), 1);
     }
 }

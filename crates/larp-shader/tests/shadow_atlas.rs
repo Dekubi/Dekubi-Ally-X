@@ -133,7 +133,7 @@ fn replacements_keep_the_visibility_in_the_high_bits() {
 fn full_shadow_tile_combines_both_waves_before_allocating() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shaders/replace");
     if !dir.is_dir() {
-        return; // vodka-rdna uses the release pack.
+        return; // dekubi-rdna uses the release pack.
     }
     let src = std::fs::read_to_string(dir.join("07c93bfb77fecebb.compute.hlsl")).unwrap();
     assert!(src.contains("[WaveSize(32)]") && src.contains("[numthreads(64, 1, 1)]"));
@@ -170,7 +170,7 @@ fn full_shadow_tile_combines_both_waves_before_allocating() {
 fn local_shadow_allocations_reuse_the_ballot_that_reserved_the_slots() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shaders/replace");
     if !dir.is_dir() {
-        return; // vodka-rdna uses the release pack.
+        return; // dekubi-rdna uses the release pack.
     }
     // (predicate, ballot before the atomic, mask used for the prefix) for
     // the atlas allocation and then for the 12-byte denoiser records.

@@ -15,155 +15,164 @@
 //! share, [`console`] which console model the title sees. Planned:
 //! `present` (swap chain).
 
+mod submitzones;
+mod submitahead;
+pub mod framewaits;
 #[cfg(feature = "aftermath")]
 mod aftermath;
 mod allocators;
-mod anr_fg;
-pub mod antilag;
 mod askwhy;
-pub mod background;
+mod texheap;
 mod barriers;
-mod bgidle;
-mod bufobj;
-pub mod bvh;
 mod byteviews;
-pub mod capture;
+mod cullfirst;
+pub mod nvprofile;
+#[path = "pix.rs"]
+mod pix;
+mod made;
+mod heaps;
+mod refill;
+mod sparse;
 pub mod cardmem;
-pub mod cardzones;
-pub mod cheats_feed;
+mod hostmem;
+mod poolheap;
+mod ownedslab;
+mod directslab;
+pub mod heapfeed;
+/// What ends the host's render passes, counted.
+#[cfg(feature = "diagnostics")]
+mod passes;
+pub mod pager;
+pub mod pieces;
+/// Streamed mip levels on the card, under handles (in the title's memory's place).
+pub mod mips;
+mod detile_gpu;
+mod bufobj;
+/// The title's freed view slots, held back from its pool while lists in flight can name them.
+pub mod slotfree;
+/// Diagnostics: what each host descriptor shows, and those that show a destroyed object.
+mod shows;
+/// Diagnostics: the slots a material's texture-index table names, by what each names.
+#[cfg(feature = "diagnostics")]
+pub mod tableslots;
+pub mod bvh;
+pub mod dlss;
+pub mod dlssfg;
+pub mod framewarp;
+pub mod rr;
+pub mod rrraw;
+pub(crate) mod mip_bias;
+pub mod ffx;
+pub mod fsr;
+pub mod xess;
+pub mod xefg;
+mod fsrfg;
+mod cache_gc;
+pub mod capture;
+pub mod color_filter;
 pub mod console;
+pub mod copyback;
 #[cfg(feature = "diagnostics")]
 mod constcheck;
-pub mod copyback;
-mod copyheaps;
+#[cfg(feature = "diagnostics")]
+pub mod passrec;
 #[cfg(feature = "diagnostics")]
 mod copystat;
 /// The diagnostics build's counting allocator, for the binary to wrap its
 /// own in.
 #[cfg(feature = "diagnostics")]
 pub use copystat::Counting;
-mod cpusample;
-pub mod dekubi_temporal;
 pub mod descriptor;
 pub mod device;
-pub mod dlss;
-pub mod dlssfg;
-/// The programs of the title's depth of field, listed; nothing acts on them yet.
-pub mod dof;
 mod draw;
 mod drivercache;
 pub mod dxgi;
 pub mod fence;
-pub mod ffx;
-mod fillclose;
-mod finals;
-mod formatviews;
 pub mod frame;
-pub mod framewaits;
-pub mod fsr;
-mod fsrfg;
-mod gbuffer;
-mod halves;
 pub mod hdr;
-pub mod heapfeed;
-mod heaps;
+mod finals;
+pub mod cardzones;
+/// The graphics pipe drained between listed mesh programs' dispatches.
+mod meshdrain;
+mod fillclose;
+mod formatviews;
+mod hairtables;
+mod halves;
 mod host;
-mod hostmem;
-pub(crate) mod hudless;
 mod indirect;
-pub mod latewarp;
 pub mod list;
 #[cfg(feature = "diagnostics")]
 mod loopreport;
-mod made;
-mod memory;
-pub mod mfg;
-/// Streamed mip levels on the card, under handles (in the title's memory's place).
-pub mod mips;
-mod mvfg;
-#[cfg(feature = "diagnostics")]
-mod nullviews;
-pub mod nvapi;
 pub mod object;
-mod output_mode;
+mod gamedisplay;
+mod outputrate;
 pub mod overlay;
-mod ownedslab;
-pub mod pager;
-/// What ends the host's render passes, counted.
-#[cfg(feature = "diagnostics")]
-mod passes;
-#[cfg(feature = "diagnostics")]
-pub mod passrec;
+pub mod cheats_feed;
 mod perf_flags;
-#[cfg(feature = "diagnostics")]
-mod pickwatch;
-pub mod pieces;
 pub mod pipeline;
-mod pix;
-mod placedrt;
-pub mod planes;
-mod poolheap;
 mod primitive;
 pub mod query;
 pub mod queue;
 mod queues;
 pub mod reflex;
+pub mod streamline;
 pub mod regions;
-mod renodx;
 mod residency;
 pub mod resource;
 pub mod root;
 pub mod rootsize;
-mod rrdecode;
+mod renderopt;
 mod rt;
-mod sessionwatch;
-mod safecopy;
 mod sampler;
+pub use sampler::{
+    ask_aniso16, ask_manual_mip_bias, ask_texture_sharpness, parse_texture_sharpness, sampler_options,
+    upscaler_bias_is_whole, with_asked_samplers,
+};
 pub mod shader_cache;
 pub mod shader_replace;
-mod shadow;
 pub mod sharpen;
-/// Diagnostics: what each host descriptor shows, and those that show a destroyed object.
-mod shows;
-pub mod signature;
+mod memory;
+mod ram;
+mod shadow;
+mod safecopy;
+mod staging;
+#[cfg(feature = "diagnostics")]
+mod nullviews;
 #[cfg(feature = "diagnostics")]
 mod skinstat;
-pub mod slfg;
-/// The title's freed view slots, held back from its pool while lists in flight can name them.
-pub mod slotfree;
-mod sparse;
-mod staging;
-mod stall;
-pub mod streamed;
-mod submitzones;
-pub mod tablefill;
-/// Diagnostics: the slots a material's texture-index table names, by what each names.
-#[cfg(feature = "diagnostics")]
-pub mod tableslots;
-mod tdr;
+pub mod signature;
 pub mod texevents;
-mod texheap;
+#[cfg(feature = "diagnostics")]
+mod pickwatch;
 #[cfg(feature = "diagnostics")]
 mod texlevels;
 mod texture;
 mod titleviews;
-pub mod tonemap;
+mod planes;
+mod stall;
+pub use stall::{disk_read, notices_from, settings_applied};
+#[cfg(feature = "diagnostics")]
+pub use stall::ticks;
+pub mod streamed;
+pub mod tablefill;
+mod vendor;
+pub use vendor::{TranslationFixture, TranslationProfile, runs_under_wine, stand_in_for};
 mod vmcalls;
 mod watch;
-pub mod wcdemand;
 pub mod wcheap;
+pub mod wcdemand;
+pub mod windowplace;
 #[cfg(feature = "diagnostics")]
 mod writers;
-mod xefg;
-pub mod xess;
 
+pub use draw::world_drawn_for;
+pub use heaps::on_ram_pressure;
 pub use host::{
-    WindowMessageHandler, alt_enter, dispatch_presenter_message, on_alt_enter, on_every_report,
-    is_borderless, on_failure, on_frame_thread, on_presenter_message, on_report, set_borderless,
+    alt_enter, ask_display_mode, card_wait_standing, closes_game_window, display_mode_status, mesh_shader_support, on_background_thread,
+    on_every_report, on_failure, on_frame_thread, on_report, on_window_gone, on_window_input,
+    require_gameplay_device, set_frame_threads, window_input,
 };
 pub use hostmem::title_wc_heap;
-pub use output_mode::{set_default_present_cap, set_present_size};
-pub use sampler::{ask_aniso16, ask_texture_sharpness, parse_texture_sharpness};
 pub use titleviews::title_memory_view;
 /// For the runtime's changes of mapping (`larp-hle` xmem): `f`, a call
 /// that maps (`unmap` false) or takes away (true) a view of title memory,
@@ -174,13 +183,7 @@ pub fn mapping_call<T>(unmap: bool, f: impl FnOnce() -> T) -> T {
     } else {
         larp_tracy::zone!("title memory: map a view")
     };
-    vmcalls::timed(f, |_| {
-        if unmap {
-            vmcalls::Vm::Unmap
-        } else {
-            vmcalls::Vm::Map
-        }
-    })
+    vmcalls::timed(f, |_| if unmap { vmcalls::Vm::Unmap } else { vmcalls::Vm::Map })
 }
 /// The runtime's memory-map calls other than mapping a view into a
 /// placeholder and taking one away ([`mapping_call`]).
@@ -193,11 +196,7 @@ pub enum MappingCall {
 /// For the runtime's other memory-map calls: `f`, a call of kind `kind`,
 /// timed with our own memory-map calls in diagnostics builds; `ok` says
 /// whether it did what it was asked (a split that failed is counted apart).
-pub fn mapping_call_of<T>(
-    kind: MappingCall,
-    f: impl FnOnce() -> T,
-    ok: impl FnOnce(&T) -> bool,
-) -> T {
+pub fn mapping_call_of<T>(kind: MappingCall, f: impl FnOnce() -> T, ok: impl FnOnce(&T) -> bool) -> T {
     let _zone = match kind {
         MappingCall::Split => larp_tracy::zone!("title memory: split a placeholder"),
     };
@@ -237,9 +236,13 @@ pub fn mapping_change(origin: MappingOrigin, map: bool, pages: u64) {
 }
 pub use watch::{
     ViewShort, kernel_write_begins, kernel_wrote, title_memory_reading, title_memory_remapped,
-    title_memory_remapping, title_memory_view_again, title_memory_view_call, title_memory_view_cut,
-    title_memory_view_short,
+    title_memory_remapping,
+    title_memory_view_again, title_memory_view_call, title_memory_view_cut, title_memory_view_short,
 };
 
-pub mod hud_layout;
-pub use host::frame_draws;
+fn enabled_by_default(name: &str) -> bool {
+    !std::env::var(name).is_ok_and(|value| {
+        let value = value.trim();
+        value == "0" || value.eq_ignore_ascii_case("off")
+    })
+}

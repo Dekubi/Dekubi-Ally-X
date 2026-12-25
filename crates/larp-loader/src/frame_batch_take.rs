@@ -4,6 +4,7 @@
 //! waiters still arbitrate through the title's compare-and-swap. Never skip
 //! the breakpoint or allocate a context from the exception handler.
 
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -11,11 +12,10 @@ use windows_sys::Win32::Foundation::{EXCEPTION_BREAKPOINT, GetLastError, SetLast
 use windows_sys::Win32::System::Diagnostics::Debug::{CONTEXT, EXCEPTION_RECORD};
 use windows_sys::Win32::System::Threading::Sleep;
 
-use crate::crash::read_bytes;
-use crate::fault_notes::worth_a_line;
+use crate::crash::diagnostic_bytes;
 
 /// The image this recovery is written for.
-pub(crate) const TITLE_HASH: &str = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
+const TITLE_HASH: &str = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
 
 /// The image's pointer to the pool, and in the pool the free list's head
 /// (`u64`, changed with `lock cmpxchg`): the first free context's index in the
@@ -45,58 +45,81 @@ const WAIT_MOST: Duration = Duration::from_secs(5);
 static TITLE_BASE: AtomicUsize = AtomicUsize::new(0);
 
 static RECOVERS: AtomicU64 = AtomicU64::new(0);
+static WAIT_US: AtomicU64 = AtomicU64::new(0);
 
-// The interrupted thread could hold a logger or allocator lock: the handler
-// only publishes integers and wakes the thread that logs (`fault_notes`).
-// Notices at the same moment become one, with the longest wait.
+fn take_stats() -> (u64, u64) {
+    (
+        RECOVERS.swap(0, Ordering::Relaxed),
+        WAIT_US.swap(0, Ordering::Relaxed),
+    )
+}
+
+// The interrupted thread could hold a logger or allocator lock. Prestart a
+// parked reporter and only publish integers and signal it from the handler.
+// Coalesce simultaneous notices to the longest wait. Hitch totals count all.
 const WARN_AFTER: Duration = Duration::from_millis(50);
+static REPORTER: OnceLock<Option<std::thread::Thread>> = OnceLock::new();
 static WAITING_US: AtomicU64 = AtomicU64::new(0);
 static FINISHED_US: AtomicU64 = AtomicU64::new(0);
 
-/// Logs what is new; `said` is the count already told ([`crate::fault_notes`]).
-pub(crate) fn say(said: &mut u64) {
-    let ms = |us: u64| us as f64 / 1e3;
-    let waiting = WAITING_US.swap(0, Ordering::Relaxed);
-    if waiting != 0 {
-        tracing::warn!(waited_ms = ms(waiting), "no free frame batch: the title's thread still waits for one");
-    }
-    let finished = FINISHED_US.swap(0, Ordering::Relaxed);
-    let recovers = RECOVERS.load(Ordering::Relaxed);
-    if finished >= WARN_AFTER.as_micros() as u64 || worth_a_line(recovers, *said) {
-        *said = recovers;
-        tracing::warn!(recovers, waited_ms = ms(finished), "no free frame batch: waited for one, the title goes on");
+fn start_reporter() -> Option<std::thread::Thread> {
+    match std::thread::Builder::new()
+        .name("frame batch warnings".into())
+        .spawn(|| loop {
+            std::thread::park();
+            for (wait, ongoing) in [(&WAITING_US, true), (&FINISHED_US, false)] {
+                let us = wait.swap(0, Ordering::Relaxed);
+                if us != 0 {
+                    tracing::warn!(
+                        batch_recovers = 1,
+                        batch_wait_ms = us as f64 / 1e3,
+                        ongoing,
+                        "frame batch recovery wait"
+                    );
+                }
+            }
+        }) {
+        Ok(handle) => Some(handle.thread().clone()),
+        Err(error) => {
+            tracing::warn!(%error, "frame batch warnings unavailable outside hitch reports");
+            None
+        }
     }
 }
 
-fn note_wait(slot: &AtomicU64, elapsed: Duration) {
-    slot.fetch_max(elapsed.as_micros() as u64, Ordering::Relaxed);
-    crate::fault_notes::wake();
+fn warn_wait(slot: &AtomicU64, elapsed: Duration) {
+    if let Some(Some(thread)) = REPORTER.get() {
+        slot.fetch_max(elapsed.as_micros() as u64, Ordering::Relaxed);
+        thread.unpark();
+    }
 }
 
-/// Arms the recovery if the image at `base` is the known one; a zero base
-/// disarms it. Call before running title code, with the original title hash
-/// and the mapped base.
-pub fn enable_frame_batch_take(hash: &str, base: usize) -> bool {
-    let on = hash == TITLE_HASH && matches_image(base);
-    TITLE_BASE.store(if on { base } else { 0 }, Ordering::Relaxed);
-    if on {
-        crate::fault_notes::start();
+/// Enables recovery and returns a callback draining the count of empty
+/// takes and total wait in microseconds, including timeouts. A zero base
+/// disables recovery. Call before running title code with the original
+/// title hash and the mapped base.
+pub fn enable_frame_batch_take(hash: &str, base: usize) -> Option<fn() -> (u64, u64)> {
+    let enabled = hash == TITLE_HASH && matches_image(base);
+    TITLE_BASE.store(if enabled { base } else { 0 }, Ordering::Relaxed);
+    if !enabled {
+        return None;
     }
-    on
+    REPORTER.get_or_init(start_reporter);
+    Some(take_stats)
 }
 
 fn matches_image(base: usize) -> bool {
     base != 0
-        && base.checked_add(RETEST_RVA).and_then(read_bytes) == Some(RETEST_CODE)
-        && base.checked_add(BREAK_RVA).and_then(read_bytes) == Some([0xcc])
+        && base.checked_add(RETEST_RVA).and_then(diagnostic_bytes) == Some(RETEST_CODE)
+        && base.checked_add(BREAK_RVA).and_then(diagnostic_bytes) == Some([0xcc])
 }
 
 fn free(base: usize) -> Option<bool> {
-    let pool = usize::from_le_bytes(read_bytes(base.checked_add(POOL_POINTER)?)?);
+    let pool = usize::from_le_bytes(diagnostic_bytes(base.checked_add(POOL_POINTER)?)?);
     if pool == 0 {
         return None;
     }
-    let head = u64::from_le_bytes(read_bytes(pool.checked_add(FREE_HEAD)?)?);
+    let head = u64::from_le_bytes(diagnostic_bytes(pool.checked_add(FREE_HEAD)?)?);
     Some(head & FREE_INDEX != FREE_NONE)
 }
 
@@ -135,24 +158,32 @@ fn recover_within(
     let last = unsafe { GetLastError() };
     let retry = matches_image(base) && {
         let start = Instant::now();
+        let mut paused = false;
         let mut warned = false;
         let retry = loop {
             match free(base) {
                 Some(true) => break true,
                 Some(false) if start.elapsed() < most => {
+                    paused = true;
                     pause();
                     // Warn before a timeout can hand off to the crash reporter.
                     if !warned && start.elapsed() >= WARN_AFTER {
-                        note_wait(&WAITING_US, start.elapsed());
+                        warn_wait(&WAITING_US, start.elapsed());
                         warned = true;
                     }
                 }
                 _ => break false,
             }
         };
-        if retry {
+        if paused || retry {
             RECOVERS.fetch_add(1, Ordering::Relaxed);
-            note_wait(&FINISHED_US, start.elapsed());
+            if paused {
+                let elapsed = start.elapsed();
+                WAIT_US.fetch_add(elapsed.as_micros() as u64, Ordering::Relaxed);
+                if elapsed >= WARN_AFTER {
+                    warn_wait(&FINISHED_US, elapsed);
+                }
+            }
         }
         retry
     };
@@ -189,15 +220,15 @@ mod tests {
         let mut image = vec![0u8; POOL_POINTER + size_of::<usize>()];
         let base = image.as_mut_ptr() as usize;
         image[RETEST_RVA..RETEST_RVA + RETEST_CODE.len()].copy_from_slice(&RETEST_CODE);
-        assert!(!enable_frame_batch_take(TITLE_HASH, base)); // missing int3
+        assert!(enable_frame_batch_take(TITLE_HASH, base).is_none()); // missing int3
         image[BREAK_RVA] = 0xcc;
         image[RETEST_RVA] ^= 1;
-        assert!(!enable_frame_batch_take(TITLE_HASH, base));
+        assert!(enable_frame_batch_take(TITLE_HASH, base).is_none());
         image[RETEST_RVA] ^= 1;
-        assert!(!enable_frame_batch_take("different build", base));
-        assert!(!enable_frame_batch_take(TITLE_HASH, usize::MAX));
-        assert!(enable_frame_batch_take(TITLE_HASH, base));
-        let recovers = || RECOVERS.load(Ordering::Relaxed);
+        assert!(enable_frame_batch_take("different build", base).is_none());
+        assert!(enable_frame_batch_take(TITLE_HASH, usize::MAX).is_none());
+        let stats = enable_frame_batch_take(TITLE_HASH, base).unwrap();
+        assert_eq!(stats(), (0, 0));
 
         // SAFETY: the Windows records contain only integers, pointers and byte arrays.
         let (mut ctx, mut fault): (CONTEXT, EXCEPTION_RECORD) = unsafe { std::mem::zeroed() };
@@ -230,7 +261,16 @@ mod tests {
         ));
         assert_eq!(ctx.Rip, pc as u64);
 
-        assert_eq!(recovers(), 0);
+        assert_eq!(stats(), (0, 0));
+        // Even a timeout that falls through to crash reporting must count.
+        assert!(!recover_within(base, &fault, &mut ctx, WARN_AFTER, || {
+            std::thread::sleep(WARN_AFTER);
+        }));
+        assert_eq!(ctx.Rip, pc as u64);
+        let (recovers, wait_us) = stats();
+        assert_eq!(recovers, 1);
+        assert!(wait_us >= 50_000);
+
         // Return a context on the first pause, clobbering last error like a system call.
         // SAFETY: writes and reads this thread's last error only.
         unsafe { SetLastError(0x1234_5678) };
@@ -243,7 +283,10 @@ mod tests {
         assert_eq!(unsafe { GetLastError() }, 0x1234_5678);
         assert_eq!(ctx.Rip, (base + RETEST_RVA) as u64);
 
-        assert_eq!(recovers(), 1);
+        let (recovers, wait_us) = stats();
+        assert_eq!(recovers, 1);
+        assert!(wait_us > 0);
+        assert_eq!(stats(), (0, 0));
 
         // A free context cannot excuse another exception or the no-storage branch.
         ctx.Rip = (pc + 1) as u64;
@@ -271,8 +314,8 @@ mod tests {
         assert_eq!(unsafe { crate::crash::handler(&mut info) }, -1);
         assert_eq!(ctx.Rip, (base + RETEST_RVA) as u64);
         assert!(!recover(&fault, &mut ctx)); // wrong instruction pointer
-        assert_eq!(recovers(), 2); // already free at the first probe
-        assert!(!enable_frame_batch_take("other image", base));
+        assert_eq!(stats(), (1, 0)); // already free at the first probe
+        assert!(enable_frame_batch_take("other image", base).is_none());
         ctx.Rip = pc as u64;
         assert!(!recover(&fault, &mut ctx));
     }

@@ -9,7 +9,7 @@ import zipfile
 # Run: python -I tools/dekubi/zip_release.py 0.2.14   (after package.ps1)
 v = sys.argv[1]
 
-dist = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "dist", f"Dekubi-Larp-{v}")
+dist = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "releases", f"Dekubi-Larp-{v}")
 top = f"Dekubi X {v}"
 d = os.path.join(dist, top)
 zp = os.path.join(dist, f"Dekubi-Larp-{v}-portable.zip")
@@ -26,9 +26,7 @@ for root, _, names in os.walk(d):
             continue
         files.append(full)
 
-if os.path.exists(zp):
-    os.remove(zp)
-with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+with zipfile.ZipFile(zp, "x", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
     for f in sorted(files):
         z.write(f, top + os.sep + os.path.relpath(f, d))
 
@@ -39,8 +37,7 @@ def line(p, name):
 
 
 out = [line(zp, f"Dekubi-Larp-{v}-portable.zip")]
-for rel in ["Dekubi X.exe", "Larp.exe", os.path.join("SunshineMenu-Larp", "SunshineMenu.exe"),
-            os.path.join("SunshineMenu-Larp", "storymenu.dll")]:
+for rel in ["Dekubi X.exe", "Larp.exe", "larp-launcher.exe"]:
     out.append(line(os.path.join(d, rel), top + os.sep + rel))
 for f in sorted(files):
     low = f.lower()

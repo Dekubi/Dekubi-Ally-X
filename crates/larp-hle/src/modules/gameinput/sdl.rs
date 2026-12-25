@@ -1,12 +1,12 @@
 //! Host pads through SDL3's gamepad API: XInput's pads, and those XInput
-//! does not see. The DualShock 4 and the DualSense are left to `playstation`'s
-//! reader, which alone sends their effects (`LARP_DS_SDL=1`: SDL reads them).
+//! does not see, the DualShock 4 and the DualSense over USB and Bluetooth.
 //! `SDL3.dll` is loaded at run time from the folder `LARP_SDL_PATH` names,
 //! else from beside the executable; without it, or when SDL's gamepads do
 //! not start, the pads come from XInput (`super::host`). The keyboard is
 //! read as with XInput (`host::keys`).
 //!
-//! One thread owns SDL. It starts it, then every [`TICK`] updates the pads,
+//! One thread owns SDL. It starts it, then every [`TICK`] ([`IDLE_TICK`] while
+//! no pad is open) updates the pads,
 //! opens those that came and closes those that went, writes each slot's
 //! state into a snapshot, and applies the motor speeds the title asked for.
 //! [`Sdl::pad`] reads the snapshot and never calls SDL. Pads take the lowest
@@ -26,7 +26,6 @@
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::os::windows::ffi::OsStrExt;
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
 use std::sync::mpsc::{RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -37,14 +36,16 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::{
-    A, ACTIVITY, B, DOWN, KeyState, LEFT, LEFT_SHOULDER, LEFT_STICK, MENU, PADS, Packets, PadState, RIGHT,
-    RIGHT_SHOULDER, RIGHT_STICK, Rumbler, Source, UP, VIEW, X, Y, host, lock, now, playstation,
+    A, B, DOWN, KeyState, LEFT, LEFT_SHOULDER, LEFT_STICK, MENU, Motors, PADS, Packets, PadState,
+    RIGHT, RIGHT_SHOULDER, RIGHT_STICK, Rumbler, Source, UP, VIEW, X, Y, host, lock,
 };
 
 /// The thread's period. XInput is read at each poll (`super::POLL`, 8 ms);
 /// a snapshot is at most this much older than SDL's state when a poll
 /// reads it.
 const TICK: Duration = Duration::from_millis(1);
+/// The period while no pad is open: only a pad coming is looked for then.
+const IDLE_TICK: Duration = Duration::from_millis(16);
 /// How long the hub's start waits for SDL to start before it gives up on it.
 const START_WAIT: Duration = Duration::from_secs(10);
 /// SDL runs a rumble for a duration; the title, as XInput, sets a speed
@@ -97,8 +98,11 @@ const HINTS: [(&CStr, &CStr); 3] = [
     (c"SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", c"1"),
 ];
 
-/// Hints that keep SDL off Sony's pads, for the layer's own HID reader ([`playstation`]):
-/// only that one sends trigger effects, the light bar, haptics and the speaker.
+/// Hints that keep SDL away from Sony's pads (its HIDAPI drivers and its
+/// gamepad list), so the layer's own HID reader (`playstation.rs`) owns them:
+/// only that reader sends the title's adaptive-trigger effects, light bar and
+/// PS5 rumble. If SDL still lists a PlayStation pad, Auto and Both defer to
+/// SDL while Native prefers a reporting HID pad.
 const PS_TO_HID_HINTS: [(&CStr, &CStr); 3] = [
     (c"SDL_JOYSTICK_HIDAPI_PS4", c"0"),
     (c"SDL_JOYSTICK_HIDAPI_PS5", c"0"),
@@ -108,28 +112,22 @@ const PS_TO_HID_HINTS: [(&CStr, &CStr); 3] = [
     ),
 ];
 
-/// Whether PlayStation pads go to the HID reader: not with that reader off
-/// (`LARP_DUALSENSE=0`), nor with `LARP_DS_SDL=1`.
-fn ps_pads_to_hid() -> bool {
-    playstation::mode() != playstation::Mode::Off
-        && !std::env::var("LARP_DS_SDL").is_ok_and(|v| v.trim() == "1")
-}
-
-/// The HID pad for `slot`, when SDL has none there: the first goes to the first slot SDL
-/// leaves empty, and so on.
-fn hid_pad<P>(sdl: &[Option<P>], slot: usize, hid: &[(u64, PadState)]) -> Option<(u64, PadState)> {
-    if sdl[slot].is_some() {
-        return None;
+/// An explicit Native preference takes precedence over an inherited
+/// LARP_DS_SDL=1. Otherwise keep SDL and disabled-reader overrides.
+fn prefer_hid(mode: super::playstation::Mode, sdl_requested: bool) -> bool {
+    use super::playstation::Mode;
+    match mode {
+        Mode::Native => true,
+        Mode::Off => false,
+        Mode::Auto | Mode::Both => !sdl_requested,
     }
-    hid.get(sdl[..slot].iter().filter(|p| p.is_none()).count()).copied()
 }
 
-#[test]
-fn hid_pads_take_the_slots_sdl_leaves_empty() {
-    let hid = [(7, PadState::default()), (8, PadState::default())];
-    let ids = |sdl: [Option<()>; 4]| [0, 1, 2, 3].map(|slot| hid_pad(&sdl, slot, &hid).map(|(id, _)| id));
-    assert_eq!(ids([None; 4]), [Some(7), Some(8), None, None]);
-    assert_eq!(ids([Some(()), None, Some(()), None]), [None, Some(7), None, Some(8)]);
+fn ps_pads_to_hid() -> bool {
+    prefer_hid(
+        super::playstation::mode(),
+        std::env::var("LARP_DS_SDL").is_ok_and(|v| v.trim() == "1"),
+    )
 }
 
 type Gamepad = *mut c_void;
@@ -177,58 +175,19 @@ api! {
     rumble_gamepad: c"SDL_RumbleGamepad" => unsafe extern "C" fn(Gamepad, u16, u16, u32) -> bool,
 }
 
-/// Where `SDL3.dll` is looked for: `LARP_SDL_PATH`'s folder or the executable's.
-fn dll() -> Result<PathBuf, String> {
-    let folder = match std::env::var_os("LARP_SDL_PATH").filter(|p| !p.is_empty()) {
-        Some(folder) => PathBuf::from(folder),
-        None => std::env::current_exe()
-            .map_err(|e| format!("no SDL3.dll: the executable's folder is not known ({e})"))?
-            .parent()
-            .map(PathBuf::from)
-            .unwrap_or_default(),
-    };
-    Ok(folder.join("SDL3.dll"))
-}
-
-/// Whether a pad only SDL reads is likely there, for the prompts picked before SDL starts:
-/// its DLL is in place and Windows lists a joystick or gamepad.
-pub(super) fn pad_present() -> bool {
-    use windows_sys::Win32::UI::Input::{
-        GetRawInputDeviceInfoW, GetRawInputDeviceList, RAWINPUTDEVICELIST, RID_DEVICE_INFO, RIDI_DEVICEINFO,
-        RIM_TYPEHID,
-    };
-    if !dll().is_ok_and(|path| path.is_file()) {
-        return false;
-    }
-    const ENTRY: u32 = size_of::<RAWINPUTDEVICELIST>() as u32;
-    let mut count = 0;
-    // SAFETY: with no list it writes the count alone.
-    unsafe { GetRawInputDeviceList(std::ptr::null_mut(), &mut count, ENTRY) };
-    // SAFETY: plain data.
-    let mut list = vec![unsafe { std::mem::zeroed::<RAWINPUTDEVICELIST>() }; count as usize];
-    // SAFETY: room for `count` entries.
-    let got = unsafe { GetRawInputDeviceList(list.as_mut_ptr(), &mut count, ENTRY) };
-    // `u32::MAX` when it fails, as when a device came between the two calls.
-    if got == u32::MAX {
-        return false;
-    }
-    list.iter().take(got as usize).filter(|d| d.dwType == RIM_TYPEHID).any(|d| {
-        // SAFETY: plain data; its size goes with it, and a HID device fills `hid`.
-        unsafe {
-            let mut info: RID_DEVICE_INFO = std::mem::zeroed();
-            let mut size = size_of::<RID_DEVICE_INFO>() as u32;
-            info.cbSize = size;
-            let read = GetRawInputDeviceInfoW(d.hDevice, RIDI_DEVICEINFO, (&raw mut info).cast(), &mut size);
-            // Generic desktop: 4 joystick, 5 gamepad.
-            read != u32::MAX && read != 0 && info.Anonymous.hid.usUsagePage == 1 && matches!(info.Anonymous.hid.usUsage, 4 | 5)
-        }
-    })
-}
-
 impl Api {
-    /// `SDL3.dll` from [`dll`], and its path.
+    /// `SDL3.dll` from `LARP_SDL_PATH`'s folder or the executable's, and its
+    /// path.
     fn load() -> Result<(Api, PathBuf), String> {
-        let path = dll()?;
+        let folder = match std::env::var_os("LARP_SDL_PATH").filter(|p| !p.is_empty()) {
+            Some(folder) => PathBuf::from(folder),
+            None => std::env::current_exe()
+                .map_err(|e| format!("no SDL3.dll: the executable's folder is not known ({e})"))?
+                .parent()
+                .map(PathBuf::from)
+                .unwrap_or_default(),
+        };
+        let path = folder.join("SDL3.dll");
         let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
         // SAFETY: a terminated path.
         let module = unsafe { LoadLibraryW(wide.as_ptr()) };
@@ -283,73 +242,93 @@ unsafe fn text(s: *const c_char) -> String {
     }
 }
 
+fn is_playstation_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.contains("dualsense")
+        || lower.contains("dualshock")
+        || lower.contains("playstation")
+        || lower.contains("ps5")
+        || lower.contains("ps4")
+        || lower.contains("sony")
+}
+
 /// A slot's pad as the poll reads it.
 #[derive(Clone, Copy)]
 struct Snapshot {
+    id: u32,
     state: PadState,
     /// What is down, in [`Packets`]' layout.
     down: u32,
     /// The changes of the slot's state the thread has seen.
     changes: u32,
+    /// Whether this pad is a PlayStation controller (DualSense / DualShock 4).
+    is_playstation: bool,
 }
 
 /// Between the thread and the source.
-struct Shared {
+pub(super) struct Shared {
     pads: Mutex<[Option<Snapshot>; PADS]>,
     /// The motor speeds the title asked for last per slot (low, high) that
     /// the thread has not sent yet.
-    rumble: Mutex<[Option<(u16, u16)>; PADS]>,
+    rumble: Mutex<[Option<Motors>; PADS]>,
+}
+
+impl Shared {
+    pub(super) fn source(self: &Arc<Self>) -> Box<dyn Source> {
+        Box::new(Sdl { shared: self.clone(), packets: Packets::default() })
+    }
+
+    pub(super) fn prompt_pad(&self) -> Option<super::LastInput> {
+        use super::LastInput;
+        let pads = lock(&self.pads);
+        let mut kind = None;
+        for pad in pads.iter().flatten() {
+            if pad.is_playstation {
+                return Some(LastInput::PlayStationPad);
+            }
+            kind = Some(LastInput::Pad);
+        }
+        kind
+    }
 }
 
 /// The source: SDL's pads, the keyboard as with XInput.
 pub(super) struct Sdl {
     shared: Arc<Shared>,
     packets: Packets,
-    /// The PlayStation pads come from the HID reader; its pads at this poll.
-    hid: bool,
-    hid_pads: Vec<(u64, PadState)>,
 }
 
 impl Source for Sdl {
-    fn pad(&mut self, slot: usize) -> Option<PadState> {
-        if self.hid && slot == 0 {
-            playstation::pads_into(&mut self.hid_pads);
-        }
-        let pads = *lock(&self.shared.pads);
-        let Some(pad) = pads[slot] else {
+    fn pad(&mut self, slot: usize) -> Option<(PadState, u32)> {
+        let Some(pad) = lock(&self.shared.pads)[slot] else {
             self.packets.gone(slot);
-            let hid = hid_pad(&pads, slot, &self.hid_pads);
-            host::ps_slot(slot, hid.map_or(u64::MAX, |(id, _)| id));
-            let (_, pad) = hid?;
-            ACTIVITY.observe(slot, &pad, now());
-            return Some(pad);
+            return None;
         };
-        host::ps_slot(slot, u64::MAX);
-        self.packets.read(slot, pad.changes, pad.down, &pad.state);
-        Some(pad.state)
+        self.packets.read(slot, pad.changes, pad.down);
+        Some((pad.state, pad.id))
+    }
+
+    fn pad_is_playstation(&self, slot: usize) -> bool {
+        lock(&self.shared.pads)[slot].is_some_and(|p| p.is_playstation)
     }
 
     fn keys(&mut self) -> Vec<KeyState> {
         host::keys()
     }
 
+    fn focused(&self) -> bool {
+        host::focused()
+    }
+
     /// Leaves the speeds for the thread, which owns SDL.
     fn rumbler(&self) -> Rumbler {
         let shared = self.shared.clone();
-        Box::new(move |slot, low, high| {
-            let id = host::PS_SLOT_IDS[slot].load(Ordering::Relaxed);
-            if id != u64::MAX {
-                playstation::rumble(id, low, high);
-            } else {
-                lock(&shared.rumble)[slot] = Some((low, high));
-            }
-        })
+        Box::new(move |slot, request| lock(&shared.rumble)[slot] = Some(request))
     }
 }
 
-/// Starts SDL on a thread of its own and, once its gamepads run and the pads
-/// there are open, the source over them; why not, when it does not start.
-pub(super) fn start() -> Result<Box<dyn Source>, String> {
+/// Return the shared snapshots after SDL's first enumeration on its own thread.
+pub(super) fn start() -> Result<Arc<Shared>, String> {
     let shared = Arc::new(Shared {
         pads: Mutex::new([None; PADS]),
         rumble: Mutex::new([None; PADS]),
@@ -365,12 +344,7 @@ pub(super) fn start() -> Result<Box<dyn Source>, String> {
     match started.recv_timeout(START_WAIT) {
         Ok(Ok(what)) => {
             tracing::info!("host pads: from {what}");
-            Ok(Box::new(Sdl {
-                shared,
-                packets: Packets::default(),
-                hid: ps_pads_to_hid(),
-                hid_pads: Vec::new(),
-            }))
+            Ok(shared)
         }
         Ok(Err(why)) => Err(why),
         Err(RecvTimeoutError::Timeout) => Err(format!(
@@ -396,6 +370,9 @@ fn sdl() -> Result<(Api, String), String> {
             for (name, value) in PS_TO_HID_HINTS {
                 (api.set_hint)(name.as_ptr(), value.as_ptr());
             }
+            tracing::info!(
+                "host pads: asked SDL to leave PlayStation pads to the HID reader (adaptive triggers, light bar, rumble). LARP_DS_SDL=1 selects SDL in Auto or Both mode only"
+            );
         }
         if !(api.init)(SDL_INIT_GAMEPAD) {
             let why = api.error();
@@ -425,7 +402,7 @@ struct Pad {
     name: String,
     raw: Raw,
     /// The speeds being held, and when they were last sent.
-    rumble: Option<((u16, u16), Instant)>,
+    rumble: Option<(Motors, Instant)>,
 }
 
 /// A pad's state as SDL gives it: our button bits, the axes.
@@ -500,6 +477,10 @@ struct Thread<'a> {
     rumble_refused: bool,
 }
 
+fn period<T>(pads: &[Option<T>]) -> Duration {
+    if pads.iter().any(Option::is_some) { TICK } else { IDLE_TICK }
+}
+
 /// The thread that owns SDL: starts it, tells `ready` how it went, then
 /// ticks for as long as the process runs.
 fn run(ready: SyncSender<Result<String, String>>, shared: &Shared) {
@@ -525,7 +506,7 @@ fn run(ready: SyncSender<Result<String, String>>, shared: &Shared) {
         return;
     }
     loop {
-        std::thread::sleep(TICK);
+        std::thread::sleep(period(&thread.pads));
         thread.tick();
     }
 }
@@ -580,7 +561,8 @@ impl Thread<'_> {
             }
             // SAFETY: an open gamepad; its name or null.
             let name = unsafe { text((self.api.get_gamepad_name)(gamepad)) };
-            tracing::info!(slot, "host pads: connected: {name}");
+            let is_playstation = is_playstation_name(&name);
+            tracing::info!(slot, is_playstation, "host pads: connected: {name}");
             let raw = Raw::read(&self.api, gamepad);
             self.pads[slot] = Some(Pad {
                 id,
@@ -591,9 +573,11 @@ impl Thread<'_> {
             });
             self.changes[slot] = self.changes[slot].wrapping_add(1);
             lock(&self.shared.pads)[slot] = Some(Snapshot {
+                id,
                 state: raw.state(),
                 down: raw.down(),
                 changes: self.changes[slot],
+                is_playstation,
             });
         }
     }
@@ -610,9 +594,11 @@ impl Thread<'_> {
                 pad.raw = raw;
                 self.changes[slot] = self.changes[slot].wrapping_add(1);
                 changed[slot] = Some(Snapshot {
+                    id: pad.id,
                     state: raw.state(),
                     down: raw.down(),
                     changes: self.changes[slot],
+                    is_playstation: is_playstation_name(&pad.name),
                 });
             }
         }
@@ -636,11 +622,14 @@ impl Thread<'_> {
             };
             let held = pad
                 .rumble
-                .filter(|(_, sent)| sent.elapsed() >= RUMBLE_RESEND)
-                .map(|(speeds, _)| speeds);
-            let Some(speeds @ (low, high)) = asked[slot].or(held) else {
+                .filter(|(request, sent)| {
+                    request.speeds() == (0, 0) || sent.elapsed() >= RUMBLE_RESEND
+                })
+                .map(|(request, _)| request);
+            let Some(request) = asked[slot].or(held) else {
                 continue;
             };
+            let speeds @ (low, high) = request.speeds();
             let stop = speeds == (0, 0);
             // SAFETY: an open gamepad.
             let sent = unsafe {
@@ -659,7 +648,7 @@ impl Thread<'_> {
                     self.api.error()
                 );
             }
-            pad.rumble = (!stop).then(|| (speeds, Instant::now()));
+            pad.rumble = (!stop).then(|| (request, Instant::now()));
         }
     }
 
@@ -690,6 +679,53 @@ fn pump() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explicit_native_wins_over_sdl_without_changing_other_modes() {
+        use super::super::playstation::Mode;
+        for sdl in [false, true] {
+            assert!(prefer_hid(Mode::Native, sdl));
+            assert!(!prefer_hid(Mode::Off, sdl));
+            assert_eq!(prefer_hid(Mode::Auto, sdl), !sdl);
+            assert_eq!(prefer_hid(Mode::Both, sdl), !sdl);
+        }
+    }
+
+    #[test]
+    fn mapped_pads_are_visible_at_rest_and_follow_hotplug() {
+        use super::super::LastInput;
+        let shared = Arc::new(Shared {
+            pads: Mutex::new([None; PADS]),
+            rumble: Mutex::new([None; PADS]),
+        });
+        let idle = Snapshot { id: 7, state: PadState::default(), down: 0, changes: 1, is_playstation: false };
+        assert_eq!(shared.prompt_pad(), None);
+        lock(&shared.pads)[2] = Some(idle);
+        assert_eq!(shared.prompt_pad(), Some(LastInput::Pad));
+        let mut source = shared.source();
+        let (pad, id) = source.pad(2).unwrap();
+        assert_eq!(id, 7);
+        assert!(!pad.pressed());
+        lock(&shared.pads)[3] = Some(Snapshot { id: 8, is_playstation: true, ..idle });
+        assert_eq!(shared.prompt_pad(), Some(LastInput::PlayStationPad));
+        lock(&shared.pads)[3] = None;
+        assert_eq!(shared.prompt_pad(), Some(LastInput::Pad));
+        lock(&shared.pads)[2] = None;
+        assert_eq!(shared.prompt_pad(), None);
+        assert!(source.pad(2).is_none());
+    }
+
+    #[test]
+    fn only_an_open_pad_is_polled_every_tick() {
+        let mut pads = [None; PADS];
+        assert_eq!(period(&pads), IDLE_TICK);
+        for slot in 0..PADS {
+            pads[slot] = Some(());
+            assert_eq!(period(&pads), TICK);
+            pads[slot] = None;
+        }
+        assert_eq!(period(&pads), IDLE_TICK);
+    }
 
     #[test]
     fn touchpad_click_and_back_both_map_to_view() {

@@ -135,6 +135,9 @@ fn last_run_line() -> String {
 /// bytes)" of the translation, or "N of M" of the warm-up ("24000 of 31000, 40 s",
 /// "250 of 900 in the library").
 fn parse_progress(line: &str) -> Option<u32> {
+    if let Some((done,total)) = line.strip_prefix("PROGRESS ").and_then(|s|s.split_once('/')) {
+        return done.parse::<u64>().ok()?.saturating_mul(100).checked_div(total.parse().ok()?).map(|p|p.min(100) as u32);
+    }
     if let Some((_, rest)) = line.split_once(" (")
         && let Some((percent, _)) = rest.split_once(" %")
         && let Ok(p) = percent.trim().parse::<u32>()
@@ -1328,11 +1331,13 @@ fn on_press(hwnd: HWND, play: bool) {
 fn title_command(game: &Path, saved: &str, preload: bool) -> std::io::Result<Command> {
     let console = TABLES[0][load(saved).combos[0]].0;
     let mut command = Command::new(std::env::current_exe()?);
-    command
-        .arg("run")
-        .arg(game)
-        .args(["--console", console])
-        .arg("--execute")
+    if preload {
+        let dir = game.parent().ok_or_else(|| std::io::Error::other("Missing game folder"))?;
+        command.arg("prepare-shaders").arg(dir.join("shaders.rpf")).arg("--pipelines");
+    } else {
+        command.arg("run").arg(game).arg("--execute");
+    }
+    command.args(["--console", console])
         .stdin(Stdio::null())
         .creation_flags(CREATE_NO_WINDOW);
     for (k, v) in play::launch_env(saved, preload) {
@@ -1725,6 +1730,8 @@ mod tests {
 
     #[test]
     fn progress_lines() {
+        assert_eq!(parse_progress("PROGRESS 25/100"),Some(25));
+        assert_eq!(parse_progress("PROGRESS 0/0"),None);
         let line = "24000 shaders in the cache, file 27 of 34 (79 %, 84 % of bytes), 2 s";
         assert_eq!(parse_progress(line), Some(79));
         assert_eq!(parse_progress("24000 of 30000, 12 s"), Some(80));

@@ -5,13 +5,14 @@
 //!
 //! Three kinds of rule, each with the key available where it is consulted:
 //!
-//! - Replaced code ([`CODE`]): a stretch of the program's GFX10 code is swapped for other
-//!   GFX10 code before the program is decoded (a program may have several such stretches),
+//! - Replaced code ([`CODE`], [`SUN_TILE_PACK`], [`WATER_TAPS`], [`WIDE_TILES`]): a stretch of the program's GFX10 code is
+//!   swapped for other GFX10 code before decoding (a program may have several such stretches),
 //!   on a host of 32-lane waves or on every host as the rule says ([`replace_code`],
 //!   consulted from [`crate::native::NativeProgram::patched_code`], which every translation
 //!   path builds its IR from). What follows – IR, structurisation, lowering – then treats the
 //!   program like any other. The key is the length and FNV-1a of the code, the only bytes
-//!   that path holds.
+//!   that path holds. Code replaced to keep more in LDS than the title's build of the program
+//!   allocates gets its LDS by the same key ([`LDS_BYTES`]).
 //! - Lowering rules ([`Rules`], [`TABLE`]): what the lowering does differently for the
 //!   program ([`rules`], entered in `emit` for every form tried). The key is the first 8
 //!   bytes of the BLAKE3 hash of the container's `DXIL` part (the console code and its stage
@@ -30,6 +31,12 @@
 //! Containers that differ only around the code share either of the first two keys, so such a
 //! rule holds for each of them; a rule of the third kind is for the one container.
 
+// rr-raw:begin
+#[path = "by_hash/rr_raw.rs"]
+pub(super) mod raw_sites;
+pub use raw_sites::{RR_RAW, RrRaw, rr_raw};
+pub(super) use raw_sites::with_rr_raw;
+// rr-raw:end
 use crate::dxbc::{Container, FourCC};
 use crate::ir::Reg;
 
@@ -336,8 +343,9 @@ pub(super) enum Rule {
     /// A console wave64 compute program on a host of 32-lane waves: before any other form
     /// for such a host, the program as the console runs it with every thread carrying two
     /// console lanes (`lane_pairs` in the parent module). A host wave then is a whole console
-    /// wave and gives the wave-wide values itself: no group barrier, no group memory but the
-    /// dword the host waves count themselves with. The entry's comment names the wave-wide
+    /// wave and gives the wave-wide values itself. A group of one wave can keep its own
+    /// group memory and barriers. Larger groups use only the dword and initial barrier
+    /// the host waves count themselves with. The entry's comment names the wave-wide
     /// values and why each half-wave's own would be wrong.
     LanePairs,
     /// A console wave64 compute program whose thread group is one console wave, on a host of
@@ -380,6 +388,244 @@ pub(super) enum Rule {
 }
 
 const WHOLE: &[(u64, Rule)] = include!("by_hash/whole.rs");
+
+/// Optimization profile selected for a single program by hash (`PROFILES` or
+/// `LARP_SHADER_PROFILES`), trading cross-block CSE, hoisting, and
+/// rematerialization against Wave32 register pressure and occupancy.
+/// Adapted from @frizzynero (nerofrizzy/Whiskey v0.1.1).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub(crate) enum OptProfile {
+    /// Default pressure-aware heuristic (`Balanced` / `WideLoads` / `Standard`).
+    #[default]
+    Auto,
+    /// Pure baseline: full cross-block CSE, `DOM_LOADS`, descriptor hoisting, LICM.
+    Standard,
+    /// Pressure-aware relief: local handles/host-table/fixed/const-int,
+    /// no `DOM_LOADS`, no heap-handle hoisting, capped header LICM & loop handles.
+    Balanced,
+    /// Full pressure relief: all CSE block-local, no `DOM_LOADS`,
+    /// no `place_descriptors`, no heap-handle hoisting, no LICM.
+    Aggressive,
+    /// Baseline minus `place_descriptors`, `hoist_heap_handles`, and cross-block
+    /// `FIXED`/`DOM_LOADS`; keeps full cross-block pure `REUSE` and LICM.
+    NoFixed,
+    /// Baseline minus `place_descriptors`, `hoist_heap_handles`, and LICM;
+    /// keeps full cross-block pure `REUSE` and `FIXED`/`DOM_LOADS`.
+    NoHoist,
+    /// Baseline + Phase 1 cross-block sinking + Phase 2 selective rematerialization.
+    RematOnly,
+    /// `Balanced` + Phase 1 cross-block sinking + Phase 2 selective rematerialization.
+    BalancedRemat,
+    /// `Balanced` + Phase 1 + Phase 2 + Phase 3 intra-block sinking.
+    BalancedSinkRemat,
+    /// `Aggressive` + Phase 1 cross-block sinking + Phase 2 selective rematerialization.
+    AggressiveRemat,
+    /// `Aggressive` + Phase 1 + Phase 2 + Phase 3 intra-block sinking.
+    AggressiveSinkRemat,
+    /// `NoHoist` + Phase 1 cross-block sinking + Phase 2 selective rematerialization.
+    NoHoistRemat,
+    /// `NoFixed` + Phase 1 cross-block sinking + Phase 2 selective rematerialization.
+    NoFixedRemat,
+    /// `Standard` + aggressive shifted & reassociated 128-bit `Load4` raw-buffer vectorization.
+    WideLoads,
+    /// `Balanced` + `wide_shifted_loads`.
+    BalancedWide,
+    /// `BalancedRemat` + `wide_shifted_loads`.
+    BalancedRematWide,
+    /// `BalancedSinkRemat` + `wide_shifted_loads`.
+    BalancedSinkRematWide,
+    /// `NoHoist` + `wide_shifted_loads`.
+    NoHoistWide,
+    /// `AggressiveSinkRemat` + `wide_shifted_loads`.
+    AggressiveSinkRematWide,
+    /// `Standard` CSE/LICM/dom_loads, but `place_descriptors` hoists only loop descriptors.
+    LoopOnlyDesc,
+    /// `LoopOnlyDesc` + `wide_shifted_loads`.
+    LoopOnlyDescWide,
+}
+
+impl OptProfile {
+    fn tag(self) -> u64 {
+        match self {
+            Self::Auto => 0,
+            Self::Standard => 1,
+            Self::Balanced => 2,
+            Self::Aggressive => 3,
+            Self::NoFixed => 4,
+            Self::NoHoist => 5,
+            Self::RematOnly => 6,
+            Self::BalancedRemat => 7,
+            Self::BalancedSinkRemat => 8,
+            Self::AggressiveRemat => 9,
+            Self::AggressiveSinkRemat => 10,
+            Self::NoHoistRemat => 11,
+            Self::NoFixedRemat => 12,
+            Self::WideLoads => 13,
+            Self::BalancedWide => 14,
+            Self::BalancedRematWide => 15,
+            Self::BalancedSinkRematWide => 16,
+            Self::NoHoistWide => 17,
+            Self::AggressiveSinkRematWide => 18,
+            Self::LoopOnlyDesc => 19,
+            Self::LoopOnlyDescWide => 20,
+        }
+    }
+
+    fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "auto" | "default" => Some(Self::Auto),
+            "standard" | "std" | "baseline" => Some(Self::Standard),
+            "balanced" | "bal" | "exp9b" => Some(Self::Balanced),
+            "aggressive" | "agg" | "exp9" => Some(Self::Aggressive),
+            "nofixed" | "no_fixed" => Some(Self::NoFixed),
+            "nohoist" | "no_hoist" => Some(Self::NoHoist),
+            "rematonly" | "remat_only" | "remat" => Some(Self::RematOnly),
+            "balancedremat" | "balanced_remat" | "balremat" => Some(Self::BalancedRemat),
+            "balancedsinkremat" | "balanced_sink_remat" | "balsink" | "exp10" => {
+                Some(Self::BalancedSinkRemat)
+            }
+            "aggressiveremat" | "aggressive_remat" | "aggremat" => Some(Self::AggressiveRemat),
+            "aggressivesinkremat" | "aggressive_sink_remat" | "aggsink" => {
+                Some(Self::AggressiveSinkRemat)
+            }
+            "nohoistremat" | "nohoist_remat" | "no_hoist_remat" => Some(Self::NoHoistRemat),
+            "nofixedremat" | "nofixed_remat" | "no_fixed_remat" => Some(Self::NoFixedRemat),
+            "wideloads" | "wide_loads" | "load4" => Some(Self::WideLoads),
+            "balancedwide" | "balanced_wide" => Some(Self::BalancedWide),
+            "balancedrematwide" | "balanced_remat_wide" => Some(Self::BalancedRematWide),
+            "balancedsinkrematwide" | "balanced_sink_remat_wide" => {
+                Some(Self::BalancedSinkRematWide)
+            }
+            "nohoistwide" | "no_hoist_wide" => Some(Self::NoHoistWide),
+            "aggressivesinkrematwide" | "aggressive_sink_remat_wide" => {
+                Some(Self::AggressiveSinkRematWide)
+            }
+            "looponlydesc" | "loop_only_desc" => Some(Self::LoopOnlyDesc),
+            "looponlydescwide" | "loop_only_desc_wide" => Some(Self::LoopOnlyDescWide),
+            _ => None,
+        }
+    }
+}
+
+const PROFILES: &[(u64, OptProfile)] = include!("by_hash/profiles.rs");
+
+struct EnvProfiles {
+    file_digest: Option<[u8; 32]>,
+    map: std::collections::HashMap<u64, OptProfile>,
+    wildcard: Option<OptProfile>,
+}
+
+fn parse_profile_spec(spec: &str) -> EnvProfiles {
+    let mut map = std::collections::HashMap::new();
+    let mut wildcard = None;
+    for raw_line in spec.lines() {
+        let line = raw_line.split('#').next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        for token in line.split([',', ';']) {
+            let token = token.trim();
+            if token.is_empty() {
+                continue;
+            }
+            let Some((lhs, rhs)) = token.split_once('=') else {
+                continue;
+            };
+            let Some(prof) = OptProfile::parse(rhs) else {
+                continue;
+            };
+            let key = lhs.trim();
+            if key == "*" {
+                wildcard = Some(prof);
+            } else {
+                let hex = key
+                    .strip_prefix("0x")
+                    .or_else(|| key.strip_prefix("0X"))
+                    .unwrap_or(key);
+                if let Ok(h) = u64::from_str_radix(hex, 16) {
+                    map.insert(h, prof);
+                }
+            }
+        }
+    }
+    EnvProfiles { map, wildcard, file_digest: None }
+}
+
+fn env_profiles() -> &'static EnvProfiles {
+    static ENV: std::sync::OnceLock<EnvProfiles> = std::sync::OnceLock::new();
+    ENV.get_or_init(|| {
+        let Some(val) = std::env::var("LARP_SHADER_PROFILES").ok() else {
+            return EnvProfiles {
+                file_digest: None,
+                map: std::collections::HashMap::new(),
+                wildcard: None,
+            };
+        };
+        let trimmed = val.trim();
+        let Some(path) = trimmed.strip_prefix('@') else {
+            return parse_profile_spec(trimmed);
+        };
+        // Hash the very same read used to select the rules, including failure.
+        let read = std::fs::read_to_string(path);
+        let mut hash = blake3::Hasher::new();
+        hash.update(&[u8::from(read.is_ok())]);
+        let text = read.unwrap_or_default();
+        hash.update(text.as_bytes());
+        let mut profiles = parse_profile_spec(&text);
+        profiles.file_digest = Some(*hash.finalize().as_bytes());
+        profiles
+    })
+}
+
+pub(super) fn profile_file_digest() -> Option<[u8; 32]> {
+    env_profiles().file_digest
+}
+
+/// On RDNA 2, sharing lane masks between blocks in the irradiance cache
+/// can make ShadeVerify reject too many probes and Shade take much longer
+/// at night. Keep just those masks local, preserving the other profile choices.
+pub(super) fn local_lane_masks() -> bool {
+    local_lane_masks_for(current_hash(), super::host_is_amd(), super::host_is_rdna2())
+}
+
+fn local_lane_masks_for(hash: u64, amd: bool, rdna2: bool) -> bool {
+    amd && rdna2 && matches!(hash, 0xa53a_7977_fe76_2268 | 0x5a51_983c_7d66_607b)
+}
+
+#[test]
+fn local_lane_masks_only_for_rdna2_irradiance_cache() {
+    for hash in [0xa53a_7977_fe76_2268, 0x5a51_983c_7d66_607b] {
+        assert!(local_lane_masks_for(hash, true, true));
+        assert!(!local_lane_masks_for(hash, true, false));
+        assert!(!local_lane_masks_for(hash, false, true));
+        assert!(!local_lane_masks_for(hash, false, false));
+        assert!(!local_lane_masks_for(hash ^ 1, true, true));
+    }
+}
+
+/// The resolved optimization profile for program hash `h`.
+/// Returns `OptProfile::Auto` for `h == 0` (synthetic modules outside `enter_hash`).
+pub(crate) fn opt_profile_of(h: u64) -> OptProfile {
+    if h == 0 {
+        return OptProfile::Auto;
+    }
+    let env = env_profiles();
+    if let Some(&prof) = env.map.get(&h) {
+        return prof;
+    }
+    if let Some(prof) = env.wildcard {
+        return prof;
+    }
+    PROFILES
+        .iter()
+        .find(|e| e.0 == h)
+        .map_or(OptProfile::Auto, |e| e.1)
+}
+
+/// The resolved optimization profile of the program currently being emitted on this thread.
+pub(crate) fn current_opt_profile() -> OptProfile {
+    opt_profile_of(current_hash())
+}
 
 /// Programs whose LDS reads stay inside the group's memory in the lanes outside EXEC
 /// (`lower::with_idle_lds_reads`). Each of them runs on a host of 32-lane waves in a form that
@@ -477,56 +723,29 @@ const BOUNDED_SCALAR_READS: &[u64] = include!("by_hash/bounded_scalar_reads.rs")
 /// an empty view where the bound one has another shape. What each reads: with the entries.
 const CUBE_ARRAYS: &[(u64, usize)] = include!("by_hash/cube_arrays.rs");
 
-const ROUNDED_POINT_SAMPLES: &[u64] = include!("by_hash/rounded_point_samples.rs");
-
-/// `name` is on unless it says `0`.
-fn on_unless_0(cell: &'static std::sync::OnceLock<bool>, name: &str) -> bool {
-    *cell.get_or_init(|| std::env::var(name).ok().as_deref().map(str::trim) != Some("0"))
-}
-
-/// `LARP_CUBE_ARRAYS`.
-/// Programs of which only a byte range `[from, to)` of the console code is worked by each
-/// half-wave for itself, on a host of 32-lane waves. Why: with the entries.
 const LOCAL_WAVE_BODY: &[(u64, usize, usize)] = include!("by_hash/local_wave_body.rs");
+const ROUNDED_POINT_SAMPLES: &[u64] = include!("by_hash/rounded_point_samples.rs");
+// Controls the native fallback only. The shipped replacement has its own compiled identity.
+const SUBMERGED_VOLUME_COLUMNS: u64 = 0x926c_46ba_b3b8_6bd6;
+
+fn cube_arrays_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LARP_CUBE_ARRAYS").ok().as_deref().map(str::trim) != Some("0"))
+}
 
 fn local_wave_body_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("LARP_LOCAL_WAVE_BODY").ok().as_deref().map(str::trim) != Some("0"))
 }
 
-fn cube_arrays_on() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    on_unless_0(&ON, "LARP_CUBE_ARRAYS")
-}
-
-/// `LARP_ROUNDED_POINT_SAMPLES`.
 fn rounded_point_samples_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    on_unless_0(&ON, "LARP_ROUNDED_POINT_SAMPLES")
+    *ON.get_or_init(|| std::env::var("LARP_ROUNDED_POINT_SAMPLES").ok().as_deref().map(str::trim) != Some("0"))
 }
 
-/// Whether the classifiers access the packed tile flags through R32_UINT
-/// (`LARP_CLASSIFIER_UINT`). Adapted from VGLALALA/vodka-rdna 6b35050 and
-/// iceboerg00/larp-amd 526e909. It loses tiled shadows on an RTX 5060, so
-/// only AMD has it by default.
-fn classifier_uint() -> bool {
-    static ASKED: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
-    ASKED
-        .get_or_init(|| lighting_override(std::env::var("LARP_CLASSIFIER_UINT").ok().as_deref()))
-        .unwrap_or_else(super::host_is_amd)
-}
-
-fn lighting_override(value: Option<&str>) -> Option<bool> {
-    match value?.trim().to_ascii_lowercase().as_str() {
-        "1" | "on" | "true" => Some(true),
-        "0" | "off" | "false" => Some(false),
-        _ => None,
-    }
-}
-
-fn classifier_flags(hash: u64, enabled: bool) -> Option<(u8, u32)> {
-    (enabled && matches!(hash, 0x9991e29feaa26e3e | 0x67353810417f6c19 | 0x4e9b58cc637d9272))
-        .then_some((4, 480))
+fn submerged_volume_columns_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LARP_SUBMERGED_VOLUME_COLUMNS").ok().as_deref().map(str::trim) != Some("0"))
 }
 
 /// The lowering details switched on for one program. The default switches nothing on.
@@ -552,10 +771,10 @@ pub(super) struct Lowering {
     pub bounded_scalar_reads: bool,
     /// [`CUBE_ARRAYS`].
     pub cube_array_sample: Option<usize>,
-    /// [`LOCAL_WAVE_BODY`]: byte range `[from, to)` where half-wave operations are sufficient.
+    /// Byte range `[from, to)` where half-wave operations are sufficient.
     pub local_wave_body: Option<(usize, usize)>,
-    /// [`ROUNDED_POINT_SAMPLES`].
     pub rounded_points: bool,
+    pub submerged_volume_columns: bool,
     /// Table view containing a scalar unsigned UAV: user-data index and table dword.
     pub uint_buffer: Option<(u8, u32)>,
 }
@@ -582,7 +801,45 @@ fn lowering_of(h: u64) -> Lowering {
             .find(|e| e.0 == h && super::host_uses_wave32() && local_wave_body_on())
             .map(|e| (e.1, e.2)),
         rounded_points: ROUNDED_POINT_SAMPLES.contains(&h) && rounded_point_samples_on(),
+        submerged_volume_columns: h == SUBMERGED_VOLUME_COLUMNS && submerged_volume_columns_on(),
         uint_buffer: classifier_flags(h, classifier_uint()),
+    }
+}
+
+/// Whether the classifiers use R32_UINT for packed tile flags. Adapted from
+/// VGLALALA/vodka-rdna 6b35050 and iceboerg00/larp-amd 526e909. This loses
+/// tiled shadows on RTX 5060, so only AMD uses it by default.
+pub fn classifier_uint() -> bool {
+    static ASKED: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    let asked = ASKED.get_or_init(|| {
+        super::lighting_override(std::env::var("LARP_CLASSIFIER_UINT").ok().as_deref())
+    });
+    asked.unwrap_or_else(super::host_is_amd)
+}
+
+fn classifier_flags(hash: u64, enabled: bool) -> Option<(u8, u32)> {
+    (enabled && matches!(hash, 0x9991e29feaa26e3e | 0x67353810417f6c19 | 0x4e9b58cc637d9272))
+        .then_some((4, 480))
+}
+
+#[test]
+fn amd_lighting_only_types_the_three_classifier_flag_buffers() {
+    for amd in [false, true] {
+        for (value, enabled) in [
+            (None, amd),
+            (Some("invalid"), amd),
+            (Some("0"), false),
+            (Some(" off "), false),
+            (Some("FALSE"), false),
+            (Some("1"), true),
+            (Some(" On "), true),
+        ] {
+            let uint = super::lighting_override(value).unwrap_or(amd);
+            for hash in [0x9991e29feaa26e3e, 0x67353810417f6c19, 0x4e9b58cc637d9272] {
+                assert_eq!(classifier_flags(hash, uint), enabled.then_some((4, 480)));
+            }
+            assert_eq!(classifier_flags(0x9991e29feaa26e3f, uint), None);
+        }
     }
 }
 
@@ -602,6 +859,7 @@ thread_local! {
             cube_array_sample: None,
             local_wave_body: None,
             rounded_points: false,
+            submerged_volume_columns: false,
             uint_buffer: None,
         }) };
 }
@@ -638,15 +896,6 @@ pub(super) fn current_lowering() -> Lowering {
 /// another form with it and stays as it was.
 pub(super) const STRIPPED_GONE: &[u64] = include!("by_hash/stripped_gone.rs");
 
-/// Whether the program in `c` is one of [`STRIPPED_GONE`].
-pub(super) fn stripped_gone(c: &Container) -> bool {
-    stripped_gone_of(hash(c))
-}
-
-fn stripped_gone_of(h: u64) -> bool {
-    STRIPPED_GONE.contains(&h)
-}
-
 /// Programs of [`STRIPPED_GONE`] whose stripped forms also leave out the cautious half of the
 /// stall guard (`ir::loops_open`): the tiled shadow programs, which keep skips to it and fall
 /// to the approximate local-waves form with them (5 each in the first three). Their marks already end every loop
@@ -669,6 +918,15 @@ pub(super) fn loops_open(c: &Container) -> bool {
     LOOPS_OPEN.contains(&hash(c))
 }
 
+/// Whether the program in `c` is one of [`STRIPPED_GONE`].
+pub(super) fn stripped_gone(c: &Container) -> bool {
+    stripped_gone_of(hash(c))
+}
+
+fn stripped_gone_of(h: u64) -> bool {
+    STRIPPED_GONE.contains(&h)
+}
+
 /// The hash `c` is known by, as a number (its 16 hex digits).
 pub(super) fn hash(c: &Container) -> u64 {
     let h = blake3::hash(c.raw);
@@ -681,286 +939,16 @@ pub(super) fn rule(c: &Container) -> Option<Rule> {
 }
 
 fn rule_of(h: u64) -> Option<Rule> {
+    // The native volume fallback exchanges both halves of the 8x8 group on Wave32.
+    if h == SUBMERGED_VOLUME_COLUMNS && super::host_uses_wave32() && submerged_volume_columns_on() {
+        return Some(Rule::WaveWideMade);
+    }
     if matches!(h, 0x922e1d0ee1e19a85 | 0xbe6ce5d849d51127 | 0x2620_6188_6907_2a85)
         && !crate::paired_shadows()
     {
         return (h == 0x2620_6188_6907_2a85).then_some(Rule::WaveWide);
     }
     WHOLE.iter().find(|e| e.0 == h).map(|e| e.1)
-}
-
-/// [`rules_for`] of a program no table names.
-pub const NO_RULES: [u8; 32] = [0; 32];
-
-fn scoped_digest(cell: &'static std::sync::OnceLock<[u8; 32]>, text: &'static str) -> &'static [u8; 32] {
-    cell.get_or_init(|| *blake3::hash(text.as_bytes()).as_bytes())
-}
-
-fn scoped_rayquery_digest() -> &'static [u8; 32] {
-    static DIGEST: std::sync::OnceLock<[u8; 32]> = std::sync::OnceLock::new();
-    scoped_digest(&DIGEST, crate::SCOPED_RAYQUERY)
-}
-
-fn scoped_alike_digest() -> &'static [u8; 32] {
-    static DIGEST: std::sync::OnceLock<[u8; 32]> = std::sync::OnceLock::new();
-    scoped_digest(&DIGEST, crate::SCOPED_ALIKE)
-}
-
-fn scoped_own_bits_digest() -> &'static [u8; 32] {
-    static DIGEST: std::sync::OnceLock<[u8; 32]> = std::sync::OnceLock::new();
-    scoped_digest(&DIGEST, crate::SCOPED_OWN_BITS)
-}
-
-fn scoped_sites_plan_digest() -> &'static [u8; 32] {
-    static DIGEST: std::sync::OnceLock<[u8; 32]> = std::sync::OnceLock::new();
-    scoped_digest(&DIGEST, crate::SCOPED_SITES_PLAN)
-}
-
-fn scoped_pairs_digest() -> &'static [u8; 32] {
-    static DIGEST: std::sync::OnceLock<[u8; 32]> = std::sync::OnceLock::new();
-    scoped_digest(&DIGEST, crate::SCOPED_PAIRS)
-}
-
-fn scoped_intersect_digest() -> &'static [u8; 32] {
-    static DIGEST: std::sync::OnceLock<[u8; 32]> = std::sync::OnceLock::new();
-    scoped_digest(&DIGEST, crate::SCOPED_INTERSECT)
-}
-
-fn scoped_perm_digest() -> &'static [u8; 32] {
-    static DIGEST: std::sync::OnceLock<[u8; 32]> = std::sync::OnceLock::new();
-    scoped_digest(&DIGEST, crate::SCOPED_PERM)
-}
-
-fn scoped_counted_digest() -> &'static [u8; 32] {
-    static DIGEST: std::sync::OnceLock<[u8; 32]> = std::sync::OnceLock::new();
-    scoped_digest(&DIGEST, crate::SCOPED_COUNTED)
-}
-
-pub(super) fn tag13_gate(program: &crate::native::NativeProgram, host_wave32: bool) -> bool {
-    host_wave32
-        && program.wave64
-        && matches!(
-            program.io,
-            crate::native::StageIo::Cs(cs) if cs.threads.iter().product::<u32>() > 32
-        )
-}
-
-/// The rules by hash and optional subsystem sources that apply to `container`,
-/// as one digest (tags 1–7 for rules/tables, and tags 11–17 for scoped
-/// subsystems: `rayquery.rs` + `sites/plan.rs` for `sites`, `alike.rs` for
-/// `ALIKE`, `own_bits.rs` for wave64 CS > 32 threads on wave32 hosts,
-/// `bitcode/pairs.rs` for `Rule::LanePairs` on wave64 CS targeting wave32,
-/// `intersect.rs` for BVH ops, `lower/perm.rs` for `v_perm_b32`/`v_movrel*`,
-/// and `counted.rs` for backward branches); [`NO_RULES`] when none applies.
-pub fn rules_for(container: &[u8]) -> [u8; 32] {
-    let Ok(c) = Container::parse(container) else {
-        return NO_RULES;
-    };
-    let h = hash(&c);
-    let program = super::translated_program(&c).ok();
-    let r = rules(&c);
-    rules_digest(
-        h,
-        program.as_ref(),
-        r,
-        super::host_uses_wave32(),
-        #[cfg(test)]
-        None,
-    )
-}
-
-fn rules_digest(
-    h: u64,
-    program: Option<&crate::native::NativeProgram>,
-    r: Rules,
-    host_wave32: bool,
-    #[cfg(test)] tags: Option<&mut Vec<u64>>,
-) -> [u8; 32] {
-    rules_digest_with_scoped(
-        h,
-        program,
-        r,
-        host_wave32,
-        scoped_rayquery_digest(),
-        scoped_sites_plan_digest(),
-        scoped_alike_digest(),
-        scoped_own_bits_digest(),
-        scoped_pairs_digest(),
-        scoped_intersect_digest(),
-        scoped_perm_digest(),
-        scoped_counted_digest(),
-        #[cfg(test)]
-        tags,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-fn rules_digest_with_scoped(
-    h: u64,
-    program: Option<&crate::native::NativeProgram>,
-    r: Rules,
-    host_wave32: bool,
-    scoped_rayquery: &[u8; 32],
-    scoped_sites_plan: &[u8; 32],
-    scoped_alike: &[u8; 32],
-    scoped_own_bits: &[u8; 32],
-    scoped_pairs: &[u8; 32],
-    scoped_intersect: &[u8; 32],
-    scoped_perm: &[u8; 32],
-    scoped_counted: &[u8; 32],
-    #[cfg(test)] mut tags: Option<&mut Vec<u64>>,
-) -> [u8; 32] {
-    let mut f = Feed(blake3::Hasher::new());
-    let mut any = false;
-    macro_rules! push_tag {
-        ($tag:expr) => {{
-            f.u64($tag);
-            #[cfg(test)]
-            if let Some(log) = tags.as_deref_mut() {
-                log.push($tag);
-            }
-        }};
-    }
-    // [`CODE`], by the code of the program `translate` builds from
-    // (`NativeProgram::patched_code`), on this host
-    if program.is_some_and(|p| feed_code(&mut f, p.code.len(), code_key(&p.code))) {
-        #[cfg(test)]
-        if let Some(log) = tags.as_deref_mut() {
-            log.push(1);
-        }
-        any = true;
-    }
-    // [`TABLE`], by the code's key
-    if r != Rules::default() {
-        let Rules { swizzle_exec, unread } = r;
-        push_tag!(2);
-        f.bool(swizzle_exec);
-        f.list(unread, |f, u| {
-            let Unread { join, from, regs } = u;
-            f.usize(*join);
-            f.usize(*from);
-            f.list(regs, |f, &r| f.reg(r));
-        });
-        any = true;
-    }
-    // [`WHOLE`]
-    if let Some(rule) = rule_of(h) {
-        push_tag!(3);
-        f.u64(match rule {
-            Rule::WaveWide => 0,
-            Rule::LanePairs => 1,
-            Rule::ConsoleBranches => 2,
-            Rule::WaveWideMade => 3,
-            Rule::LocalWaves => 4,
-        });
-        any = true;
-    }
-    // the lowering lists
-    let l = lowering_of(h);
-    if l != Lowering::default() {
-        let Lowering {
-            alike, halves, batch, counted, chosen_samplers, own_barriers, ordered_views, exchanged_adds,
-            bounded_scalar_reads, cube_array_sample, local_wave_body, rounded_points, uint_buffer,
-        } = l;
-        push_tag!(4);
-        for on in [alike, halves, batch, counted, chosen_samplers] {
-            f.bool(on);
-        }
-        match own_barriers {
-            None => f.u64(0),
-            Some(dwords) => {
-                f.u64(1);
-                f.u32(dwords);
-            }
-        }
-        f.bool(ordered_views);
-        f.bool(exchanged_adds);
-        if let Some((user_data, dword)) = uint_buffer {
-            f.u64(8);
-            f.u64(u64::from(user_data));
-            f.u32(dword);
-        }
-        // Only when on: the digest of every program the lists do not name stays as it was.
-        if bounded_scalar_reads {
-            f.u64(9);
-        }
-        if let Some((from, to)) = local_wave_body {
-            f.u64(22);
-            f.usize(from);
-            f.usize(to);
-        }
-        if let Some(offset) = cube_array_sample {
-            f.u64(19);
-            f.usize(offset);
-        }
-        if rounded_points {
-            f.u64(20);
-        }
-        any = true;
-    }
-    if idle_lds_reads_of(h) {
-        push_tag!(5);
-        any = true;
-    }
-    if stripped_gone_of(h) {
-        push_tag!(6);
-        // Only when on: the digest of every other program stays as it was.
-        if LOOPS_OPEN.contains(&h) {
-            f.u64(21);
-        }
-        any = true;
-    }
-    // (tag 18)
-    any |= feed_water_fallback(&mut f, h);
-    // (tag 7 + tag 11 for scoped `emit/rayquery.rs` and `emit/sites/plan.rs`)
-    let has_site = super::sites::feed(h, &mut f);
-    if has_site {
-        #[cfg(test)]
-        if let Some(log) = tags.as_deref_mut() {
-            log.push(7);
-        }
-        push_tag!(11);
-        f.bytes(scoped_rayquery);
-        f.bytes(scoped_sites_plan);
-        any = true;
-    }
-    if l.alike {
-        push_tag!(12);
-        f.bytes(scoped_alike);
-        any = true;
-    }
-    if program.is_some_and(|p| tag13_gate(p, host_wave32)) {
-        push_tag!(13);
-        f.bytes(scoped_own_bits);
-        any = true;
-    }
-    if host_wave32
-        && rule_of(h) == Some(Rule::LanePairs)
-        && program.is_none_or(|p| p.stage == crate::native::HwStage::Cs && p.wave64)
-    {
-        push_tag!(14);
-        f.bytes(scoped_pairs);
-        any = true;
-    }
-    let features = program.map_or(crate::gfx10::CodeFeatures::ALL, |p| {
-        crate::gfx10::scan_features(&p.patched_code())
-    });
-    if features.bvh {
-        push_tag!(15);
-        f.bytes(scoped_intersect);
-        any = true;
-    }
-    if features.perm_or_indexed_vgpr {
-        push_tag!(16);
-        f.bytes(scoped_perm);
-        any = true;
-    }
-    if features.backward_branch || has_site {
-        push_tag!(17);
-        f.bytes(scoped_counted);
-        any = true;
-    }
-    if any { *f.0.finalize().as_bytes() } else { NO_RULES }
 }
 
 // CS_TemporalResolve2_Water. Adapted from TibixDev, iceboerg00/larp-amd #720
@@ -1007,7 +995,7 @@ fn feed_water_fallback(f: &mut Feed, hash: u64) -> bool {
     if hash != WATER_RESOLVE {
         return false;
     }
-    f.u64(18);
+    f.u64(11);
     f.u32(WATER_REJECT_BIT);
     for (slot, dword) in [WATER_RADIANCE, WATER_RAY_ID] {
         f.u8(slot);
@@ -1015,6 +1003,125 @@ fn feed_water_fallback(f: &mut Feed, hash: u64) -> bool {
     }
     f.list(WATER_FALLBACK_LOADS, |f, &offset| f.usize(offset));
     true
+}
+
+/// [`rules_for`] of a program no table names.
+pub const NO_RULES: [u8; 32] = [0; 32];
+
+/// The rules by hash that apply to the program in `container`, as one digest of their values
+/// (not of their source text, so that a comment or the order of a table's entries changes
+/// nothing): what each lookup above gives for it, the same lookups [`super::translate`]
+/// consults, and the [`super::sites`] entry ([`super::sites::feed`]), each in a canonical
+/// encoding behind a tag of its own; [`NO_RULES`] when none applies. The shader cache keys
+/// each translation on it (`larp-gpu` `shader_cache`), and the tables' data files
+/// (`by_hash/`, `sites/`) are not among the translator's sources ([`crate::sources`]): an
+/// entry edited, added or removed changes the key of the programs it applies to and of no
+/// other. What an entry's fields mean is this file's and the lowering's code, which are.
+pub fn rules_for(container: &[u8]) -> [u8; 32] {
+    let Ok(c) = Container::parse(container) else {
+        return NO_RULES;
+    };
+    let h = hash(&c);
+    let mut f = Feed(blake3::Hasher::new());
+    // Hash the stored code once for both the replacements and their LDS allocation.
+    let mut any = super::translated_program(&c)
+        .is_ok_and(|p| feed_code(&mut f, p.code.len(), code_key(&p.code)));
+    // [`TABLE`], by the code's key
+    let r = rules(&c);
+    if r != Rules::default() {
+        let Rules { swizzle_exec, unread } = r;
+        f.u64(2);
+        f.bool(swizzle_exec);
+        f.list(unread, |f, u| {
+            let Unread { join, from, regs } = u;
+            f.usize(*join);
+            f.usize(*from);
+            f.list(regs, |f, &r| f.reg(r));
+        });
+        any = true;
+    }
+    // [`WHOLE`]
+    if let Some(rule) = rule_of(h) {
+        f.u64(3);
+        f.u64(match rule {
+            Rule::WaveWide => 0,
+            Rule::LanePairs => 1,
+            Rule::ConsoleBranches => 2,
+            Rule::WaveWideMade => 3,
+            Rule::LocalWaves => 4,
+        });
+        any = true;
+    }
+    // the lowering lists
+    let l = lowering_of(h);
+    if l != Lowering::default() {
+        let Lowering {
+            alike, halves, batch, counted, chosen_samplers, own_barriers, ordered_views, exchanged_adds,
+            bounded_scalar_reads, cube_array_sample, local_wave_body, rounded_points,
+            submerged_volume_columns, uint_buffer,
+        } = l;
+        f.u64(4);
+        for on in [alike, halves, batch, counted, chosen_samplers] {
+            f.bool(on);
+        }
+        match own_barriers {
+            None => f.u64(0),
+            Some(dwords) => {
+                f.u64(1);
+                f.u32(dwords);
+            }
+        }
+        f.bool(ordered_views);
+        f.bool(exchanged_adds);
+        if let Some((user_data, dword)) = uint_buffer {
+            f.u64(8);
+            f.u64(u64::from(user_data));
+            f.u32(dword);
+        }
+        // Only when on, so that the digest of every program the list does not name stays
+        // as it was.
+        if bounded_scalar_reads {
+            f.u64(9);
+        }
+        if let Some(offset) = cube_array_sample {
+            f.u64(13);
+            f.usize(offset);
+        }
+        if let Some((from, to)) = local_wave_body {
+            f.u64(14);
+            f.usize(from);
+            f.usize(to);
+        }
+        if rounded_points {
+            f.u64(15);
+        }
+        if submerged_volume_columns {
+            f.u64(16);
+        }
+        any = true;
+    }
+    if idle_lds_reads_of(h) {
+        f.u64(5);
+        any = true;
+    }
+    if stripped_gone_of(h) {
+        f.u64(6);
+        any = true;
+    }
+    any |= feed_water_fallback(&mut f, h);
+    // (tag 7)
+    any |= super::sites::feed(h, &mut f);
+    // (tag 12) per-shader optimization profile (`PROFILES` / `LARP_SHADER_PROFILES`)
+    let prof = opt_profile_of(h);
+    if prof != OptProfile::Auto {
+        f.u64(12);
+        f.u64(prof.tag());
+        any = true;
+    }
+    // rr-raw:begin
+    any |= raw_sites::feed_rr_raw(h, &mut f);
+    // rr-raw:end
+    if any { *f.0.finalize().as_bytes() } else { NO_RULES }
 }
 
 fn feed_code(f: &mut Feed, len: usize, fnv: u64) -> bool {
@@ -1089,11 +1196,6 @@ impl Feed {
             each(self, item);
         }
     }
-
-    pub(super) fn bytes(&mut self, v: &[u8]) {
-        self.usize(v.len());
-        self.0.update(v);
-    }
 }
 
 #[cfg(test)]
@@ -1110,7 +1212,7 @@ mod water_fallback_tests {
     #[test]
     fn only_two_five_tap_searches_are_guarded_and_keyed() {
         let mut expected = Feed(blake3::Hasher::new());
-        expected.u64(18);
+        expected.u64(11);
         expected.u32(0x2000_0000);
         for dword in [104, 48] {
             expected.u8(1);
@@ -1212,6 +1314,128 @@ mod loops_open_tests {
         assert!(stripped_gone_of(WATER));
         assert!(!LOOPS_OPEN.contains(&WATER));
     }
+
+    #[test]
+    fn cube_array_programs_reach_the_lowering() {
+        assert_eq!(CUBE_ARRAYS.len(), 6);
+        for &(h, offset) in CUBE_ARRAYS {
+            assert_eq!(lowering_of(h).cube_array_sample, cube_arrays_on().then_some(offset));
+        }
+        assert_eq!(lowering_of(0).cube_array_sample, None);
+    }
+
+    #[test]
+    fn volume_and_atlas_rules_are_hash_specific() {
+        let atlas = 0x52a8_6f2c_41d1_882b;
+        assert_eq!(lowering_of(atlas).rounded_points, rounded_point_samples_on());
+        assert!(!lowering_of(atlas ^ 1).rounded_points);
+        assert_eq!(lowering_of(SUBMERGED_VOLUME_COLUMNS).submerged_volume_columns, submerged_volume_columns_on());
+        assert!(!lowering_of(SUBMERGED_VOLUME_COLUMNS ^ 1).submerged_volume_columns);
+    }
+
+    #[test]
+    fn shadow_bodies_only_apply_on_wave32() {
+        assert_eq!(LOCAL_WAVE_BODY.len(), 3);
+        for &(h, from, to) in LOCAL_WAVE_BODY {
+            assert_eq!(rule_of(h), Some(Rule::WaveWide));
+            super::super::lower::with_forced_wave32(|| {
+                assert_eq!(lowering_of(h).local_wave_body, local_wave_body_on().then_some((from, to)));
+            });
+            super::super::lower::with_lane_pairs(|| assert_eq!(lowering_of(h).local_wave_body, None));
+        }
+        assert_eq!(lowering_of(0).local_wave_body, None);
+    }
+
+    #[test]
+    fn tables_name_each_program_once() {
+        let tables: [(&str, Vec<u64>); 18] = [
+            ("CUBE_ARRAYS", CUBE_ARRAYS.iter().map(|e| e.0).collect()),
+            ("LOCAL_WAVE_BODY", LOCAL_WAVE_BODY.iter().map(|e| e.0).collect()),
+            ("ROUNDED_POINT_SAMPLES", ROUNDED_POINT_SAMPLES.to_vec()),
+            ("TABLE", TABLE.iter().map(|e| e.0).collect()),
+            ("WHOLE", WHOLE.iter().map(|e| e.0).collect()),
+            ("PROFILES", PROFILES.iter().map(|e| e.0).collect()),
+            ("OWN_BARRIERS", OWN_BARRIERS.iter().map(|e| e.0).collect()),
+            ("IDLE_LDS_READS", IDLE_LDS_READS.to_vec()),
+            ("ALIKE", ALIKE.to_vec()),
+            ("HALF_WAVE_LDS", HALF_WAVE_LDS.to_vec()),
+            ("BATCHED_LANE_READS", BATCHED_LANE_READS.to_vec()),
+            ("COUNTED_VIEWS", COUNTED_VIEWS.to_vec()),
+            ("CHOSEN_SAMPLERS", CHOSEN_SAMPLERS.to_vec()),
+            ("ORDERED_VIEWS", ORDERED_VIEWS.to_vec()),
+            ("EXCHANGED_ADDS", EXCHANGED_ADDS.to_vec()),
+            ("BOUNDED_SCALAR_READS", BOUNDED_SCALAR_READS.to_vec()),
+            ("STRIPPED_GONE", STRIPPED_GONE.to_vec()),
+            ("LOOPS_OPEN", LOOPS_OPEN.to_vec()),
+        ];
+        for (name, table) in tables {
+            let mut seen = std::collections::HashSet::new();
+            let twice: Vec<String> = table
+                .iter()
+                .filter(|&&h| !seen.insert(h))
+                .map(|h| format!("{h:016x}"))
+                .collect();
+            assert!(twice.is_empty(), "{name} names {twice:?} more than once");
+        }
+    }
+
+    /// The decoration blur's two programs, and no other, read their table's SRV with bounds.
+    #[test]
+    fn bounded_scalar_reads_name_the_decoration_blur_only() {
+        for h in [0xfd67_a8f1_ed9d_bd52, 0x99c7_7b68_6a2d_332c] {
+            let on = Lowering { bounded_scalar_reads: true, ..Lowering::default() };
+            assert_eq!(lowering_of(h), on, "{h:016x}");
+        }
+        assert!(!lowering_of(0xfd67_a8f1_ed9d_bd53).bounded_scalar_reads);
+        assert_eq!(BOUNDED_SCALAR_READS.len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod tiled_shadow_tests {
+    use super::stripped_gone_of;
+
+    #[test]
+    fn tiled_shadows_keep_distinct_routes_and_guarded_fallbacks() {
+        let paired = [
+            0xab5455fc6abb804f, 0x31d703207b51549a, 0x1d44a723bdebbf27,
+            0x65de113e23fa4fdd, 0x466ec41d3f9d24c0, 0x56f3bf2d9388e5a7,
+            0x240cb516c1af0bc3, 0xb4b0427232707598, 0xabd7a22106898c66,
+            0xd7db57731ada919b, 0x804b342cb4b9d1e9, // existing MiscCB route
+            0x922e1d0ee1e19a85, 0xbe6ce5d849d51127, // two #432 routes, paired by default
+        ];
+        for h in paired {
+            assert_eq!(super::rule_of(h), Some(super::Rule::LanePairs), "{h:016x}");
+            assert!(stripped_gone_of(h), "missing guarded fallback: {h:016x}");
+        }
+        assert_eq!(
+            super::rule_of(0x2620_6188_6907_2a85),
+            Some(super::Rule::LanePairs),
+            "constant-cost RT local shadow classifier paired by default"
+        );
+        // The four other #432 routes, plus the translated fallback for plain Cascades.
+        for h in [0xf133e35efed2a48a, 0x20b78ee12ecdb57d, 0xce79e9eba7ae0348,
+                  0xfa0bd10a35bfef3c, 0x191ecaed66eea3b1] {
+            assert_eq!(super::rule_of(h), None, "{h:016x}");
+            assert!(stripped_gone_of(h), "missing guarded form: {h:016x}");
+        }
+    }
+
+    #[test]
+    fn parses_profile_specs() {
+        use super::{OptProfile, parse_profile_spec};
+        let spec = "# comment\n922e1d0ee1e19a85=BalancedSinkRemat\n0xbba90b2f00000001 = agg, *=Standard\n";
+        let parsed = parse_profile_spec(spec);
+        assert_eq!(
+            parsed.map.get(&0x922e1d0ee1e19a85),
+            Some(&OptProfile::BalancedSinkRemat)
+        );
+        assert_eq!(
+            parsed.map.get(&0xbba90b2f00000001),
+            Some(&OptProfile::Aggressive)
+        );
+        assert_eq!(parsed.wildcard, Some(OptProfile::Standard));
+    }
 }
 
 #[cfg(test)]
@@ -1274,418 +1498,7 @@ mod wide_tiles_audit {
                 assert!(wide_tile_rules(c.len + 4, c.fnv).next().is_none());
             }
         };
-        crate::with_translation_setting(&super::super::lower::TEST_HOST_WAVE32, Some(true), check);
+        super::super::lower::with_forced_wave32(check);
         super::super::lower::with_lane_pairs(check);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_classifiers_are_typed_only_for_amd_or_when_asked() {
-        for amd in [false, true] {
-            for (value, enabled) in [
-                (None, amd),
-                (Some("invalid"), amd),
-                (Some("0"), false),
-                (Some(" off "), false),
-                (Some("1"), true),
-                (Some(" On "), true),
-            ] {
-                let uint = lighting_override(value).unwrap_or(amd);
-                for hash in [0x9991e29feaa26e3e, 0x67353810417f6c19, 0x4e9b58cc637d9272] {
-                    assert_eq!(classifier_flags(hash, uint), enabled.then_some((4, 480)));
-                }
-                assert_eq!(classifier_flags(0x9991e29feaa26e3f, uint), None);
-            }
-        }
-    }
-
-    #[test]
-    fn the_sampling_rules_reach_the_lowering_of_their_programs_alone() {
-        assert_eq!(CUBE_ARRAYS.len(), 6);
-        for &(h, offset) in CUBE_ARRAYS {
-            assert_eq!(lowering_of(h).cube_array_sample, cube_arrays_on().then_some(offset));
-        }
-        let atlas = 0x52a8_6f2c_41d1_882b;
-        assert_eq!(lowering_of(atlas).rounded_points, rounded_point_samples_on());
-        for h in [0xfd67_a8f1_ed9d_bd52, 0x99c7_7b68_6a2d_332c] {
-            assert!(lowering_of(h).bounded_scalar_reads);
-        }
-        assert_eq!(lowering_of(atlas ^ 1), Lowering::default());
-        assert_eq!(lowering_of(0), Lowering::default());
-    }
-
-    /// Each program once per table: of a hash [`TABLE`], [`WHOLE`] or [`OWN_BARRIERS`] names
-    /// twice only the first entry would be read, and a list that names one twice holds a copy
-    /// meant for another program. ([`CODE`] may hold several stretches of one program's code.)
-    /// The tables are grouped by program family, not sorted; lookups and [`rules_for`] do not
-    /// depend on the order.
-    #[test]
-    fn shadow_bodies_only_apply_on_wave32() {
-        assert_eq!(LOCAL_WAVE_BODY.len(), 3);
-        for &(h, from, to) in LOCAL_WAVE_BODY {
-            assert_eq!(rule_of(h), Some(Rule::WaveWide));
-            crate::with_translation_setting(&super::super::lower::TEST_HOST_WAVE32, Some(true), || {
-                assert_eq!(lowering_of(h).local_wave_body, local_wave_body_on().then_some((from, to)));
-            });
-            super::super::lower::with_lane_pairs(|| assert_eq!(lowering_of(h).local_wave_body, None));
-        }
-        assert_eq!(lowering_of(0).local_wave_body, None);
-    }
-
-    #[test]
-    fn tables_name_each_program_once() {
-        let tables: [(&str, Vec<u64>); 16] = [
-            ("BOUNDED_SCALAR_READS", BOUNDED_SCALAR_READS.to_vec()),
-            ("CUBE_ARRAYS", CUBE_ARRAYS.iter().map(|e| e.0).collect()),
-            ("LOCAL_WAVE_BODY", LOCAL_WAVE_BODY.iter().map(|e| e.0).collect()),
-            ("ROUNDED_POINT_SAMPLES", ROUNDED_POINT_SAMPLES.to_vec()),
-            ("TABLE", TABLE.iter().map(|e| e.0).collect()),
-            ("WHOLE", WHOLE.iter().map(|e| e.0).collect()),
-            ("OWN_BARRIERS", OWN_BARRIERS.iter().map(|e| e.0).collect()),
-            ("IDLE_LDS_READS", IDLE_LDS_READS.to_vec()),
-            ("ALIKE", ALIKE.to_vec()),
-            ("HALF_WAVE_LDS", HALF_WAVE_LDS.to_vec()),
-            ("BATCHED_LANE_READS", BATCHED_LANE_READS.to_vec()),
-            ("COUNTED_VIEWS", COUNTED_VIEWS.to_vec()),
-            ("CHOSEN_SAMPLERS", CHOSEN_SAMPLERS.to_vec()),
-            ("ORDERED_VIEWS", ORDERED_VIEWS.to_vec()),
-            ("EXCHANGED_ADDS", EXCHANGED_ADDS.to_vec()),
-            ("STRIPPED_GONE", STRIPPED_GONE.to_vec()),
-        ];
-        for (name, table) in tables {
-            let mut seen = std::collections::HashSet::new();
-            let twice: Vec<String> = table
-                .iter()
-                .filter(|&&h| !seen.insert(h))
-                .map(|h| format!("{h:016x}"))
-                .collect();
-            assert!(twice.is_empty(), "{name} names {twice:?} more than once");
-        }
-    }
-
-    #[test]
-    fn scoped_and_core_sources_are_disjoint_and_unparsed_rules_stay_empty() {
-        let core = crate::sources();
-        let scoped = crate::scoped_sources();
-        let aux = crate::aux_sources();
-        assert!(!core.is_empty());
-        assert_eq!(scoped.len(), 8);
-        assert_eq!(aux.len(), 9);
-        for s in scoped {
-            assert!(!core.contains(s), "scoped source leaked into core sources");
-            assert!(!aux.contains(s), "scoped source overlapped aux sources");
-        }
-        for s in aux {
-            assert!(!core.contains(s), "aux source leaked into core sources");
-        }
-        assert_eq!(rules_for(b"not-a-dxbc"), NO_RULES);
-    }
-
-    fn cs_program(wave64: bool, threads: [u32; 3]) -> crate::native::NativeProgram {
-        crate::native::NativeProgram {
-            stage: crate::native::HwStage::Cs,
-            wave64,
-            vgprs: 0,
-            layout: Vec::new(),
-            used: Vec::new(),
-            io: crate::native::StageIo::Cs(crate::native::ComputeIo { rsrc2: 0, threads }),
-            code: 0xBF81_0000u32.to_le_bytes().to_vec(),
-        }
-    }
-
-    #[test]
-    fn tag13_gate_respects_wave64_cs_threads_and_host() {
-        const UNLISTED: u64 = 0xDEAD_BEEF_CAFE_0001;
-        assert_eq!(rule_of(UNLISTED), None);
-        for threads in [[64, 1, 1], [8, 8, 1], [128, 1, 1]] {
-            let p = cs_program(true, threads);
-            let mut tags = Vec::new();
-            let d = rules_digest(UNLISTED, Some(&p), Rules::default(), true, Some(&mut tags));
-            assert!(tags.contains(&13), "threads {threads:?} on wave32 host must emit tag 13");
-            assert_ne!(d, NO_RULES);
-
-            tags.clear();
-            let d_off = rules_digest(UNLISTED, Some(&p), Rules::default(), false, Some(&mut tags));
-            assert!(!tags.contains(&13), "wave64 host must not emit tag 13");
-            assert_eq!(d_off, NO_RULES);
-        }
-
-        let small = cs_program(true, [32, 1, 1]);
-        let mut tags = Vec::new();
-        let d_small = rules_digest(UNLISTED, Some(&small), Rules::default(), true, Some(&mut tags));
-        assert!(!tags.contains(&13));
-        assert_eq!(d_small, NO_RULES);
-
-        let w32 = cs_program(false, [64, 1, 1]);
-        tags.clear();
-        let _ = rules_digest(UNLISTED, Some(&w32), Rules::default(), true, Some(&mut tags));
-        assert!(!tags.contains(&13));
-
-        for stage in [crate::native::HwStage::Ps, crate::native::HwStage::Vs] {
-            let mut gfx = cs_program(true, [64, 1, 1]);
-            gfx.stage = stage;
-            gfx.io = crate::native::StageIo::None;
-            tags.clear();
-            let _ = rules_digest(UNLISTED, Some(&gfx), Rules::default(), true, Some(&mut tags));
-            assert!(!tags.contains(&13), "{stage:?} must not emit tag 13");
-        }
-    }
-
-    #[test]
-    fn tag13_includes_local_waves() {
-        // `0x1aa247ed3653b616` has `Rule::LocalWaves` which falls back to `own_bits::find`.
-        const H: u64 = 0x1aa247ed3653b616;
-        assert_eq!(rule_of(H), Some(Rule::LocalWaves));
-        let p = cs_program(true, [128, 1, 1]);
-        let mut tags = Vec::new();
-        let _ = rules_digest(H, Some(&p), Rules::default(), true, Some(&mut tags));
-        assert!(tags.contains(&3));
-        assert!(tags.contains(&13), "LocalWaves fallback must keep tag 13");
-    }
-
-    #[test]
-    fn tag12_iff_alike() {
-        let p = cs_program(true, [32, 1, 1]);
-        let mut tags = Vec::new();
-        let _ = rules_digest(ALIKE[0], Some(&p), Rules::default(), false, Some(&mut tags));
-        assert!(tags.contains(&4));
-        assert!(tags.contains(&12), "ALIKE entry must emit tag 12: {tags:?}");
-
-        tags.clear();
-        let _ = rules_digest(0xDEAD_BEEF_CAFE_0002, Some(&p), Rules::default(), false, Some(&mut tags));
-        assert!(!tags.contains(&12));
-    }
-
-    #[test]
-    fn tag11_iff_sites() {
-        let h_site = super::super::sites::first_table_hash();
-        let p = cs_program(false, [64, 1, 1]);
-        let mut tags = Vec::new();
-        let _ = rules_digest(h_site, Some(&p), Rules::default(), false, Some(&mut tags));
-        assert!(
-            tags.contains(&7) && tags.contains(&11) && tags.contains(&17),
-            "sites entry must emit tags 7, 11, and 17: {tags:?}"
-        );
-
-        tags.clear();
-        let _ = rules_digest(0xDEAD_BEEF_CAFE_0003, Some(&p), Rules::default(), false, Some(&mut tags));
-        assert!(!tags.contains(&7) && !tags.contains(&11) && !tags.contains(&17));
-    }
-
-    #[test]
-    fn tags_14_to_17_gate_by_rule_and_code_features() {
-        let to_bytes = |words: &[u32]| -> Vec<u8> { words.iter().flat_map(|w| w.to_le_bytes()).collect() };
-        const UNLISTED: u64 = 0xDEAD_BEEF_CAFE_0004;
-
-        // Tag 14: Rule::LanePairs only on wave64 CS targeting wave32 host.
-        let h_pairs = WHOLE
-            .iter()
-            .find(|(_, r)| *r == Rule::LanePairs)
-            .expect("LanePairs rule entry")
-            .0;
-        let cs64 = cs_program(true, [64, 1, 1]);
-        let mut tags = Vec::new();
-        let _ = rules_digest(h_pairs, Some(&cs64), Rules::default(), true, Some(&mut tags));
-        assert!(tags.contains(&14), "LanePairs wave64 CS on wave32 must emit tag 14: {tags:?}");
-        tags.clear();
-        let _ = rules_digest(h_pairs, Some(&cs64), Rules::default(), false, Some(&mut tags));
-        assert!(!tags.contains(&14), "wave64 host must not emit tag 14: {tags:?}");
-
-        // Tag 15: BVH opcode (`image_bvh64_intersect_ray`: MIMG op 0xE7 => bit 7 in bit 0).
-        let mut p_bvh = cs_program(false, [64, 1, 1]);
-        p_bvh.code = to_bytes(&[0xF000_0000 | (0x67u32 << 18) | 1, 0x0000_0000, 0xBF81_0000]);
-        tags.clear();
-        let _ = rules_digest(UNLISTED, Some(&p_bvh), Rules::default(), false, Some(&mut tags));
-        assert!(tags.contains(&15) && !tags.contains(&16) && !tags.contains(&17), "{tags:?}");
-
-        // Tag 16: v_perm_b32 / v_movrel*.
-        let mut p_perm = cs_program(false, [64, 1, 1]);
-        p_perm.code = to_bytes(&[0xD400_0000 | (0x344 << 16), 0x0402_0000, 0xBF81_0000]);
-        tags.clear();
-        let _ = rules_digest(UNLISTED, Some(&p_perm), Rules::default(), false, Some(&mut tags));
-        assert!(tags.contains(&16) && !tags.contains(&15) && !tags.contains(&17), "{tags:?}");
-
-        // Tag 17: backward branch.
-        let mut p_loop = cs_program(false, [64, 1, 1]);
-        p_loop.code = to_bytes(&[0x0600_0200, 0xBF82_FFFE, 0xBF81_0000]);
-        tags.clear();
-        let _ = rules_digest(UNLISTED, Some(&p_loop), Rules::default(), false, Some(&mut tags));
-        assert!(tags.contains(&17) && !tags.contains(&15) && !tags.contains(&16), "{tags:?}");
-
-        // None program fails closed on code feature tags (15..=17).
-        tags.clear();
-        let _ = rules_digest(UNLISTED, None, Rules::default(), false, Some(&mut tags));
-        assert!(tags.contains(&15) && tags.contains(&16) && tags.contains(&17), "{tags:?}");
-    }
-
-    #[test]
-    fn flipping_each_scoped_digest_changes_only_matching_programs() {
-        let to_bytes = |words: &[u32]| -> Vec<u8> { words.iter().flat_map(|w| w.to_le_bytes()).collect() };
-        const UNLISTED: u64 = 0xDEAD_BEEF_CAFE_0011;
-        let h_site = super::super::sites::first_table_hash();
-        let h_alike = ALIKE[0];
-        let h_pairs = WHOLE.iter().find(|(_, r)| *r == Rule::LanePairs).unwrap().0;
-
-        let p_plain = cs_program(false, [64, 1, 1]);
-        let p_own_off = cs_program(true, [32, 1, 1]);
-        let p_own_on = cs_program(true, [64, 1, 1]);
-        let p_pairs = {
-            let mut p = cs_program(true, [32, 1, 1]);
-            p.code = vec![0x00, 0x00, 0x81, 0xBF]; // s_endpgm
-            p
-        };
-        let mut p_bvh = cs_program(false, [64, 1, 1]);
-        p_bvh.code = to_bytes(&[0xF000_0000 | (0x67u32 << 18) | 1, 0x0000_0000, 0xBF81_0000]);
-        let mut p_perm = cs_program(false, [64, 1, 1]);
-        p_perm.code = to_bytes(&[0xD400_0000 | (0x344 << 16), 0x0402_0000, 0xBF81_0000]);
-        let mut p_loop = cs_program(false, [64, 1, 1]);
-        p_loop.code = to_bytes(&[0x0600_0200, 0xBF82_FFFE, 0xBF81_0000]);
-
-        let base: [[u8; 32]; 8] = std::array::from_fn(|i| [0x10 + i as u8; 32]);
-        let eval = |d: &[[u8; 32]; 8]| -> Vec<[u8; 32]> {
-            vec![
-                rules_digest_with_scoped(h_site, Some(&p_plain), Rules::default(), true, &d[0], &d[1], &d[2], &d[3], &d[4], &d[5], &d[6], &d[7], None),
-                rules_digest_with_scoped(h_alike, Some(&p_own_off), Rules::default(), true, &d[0], &d[1], &d[2], &d[3], &d[4], &d[5], &d[6], &d[7], None),
-                rules_digest_with_scoped(UNLISTED, Some(&p_own_on), Rules::default(), true, &d[0], &d[1], &d[2], &d[3], &d[4], &d[5], &d[6], &d[7], None),
-                rules_digest_with_scoped(h_pairs, Some(&p_pairs), Rules::default(), true, &d[0], &d[1], &d[2], &d[3], &d[4], &d[5], &d[6], &d[7], None),
-                rules_digest_with_scoped(UNLISTED, Some(&p_bvh), Rules::default(), true, &d[0], &d[1], &d[2], &d[3], &d[4], &d[5], &d[6], &d[7], None),
-                rules_digest_with_scoped(UNLISTED, Some(&p_perm), Rules::default(), true, &d[0], &d[1], &d[2], &d[3], &d[4], &d[5], &d[6], &d[7], None),
-                rules_digest_with_scoped(UNLISTED, Some(&p_loop), Rules::default(), true, &d[0], &d[1], &d[2], &d[3], &d[4], &d[5], &d[6], &d[7], None),
-                rules_digest_with_scoped(UNLISTED, Some(&p_plain), Rules::default(), true, &d[0], &d[1], &d[2], &d[3], &d[4], &d[5], &d[6], &d[7], None),
-            ]
-        };
-
-        let ref_out = eval(&base);
-        // Expected changed indices when each scoped module digest flips:
-        // 0:rayquery -> [0], 1:sites/plan -> [0], 2:alike -> [1], 3:own_bits -> [2],
-        // 4:pairs -> [3], 5:intersect -> [4], 6:perm -> [5], 7:counted -> [0, 6]
-        let expected: [&[usize]; 8] = [&[0], &[0], &[1], &[2], &[3], &[4], &[5], &[0, 6]];
-        for (slot, want_changed) in expected.iter().enumerate() {
-            let mut mutated = base;
-            mutated[slot][0] ^= 1;
-            let got = eval(&mutated);
-            for (idx, (g, r)) in got.iter().zip(ref_out.iter()).enumerate() {
-                assert_eq!(
-                    g != r,
-                    want_changed.contains(&idx),
-                    "slot {slot} flip mismatched at program index {idx}"
-                );
-            }
-        }
-    }
-
-    /// #3683's three-bucket flip test, kept beside #3875's eight-bucket one (merge of
-    /// both): the other five scoped digests are held fixed.
-    #[test]
-    fn flipping_rayquery_alike_own_bits_changes_only_matching_programs() {
-        const UNLISTED: u64 = 0xDEAD_BEEF_CAFE_0010;
-        let h_site = super::super::sites::first_table_hash();
-        let h_alike = ALIKE[0];
-        let p_w32 = cs_program(false, [64, 1, 1]);
-        let p_own_off = cs_program(true, [32, 1, 1]);
-        let p_own_on = cs_program(true, [64, 1, 1]);
-
-        let d_rq0 = [0x11u8; 32];
-        let d_al0 = [0x22u8; 32];
-        let d_ob0 = [0x33u8; 32];
-        let flip = |mut d: [u8; 32]| {
-            d[0] ^= 1;
-            d
-        };
-        let compute = |h, p: &crate::native::NativeProgram, hw32, rq: &[u8; 32], al: &[u8; 32], ob: &[u8; 32]| {
-            let k = [0x44u8; 32];
-            rules_digest_with_scoped(h, Some(p), Rules::default(), hw32, rq, &k, al, ob, &k, &k, &k, &k, None)
-        };
-        let baseline = [
-            compute(h_site, &p_w32, true, &d_rq0, &d_al0, &d_ob0),
-            compute(h_alike, &p_own_off, true, &d_rq0, &d_al0, &d_ob0),
-            compute(UNLISTED, &p_own_on, true, &d_rq0, &d_al0, &d_ob0),
-            compute(UNLISTED, &p_w32, true, &d_rq0, &d_al0, &d_ob0),
-        ];
-
-        let after_rq = [
-            compute(h_site, &p_w32, true, &flip(d_rq0), &d_al0, &d_ob0),
-            compute(h_alike, &p_own_off, true, &flip(d_rq0), &d_al0, &d_ob0),
-            compute(UNLISTED, &p_own_on, true, &flip(d_rq0), &d_al0, &d_ob0),
-            compute(UNLISTED, &p_w32, true, &flip(d_rq0), &d_al0, &d_ob0),
-        ];
-        assert_ne!(after_rq[0], baseline[0]);
-        assert_eq!(after_rq[1..], baseline[1..]);
-
-        let after_al = [
-            compute(h_site, &p_w32, true, &d_rq0, &flip(d_al0), &d_ob0),
-            compute(h_alike, &p_own_off, true, &d_rq0, &flip(d_al0), &d_ob0),
-            compute(UNLISTED, &p_own_on, true, &d_rq0, &flip(d_al0), &d_ob0),
-            compute(UNLISTED, &p_w32, true, &d_rq0, &flip(d_al0), &d_ob0),
-        ];
-        assert_ne!(after_al[1], baseline[1]);
-        assert_eq!(after_al[0], baseline[0]);
-        assert_eq!(after_al[2..], baseline[2..]);
-
-        let after_ob = [
-            compute(h_site, &p_w32, true, &d_rq0, &d_al0, &flip(d_ob0)),
-            compute(h_alike, &p_own_off, true, &d_rq0, &d_al0, &flip(d_ob0)),
-            compute(UNLISTED, &p_own_on, true, &d_rq0, &d_al0, &flip(d_ob0)),
-            compute(UNLISTED, &p_w32, true, &d_rq0, &d_al0, &flip(d_ob0)),
-        ];
-        assert_ne!(after_ob[2], baseline[2]);
-        assert_eq!(after_ob[..2], baseline[..2]);
-        assert_eq!(after_ob[3], baseline[3]);
-
-        let w64_base = compute(UNLISTED, &p_own_on, false, &d_rq0, &d_al0, &d_ob0);
-        let w64_flip = compute(UNLISTED, &p_own_on, false, &d_rq0, &d_al0, &flip(d_ob0));
-        assert_eq!(w64_flip, w64_base);
-    }
-
-    #[test]
-    fn digest_injective_over_tables() {
-        let mut all_hashes: Vec<u64> = WHOLE
-            .iter()
-            .map(|e| e.0)
-            .chain(OWN_BARRIERS.iter().map(|e| e.0))
-            .chain(IDLE_LDS_READS.iter().copied())
-            .chain(ALIKE.iter().copied())
-            .chain(HALF_WAVE_LDS.iter().copied())
-            .chain(BATCHED_LANE_READS.iter().copied())
-            .chain(COUNTED_VIEWS.iter().copied())
-            .chain(CHOSEN_SAMPLERS.iter().copied())
-            .chain(ORDERED_VIEWS.iter().copied())
-            .chain(EXCHANGED_ADDS.iter().copied())
-            .chain(STRIPPED_GONE.iter().copied())
-            .chain([WATER_RESOLVE])
-            .chain(BOUNDED_SCALAR_READS.iter().copied())
-            .chain(CUBE_ARRAYS.iter().map(|e| e.0))
-            .chain(ROUNDED_POINT_SAMPLES.iter().copied())
-            .chain(super::super::sites::table_hashes())
-            .collect();
-        all_hashes.sort_unstable();
-        all_hashes.dedup();
-
-        let site_digest = |h: u64| -> Option<[u8; 32]> {
-            let mut f = Feed(blake3::Hasher::new());
-            super::super::sites::feed(h, &mut f).then(|| *f.0.finalize().as_bytes())
-        };
-        let mut rows: Vec<(u64, [u8; 32])> = all_hashes
-            .into_iter()
-            .map(|h| (h, rules_digest(h, None, Rules::default(), false, None)))
-            .collect();
-        for i in 0..rows.len() {
-            for j in (i + 1)..rows.len() {
-                let (h1, d1) = rows[i];
-                let (h2, d2) = rows[j];
-                let eq_vals = rule_of(h1) == rule_of(h2)
-                    && lowering_of(h1) == lowering_of(h2)
-                    && idle_lds_reads_of(h1) == idle_lds_reads_of(h2)
-                    && stripped_gone_of(h1) == stripped_gone_of(h2)
-                    && LOOPS_OPEN.contains(&h1) == LOOPS_OPEN.contains(&h2)
-                    && site_digest(h1) == site_digest(h2);
-                assert_eq!(d1 == d2, eq_vals, "digest equality mismatch for {h1:#018x} vs {h2:#018x}");
-            }
-        }
-        rows.clear();
     }
 }

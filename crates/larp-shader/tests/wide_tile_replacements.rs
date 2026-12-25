@@ -50,14 +50,14 @@ const SITES: &[(&str, &str, &str)] = &[
         "uint _334 = _234 >> 16u;",
         "uint _334 = (_234 >> 16u) | 1u;"),
     ("191ecaed66eea3b1.compute.hlsl",
-        "s87 = (tile & 0xffu) << 4u;",
-        "s87 = (tile & 0x1ffu) << 4u;"),
+        "tile_x = (tile & 0xffu) << 4u;",
+        "tile_x = (tile & 0x1ffu) << 4u;"),
     ("191ecaed66eea3b1.compute.hlsl",
-        "s86 = ((tile >> 8u) & 0xffu) << 4u;",
-        "s86 = ((tile >> 9u) & 0xffu) << 4u;"),
+        "tile_y = ((tile >> 8u) & 0xffu) << 4u;",
+        "tile_y = ((tile >> 9u) & 0xffu) << 4u;"),
     ("191ecaed66eea3b1.compute.hlsl",
-        "s85 = tile >> 16u;",
-        "s85 = (tile >> 16u) | 1u;"),
+        "tile_flags = tile >> 16u;",
+        "tile_flags = (tile >> 16u) | 1u;"),
     ("221925bf9ed4e06e.compute.hlsl",
         "_234 = (_223 >> 16u) & 65535u;",
         "_234 = ((_223 >> 16u) & 65535u) | 1u;"),
@@ -177,7 +177,7 @@ fn dir() -> std::path::PathBuf {
 
 fn trimmed_lines(name: &str) -> Vec<String> {
     let text = fs::read_to_string(dir().join(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
-    text.replace("\r\n", "\n").lines().map(|l| l.split("//").next().unwrap_or("").trim().replace("precise ", "")).collect()
+    text.replace("\r\n", "\n").lines().map(|l| l.trim().to_string()).collect()
 }
 
 #[test]

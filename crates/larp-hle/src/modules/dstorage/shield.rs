@@ -1,119 +1,152 @@
-//! Protects a whole urgent read of the first two workers with one priority change in each
-//! direction, so the threads that make the frame cannot stop it half way (VODKA 0.9.1,
-//! skuza-oss, GPL-3.0-or-later). The two share 60 ms of time outside file reads in any 100 ms;
-//! a read already let in may run over. A read past the allowance follows [`super::urgent`].
+//! Protect a whole request with a single priority change in each direction.
+//! The two primaries share 60 ms of non-file time in a rolling 100 ms.
+//! Admission is per read. Already admitted reads can overrun the allowance.
 
-use super::{Destination, Job, default_on, rises, set_priority};
+use super::{Destination, Job, set_worker_priority};
 use std::cell::Cell;
 use std::collections::VecDeque;
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
-use windows_sys::Win32::System::Threading::THREAD_PRIORITY_HIGHEST;
+use windows_sys::Win32::Foundation::CloseHandle;
+use windows_sys::Win32::System::Threading::{
+    GetCurrentThreadId, OpenThread, SetThreadPriority, THREAD_SET_INFORMATION,
+    THREAD_PRIORITY_ABOVE_NORMAL, THREAD_PRIORITY_HIGHEST, THREAD_PRIORITY_NORMAL,
+};
 
 const LIMIT: Duration = Duration::from_millis(60);
 const WINDOW: Duration = Duration::from_millis(100);
-const READERS: usize = 2;
 
-/// `LARP_DSTORAGE_SHIELD` (on by default, off with `LARP_DSTORAGE_PRIORITY=0`).
-pub(super) fn on() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| {
-        rises() && default_on(std::env::var("LARP_DSTORAGE_SHIELD").ok().as_deref())
-    })
+pub(super) fn eligible(burst: bool, reader: usize, job: &Job) -> bool {
+    !burst && reader < 2 && (job.class >= 2 || job.aged || matches!(job.into, Some(Destination::Buffer(_))))
 }
 
-pub(super) fn eligible(reader: usize, job: &Job) -> bool {
-    reader < READERS
-        && (job.class >= 2 || job.aged || matches!(job.into, Some(Destination::Buffer(_))))
-}
-
+#[derive(Default)]
 struct Budget {
     spent: Duration,
     charges: VecDeque<(Instant, Duration)>,
 }
 
 impl Budget {
-    const fn new() -> Self {
-        Self { spent: Duration::ZERO, charges: VecDeque::new() }
-    }
-
     fn available(&mut self, now: Instant) -> bool {
         while let Some(&(end, cost)) = self.charges.front() {
-            if now.saturating_duration_since(end) < WINDOW {
-                break;
-            }
+            if now - end < WINDOW { break; }
             self.charges.pop_front();
             self.spent -= cost;
         }
         self.spent < LIMIT
     }
 
-    fn charge(&mut self, now: Instant, wall: Duration, file: Duration) {
+    fn charge(&mut self, now: Instant, wall: Duration, file: Duration) -> (Duration, bool) {
         let cost = wall.saturating_sub(file);
+        let available = self.available(now);
         self.spent += cost;
         self.charges.push_back((now, cost));
+        (cost, available && self.spent >= LIMIT)
     }
 }
 
-/// Never taken while the scheduler's lanes are held.
-static BUDGET: Mutex<Budget> = Mutex::new(Budget::new());
+// Acquired only outside lanes, before promotion or after restoration.
+// Timestamp charges under the lock so concurrent finishes stay ordered.
+static BUDGET: Mutex<Budget> = Mutex::new(Budget { spent: Duration::ZERO, charges: VecDeque::new() });
 
-thread_local! {
-    /// When this worker's protection began, and its time in file reads since.
-    static ACTIVE: Cell<Option<(Instant, Duration)>> = const { Cell::new(None) };
+#[derive(Clone, Copy)]
+enum Active {
+    High { start: Instant, file: Duration },
+    Fallback { refused: bool },
 }
 
-/// Runs one file read; its time is not charged (the thread sleeps in it).
+thread_local! {
+    // Nested archive, recovery and store reads all use this worker's guard.
+    static ACTIVE: Cell<Option<Active>> = const { Cell::new(None) };
+}
+
+// Time just the synchronous seek_read, including short and failed reads.
+// Memory copies, unpacking and any preemption outside it still count.
+#[inline]
 pub(super) fn file_read<T>(read: impl FnOnce() -> T) -> T {
-    let Some((start, file)) = ACTIVE.get() else {
-        return read();
-    };
+    let Some(Active::High { start, file }) = ACTIVE.get() else { return read() };
     let before = Instant::now();
     let result = read();
-    ACTIVE.set(Some((start, file + before.elapsed())));
+    ACTIVE.set(Some(Active::High { start, file: file + before.elapsed() }));
     result
 }
 
-/// This worker's protection; dropping it (an unwind too) ends it. Not `Send`.
-pub(super) struct Guard(std::marker::PhantomData<*mut ()>);
-
-/// Protects this worker, unless the allowance is spent.
-pub(super) fn raise() -> Option<Guard> {
-    let mut budget = BUDGET.lock().unwrap_or_else(|e| e.into_inner());
-    let available = budget.available(Instant::now());
-    drop(budget);
-    (available && set_priority(THREAD_PRIORITY_HIGHEST)).then(|| {
-        ACTIVE.set(Some((Instant::now(), Duration::ZERO)));
-        Guard(std::marker::PhantomData)
-    })
+fn restore() {
+    if set_worker_priority(THREAD_PRIORITY_NORMAL, false) { return; }
+    // SAFETY: retry with an independent handle to this reader only.
+    unsafe {
+        let thread = OpenThread(THREAD_SET_INFORMATION, 0, GetCurrentThreadId());
+        if thread.is_null() || SetThreadPriority(thread, THREAD_PRIORITY_NORMAL) == 0 {
+            tracing::error!("dstorage: reader priority restoration failed on both handles");
+        }
+        if !thread.is_null() { CloseHandle(thread); }
+    }
 }
 
-/// Locks `mutex`, giving up the protection first if that would wait: its holder may be a worker
-/// below normal priority.
-pub(super) fn lock<'a, T>(mutex: &'a Mutex<T>, guard: &mut Option<Guard>) -> MutexGuard<'a, T> {
+// Never move a guard to another thread. Its drop also covers unwinding.
+pub(super) struct Guard(std::marker::PhantomData<*mut ()>);
+
+pub(super) fn raise() -> Guard {
+    let available = BUDGET.lock().unwrap_or_else(|e| e.into_inner()).available(Instant::now());
+    raise_with(available)
+}
+
+fn raise_with(available: bool) -> Guard {
+    debug_assert!(ACTIVE.get().is_none());
+    if available && set_worker_priority(THREAD_PRIORITY_HIGHEST, false) {
+        ACTIVE.set(Some(Active::High { start: Instant::now(), file: Duration::ZERO }));
+    } else if set_worker_priority(THREAD_PRIORITY_ABOVE_NORMAL, false) {
+        // Keep at least the legacy urgent primary lift on budget refusal.
+        ACTIVE.set(Some(Active::Fallback { refused: !available }));
+    } else {
+        // An earlier large-host read may have left the worker at +1.
+        restore();
+        if !available { super::score::shield(None); }
+    }
+    Guard(std::marker::PhantomData)
+}
+
+// Helpers can own lanes and the landing score mutex at below-normal
+// priority. Keep the guard on uncontended updates only. A contended
+// update relinquishes it once, before the blocking lock acquisition.
+fn try_protected<'a, T>(mutex: &'a Mutex<T>, guard: &mut Option<Guard>) -> Option<MutexGuard<'a, T>> {
+    guard.as_ref()?;
     match mutex.try_lock() {
-        Ok(locked) => locked,
-        Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
+        Ok(locked) => Some(locked),
+        Err(std::sync::TryLockError::Poisoned(e)) => Some(e.into_inner()),
         Err(std::sync::TryLockError::WouldBlock) => {
             drop(guard.take());
-            mutex.lock().unwrap_or_else(|e| e.into_inner())
+            None
         }
     }
 }
 
-/// Sleeps before a read is tried again, without protection from there on.
+pub(super) fn lock<'a, T>(mutex: &'a Mutex<T>, guard: &mut Option<Guard>) -> MutexGuard<'a, T> {
+    try_protected(mutex, guard).unwrap_or_else(|| mutex.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+// A transient resource failure can require a long explicit sleep. End
+// protection permanently for this read before entering the retry backoff.
 pub(super) fn retry_wait(delay: Duration) {
     end();
     std::thread::sleep(delay);
 }
 
 fn end() {
-    if let Some((start, file)) = ACTIVE.take() {
-        // Going down can itself take the processor away: stop the clock first.
-        let wall = start.elapsed();
-        set_priority(super::BASE.get());
-        let mut budget = BUDGET.lock().unwrap_or_else(|e| e.into_inner());
-        budget.charge(Instant::now(), wall, file);
+    match ACTIVE.take() {
+        Some(Active::High { start, file }) => {
+            // Demotion can itself deschedule us. Stop the clock first.
+            let wall = start.elapsed();
+            restore();
+            let (charged, expired) = BUDGET.lock().unwrap_or_else(|e| e.into_inner())
+                .charge(Instant::now(), wall, file);
+            super::score::shield(Some((charged, wall, expired)));
+        }
+        Some(Active::Fallback { refused }) => {
+            restore();
+            if refused { super::score::shield(None); }
+        }
+        None => {}
     }
 }
 
@@ -126,77 +159,69 @@ impl Drop for Guard {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows_sys::Win32::System::Threading::{
-        GetCurrentThread, GetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL, THREAD_PRIORITY_NORMAL,
-    };
 
-    fn priority() -> i32 {
-        // SAFETY: the pseudo-handle is the test's own thread.
-        unsafe { GetThreadPriority(GetCurrentThread()) }
-    }
-
-    /// One thread for all of it: the allowance is the process's.
     #[test]
-    fn protection_ends_on_drop_retry_contention_and_unwind() {
+    fn one_raise_covers_file_and_restores_on_errors_backoff_and_unwind() {
         std::thread::spawn(|| {
-            let guard = raise();
-            assert!(guard.is_some());
-            assert_eq!(file_read(priority), THREAD_PRIORITY_HIGHEST);
-            drop(guard);
-            assert_eq!(priority(), THREAD_PRIORITY_BELOW_NORMAL);
-
-            // An urgent read keeps the title's priority for the landing after it.
-            super::super::set_raised(true);
-            let guard = raise();
-            assert!(guard.is_some());
+            use windows_sys::Win32::System::Threading::{GetCurrentThread, GetThreadPriority};
+            assert!(set_worker_priority(THREAD_PRIORITY_NORMAL, false));
+            // SAFETY: the pseudo-handle denotes the isolated test thread.
+            let priority = || unsafe { GetThreadPriority(GetCurrentThread()) };
+            let fail = || -> Result<(), ()> {
+                let _guard = raise_with(true);
+                let result = file_read(|| {
+                    assert_eq!(priority(), THREAD_PRIORITY_HIGHEST);
+                    Err(())
+                });
+                assert_eq!(priority(), THREAD_PRIORITY_HIGHEST);
+                result
+            };
+            assert_eq!(fail(), Err(()));
+            assert_eq!(priority(), THREAD_PRIORITY_NORMAL);
+            let unwind = std::panic::catch_unwind(|| {
+                let _guard = raise_with(true);
+                panic!("exercise cleanup");
+            });
+            assert!(unwind.is_err());
+            assert_eq!(priority(), THREAD_PRIORITY_NORMAL);
+            let guard = raise_with(false);
+            assert_eq!(priority(), THREAD_PRIORITY_ABOVE_NORMAL);
             retry_wait(Duration::ZERO);
             assert_eq!(priority(), THREAD_PRIORITY_NORMAL);
             drop(guard);
-            super::super::set_raised(false);
-
-            let guard = raise();
-            retry_wait(Duration::ZERO);
-            assert_eq!(priority(), THREAD_PRIORITY_BELOW_NORMAL);
-            drop(guard);
-
-            let mutex = Mutex::new(());
-            let mut guard = raise();
-            drop(lock(&mutex, &mut guard));
-            assert!(guard.is_some());
-            let held = mutex.lock().unwrap();
-            std::thread::scope(|scope| {
-                let waiter = scope.spawn(|| {
-                    let mut guard = raise();
-                    drop(lock(&mutex, &mut guard));
-                    (guard.is_none(), priority())
-                });
-                std::thread::sleep(Duration::from_millis(20));
-                drop(held);
-                assert_eq!(waiter.join().unwrap(), (true, THREAD_PRIORITY_BELOW_NORMAL));
-            });
-            drop(guard);
-
-            let unwound = std::panic::catch_unwind(|| {
-                let _guard = raise();
-                panic!("unwinds through the guard");
-            });
-            assert!(unwound.is_err());
-            assert_eq!(priority(), THREAD_PRIORITY_BELOW_NORMAL);
-        })
-        .join()
-        .unwrap();
+            assert_eq!(priority(), THREAD_PRIORITY_NORMAL);
+        }).join().unwrap();
     }
 
     #[test]
-    fn the_allowance_rolls_and_leaves_file_time_out() {
-        let mut budget = Budget::new();
+    fn contention_relinquishes_the_guard_before_the_worker_can_block() {
+        std::thread::spawn(|| {
+            use windows_sys::Win32::System::Threading::{GetCurrentThread, GetThreadPriority};
+            // SAFETY: the pseudo-handle denotes the isolated test thread.
+            let priority = || unsafe { GetThreadPriority(GetCurrentThread()) };
+            let mutex = Mutex::new(());
+            let mut guard = Some(raise_with(true));
+            let held = lock(&mutex, &mut guard);
+            assert_eq!(priority(), THREAD_PRIORITY_HIGHEST);
+            assert!(try_protected(&mutex, &mut guard).is_none());
+            assert!(guard.is_none());
+            assert_eq!(priority(), THREAD_PRIORITY_NORMAL);
+            drop(held);
+        }).join().unwrap();
+    }
+
+    #[test]
+    fn two_readers_share_a_rolling_allowance_and_charge_the_last_overrun() {
+        let mut b = Budget::default();
         let at = Instant::now();
         let ms = Duration::from_millis;
-        budget.charge(at, ms(90), ms(50));
-        assert!(budget.available(at + ms(20)));
-        budget.charge(at + ms(30), ms(24), ms(3));
-        assert!(!budget.available(at + ms(99)));
-        assert!(budget.available(at + ms(100)));
-        assert_eq!(budget.spent, ms(21));
+        assert_eq!(b.charge(at, ms(90), ms(50)), (ms(40), false));
+        assert!(b.available(at + ms(20)));
+        assert_eq!(b.charge(at + ms(30), ms(24), ms(3)), (ms(21), true));
+        assert!(!b.available(at + ms(99)));
+        assert!(b.available(at + ms(100)));
+        assert_eq!(b.spent, ms(21));
+        assert!(b.available(at + ms(130)));
+        assert_eq!(b.spent, Duration::ZERO);
     }
 }

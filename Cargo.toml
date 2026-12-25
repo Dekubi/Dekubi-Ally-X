@@ -3,9 +3,9 @@ resolver = "3"
 members = ["crates/*", "apps/*"]
 
 [workspace.package]
-version = "0.2.19"
+version = "0.2.20"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.89"
 license = "GPL-3.0-or-later"
 publish = false
 
@@ -21,8 +21,13 @@ larp-formats = { path = "crates/larp-formats" }
 larp-pipeline = { path = "crates/larp-pipeline" }
 larp-game = { path = "crates/larp-game" }
 larp-tracy = { path = "crates/larp-tracy" }
+larp-ultrawide = { path = "crates/larp-ultrawide" }
+larp-deflate = { path = "crates/larp-deflate" }
+larp-opus = { path = "crates/larp-opus" }
 
 # External crates
+# BCPack, AVX2 with scalar fallback (MIT OR Apache-2.0). Verify cache parity before updating.
+fast-bcpack = "=0.2.0"
 anyhow = "1.0.104"
 thiserror = "2.0.21"
 clap = { version = "4.6.9", features = ["derive"] }
@@ -80,10 +85,7 @@ opt-level = 2
 
 [profile.release]
 debug = "line-tables-only"
-# Across crates: every title call enters `larp-hle` and crosses into
-# `larp-gpu`, and without this nothing is inlined over that line. Fat LTO with one codegen
-# unit (as DropItLikeItsHot 1.4 and VODKA 0.7.0): a few percent on the CPU-bound path, at the
-# cost of a longer release build.
+# Whole-program Fat LTO across crates (`larp-hle` <-> `larp-gpu` hot path).
 lto = "fat"
 codegen-units = 1
 

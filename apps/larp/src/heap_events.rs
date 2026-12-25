@@ -5,7 +5,7 @@
 //! for the build is `larp_game::hooks::HeapEvents`. What the feed does
 //! with a range is its own.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering, fence};
 use std::sync::{Condvar, Mutex, OnceLock, PoisonError};
@@ -16,6 +16,11 @@ use larp_hle::heapfeed::{self, Event};
 /// The build's table and the image's base, set before the first detour is
 /// placed.
 static TABLE: OnceLock<(HeapEvents, usize)> = OnceLock::new();
+
+thread_local! {
+    /// Reused on the update thread: the card-owned frame-heap ranges at each flip.
+    static CARD_RANGES: RefCell<Vec<(usize, usize)>> = RefCell::new(Vec::with_capacity(3));
+}
 
 /// The functions as they were, one per hook, by the indices below.
 static ORIGINALS: [AtomicUsize; 18] = [const { AtomicUsize::new(0) }; 18];
@@ -103,20 +108,62 @@ const WALK_GUARD: usize = 1 << 16;
 
 /// The transient pool as `transient_pool_init` made it, and per page the
 /// cursor its holder had at its last kick (0: none since its last release).
+/// A fully sent retired page can use its base as the final cursor.
 struct Pool {
     base: usize,
     page: usize,
-    marks: Box<[AtomicUsize]>,
+    marks: Box<[PageMark]>,
+}
+
+#[derive(Default)]
+struct PageMark {
+    cursor: AtomicUsize,
+    // Serialize release with the final generation check and publication.
+    // A cursor CAS alone cannot detect a release and kick at the same cursor.
+    generation: Mutex<u64>,
+}
+
+impl PageMark {
+    fn release(&self) -> usize {
+        let mut generation = self.generation.lock().unwrap_or_else(PoisonError::into_inner);
+        *generation = generation.wrapping_add(1);
+        self.cursor.swap(0, Ordering::AcqRel)
+    }
+
+    fn generation(&self) -> u64 {
+        *self.generation.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 impl Pool {
     /// The mark of the page at `memory`, if it is a page of the pool.
-    fn mark(&self, memory: usize) -> Option<&AtomicUsize> {
+    fn mark(&self, memory: usize) -> Option<&PageMark> {
         let offset = memory.wrapping_sub(self.base);
         if !offset.is_multiple_of(self.page) {
             return None;
         }
         self.marks.get(offset / self.page)
+    }
+
+    fn kept_page(&self, memory: usize, cursor: usize) -> Option<KeptPage> {
+        Some(KeptPage { memory, cursor, generation: self.mark(memory)?.generation() })
+    }
+
+    fn retire_kept(&self, left: KeptPage, skip: bool, write: impl FnOnce(usize, usize, Event)) {
+        let KeptPage { memory, cursor, generation } = left;
+        let Some(mark) = self.mark(memory) else { return };
+        if cursor <= memory || mark.cursor.load(Ordering::Acquire) != cursor || mark.generation() != generation {
+            return;
+        }
+        // Do not hold a page lock across the feed. A kick can advance the
+        // cursor or a release can recycle the entire page during the write.
+        write(memory, cursor - memory, Event::TransientRetired);
+        if skip {
+            let current = mark.generation.lock().unwrap_or_else(PoisonError::into_inner);
+            if *current == generation {
+                let _ = mark.cursor.compare_exchange(cursor, memory, Ordering::AcqRel, Ordering::Acquire);
+            }
+        }
     }
 }
 
@@ -133,10 +180,7 @@ struct Marks {
     pool: OnceLock<Pool>,
 }
 
-static MARKS: Marks = Marks {
-    heaps: Mutex::new([(0, 0); 3]),
-    pool: OnceLock::new(),
-};
+static MARKS: Marks = Marks { heaps: Mutex::new([(0, 0); 3]), pool: OnceLock::new() };
 
 impl Marks {
     /// The write-back job wrote heap `i` back from its base to `end`.
@@ -147,8 +191,7 @@ impl Marks {
     /// Where the job's range of heap `i` ended, if it was of the buffer at
     /// `base`; forgotten either way (the flip moves the heap on).
     fn job_end(&self, i: usize, base: usize) -> Option<usize> {
-        let (of, end) =
-            std::mem::take(&mut self.heaps.lock().unwrap_or_else(PoisonError::into_inner)[i]);
+        let (of, end) = std::mem::take(&mut self.heaps.lock().unwrap_or_else(PoisonError::into_inner)[i]);
         (of == base && base != 0).then_some(end)
     }
 
@@ -170,34 +213,69 @@ impl Marks {
         if base == 0 || page == 0 || count == 0 {
             return None;
         }
-        let marks = (0..count).map(|_| AtomicUsize::new(0)).collect();
+        let marks = (0..count).map(|_| PageMark::default()).collect();
         let _ = self.pool.set(Pool { base, page, marks });
         self.pool.get()
     }
 }
 
+/// `LARP_SKIP_TITLE_CLWB` (on unless `0`, `off`, `false` or `no`): while
+/// the heap is fed, `xmem_cache_writeback_range` is not run after its range
+/// is heard ([`written_back`]). Read once, when the hooks go in.
+fn skip_title_clwb() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| skip_title_clwb_asked(std::env::var("LARP_SKIP_TITLE_CLWB").ok().as_deref()))
+}
+
+fn skip_title_clwb_asked(value: Option<&str>) -> bool {
+    !value.is_some_and(|v| ["0", "off", "false", "no"].iter().any(|s| v.trim().eq_ignore_ascii_case(s)))
+}
+
+/// What `xmem_cache_writeback_range(address, len)` returns: its first
+/// instruction is `lea rax, [rdx + rcx - 1]` and nothing after it writes
+/// `rax` (the loop is `and rcx, -64`, then `clwb [rcx]`, `add rcx, 64`,
+/// `cmp rcx, rax`, `jbe`, and `ret`), so the address of the range's last
+/// byte, wrapping as the `lea` does.
+const fn writeback_result(address: usize, len: usize) -> u64 {
+    address.wrapping_add(len).wrapping_sub(1) as u64
+}
+
 /// In place of `xmem_cache_writeback_range(address, len)`: the range is
 /// final; a range from the current base of a heap the job writes back is
 /// the job's (no other writer starts there), and its end is that heap's
-/// mark. Then the function.
+/// mark. Then the function, unless the heap is fed and
+/// [`skip_title_clwb`]: all the function does is `clwb` each cache line of
+/// the range, which on the console hands CPU-written lines to the GPU. Here
+/// the range is ordinary memory whose bytes the feed has just been told
+/// of, the instruction changes nothing a later read returns, it orders no
+/// store (nothing after it waits on an `sfence` for it), and running it
+/// costs a pass over the range that may also put every line out of the
+/// cache. With the feed off, or before the table is set, the function runs
+/// as it was.
 extern "system" fn written_back(address: usize, len: usize) -> u64 {
     // SAFETY: the function as it was.
     let original: extern "system" fn(usize, usize) -> u64 = unsafe { original(WRITEBACK) };
     if !heapfeed::on() {
         return original(address, len);
     }
-    if let Some((t, image)) = TABLE.get() {
-        if len > 0 {
-            heapfeed::written(address, len, Event::WriteBack);
+    let Some((t, image)) = TABLE.get() else {
+        return original(address, len);
+    };
+    if len > 0 {
+        heapfeed::written(address, len, Event::WriteBack);
+    }
+    let f = &t.frame_heaps;
+    for (i, &heap) in f.written_back.iter().enumerate() {
+        // SAFETY: the title's global, eight bytes per heap.
+        let base: usize = unsafe { global(image + f.base + size_of::<u64>() * heap) };
+        if base != 0 && base == address {
+            MARKS.job_wrote(i, base, address + len);
         }
-        let f = &t.frame_heaps;
-        for (i, &heap) in f.written_back.iter().enumerate() {
-            // SAFETY: the title's global, eight bytes per heap.
-            let base: usize = unsafe { global(image + f.base + size_of::<u64>() * heap) };
-            if base != 0 && base == address {
-                MARKS.job_wrote(i, base, address + len);
-            }
-        }
+    }
+    // (The feed asked again: an announcement that found it cannot be fed
+    // turns it off for good, and from then on the function runs.)
+    if skip_title_clwb() && heapfeed::on() {
+        return writeback_result(address, len);
     }
     original(address, len)
 }
@@ -229,38 +307,23 @@ extern "system" fn flipping() -> u64 {
 
 /// The names of the frame heaps' buffers, by heap and buffer slot, for the
 /// check's report.
+#[cfg(feature = "diagnostics")]
 const FRAME_HEAP_BUFFERS: [[&str; 3]; 6] = [
-    [
-        "frame heap 0, buffer 0",
-        "frame heap 0, buffer 1",
-        "frame heap 0, buffer 2",
-    ],
-    [
-        "frame heap 1, buffer 0",
-        "frame heap 1, buffer 1",
-        "frame heap 1, buffer 2",
-    ],
-    [
-        "frame heap 2, buffer 0",
-        "frame heap 2, buffer 1",
-        "frame heap 2, buffer 2",
-    ],
-    [
-        "frame heap 3, buffer 0",
-        "frame heap 3, buffer 1",
-        "frame heap 3, buffer 2",
-    ],
-    [
-        "frame heap 4, buffer 0",
-        "frame heap 4, buffer 1",
-        "frame heap 4, buffer 2",
-    ],
-    [
-        "frame heap 5, buffer 0",
-        "frame heap 5, buffer 1",
-        "frame heap 5, buffer 2",
-    ],
+    ["frame heap 0, buffer 0", "frame heap 0, buffer 1", "frame heap 0, buffer 2"],
+    ["frame heap 1, buffer 0", "frame heap 1, buffer 1", "frame heap 1, buffer 2"],
+    ["frame heap 2, buffer 0", "frame heap 2, buffer 1", "frame heap 2, buffer 2"],
+    ["frame heap 3, buffer 0", "frame heap 3, buffer 1", "frame heap 3, buffer 2"],
+    ["frame heap 4, buffer 0", "frame heap 4, buffer 1", "frame heap 4, buffer 2"],
+    ["frame heap 5, buffer 0", "frame heap 5, buffer 1", "frame heap 5, buffer 2"],
 ];
+
+/// Adds one live card-owned frame-heap range to the reusable scratch list.
+#[inline]
+fn push_card_range(cards: &mut Vec<(usize, usize)>, buffer: usize, size: usize) {
+    if buffer != 0 && size != 0 {
+        cards.push((buffer, buffer + size));
+    }
+}
 
 /// # Safety
 /// `t` is the table of the image at `image`, whose frame heaps and pool are
@@ -282,69 +345,70 @@ unsafe fn flip_ranges(t: &HeapEvents, image: usize) {
             heapfeed::written(start, end - start, Event::Flip);
         }
     }
-    let mut cards = Vec::with_capacity(f.cards.len() * f.buffer_slots);
-    for &heap in &f.cards {
-        // SAFETY: by the contract, a u32 per heap each and the heap's
-        // buffer slots.
-        unsafe {
-            let count = (global::<u32>(image + f.counts + size_of::<u32>() * heap) as usize)
-                .min(f.buffer_slots);
-            let size = global::<u32>(image + f.sizes + size_of::<u32>() * heap) as usize;
-            for slot in 0..count {
-                let buffer: usize =
-                    global(image + f.buffers + f.buffer_stride * heap + size_of::<u64>() * slot);
-                if buffer != 0 && size != 0 {
-                    cards.push((buffer, buffer + size));
+    CARD_RANGES.with(|scratch| {
+        let mut cards = scratch.borrow_mut();
+        cards.clear();
+        for &heap in &f.cards {
+            // SAFETY: by the contract, a u32 per heap each and the heap's
+            // buffer slots.
+            unsafe {
+                let count = (global::<u32>(image + f.counts + size_of::<u32>() * heap) as usize)
+                    .min(f.buffer_slots);
+                let size = global::<u32>(image + f.sizes + size_of::<u32>() * heap) as usize;
+                for slot in 0..count {
+                    let buffer: usize = global(
+                        image + f.buffers + f.buffer_stride * heap + size_of::<u64>() * slot,
+                    );
+                    push_card_range(&mut cards, buffer, size);
                 }
             }
         }
-    }
-    heapfeed::cards_own(&cards);
-    // The heap's parts by name, for the check's report: every buffer of
-    // frame heaps 1 to 5 and the gpupool region.
-    let mut parts = Vec::with_capacity(FRAME_HEAP_BUFFERS.len() * f.buffer_slots + 1);
-    for (heap, names) in FRAME_HEAP_BUFFERS.iter().enumerate().skip(1) {
-        // SAFETY: by the contract, as above.
-        unsafe {
-            let count = (global::<u32>(image + f.counts + size_of::<u32>() * heap) as usize)
-                .min(f.buffer_slots);
-            let size = global::<u32>(image + f.sizes + size_of::<u32>() * heap) as usize;
-            for (slot, &name) in names.iter().enumerate().take(count) {
-                let buffer: usize =
-                    global(image + f.buffers + f.buffer_stride * heap + size_of::<u64>() * slot);
-                if buffer != 0 && size != 0 {
-                    parts.push(heapfeed::Region {
-                        name,
-                        from: buffer,
-                        to: buffer + size,
-                    });
+        heapfeed::cards_own(&cards);
+    });
+    // These names are consumed only by the diagnostic heap comparison. Do
+    // not build and drop this per-frame vector in ordinary release builds.
+    #[cfg(feature = "diagnostics")]
+    {
+        let mut parts = Vec::with_capacity(FRAME_HEAP_BUFFERS.len() * f.buffer_slots + 1);
+        for (heap, names) in FRAME_HEAP_BUFFERS.iter().enumerate().skip(1) {
+            // SAFETY: by the contract, as above.
+            unsafe {
+                let count = (global::<u32>(image + f.counts + size_of::<u32>() * heap) as usize)
+                    .min(f.buffer_slots);
+                let size = global::<u32>(image + f.sizes + size_of::<u32>() * heap) as usize;
+                for (slot, &name) in names.iter().enumerate().take(count) {
+                    let buffer: usize = global(
+                        image + f.buffers + f.buffer_stride * heap + size_of::<u64>() * slot,
+                    );
+                    if buffer != 0 && size != 0 {
+                        parts.push(heapfeed::Region {
+                            name,
+                            from: buffer,
+                            to: buffer + size,
+                        });
+                    }
                 }
             }
         }
+        // SAFETY: by the contract: the gpupool region's address and size.
+        let (pool, bytes) = unsafe {
+            (
+                global::<usize>(image + f.gpupool),
+                global::<u64>(image + f.gpupool_size) as usize,
+            )
+        };
+        if pool != 0 && bytes != 0 {
+            parts.push(heapfeed::Region {
+                name: "the gpupool region",
+                from: pool,
+                to: pool + bytes,
+            });
+        }
+        heapfeed::regions(&parts);
     }
-    // SAFETY: by the contract: the gpupool region's address and size.
-    let (pool, bytes) = unsafe {
-        (
-            global::<usize>(image + f.gpupool),
-            global::<u64>(image + f.gpupool_size) as usize,
-        )
-    };
-    if pool != 0 && bytes != 0 {
-        parts.push(heapfeed::Region {
-            name: "the gpupool region",
-            from: pool,
-            to: pool + bytes,
-        });
-    }
-    heapfeed::regions(&parts);
     let tp = &t.transient;
     // SAFETY: by the contract.
-    let (pool, bytes) = unsafe {
-        (
-            global::<usize>(image + tp.pool_base),
-            global::<u64>(image + tp.pool_size) as usize,
-        )
-    };
+    let (pool, bytes) = unsafe { (global::<usize>(image + tp.pool_base), global::<u64>(image + tp.pool_size) as usize) };
     heapfeed::transient_pool((pool, pool + bytes));
     heapfeed::flipped();
 }
@@ -368,22 +432,30 @@ fn print_seen() {
     );
 }
 
+// A truncated walk may have missed releases. Forget all cursors and
+// invalidate outstanding keep notes before any page can be reused.
+fn walk_stopped(pool: Option<&Pool>) {
+    seen(WALK_STOPPED, 1);
+    if let Some(pool) = pool {
+        for mark in &pool.marks {
+            mark.release();
+        }
+    }
+}
+
 /// Each page on the freed chains of a batch's entries, the pages the title
-/// releases with the batch: `each(pool, memory, page size)`.
+/// releases with the batch: `each(pool, memory, page size)`. False on truncation.
 ///
 /// # Safety
 /// `batch` is a submit batch the title passed to an enqueue or a discard,
 /// alive for the call, laid out as the table says; `t` is the table of the
 /// image at `image`.
 unsafe fn walk_freed(
-    t: &HeapEvents,
-    image: usize,
-    batch: usize,
-    each: impl FnMut(Option<&Pool>, usize, usize),
-) {
+    t: &HeapEvents, image: usize, batch: usize, each: impl FnMut(Option<&Pool>, usize, usize),
+) -> bool {
     let tp = &t.transient;
     // SAFETY: by the contract.
-    unsafe { walk_pages(t, image, batch, tp.entry_freed_at, tp.page_next_at, each) };
+    unsafe { walk_pages(t, image, batch, tp.entry_freed_at, tp.page_next_at, each) }
 }
 
 /// Each page on one chain of a batch's entries: the chain whose head is at
@@ -399,16 +471,13 @@ unsafe fn walk_pages(
     head_at: usize,
     next_at: usize,
     mut each: impl FnMut(Option<&Pool>, usize, usize),
-) {
+) -> bool {
     let tp = &t.transient;
     let pool = MARKS.pool(t, image);
     // SAFETY: by the contract, the title's global.
-    let page = pool.map_or_else(
-        || unsafe { global::<u32>(image + tp.page_size) } as usize,
-        |p| p.page,
-    );
+    let page = pool.map_or_else(|| unsafe { global::<u32>(image + tp.page_size) } as usize, |p| p.page);
     if batch == 0 || page == 0 {
-        return;
+        return true;
     }
     // A page is on one chain at a time.
     let most = pool.map_or(WALK_GUARD, |p| p.marks.len());
@@ -420,15 +489,15 @@ unsafe fn walk_pages(
         while entry != 0 {
             entries += 1;
             if entries > WALK_GUARD {
-                seen(WALK_STOPPED, 1);
-                return;
+                walk_stopped(pool);
+                return false;
             }
             let mut record: usize = load(entry + head_at);
             while record != 0 {
                 pages += 1;
                 if pages > most {
-                    seen(WALK_STOPPED, 1);
-                    return;
+                    walk_stopped(pool);
+                    return false;
                 }
                 each(pool, load(record + tp.page_memory_at), page);
                 record = load(record + next_at);
@@ -436,6 +505,7 @@ unsafe fn walk_pages(
             entry = load(entry + tp.entry_next_at);
         }
     }
+    true
 }
 
 /// The pages on the freed chains of a batch's entries are final: each goes
@@ -455,13 +525,44 @@ unsafe fn release_freed(t: &HeapEvents, image: usize, batch: usize) {
 #[derive(Clone, Copy, Default)]
 struct Held {
     kept: usize,
-    left: Option<(usize, usize)>,
+    left: Option<KeptPage>,
+}
+
+#[derive(Clone, Copy)]
+struct KeptPage {
+    memory: usize,
+    cursor: usize,
+    generation: u64,
 }
 
 /// Per context (its page state's address): the page it kept at its last
 /// keep-enqueue of the graphics queue and its cursor there, which is that
 /// page's mark until the page is released.
-static LAST_KEPT: Mutex<BTreeMap<usize, (usize, usize)>> = Mutex::new(BTreeMap::new());
+static LAST_KEPT: Mutex<BTreeMap<usize, KeptPage>> = Mutex::new(BTreeMap::new());
+
+fn skip_retired_asked(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.trim() == "1")
+}
+
+fn skip_retired() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| skip_retired_asked(std::env::var("LARP_TRANSIENT_SKIP_RETIRED").ok().as_deref()))
+}
+
+/// Send the final bytes before publishing the page's lowest possible
+/// cursor. Release consumes it exactly once, even if it sends nothing.
+fn retire_page(
+    mark: Option<&PageMark>,
+    memory: usize,
+    bytes: usize,
+    skip: bool,
+    write: impl FnOnce(usize, usize, Event),
+) {
+    write(memory, bytes, Event::TransientRetired);
+    if skip && let Some(mark) = mark {
+        mark.cursor.store(memory, Ordering::Release);
+    }
+}
 
 /// The pages a batch of the graphics queue names, at its enqueue. Its freed
 /// pages are final ([`release_freed`]). So are the pages its context
@@ -483,40 +584,32 @@ static LAST_KEPT: Mutex<BTreeMap<usize, (usize, usize)>> = Mutex::new(BTreeMap::
 /// knows by its mark. Each that is neither freed nor kept goes up, whole,
 /// or below its mark: nothing but the CPU writes a page of the pool, and
 /// below a retired page's last cursor lie bytes no list of this lifetime
-/// reads. Its release later sends it again.
+/// reads. By default release sends those bytes again. With
+/// `LARP_TRANSIENT_SKIP_RETIRED=1` the final send lowers the mark to
+/// the base, so release only clears it. Untracked pages still go up whole.
 ///
 /// # Safety
 /// As [`walk_freed`].
 unsafe fn enqueue_pages(t: &HeapEvents, image: usize, batch: usize, held: Held) {
     let tp = &t.transient;
     let mut freed = Vec::new();
+    let skip = skip_retired();
     // SAFETY: by the contract.
     unsafe {
-        walk_freed(t, image, batch, |pool, memory, page| {
+        let complete = walk_freed(t, image, batch, |pool, memory, page| {
             freed.push(memory);
             release_page(pool, memory, page);
         });
-        walk_pages(
-            t,
-            image,
-            batch,
-            tp.entry_taken_at,
-            tp.page_next_taken_at,
-            |_, memory, page| {
-                if memory != 0 && memory != held.kept && !freed.contains(&memory) {
-                    heapfeed::written(memory, page, Event::TransientRetired);
-                }
-            },
-        );
+        walk_pages(t, image, batch, tp.entry_taken_at, tp.page_next_taken_at, |pool, memory, page| {
+            if memory != 0 && memory != held.kept && !freed.contains(&memory) {
+                // An incomplete freed list cannot prove a taken page is still held.
+                let mark = if skip && complete { pool.and_then(|p| p.mark(memory)) } else { None };
+                retire_page(mark, memory, page, skip, heapfeed::written);
+            }
+        });
     }
-    // The page kept at the keep-enqueue before, left since and not released
-    // with this batch (its mark is still that cursor).
-    if let Some((memory, cursor)) = held.left
-        && cursor > memory
-        && let Some(mark) = MARKS.pool(t, image).and_then(|p| p.mark(memory))
-        && mark.load(Ordering::Acquire) == cursor
-    {
-        heapfeed::written(memory, cursor - memory, Event::TransientRetired);
+    if let Some(left) = held.left && let Some(pool) = MARKS.pool(t, image) {
+        pool.retire_kept(left, skip, heapfeed::written);
     }
 }
 
@@ -526,9 +619,16 @@ fn release_page(pool: Option<&Pool>, memory: usize, page: usize) {
         seen(OUTSIDE, 1);
         return;
     }
+    let bytes = release_bytes(pool, memory, page);
+    if bytes != 0 {
+        heapfeed::written(memory, bytes, Event::TransientRelease);
+    }
+}
+
+fn release_bytes(pool: Option<&Pool>, memory: usize, page: usize) -> usize {
     let end = memory + page;
     let mark = match pool.and_then(|p| p.mark(memory)) {
-        Some(mark) => mark.swap(0, Ordering::AcqRel),
+        Some(mark) => mark.release(),
         None => {
             seen(OUTSIDE, 1);
             0
@@ -542,9 +642,7 @@ fn release_page(pool: Option<&Pool>, memory: usize, page: usize) {
             end
         }
     };
-    if top > memory {
-        heapfeed::written(memory, top - memory, Event::TransientRelease);
-    }
+    top - memory
 }
 
 /// A context's page state as it stands.
@@ -568,11 +666,7 @@ unsafe fn page_state(t: &HeapEvents, cmdbuf: usize) -> PageState {
         let record: usize = load(cmdbuf + tp.page_at);
         PageState {
             record,
-            memory: if record == 0 {
-                0
-            } else {
-                load(record + tp.page_memory_at)
-            },
+            memory: if record == 0 { 0 } else { load(record + tp.page_memory_at) },
             cursor: load(cmdbuf + tp.cursor_at),
             left: load::<u32>(cmdbuf + tp.left_at) as usize,
         }
@@ -605,7 +699,7 @@ unsafe fn kept(t: &HeapEvents, image: usize, cmdbuf: usize) -> Option<PageState>
     // A page outside the pool has no mark: its kicks and its release each
     // tell it whole.
     let previous = match pool.mark(state.memory) {
-        Some(mark) => mark.swap(state.cursor, Ordering::AcqRel),
+        Some(mark) => mark.cursor.swap(state.cursor, Ordering::AcqRel),
         None => {
             seen(OUTSIDE, 1);
             0
@@ -662,11 +756,7 @@ impl Drop for KeepNote {
 /// As [`page_state`].
 unsafe fn keep_note(t: &HeapEvents, cmdbuf: usize, below_trim: usize) -> KeepNote {
     // SAFETY: by the contract.
-    KeepNote::new(Keeping {
-        cmdbuf,
-        entry: unsafe { page_state(t, cmdbuf) },
-        below_trim,
-    })
+    KeepNote::new(Keeping { cmdbuf, entry: unsafe { page_state(t, cmdbuf) }, below_trim })
 }
 
 /// At the nested enqueue of a keep-enqueue on this thread (after the list
@@ -686,7 +776,10 @@ unsafe fn kept_at_enqueue(t: &HeapEvents, image: usize, keeping: Keeping) -> Hel
         last.remove(&keeping.cmdbuf);
         return Held::default();
     };
-    let before = last.insert(keeping.cmdbuf, (now.memory, now.cursor));
+    let before = match MARKS.pool(t, image).and_then(|pool| pool.kept_page(now.memory, now.cursor)) {
+        Some(page) => last.insert(keeping.cmdbuf, page),
+        None => last.remove(&keeping.cmdbuf),
+    };
     drop(last);
     if now.record == keeping.entry.record {
         let expected = trimmed(t, keeping.entry);
@@ -694,10 +787,7 @@ unsafe fn kept_at_enqueue(t: &HeapEvents, image: usize, keeping: Keeping) -> Hel
             seen(keeping.below_trim, (expected - now.cursor) as u64);
         }
     }
-    Held {
-        kept: now.memory,
-        left: before.filter(|b| b.0 != now.memory),
-    }
+    Held { kept: now.memory, left: before.filter(|b| b.memory != now.memory) }
 }
 
 /// In place of `frame_gpuqueue_enqueue_lists(batch, ...)`: a keep-enqueue
@@ -706,17 +796,14 @@ unsafe fn kept_at_enqueue(t: &HeapEvents, image: usize, keeping: Keeping) -> Hel
 /// ([`enqueue_pages`]); then the function.
 extern "system" fn enqueueing_lists(batch: usize, b: usize, c: usize) -> u64 {
     // SAFETY: the function as it was.
-    let original: extern "system" fn(usize, usize, usize) -> u64 =
-        unsafe { original(ENQUEUE_LISTS) };
+    let original: extern "system" fn(usize, usize, usize) -> u64 = unsafe { original(ENQUEUE_LISTS) };
     if !heapfeed::on() {
         return original(batch, b, c);
     }
     if let Some((t, image)) = TABLE.get() {
         // SAFETY: the context of the keep-enqueue this call is nested in,
         // on this thread.
-        let held = KEEPING.take().map_or_else(Held::default, |keeping| unsafe {
-            kept_at_enqueue(t, *image, keeping)
-        });
+        let held = KEEPING.take().map_or_else(Held::default, |keeping| unsafe { kept_at_enqueue(t, *image, keeping) });
         // SAFETY: the batch the title passed, alive for this call.
         unsafe { enqueue_pages(t, *image, batch, held) };
     }
@@ -727,8 +814,7 @@ extern "system" fn enqueueing_lists(batch: usize, b: usize, c: usize) -> u64 {
 /// batch's freed pages are final; then the function.
 extern "system" fn enqueueing_batch(queue: usize, batch: usize, c: usize) -> u64 {
     // SAFETY: the function as it was.
-    let original: extern "system" fn(usize, usize, usize) -> u64 =
-        unsafe { original(ENQUEUE_BATCH) };
+    let original: extern "system" fn(usize, usize, usize) -> u64 = unsafe { original(ENQUEUE_BATCH) };
     if !heapfeed::on() {
         return original(queue, batch, c);
     }
@@ -754,7 +840,7 @@ extern "system" fn discarding(queue: usize, batch: usize) -> u64 {
         unsafe {
             walk_freed(t, *image, batch, |pool, memory, _| {
                 if let Some(mark) = pool.and_then(|p| p.mark(memory)) {
-                    mark.store(0, Ordering::Release);
+                    mark.release();
                 }
             })
         };
@@ -773,9 +859,7 @@ extern "system" fn kicking(cmdbuf: usize, token: usize, ctx: usize) -> u64 {
     }
     // SAFETY: the context's page state the title passed, alive for this
     // call.
-    let _note = TABLE
-        .get()
-        .map(|(t, _)| unsafe { keep_note(t, cmdbuf, KICK_BELOW_TRIM) });
+    let _note = TABLE.get().map(|(t, _)| unsafe { keep_note(t, cmdbuf, KICK_BELOW_TRIM) });
     original(cmdbuf, token, ctx)
 }
 
@@ -824,7 +908,7 @@ extern "system" fn kicking_async(cmdbuf: usize, token: usize, cctx: usize) -> u6
         if now.record == entry.record && now.cursor < expected {
             heapfeed::written(now.cursor, entry.cursor - now.cursor, Event::TransientKick);
             if let Some(mark) = MARKS.pool(t, *image).and_then(|p| p.mark(entry.memory)) {
-                mark.store(now.cursor, Ordering::Release);
+                mark.cursor.store(now.cursor, Ordering::Release);
             }
             seen(ASYNC_KICK_ALLOCATED, (expected - now.cursor) as u64);
         }
@@ -954,10 +1038,7 @@ struct Setters {
     done: Condvar,
 }
 
-static SETTERS: Setters = Setters {
-    materials: Mutex::new(Vec::new()),
-    done: Condvar::new(),
-};
+static SETTERS: Setters = Setters { materials: Mutex::new(Vec::new()), done: Condvar::new() };
 
 /// How many entries [`SETTERS`] holds: read by every bind with no lock, so
 /// that binds take the lock only while some setter is in flight.
@@ -972,10 +1053,7 @@ impl Setting {
     /// locked instruction, so it is visible before any store or load of
     /// the function (the handle's store, the stamp's test).
     fn new(material: usize) -> Self {
-        let mut materials = SETTERS
-            .materials
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut materials = SETTERS.materials.lock().unwrap_or_else(PoisonError::into_inner);
         materials.push(material);
         SETTING.fetch_add(1, Ordering::SeqCst);
         Setting(material)
@@ -985,10 +1063,7 @@ impl Setting {
 impl Drop for Setting {
     /// Left after the setter's announcement is queued.
     fn drop(&mut self) {
-        let mut materials = SETTERS
-            .materials
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut materials = SETTERS.materials.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(i) = materials.iter().position(|&m| m == self.0) {
             materials.swap_remove(i);
         }
@@ -1002,19 +1077,13 @@ impl Drop for Setting {
 /// waits until no setter of `material` is (its announcement is queued).
 fn setters_done(material: usize) {
     seen(BIND_WHILE_SETTING, 1);
-    let mut materials = SETTERS
-        .materials
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let mut materials = SETTERS.materials.lock().unwrap_or_else(PoisonError::into_inner);
     if !materials.contains(&material) {
         return;
     }
     seen(BIND_WAITED, 1);
     while materials.contains(&material) {
-        materials = SETTERS
-            .done
-            .wait(materials)
-            .unwrap_or_else(PoisonError::into_inner);
+        materials = SETTERS.done.wait(materials).unwrap_or_else(PoisonError::into_inner);
     }
 }
 
@@ -1058,15 +1127,9 @@ extern "system" fn material_created(material: usize) -> u64 {
 /// the function, which may have replaced it); parameter 0 writes nothing.
 /// A setter in flight ([`Setting`]) from before the function to after the
 /// block.
-extern "system" fn material_param_set(
-    material: usize,
-    param: usize,
-    source: usize,
-    size: usize,
-) -> u64 {
+extern "system" fn material_param_set(material: usize, param: usize, source: usize, size: usize) -> u64 {
     // SAFETY: the function as it was.
-    let original: extern "system" fn(usize, usize, usize, usize) -> u64 =
-        unsafe { original(MATERIAL_SET_PARAM) };
+    let original: extern "system" fn(usize, usize, usize, usize) -> u64 = unsafe { original(MATERIAL_SET_PARAM) };
     if !heapfeed::on() {
         return original(material, param, source, size);
     }
@@ -1097,15 +1160,9 @@ extern "system" fn material_param_set(
 /// In place of `gbuf_material_copy_param_q(material, param, source, source
 /// param)`: the function, then, for a constant parameter, its block, which
 /// the function wrote whole in place whatever the instance's stamp.
-extern "system" fn material_param_copied(
-    material: usize,
-    param: usize,
-    source: usize,
-    source_param: usize,
-) -> u64 {
+extern "system" fn material_param_copied(material: usize, param: usize, source: usize, source_param: usize) -> u64 {
     // SAFETY: the function as it was.
-    let original: extern "system" fn(usize, usize, usize, usize) -> u64 =
-        unsafe { original(MATERIAL_COPY_PARAM) };
+    let original: extern "system" fn(usize, usize, usize, usize) -> u64 = unsafe { original(MATERIAL_COPY_PARAM) };
     if !heapfeed::on() {
         return original(material, param, source, source_param);
     }
@@ -1139,8 +1196,7 @@ extern "system" fn material_param_copied(
 /// ([`Setting`]) from before the function to after the table.
 extern "system" fn material_texture_set(material: usize, slot: usize) -> u64 {
     // SAFETY: the function as it was.
-    let original: extern "system" fn(usize, usize) -> u64 =
-        unsafe { original(MATERIAL_SET_TEXTURE) };
+    let original: extern "system" fn(usize, usize) -> u64 = unsafe { original(MATERIAL_SET_TEXTURE) };
     if !heapfeed::on() {
         return original(material, slot);
     }
@@ -1182,8 +1238,7 @@ extern "system" fn material_textures_rebuilt(material: usize) -> u64 {
 /// there is nothing to copy, the fence, and a load of the count.
 extern "system" fn material_binding(material: usize, ctx: usize, descriptor: usize) -> u64 {
     // SAFETY: the function as it was.
-    let original: extern "system" fn(usize, usize, usize) -> u64 =
-        unsafe { original(MATERIAL_BIND) };
+    let original: extern "system" fn(usize, usize, usize) -> u64 = unsafe { original(MATERIAL_BIND) };
     if !heapfeed::on() || descriptor == 0 {
         return original(material, ctx, descriptor);
     }
@@ -1256,17 +1311,9 @@ unsafe fn table_looked(place: usize, material: usize, of: &Instances) {
 /// Diagnostics, in place of the hit records' builder `sub_144EE0570`: the
 /// function, then the material's table when the record names it.
 #[cfg(feature = "diagnostics")]
-extern "system" fn hit_record_built(
-    geometry: usize,
-    record: usize,
-    a3: usize,
-    a4: usize,
-    a5: usize,
-    a6: usize,
-) -> u64 {
+extern "system" fn hit_record_built(geometry: usize, record: usize, a3: usize, a4: usize, a5: usize, a6: usize) -> u64 {
     // SAFETY: the function as it was.
-    let original: extern "system" fn(usize, usize, usize, usize, usize, usize) -> u64 =
-        unsafe { original(HIT_RECORD) };
+    let original: extern "system" fn(usize, usize, usize, usize, usize, usize) -> u64 = unsafe { original(HIT_RECORD) };
     let result = original(geometry, record, a3, a4, a5, a6);
     if let Some((t, _)) = TABLE.get()
         && geometry != 0
@@ -1326,8 +1373,7 @@ extern "system" fn record_rebuilt(set: usize) -> u64 {
 /// record, which it writes on every path after its write-backs.
 extern "system" fn drawpacket_built(item: usize, model: usize, a: u64, b: u64, e: u64) -> u64 {
     // SAFETY: the function as it was.
-    let original: extern "system" fn(usize, usize, u64, u64, u64) -> u64 =
-        unsafe { original(DRAWPACKET_BUILD) };
+    let original: extern "system" fn(usize, usize, u64, u64, u64) -> u64 = unsafe { original(DRAWPACKET_BUILD) };
     if !heapfeed::on() {
         return original(item, model, a, b, e);
     }
@@ -1487,11 +1533,7 @@ unsafe fn without_unheld(vis: usize, original: extern "system" fn(usize) -> u64)
                 return None;
             }
             let object: usize = load(entry + v.entry_object_at);
-            let pool = if object == 0 {
-                0
-            } else {
-                load::<u8>(object + v.pool_at) as usize
-            };
+            let pool = if object == 0 { 0 } else { load::<u8>(object + v.pool_at) as usize };
             let key = instance_key(v, image, object, pool)?;
             (!map_holds(v, image, key)).then_some((object, key, pool))
         };
@@ -1514,8 +1556,7 @@ unsafe fn without_unheld(vis: usize, original: extern "system" fn(usize) -> u64)
                     // The test of the bulk inserter, which takes the pool's
                     // index from a 4-bit field: does the map hold the object
                     // under the index's low four bits?
-                    let low = instance_key(v, image, object, pool & 0xF)
-                        .is_some_and(|k| map_holds(v, image, k));
+                    let low = instance_key(v, image, object, pool & 0xF).is_some_and(|k| map_holds(v, image, k));
                     tracing::warn!(
                         "view finish: the frame's instance map does not hold the object of entry {i} of view \
                          {view}'s {count} (object {object:#x}, pool {pool}, key {key:#010x}, entity \
@@ -1627,18 +1668,8 @@ pub fn heap_events(blake3_hex: &str, base: usize) {
     // the feed is told the hooks are in, each placed hook only calls the
     // function.
     let detours: [(&str, &Function, usize, usize); 17] = [
-        (
-            "frame_gpuqueue_enqueue_lists",
-            &e.enqueue_lists,
-            enqueueing_lists as *const () as usize,
-            ENQUEUE_LISTS,
-        ),
-        (
-            "frame_gpuqueue_enqueue_batch",
-            &e.enqueue_batch,
-            enqueueing_batch as *const () as usize,
-            ENQUEUE_BATCH,
-        ),
+        ("frame_gpuqueue_enqueue_lists", &e.enqueue_lists, enqueueing_lists as *const () as usize, ENQUEUE_LISTS),
+        ("frame_gpuqueue_enqueue_batch", &e.enqueue_batch, enqueueing_batch as *const () as usize, ENQUEUE_BATCH),
         (
             "frame_gpuqueue_discard_batch_items_q",
             &e.discard_batch,
@@ -1646,42 +1677,12 @@ pub fn heap_events(blake3_hex: &str, base: usize) {
             DISCARD_BATCH,
         ),
         ("gctx_kick_q", &e.kick, kicking as *const () as usize, KICK),
-        (
-            "gctx_end_phase_submit",
-            &e.end_phase_submit,
-            phase_submitting as *const () as usize,
-            END_PHASE_SUBMIT,
-        ),
-        (
-            "cctx_kick_async_q",
-            &e.kick_async,
-            kicking_async as *const () as usize,
-            KICK_ASYNC,
-        ),
-        (
-            "frameheap_flip",
-            &e.flip,
-            flipping as *const () as usize,
-            FLIP,
-        ),
-        (
-            "xmem_cache_writeback_range",
-            &e.writeback,
-            written_back as *const () as usize,
-            WRITEBACK,
-        ),
-        (
-            "gbuf_material_cb_instances_create_q",
-            &e.material_create,
-            material_created as *const () as usize,
-            MATERIAL_CREATE,
-        ),
-        (
-            "gbuf_material_set_cb_param_q",
-            &e.material_set_param,
-            material_param_set as *const () as usize,
-            MATERIAL_SET_PARAM,
-        ),
+        ("gctx_end_phase_submit", &e.end_phase_submit, phase_submitting as *const () as usize, END_PHASE_SUBMIT),
+        ("cctx_kick_async_q", &e.kick_async, kicking_async as *const () as usize, KICK_ASYNC),
+        ("frameheap_flip", &e.flip, flipping as *const () as usize, FLIP),
+        ("xmem_cache_writeback_range", &e.writeback, written_back as *const () as usize, WRITEBACK),
+        ("gbuf_material_cb_instances_create_q", &e.material_create, material_created as *const () as usize, MATERIAL_CREATE),
+        ("gbuf_material_set_cb_param_q", &e.material_set_param, material_param_set as *const () as usize, MATERIAL_SET_PARAM),
         (
             "gbuf_material_copy_param_q",
             &e.material_copy_param,
@@ -1700,37 +1701,15 @@ pub fn heap_events(blake3_hex: &str, base: usize) {
             material_textures_rebuilt as *const () as usize,
             MATERIAL_REBUILD_TEXTURES,
         ),
-        (
-            "gbuf_material_bind_instances_q",
-            &e.material_bind,
-            material_binding as *const () as usize,
-            MATERIAL_BIND,
-        ),
-        (
-            "gpupool_record48_rebuild_q",
-            &e.record_rebuild,
-            record_rebuilt as *const () as usize,
-            RECORD_REBUILD,
-        ),
-        (
-            "drawpacket_build",
-            &e.drawpacket_build,
-            drawpacket_built as *const () as usize,
-            DRAWPACKET_BUILD,
-        ),
-        (
-            "frameheap_view_finish_fill_items",
-            &e.view_finish,
-            view_finished as *const () as usize,
-            VIEW_FINISH,
-        ),
+        ("gbuf_material_bind_instances_q", &e.material_bind, material_binding as *const () as usize, MATERIAL_BIND),
+        ("gpupool_record48_rebuild_q", &e.record_rebuild, record_rebuilt as *const () as usize, RECORD_REBUILD),
+        ("drawpacket_build", &e.drawpacket_build, drawpacket_built as *const () as usize, DRAWPACKET_BUILD),
+        ("frameheap_view_finish_fill_items", &e.view_finish, view_finished as *const () as usize, VIEW_FINISH),
     ];
     for (name, f, hook, row) in detours {
         // SAFETY: the table is for this exact image (its hash), mapped at
         // `base`, and no title code runs yet.
-        match unsafe {
-            larp_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, &ORIGINALS[row])
-        } {
+        match unsafe { larp_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, &ORIGINALS[row]) } {
             Ok(()) => tracing::debug!("hook: {name} at title+{:#x} (heap events)", f.rva),
             Err(e) => {
                 tracing::warn!(
@@ -1749,26 +1728,220 @@ pub fn heap_events(blake3_hex: &str, base: usize) {
         let f = &e.hit_record;
         // SAFETY: as above.
         match unsafe {
-            larp_loader::detour(
-                base + f.rva,
-                f.entry,
-                f.rip_relative,
-                hit_record_built as *const () as usize,
-                &ORIGINALS[HIT_RECORD],
-            )
+            larp_loader::detour(base + f.rva, f.entry, f.rip_relative, hit_record_built as *const () as usize, &ORIGINALS[HIT_RECORD])
         } {
-            Ok(()) => tracing::debug!(
-                "hook: the hit records' builder at title+{:#x} (material tables' slots)",
-                f.rva
-            ),
-            Err(e) => tracing::debug!(
-                "hook: the hit records' builder at title+{:#x} not placed: {e}",
-                f.rva
-            ),
+            Ok(()) => tracing::debug!("hook: the hit records' builder at title+{:#x} (material tables' slots)", f.rva),
+            Err(e) => tracing::debug!("hook: the hit records' builder at title+{:#x} not placed: {e}", f.rva),
         }
     }
     heapfeed::hooked();
-    tracing::debug!(
-        "hook: heap events: all 17 hooks in; the title's statements that a range of the graphics heap is written are heard"
-    );
+    tracing::debug!("hook: heap events: all 17 hooks in; the title's statements that a range of the graphics heap is written are heard");
+    if skip_title_clwb() {
+        tracing::debug!(
+            "hook: xmem_cache_writeback_range: its clwb loop is not run while the heap is fed (LARP_SKIP_TITLE_CLWB=0 runs it)"
+        );
+    } else {
+        tracing::info!("hook: xmem_cache_writeback_range: its clwb loop runs as the title wrote it (LARP_SKIP_TITLE_CLWB=0)");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        CARD_RANGES, Event, PageMark, Pool, push_card_range, release_bytes, retire_page, skip_retired_asked,
+        skip_title_clwb_asked, walk_stopped, writeback_result,
+    };
+    use std::sync::atomic::Ordering;
+
+    fn check_retired_page(value: Option<&str>, previous: usize, expected: usize) {
+        let (memory, page) = (0x1000, 0x400);
+        let pool = Pool { base: memory, page, marks: Box::new([PageMark::default()]) };
+        let mark = pool.mark(memory).unwrap();
+        mark.cursor.store(previous, Ordering::Release);
+        let bytes = if previous == 0 { page } else { previous - memory };
+        let mut sent = None;
+        retire_page(Some(mark), memory, bytes, skip_retired_asked(value), |at, len, event| {
+            assert!(matches!(event, Event::TransientRetired));
+            assert_eq!(mark.cursor.load(Ordering::Acquire), previous);
+            sent = Some((at, len));
+        });
+        assert_eq!(sent, Some((memory, bytes)));
+        assert_eq!(release_bytes(Some(&pool), memory, page), expected);
+        assert_eq!(mark.cursor.load(Ordering::Acquire), 0);
+        // The next lifetime has no mark and must send the whole page.
+        assert_eq!(release_bytes(Some(&pool), memory, page), page);
+    }
+
+    #[test]
+    fn stale_keep_cannot_retire_a_reused_page_at_the_same_cursor() {
+        let (memory, page, cursor) = (0x1000, 0x400, 0x1100);
+        let pool = Pool { base: memory, page, marks: Box::new([PageMark::default()]) };
+        let mark = pool.mark(memory).unwrap();
+        // Context A keeps the page, then releases it without replacing its note.
+        mark.cursor.store(cursor, Ordering::Release);
+        let stale = pool.kept_page(memory, cursor).unwrap();
+        assert_eq!(release_bytes(Some(&pool), memory, page), cursor - memory);
+
+        // B kicks at the identical cursor. Reusing A's context address
+        // recovers its stale note, which must neither send nor mark B's bytes.
+        mark.cursor.store(cursor, Ordering::Release);
+        pool.retire_kept(stale, true, |_, _, _| panic!("stale keep sent another context's bytes"));
+        assert_eq!(release_bytes(Some(&pool), memory, page), cursor - memory);
+    }
+
+    #[test]
+    fn kept_publication_respects_a_kick_or_reuse_during_the_send() {
+        let (memory, page, cursor) = (0x1000, 0x400, 0x1200);
+        let pool = Pool { base: memory, page, marks: Box::new([PageMark::default()]) };
+        let mark = pool.mark(memory).unwrap();
+        for reuse in [false, true] {
+            mark.cursor.store(cursor, Ordering::Release);
+            let kept = pool.kept_page(memory, cursor).unwrap();
+            let next = if reuse { cursor } else { cursor - 64 };
+            pool.retire_kept(kept, true, |at, len, _| {
+                assert_eq!((at, len), (memory, cursor - memory));
+                if reuse {
+                    mark.release();
+                }
+                mark.cursor.store(next, Ordering::Release);
+            });
+            assert_eq!(mark.cursor.load(Ordering::Acquire), next);
+            let current = pool.kept_page(memory, next).unwrap();
+            pool.retire_kept(current, true, |_, _, _| {});
+            assert_eq!(release_bytes(Some(&pool), memory, page), 0);
+        }
+    }
+
+    #[test]
+    fn stopped_walk_forgets_all_marks_and_kept_generations() {
+        let pool = Pool { base: 0x1000, page: 0x400, marks: Box::new([PageMark::default(), PageMark::default()]) };
+        for (i, mark) in pool.marks.iter().enumerate() {
+            mark.cursor.store(pool.base + i * pool.page, Ordering::Release);
+        }
+        walk_stopped(Some(&pool));
+        for mark in &pool.marks {
+            assert_eq!(mark.cursor.load(Ordering::Acquire), 0);
+            assert_eq!(mark.generation(), 1);
+        }
+    }
+
+    #[test]
+    fn retired_pages_are_resent_by_default() {
+        for value in [None, Some(""), Some("0"), Some("true")] {
+            check_retired_page(value, 0, 0x400);
+            check_retired_page(value, 0x1100, 0x100);
+        }
+    }
+
+    #[test]
+    fn retired_pages_skip_only_the_redundant_release_when_enabled() {
+        check_retired_page(Some("1"), 0, 0);
+        check_retired_page(Some(" 1 "), 0x1100, 0);
+        let mut sent = false;
+        retire_page(None, 0x1000, 0x400, true, |_, _, _| sent = true);
+        assert!(sent);
+        assert_eq!(release_bytes(None, 0x1000, 0x400), 0x400);
+    }
+
+    #[test]
+    fn skipped_writeback_returns_what_the_titles_lea_leaves_in_rax() {
+        // `lea rax, [rdx + rcx - 1]` with rcx the address and rdx the length.
+        assert_eq!(writeback_result(0x2_4000_0000, 0x1000), 0x2_4000_0fff);
+        assert_eq!(writeback_result(0x2_4000_003f, 2), 0x2_4000_0040);
+        assert_eq!(writeback_result(0x2_4000_0000, 0x0AE0_0000), 0x2_4ADF_FFFF);
+        // A length of zero (the title's loop still writes one line back):
+        // the byte before the address.
+        assert_eq!(writeback_result(0x2_4000_0040, 0), 0x2_4000_003f);
+        // Wrapping as the `lea` does, never a panic on a title thread.
+        assert_eq!(writeback_result(0, 0), u64::MAX);
+        assert_eq!(writeback_result(usize::MAX, 2), 0);
+    }
+
+    #[test]
+    fn title_clwb_is_skipped_unless_asked_not_to() {
+        for on in [None, Some(""), Some("1"), Some("on"), Some("yes"), Some("anything")] {
+            assert!(skip_title_clwb_asked(on), "{on:?}");
+        }
+        for off in ["0", " 0 ", "off", "OFF", "false", "no"] {
+            assert!(!skip_title_clwb_asked(Some(off)), "{off:?}");
+        }
+    }
+
+    const INPUTS: [(usize, usize); 5] = [
+        (0x1000, 0x100),
+        (0, 0x200),
+        (0x2000, 0),
+        (0x3000, 0x80),
+        (0x4000, 0x40),
+    ];
+
+    #[test]
+    fn card_ranges_filter_null_entries_and_reuse_capacity() {
+        CARD_RANGES.with(|scratch| {
+            let mut scratch = scratch.borrow_mut();
+            for _ in 0..2 {
+                scratch.clear();
+                for (buffer, size) in INPUTS {
+                    push_card_range(&mut scratch, buffer, size);
+                }
+                assert_eq!(
+                    scratch.as_slice(),
+                    &[(0x1000, 0x1100), (0x3000, 0x3080), (0x4000, 0x4040)]
+                );
+            }
+
+            let capacity = scratch.capacity();
+            for _ in 0..10_000 {
+                scratch.clear();
+                for (buffer, size) in INPUTS {
+                    push_card_range(&mut scratch, buffer, size);
+                }
+            }
+            assert_eq!(
+                scratch.capacity(),
+                capacity,
+                "repeated frame flips must not grow the scratch vector"
+            );
+        });
+    }
+
+    #[test]
+    #[ignore = "manual release A/B benchmark"]
+    fn benchmark_card_range_scratch_reuse() {
+        use std::hint::black_box;
+        use std::time::Instant;
+
+        const FRAMES: usize = 1_000_000;
+
+        let started = Instant::now();
+        let mut fresh_total = 0usize;
+        for _ in 0..FRAMES {
+            let mut fresh = Vec::with_capacity(3);
+            for (buffer, size) in INPUTS {
+                push_card_range(&mut fresh, black_box(buffer), black_box(size));
+            }
+            fresh_total += black_box(fresh).len();
+        }
+        let fresh_ms = started.elapsed().as_secs_f64() * 1000.0;
+
+        let started = Instant::now();
+        let mut reused_total = 0usize;
+        for _ in 0..FRAMES {
+            CARD_RANGES.with(|scratch| {
+                let mut scratch = scratch.borrow_mut();
+                scratch.clear();
+                for (buffer, size) in INPUTS {
+                    push_card_range(&mut scratch, black_box(buffer), black_box(size));
+                }
+                reused_total += black_box(&scratch).len();
+            });
+        }
+        let reused_ms = started.elapsed().as_secs_f64() * 1000.0;
+
+        assert_eq!(fresh_total, reused_total);
+        assert_eq!(reused_total, FRAMES * 3);
+        println!(
+            "card-range scratch A/B ({FRAMES} flips): fresh Vec = {fresh_ms:.2} ms; reused Vec = {reused_ms:.2} ms"
+        );
+    }
 }

@@ -19,7 +19,7 @@
 // 0xf7c); a barrier (0xfbc); thread 0, if live, makes the counts of each class exclusive sums over the 16
 // waves (0xfe8-0x1024) and puts the group's first element of class c, the dword at element s6, byte 4 c of
 // table 1 +0x40, into dword 800 + c (0x1028-0x1048); a barrier (0x105c); then each live thread, per class c
-// of its mask, stores the widened tile word (#3916, 9-bit column) in the four components of table 0 +0x780's typed buffer at
+// of its mask, stores the widened tile word in the four components of table 0 +0x780's typed buffer at
 // element (dword c of table 1 +0x20) + dword 800 + c + dword c * 32 + w + its count below (0x1060-0x110c).
 // The program writes memory there alone.
 //
@@ -103,13 +103,13 @@
 //   the console descriptors').
 // - The bounds kept above, for want of a bound in the listing.
 
-#include "view_heap_layout.hlsli"
-
 cbuffer UserData : register(b0, space0) { uint4 ud[2]; };   // ud[1].x table 0 (dword 4), .y table 1 (dword 5), .z Other(260)
 
 ByteAddressBuffer table_lists : register(t252, space1);
 ByteAddressBuffer view_shifts : register(t253, space1);
 
+static const uint NULL_SLOT = 999999u;
+static const uint HEAP_VIEW_SLOT = 606783u;
 static const uint MAX_BYTE = 2147483584u;
 static const uint MAX_ELEMENT = 134217727u;
 
@@ -130,8 +130,8 @@ uint view_shift(uint e) { return view_shifts.Load(min(e, 2097151u) << 2u); }
 // (0x6c-0x74), the quotient (0x78) and two corrections (0x98-0xc4).
 void divide(uint n, uint d, out uint q, out uint r)
 {
-    precise float rd = 1.0f / float(d);
-    precise float rds = 4294966784.0f * rd;
+    float rd = 1.0f / float(d);
+    float rds = 4294966784.0f * rd;
     uint e = uint(rds);
     q = uint((uint64_t(n) * uint64_t(e + uint((uint64_t(e) * uint64_t((0u - d) * e)) >> 32ull))) >> 32ull);
     r = n - q * d;
@@ -285,7 +285,8 @@ void main(uint3 group_id : SV_GroupID)
 
     // 0x1060-0x110c: per class of the thread, its element: the class's first, dword 2 c of table 1 +0x20
     // (stride 8; descriptor 0x1060, load 0x10b8), plus the group's, the wave's and the lane's; there the word
-    // the widened word (bit 0 of the flags is always set here, so readers restore it), in the four components of table 0 +0x780's typed buffer.
+    // in all four components of table 0 +0x780's typed buffer. Only word & 1 passes the class
+    // test, so tile readers can restore that bit and use bit 16 for the high bit of y.
     if (live)
     {
         uint fe = list_word(table1, 32u);

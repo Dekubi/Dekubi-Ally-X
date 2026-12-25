@@ -48,16 +48,18 @@ extern "system" fn batch_count(table: usize, buckets: u32, pool: u32, default: u
 /// # Safety
 /// The image for `hash` must be mapped at `base` and title execution must not have started.
 pub(super) unsafe fn install(hash: &str, base: usize) {
-    // The recovery and the pool size each check their own bytes and work without the other.
-    if !recovery_enabled(std::env::var("LARP_FRAME_BATCH_RECOVERY").ok().as_deref()) {
-        tracing::info!("frame batch recovery off (LARP_FRAME_BATCH_RECOVERY)");
-    } else if larp_loader::enable_frame_batch_take(hash, base) {
-        tracing::info!("frame batch recovery on");
+    // Each guard checks its own site. Either one can operate independently.
+    let enabled = recovery_enabled(std::env::var("LARP_FRAME_BATCH_RECOVERY").ok().as_deref());
+    let stats = larp_loader::enable_frame_batch_take(hash, if enabled { base } else { 0 });
+    if !enabled {
+        tracing::info!("frame batch take recovery disabled");
+    } else if let Some(take) = stats {
+        larp_gpu::device::Device::on_frame_batch_stats(take);
+        tracing::info!("frame batch take recovery enabled");
     } else {
-        tracing::warn!("frame batch recovery not applied: another title build");
+        tracing::warn!("frame batch take recovery unavailable for this title image");
     }
     if hash != BUILD {
-        tracing::warn!("frame batch pool size not changed: another title build");
         return;
     }
     LOOKUP.store(base + POOL_SIZE, Ordering::Release);
@@ -66,7 +68,7 @@ pub(super) unsafe fn install(hash: &str, base: usize) {
     if let Err(error) =
         unsafe { larp_loader::call_site(base + CALL, &ORIGINAL, batch_count as *const () as usize) }
     {
-        tracing::warn!(%error, "frame batch pool size not changed");
+        tracing::warn!(%error, "frame batch pool expansion unavailable");
     }
 }
 

@@ -24,10 +24,10 @@ pub extern "system" fn title_script_hook() {
 pub extern "system" fn title_camera_hook(cam_frame: *mut u8, cam_mgr: usize, viewport: usize) {
     crate::title_cheats::camera_point(cam_frame, cam_mgr, viewport);
     // Frame Warp: the camera handed over now, by its Forward row (`camFrame` +0x10).
-    if !cam_frame.is_null() && larp_gpu::latewarp::wanted() {
+    if !cam_frame.is_null() && larp_gpu::framewarp::active() {
         // SAFETY: the title passes its live `camFrame`; +0x10..+0x1c is its Forward vector.
         let f = unsafe { cam_frame.add(0x10).cast::<[f32; 3]>().read_unaligned() };
-        larp_gpu::latewarp::note_handed_camera(f);
+        larp_gpu::framewarp::note_handed_camera(f);
     }
 }
 

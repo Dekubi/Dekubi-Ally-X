@@ -1,5 +1,4 @@
-//! Draw-record pool expansion and exhaustion guard for Series 1.0.2.1, from VODKA 0.8.0
-//! (@sanleesam, PR #3802; GPL-3.0-or-later).
+//! Draw-record pool expansion and exhaustion guard for Series 1.0.2.1, from @sanleesam (PR #3802).
 //!
 //! The title keeps a 48-byte record for each set of resources a draw names (`gpupool_record48_rebuild_q`), in a
 //! pool of 20,000 made once at start. When all are in use, its allocator (title+0x4f3fad0) looks once more under a

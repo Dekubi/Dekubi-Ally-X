@@ -1,7 +1,7 @@
 //! Samplers as the host describes them, from the console's sampler
 //! description (`CreateSamplerX`), which names the hardware's sampler
 //! fields. (Immediate samplers in shader code come decoded with the
-//! translation.) The upscaler bias and 16x filtering are VODKA's (GPL-3.0-or-later).
+//! translation.)
 
 use windows::Win32::Graphics::Direct3D12::*;
 
@@ -55,6 +55,7 @@ impl Fields {
             AddressU: D3D12_TEXTURE_ADDRESS_MODE(self.address[0] as i32),
             AddressV: D3D12_TEXTURE_ADDRESS_MODE(self.address[1] as i32),
             AddressW: D3D12_TEXTURE_ADDRESS_MODE(self.address[2] as i32),
+            // Tequila 94e3ef8: leave LARP_MIP_BIAS to the shared host policy.
             MipLODBias: self.bias,
             MaxAnisotropy: if aniso {
                 self.anisotropy.clamp(1, 16)
@@ -169,6 +170,12 @@ impl UpscalerBias {
         };
         taken.clamp(-2.0, 31.0 / 16.0)
     }
+
+    /// Whether this mode takes an upscaler bias from `words`.
+    fn takes(self, words: &[u32; 27]) -> bool {
+        let secondary = f32::from_bits(words[12]);
+        self != Self::Off && secondary.is_finite() && secondary < 0.0
+    }
 }
 
 /// The mode for this run, logged once, when the first sampler is made.
@@ -179,6 +186,30 @@ fn upscaler_bias() -> UpscalerBias {
         tracing::info!(mode = mode.name(), "sampler: the title's upscaler LOD bias (texture_sharpness, LARP_SECONDARY_MIP_BIAS)");
         mode
     })
+}
+
+/// Whether the title's `manual_mip_bias` was other than 0 at the start.
+static MANUAL_BIAS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Says what the title's `manual_mip_bias` is at the start of the run (`None`:
+/// its default, 0). Given by `larp_hle::settings` like
+/// [`ask_texture_sharpness`]. A change in the menu while the title runs is not
+/// told: programs are chosen once.
+pub fn ask_manual_mip_bias(bias: Option<f64>) {
+    MANUAL_BIAS.store(bias.is_some_and(|b| b != 0.0), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether the title's material samplers carry its upscaler bias whole: Sharp,
+/// with no level bias of the player's own (`manual_mip_bias`, a number in
+/// `LARP_MIP_BIAS`). A bundled replacement that takes that bias back for some of
+/// its reads is right only then (`crate::shader_replace`). Fixes the mode for
+/// the run, like a first sampler, but not the anisotropy.
+pub fn upscaler_bias_is_whole() -> bool {
+    whole(upscaler_bias(), MANUAL_BIAS.load(std::sync::atomic::Ordering::Relaxed), crate::mip_bias::by_hand())
+}
+
+fn whole(mode: UpscalerBias, manual: bool, offset: bool) -> bool {
+    mode == UpscalerBias::Sharp && !manual && !offset
 }
 
 /// What [`ask_aniso16`] was given last.
@@ -216,6 +247,25 @@ pub(crate) fn filtered(mut desc: D3D12_SAMPLER_DESC) -> D3D12_SAMPLER_DESC {
     desc
 }
 
+/// What this run's samplers are made with, as [`ask_texture_sharpness`] and
+/// [`ask_aniso16`] take it. Fixes both for the run, like a first sampler.
+pub fn sampler_options() -> (u32, bool) {
+    (upscaler_bias() as u32, aniso16())
+}
+
+/// `host` with its static samplers as the title's pipelines are given them, for
+/// a pipeline made from it outside of `HostPipeline`, as offline preparation does.
+pub fn with_asked_samplers(mut host: larp_shader::emit::HostShader) -> larp_shader::emit::HostShader {
+    host.static_samplers = crate::pipeline::samplers::asked(&host.static_samplers);
+    host
+}
+
+/// Whether [`console`] gives the sampler of `words` the title's upscaler bias,
+/// so that `crate::mip_bias` does not add the same curve again.
+pub(crate) fn takes_upscaler_bias(words: &[u32; 27]) -> bool {
+    upscaler_bias().takes(words)
+}
+
 /// The most distinct values of word 12 logged by [`note_secondary`].
 const SEEN_MOST: usize = 32;
 
@@ -241,7 +291,7 @@ fn note_secondary(primary: f32, secondary: f32, mode: UpscalerBias) {
     );
 }
 
-/// Combine the title's two bias fields together runs,
+/// Combine the title's two bias fields before the shared host policy runs,
 /// preserving a lone primary (including -0).
 fn level_bias(primary: f32, secondary: f32, mode: UpscalerBias) -> f32 {
     let primary = if primary.is_finite() { primary } else { 0.0 };
@@ -287,7 +337,16 @@ mod tests {
 
     const MODES: [UpscalerBias; 3] = [UpscalerBias::Sharp, UpscalerBias::Soft, UpscalerBias::Off];
 
-    /// Sharp takes both words together, off keeps the
+    #[test]
+    fn upscaler_bias_is_whole_only_in_sharp_without_a_bias_by_hand() {
+        for mode in MODES {
+            for (manual, offset) in [(false, false), (true, false), (false, true), (true, true)] {
+                assert_eq!(whole(mode, manual, offset), mode == UpscalerBias::Sharp && !manual && !offset);
+            }
+        }
+    }
+
+    /// Sharp takes both words before the shared host policy, off keeps the
     /// primary bias alone.
     #[test]
     fn combine_bias_words_before_host_policy() {
@@ -417,6 +476,25 @@ mod tests {
     fn textures_are_sharp_unless_asked() {
         assert_eq!(DEFAULT_UPSCALER_BIAS, UpscalerBias::Sharp);
         assert_eq!(UpscalerBias::from_number(u32::MAX), UpscalerBias::Sharp);
+    }
+
+    #[test]
+    fn only_a_negative_word_12_in_use_is_the_upscalers() {
+        let mut words = [0; 27];
+        for (secondary, upscaler) in [
+            (-1.5f32, true),
+            (-4.0, true),
+            (0.0, false),
+            (-0.0, false),
+            (0.5, false),
+            (f32::NAN, false),
+            (f32::NEG_INFINITY, false),
+        ] {
+            words[12] = secondary.to_bits();
+            for mode in MODES {
+                assert_eq!(mode.takes(&words), upscaler && mode != UpscalerBias::Off, "{mode:?} {secondary}");
+            }
+        }
     }
 
     #[test]

@@ -1,3 +1,4 @@
+// Adapted from iws322112, LarpCity #183 via lucasreis1, vodka-rdna #51.
 // CS_FormulaOperation evaluates the binary16 expressions in an animation graph.
 // Under VKD3D-Proton's descriptor heap path, RADV can read stale values from the
 // typed UAV between rounds. Keep the first 4096 workspace words in group

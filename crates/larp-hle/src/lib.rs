@@ -11,83 +11,87 @@
 //! Resolution order for every import: an implementation in [`modules`],
 //! then the host if [`HostPolicy`] allows that DLL, then `Missing`.
 
-/// Asserts a struct's size and field offsets against the Xbox console ABI.
-#[cfg(test)]
-macro_rules! assert_layout {
-    ($t:ty, $size:expr, { $($field:ident: $offset:expr),* $(,)? }) => {{
-        assert_eq!(::core::mem::size_of::<$t>(), $size, "size of {}", stringify!($t));
-        $(
-            assert_eq!(
-                ::core::mem::offset_of!($t, $field),
-                $offset,
-                "{}.{}",
-                stringify!($t),
-                stringify!($field)
-            );
-        )*
-    }};
-}
-
+pub mod beer;
+pub mod online;
+pub mod mod_menu;
+pub mod inputnames;
+mod title_cheats;
+pub mod title_hooks;
+pub use title_cheats::snow_falls;
 pub mod firstperson;
 mod host;
-pub mod inputnames;
-pub mod mapmouse;
-pub mod mod_menu;
+pub mod mapmark;
 pub mod modules;
-pub mod mousehook;
-pub mod rainrange;
-pub mod online;
+pub mod mouselook;
+pub mod native_actions;
+pub mod population;
 mod registry;
+pub mod rainrange;
 pub mod runtime;
 pub mod settings;
+// Ported from larpcity/larp v1.3.0 (#3179): rescues the title's spatial audio setup when the
+// default endpoint refuses it, which otherwise leaves the game silent.
 pub mod spatial_fallback;
-#[cfg(all(windows, target_arch = "x86_64"))]
-mod title_cheats;
-#[cfg(all(windows, target_arch = "x86_64"))]
-pub mod title_hooks;
 pub mod vehicle;
 
+#[cfg(test)]
+#[path = "../../../scripts/tests/title_image.rs"]
+mod title_image;
+
 pub use host::HostPolicy;
-pub use larp_gpu::antilag;
+pub use registry::{HleExport, HleModule, registry};
 pub use larp_gpu::bvh;
 pub use larp_gpu::cardmem;
 pub use larp_gpu::cardzones;
-pub use larp_gpu::console;
-pub use larp_gpu::copyback;
-pub use larp_gpu::dekubi_temporal;
-pub use larp_gpu::descriptor::translate_as_host;
-pub use larp_gpu::descriptor::view_slot_freed;
-pub use larp_gpu::descriptor::view_slot_freeing;
 pub use larp_gpu::dlss;
 pub use larp_gpu::dlssfg;
+pub use larp_gpu::rr;
 pub use larp_gpu::ffx;
 pub use larp_gpu::fsr;
-pub use larp_gpu::heapfeed;
-pub use larp_gpu::latewarp;
-pub use larp_gpu::mfg;
-pub use larp_gpu::mips;
-pub use larp_gpu::pager;
-pub use larp_gpu::pieces;
-pub use larp_gpu::reflex;
-pub use larp_gpu::rootsize;
+pub use larp_gpu::xess;
+pub use larp_gpu::xefg;
 pub use larp_gpu::sharpen;
-pub use larp_gpu::slfg;
-pub use larp_gpu::slotfree;
-pub use larp_gpu::streamed;
-pub use larp_gpu::tablefill;
-#[cfg(feature = "diagnostics")]
-pub use larp_gpu::tableslots;
-pub use larp_gpu::texevents;
+pub use larp_gpu::console;
+pub use larp_gpu::copyback;
+pub use larp_gpu::descriptor::translate_as_host;
+pub use larp_gpu::reflex;
+pub use larp_gpu::nvprofile;
+pub use modules::xmem::alias_pool_pages;
 pub use larp_gpu::title_wc_heap;
 pub use larp_gpu::wcdemand;
+pub use larp_gpu::descriptor::view_slot_freed;
+pub use larp_gpu::descriptor::view_slot_freeing;
+pub use larp_gpu::heapfeed;
+pub use larp_gpu::mips;
+pub use larp_gpu::slotfree;
+#[cfg(feature = "diagnostics")]
+pub use larp_gpu::tableslots;
+pub use larp_gpu::rootsize;
+pub use larp_gpu::pager;
+pub use larp_gpu::pieces;
+pub use larp_gpu::streamed;
+pub use larp_gpu::tablefill;
+pub use larp_gpu::texevents;
+pub use larp_gpu::fence::wait_on_address;
+pub use larp_gpu::list::thin_drain;
 pub use larp_gpu::wcheap;
-pub use larp_gpu::xess;
-pub use modules::xmem::alias_pool_pages;
-pub use title_cheats::snow_falls;
-pub use registry::{HleExport, HleModule, registry};
 
 use larp_loader::{ImportResolver, Provenance, Resolution};
 use larp_pe::ImportSymbol;
+
+// Adapted from readmet3xt-lab/Beer-by-Foxhound 9b40356 (GPL-3.0-or-later).
+// A return hook without a saved address cannot safely resume the caller.
+#[cold]
+pub(crate) fn abort_lost_return(site: &str) -> ! {
+    use std::io::Write;
+    let current = std::thread::current();
+    let thread = current.name().unwrap_or("unnamed");
+    tracing::error!(site, thread, "camera hook lost its return address");
+    larp_loader::log_crash(&format!("camera hook {site} lost its return address on thread {thread:?}"));
+    let _ = std::io::stdout().flush();
+    let _ = std::io::stderr().flush();
+    std::process::abort()
+}
 
 /// Resolves a title's imports against our runtime and the host.
 #[derive(Debug, Default)]
@@ -125,37 +129,5 @@ impl ImportResolver for HleResolver {
             },
             None => Resolution::Missing,
         }
-    }
-}
-
-/// A hook's after stub (`mapmouse`, `vehicle`, `mousehook`) ran on a thread
-/// with no call of the hooked function pending: the return address it would
-/// put back is lost, so the title cannot go on. Said in the log and the
-/// crash log before the process ends (`abort` runs no handler that would
-/// write either, and a report of a silent exit has nothing to go on).
-pub(crate) fn hook_return_lost(hook: &str) -> ! {
-    let text = hook_return_lost_text(hook, std::thread::current().name());
-    tracing::error!("{text}");
-    larp_loader::log_crash(&text);
-    std::process::abort();
-}
-
-fn hook_return_lost_text(hook: &str, thread: Option<&str>) -> String {
-    format!(
-        "larp: {hook} returned on thread {} with no call of it pending (its return address is lost); ending",
-        thread.unwrap_or("?")
-    )
-}
-
-#[cfg(test)]
-mod hook_return_lost_tests {
-    #[test]
-    fn the_crash_log_names_the_hook_and_the_thread() {
-        let text = super::hook_return_lost_text("the map camera hook", Some("title 7"));
-        assert!(
-            text.starts_with("larp: the map camera hook returned on thread title 7 "),
-            "{text}"
-        );
-        assert!(super::hook_return_lost_text("x", None).contains("thread ?"));
     }
 }

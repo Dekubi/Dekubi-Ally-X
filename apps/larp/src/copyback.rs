@@ -34,14 +34,14 @@
 //! no memory of the title's behind these addresses to fall back on.
 //! In diagnostics builds the water's samplers and the query step judge the
 //! buffers they read (`larp_gpu::copyback` `check`); in a release build
-//! no reader is detoured.
+//! only the optional photo layout correction hooks CPU readers.
 
 use std::sync::OnceLock;
 #[cfg(feature = "diagnostics")]
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use larp_game::hooks::{CopyBack, Function};
+use larp_game::hooks::{CallSite, CopyBack, Function};
 use larp_hle::copyback::buffers::{self, Case};
 
 /// The table of the build and where the image is.
@@ -71,12 +71,9 @@ unsafe fn put<T>(at: usize, value: T) {
 }
 
 /// The layer could not give a texture or an item what the title reads:
-/// said in the log and the crash log (`abort` runs no handler that writes
-/// it), then the process stops.
+/// said, then the process stops.
 fn stop(what: &str, why: &str) -> ! {
-    let text = format!("copies back: {what}: {why}; stopping");
-    tracing::error!("{text}");
-    larp_loader::log_crash(&format!("larp: {text}"));
+    tracing::error!("copies back: {what}: {why}; stopping");
     std::process::abort()
 }
 
@@ -132,10 +129,7 @@ impl At {
 fn buffer_of(resource: usize, case: Case) -> u64 {
     match buffers::texture_buffer(resource, case) {
         Ok(address) => address as u64,
-        Err(why) => stop(
-            &format!("no readback buffer for a texture the CPU reads by address ({case:?})"),
-            why,
-        ),
+        Err(why) => stop(&format!("no readback buffer for a texture the CPU reads by address ({case:?})"), why),
     }
 }
 
@@ -157,14 +151,8 @@ extern "system" fn view_init(view: u64, rtgt: u64, _c: u64) -> u64 {
         put::<u64>(view, rtgt as u64);
         put::<u32>(view + 0x10, t.bits(get::<u8>(texture + 0x3F)) >> 3);
         let level = (get::<u8>(rtgt + 0x12) >> 1) & 0xF;
-        put::<u32>(
-            view + 0x14,
-            (u32::from(get::<u16>(texture + 0x38)) >> level).max(1),
-        );
-        put::<u32>(
-            view + 0x18,
-            (u32::from(get::<u16>(texture + 0x3A)) >> level).max(1),
-        );
+        put::<u32>(view + 0x14, (u32::from(get::<u16>(texture + 0x38)) >> level).max(1));
+        put::<u32>(view + 0x18, (u32::from(get::<u16>(texture + 0x3A)) >> level).max(1));
         let address = buffer_of(get::<usize>(texture + 0x20), Case::RegionMap);
         put::<u64>(view + 8, address);
         address
@@ -206,11 +194,7 @@ extern "system" fn views_setup(query: u64, slots: u64, a: f32, b: f32, c: f32) -
             let texture = get::<usize>(get::<usize>(current + 0x10) + 8);
             if texture != 0 {
                 put::<u64>(at + 0x28, get::<u64>(t.g(g.region_map_layout)));
-                put::<u64>(
-                    at + 0x20,
-                    u64::from(get::<u16>(texture + 0x3A)) << 32
-                        | u64::from(get::<u16>(texture + 0x38)),
-                );
+                put::<u64>(at + 0x20, u64::from(get::<u16>(texture + 0x3A)) << 32 | u64::from(get::<u16>(texture + 0x38)));
                 let mut address = get::<u64>(current + 0x18);
                 if address == 0 {
                     address = buffer_of(get::<usize>(texture + 0x20), Case::RegionMap);
@@ -222,11 +206,7 @@ extern "system" fn views_setup(query: u64, slots: u64, a: f32, b: f32, c: f32) -
                 get::<u64>(at + 0x78)
             } else {
                 put::<u64>(at + 0x88, get::<u64>(t.g(g.region_map_layout)));
-                put::<u64>(
-                    at + 0x80,
-                    u64::from(get::<u16>(texture + 0x3A)) << 32
-                        | u64::from(get::<u16>(texture + 0x38)),
-                );
+                put::<u64>(at + 0x80, u64::from(get::<u16>(texture + 0x3A)) << 32 | u64::from(get::<u16>(texture + 0x38)));
                 let mut address = get::<u64>(previous + 0x18);
                 if address == 0 {
                     address = buffer_of(get::<usize>(texture + 0x20), Case::RegionMap);
@@ -257,13 +237,7 @@ extern "system" fn views_setup(query: u64, slots: u64, a: f32, b: f32, c: f32) -
 /// 0)`), then, unless it has one, its CPU pointer (+0x10) is the texture's
 /// readback buffer. Callers `tex_water_targets_a_create_q` (set A) and
 /// `tex_water_targets_b_create_q` (set B); the result is dropped.
-extern "system" fn target_create(
-    object: u64,
-    format: u64,
-    width: u64,
-    height: u64,
-    cpu: u64,
-) -> u64 {
+extern "system" fn target_create(object: u64, format: u64, width: u64, height: u64, cpu: u64) -> u64 {
     let t = at();
     // SAFETY: the title's function of seven arguments, the arguments as the
     // title passes them on (the fifth a qword 0, the sixth the byte, the
@@ -276,21 +250,6 @@ extern "system" fn target_create(
     let object = object as usize;
     // SAFETY: the title's object and its texture, as the title reads them.
     unsafe {
-        if water_clear() {
-            let made = get::<usize>(object);
-            let texture = if made != 0 { get::<usize>(made + 8) } else { 0 };
-            let resource = if texture != 0 {
-                get::<usize>(texture + 0x20)
-            } else {
-                0
-            };
-            if resource != 0 {
-                MADE_TARGETS
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .push(resource);
-            }
-        }
         if get::<u64>(object + 0x10) != 0 {
             return 0;
         }
@@ -298,51 +257,16 @@ extern "system" fn target_create(
             return 0;
         }
         let texture = get::<usize>(get::<usize>(object) + 8);
-        put::<u64>(
-            object + 0x10,
-            buffer_of(get::<usize>(texture + 0x20), Case::WaterTarget),
-        );
+        put::<u64>(object + 0x10, buffer_of(get::<usize>(texture + 0x20), Case::WaterTarget));
     }
     0
 }
 
-/// Set A's target count, which `tex_water_targets_a_clear_cpu_q` zeroes.
-const SET_A_TARGETS: usize = 10;
-
-/// The resource objects of the water targets made ([`target_create`]) since
-/// set A was last cleared, oldest first; filled only with [`water_clear`].
-static MADE_TARGETS: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
-
-/// `LARP_WATER_CLEAR` (on by default; `0` turns it off): zeroes set A's ten
-/// shallow-water targets on the card (`larp_gpu::texevents::zeroed`), fixing
-/// shoreline/shallow-water corruption from reused placed heaps.
-/// (DelusionFix v1.6.0 / DILIH 1.4, GPL-3.0.)
-fn water_clear() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("LARP_WATER_CLEAR").is_none_or(|v| v != "0"))
-}
-
-/// In place of `tex_water_targets_a_clear_cpu_q()` 0x145EBEA10.
-/// With [`water_clear`] on, the card's last ten targets are zeroed directly.
+/// In place of `tex_water_targets_a_clear_cpu_q()` 0x145EBEA10: nothing.
+/// The title zeroes set A's ten targets through their CPU pointers once,
+/// when it has made them; those pointers are readback buffers, zeros
+/// until their first copy. Its one caller tail-jumps to it.
 extern "system" fn targets_a_clear() -> u64 {
-    let made = std::mem::take(&mut *MADE_TARGETS.lock().unwrap_or_else(|e| e.into_inner()));
-    if !water_clear() {
-        return 0;
-    }
-    let set_a = &made[made.len().saturating_sub(SET_A_TARGETS)..];
-    let mut bytes = 0u64;
-    for &resource in set_a {
-        match larp_gpu::texevents::zeroed(resource) {
-            Ok(n) => bytes += n,
-            Err(why) => tracing::warn!(resource, why, "copies back: a water set A target not zeroed"),
-        }
-    }
-    tracing::info!(
-        targets = set_a.len(),
-        made = made.len(),
-        bytes,
-        "copies back: water set A zeroed on the card (LARP_WATER_CLEAR)"
-    );
     0
 }
 
@@ -362,8 +286,7 @@ extern "system" fn query_item_create(item: u64, layout: u64) -> u64 {
     unsafe {
         put::<u32>(at + 0x38, 0);
         put::<u32>(at + 0x30, 2);
-        let buffer: extern "system" fn(u64, u64) -> u64 =
-            std::mem::transmute(t.f(t.c.calls.query_item_buffer));
+        let buffer: extern "system" fn(u64, u64) -> u64 = std::mem::transmute(t.f(t.c.calls.query_item_buffer));
         buffer(item, layout);
         buffer(item + 0x18, layout);
         let create: extern "system" fn(u64, u64, u64, u64, u64) -> u64 =
@@ -443,6 +366,91 @@ extern "system" fn free_copy_dest(item: u64) -> u64 {
     0
 }
 
+// All three readers must agree. A partially installed group keeps calling
+// the original initializer without changing any fields.
+static PHOTO_LAYOUTS: AtomicBool = AtomicBool::new(false);
+
+fn install_photo_layouts<E: std::fmt::Display>(
+    sites: &[CallSite; 3],
+    matches: impl Fn(&CallSite) -> bool,
+    mut install: impl FnMut(&CallSite) -> Result<(), E>,
+    enabled: &AtomicBool,
+) {
+    if let Some(site) = sites.iter().find(|site| !matches(site)) {
+        tracing::warn!(
+            rva = site.rva,
+            "photo layout call mismatch, skipping pitch correction"
+        );
+        return;
+    }
+    for site in sites {
+        if let Err(error) = install(site) {
+            tracing::warn!(rva = site.rva, %error, "photo layout hook failed, pitch correction inactive");
+            return;
+        }
+    }
+    enabled.store(true, Ordering::Release);
+}
+
+extern "system" fn linear_layout_init(layout: u64, desc: u64) -> u64 {
+    let t = at();
+    // SAFETY: the three verified sites call this two-argument initializer
+    // on the reader's stack layout and the descriptor of its live item.
+    unsafe {
+        let original: extern "system" fn(u64, u64) -> u64 =
+            std::mem::transmute(t.f(t.c.calls.linear_layout_init));
+        init_photo_layout(
+            layout,
+            desc,
+            |a, b| original(a, b),
+            &PHOTO_LAYOUTS,
+            buffers::item_pitch_and_rows,
+        )
+    }
+}
+
+/// # Safety
+/// The original must accept these arguments. At the photo export, JPEG
+/// and thumbnail sites the caller owns the item through its last pixel
+/// read. The lookup only snapshots metadata, it cannot extend that lifetime.
+unsafe fn init_photo_layout(
+    layout: u64,
+    desc: u64,
+    original: impl FnOnce(u64, u64) -> u64,
+    enabled: &AtomicBool,
+    lookup: impl FnOnce(usize) -> Option<(u32, u32)>,
+) -> u64 {
+    let result = original(layout, desc);
+    let (layout, desc) = (layout as usize, desc as usize);
+    if !enabled.load(Ordering::Acquire)
+        || layout == 0
+        || desc <= 8
+        || layout.checked_add(0x23).is_none()
+        || desc.checked_add(0x4F).is_none()
+    {
+        return result;
+    }
+    // SAFETY: desc = item + 8. The block at item + 0x18 must still match
+    // the destination at +0x50, cleared by free_copy_dest even if a stale
+    // descriptor's address has since been reused for a different block.
+    unsafe {
+        let block = get::<usize>(desc + 0x10);
+        if block == 0 || block != get::<usize>(desc + 0x48) {
+            return result;
+        }
+        if let Some((pitch, rows)) = lookup(block)
+            && let Some((row, slice)) =
+                buffers::linear_layout_pitches(get(layout + 0x18), get(layout + 0x20), pitch, rows)
+        {
+            for offset in [0x08, 0x18] {
+                put(layout + offset, row);
+                put(layout + offset + 4, slice);
+            }
+        }
+    }
+    result
+}
+
 /// Whether an item of a card-written texture was said.
 static ITEM_SAID: AtomicBool = AtomicBool::new(false);
 
@@ -468,18 +476,13 @@ pub(crate) fn card_written(resource: usize) -> bool {
 /// getter just made for it.
 pub(crate) unsafe fn item_block(item: usize, resource: usize, layout: usize) -> u64 {
     if layout == 0 {
-        stop(
-            "no block for a readback item of a texture the card writes",
-            "the title made no layout for its description",
-        );
+        stop("no block for a readback item of a texture the card writes", "the title made no layout for its description");
     }
     // SAFETY: by the caller: the item's fields and the layout's methods.
     unsafe {
         let methods = get::<usize>(layout);
-        let size: extern "system" fn(usize) -> u64 =
-            std::mem::transmute(get::<usize>(methods + 56));
-        let offset: extern "system" fn(usize, u32, u32, u32, u32) -> u64 =
-            std::mem::transmute(get::<usize>(methods + 16));
+        let size: extern "system" fn(usize) -> u64 = std::mem::transmute(get::<usize>(methods + 56));
+        let offset: extern "system" fn(usize, u32, u32, u32, u32) -> u64 = std::mem::transmute(get::<usize>(methods + 16));
         let pitch = get::<u32>(item + 0x58);
         let layout_size = size(layout) & 0xFFFF_FFFF;
         let row = offset(layout, 0, 1, 0, 0);
@@ -498,10 +501,7 @@ pub(crate) unsafe fn item_block(item: usize, resource: usize, layout: usize) -> 
         let want = layout_size.max(rows) as u32;
         let block = match buffers::item_block(resource, level, slice, pitch, want) {
             Ok(block) => block as u64,
-            Err(why) => stop(
-                "no block for a readback item of a texture the card writes",
-                why,
-            ),
+            Err(why) => stop("no block for a readback item of a texture the card writes", why),
         };
         put::<u64>(item + 0x50, block);
         put::<u64>(item + 0x18, block);
@@ -605,41 +605,13 @@ pub fn install(blake3_hex: &str, base: usize) -> Result<(), String> {
             .into());
     };
     let replacements: [(&str, &Function, usize); 7] = [
-        (
-            "tex_water_query_item_create",
-            &c.query_item_create,
-            query_item_create as *const () as usize,
-        ),
-        (
-            "tex_rtgt_cpu_view_init_q",
-            &c.view_init,
-            view_init as *const () as usize,
-        ),
-        (
-            "tex_water_query_cpu_views_setup_q",
-            &c.views_setup,
-            views_setup as *const () as usize,
-        ),
-        (
-            "tex_water_uav_target_create_cpu_view_q",
-            &c.target_create,
-            target_create as *const () as usize,
-        ),
-        (
-            "tex_water_targets_a_clear_cpu_q",
-            &c.targets_a_clear,
-            targets_a_clear as *const () as usize,
-        ),
-        (
-            "gctx_copy_from_texture_memory_q",
-            &c.copy_from_texture,
-            copy_from_texture as *const () as usize,
-        ),
-        (
-            "tex_readback_item_free_copy_dest_q",
-            &c.free_copy_dest,
-            free_copy_dest as *const () as usize,
-        ),
+        ("tex_water_query_item_create", &c.query_item_create, query_item_create as *const () as usize),
+        ("tex_rtgt_cpu_view_init_q", &c.view_init, view_init as *const () as usize),
+        ("tex_water_query_cpu_views_setup_q", &c.views_setup, views_setup as *const () as usize),
+        ("tex_water_uav_target_create_cpu_view_q", &c.target_create, target_create as *const () as usize),
+        ("tex_water_targets_a_clear_cpu_q", &c.targets_a_clear, targets_a_clear as *const () as usize),
+        ("gctx_copy_from_texture_memory_q", &c.copy_from_texture, copy_from_texture as *const () as usize),
+        ("tex_readback_item_free_copy_dest_q", &c.free_copy_dest, free_copy_dest as *const () as usize),
     ];
     // SAFETY: the image is mapped at `base`; each entry's bytes are read.
     let differs = replacements
@@ -664,21 +636,12 @@ pub fn install(blake3_hex: &str, base: usize) -> Result<(), String> {
     let _ = AT.set(At { c, base });
     // SAFETY: a direct call of this exact image, compared above; the hook
     // has the called function's signature; no title code runs yet.
-    match unsafe {
-        larp_loader::call_site(
-            base + site.rva,
-            &site.bytes,
-            query_target as *const () as usize,
-        )
-    } {
+    match unsafe { larp_loader::call_site(base + site.rva, &site.bytes, query_target as *const () as usize) } {
         Ok(()) => tracing::debug!(
             "hook: the water query step's call of tex_cpu_address_of_q at title+{:#x} calls the layer (copies back)",
             site.rva
         ),
-        Err(e) => panic!(
-            "the water query step's call at title+{:#x} not changed after it was compared: {e}",
-            site.rva
-        ),
+        Err(e) => panic!("the water query step's call at title+{:#x} not changed after it was compared: {e}", site.rva),
     }
     for (name, f, hook) in replacements {
         // SAFETY: the table is for this exact image (its hash), mapped at
@@ -696,39 +659,138 @@ pub fn install(blake3_hex: &str, base: usize) -> Result<(), String> {
     #[cfg(feature = "diagnostics")]
     {
         let detours = [
-            (
-                "tex_water_region_map_sample_q",
-                &c.region_sample,
-                region_sampled as *const () as usize,
-                &REGION_SAMPLE,
-            ),
-            (
-                "tex_water_set_b_sample_cpu",
-                &c.set_b_sample,
-                set_b_sampled as *const () as usize,
-                &SET_B_SAMPLE,
-            ),
-            (
-                "tex_water_query_sample_set_a_q",
-                &c.set_a_sample,
-                set_a_sampled as *const () as usize,
-                &SET_A_SAMPLE,
-            ),
+            ("tex_water_region_map_sample_q", &c.region_sample, region_sampled as *const () as usize, &REGION_SAMPLE),
+            ("tex_water_set_b_sample_cpu", &c.set_b_sample, set_b_sampled as *const () as usize, &SET_B_SAMPLE),
+            ("tex_water_query_sample_set_a_q", &c.set_a_sample, set_a_sampled as *const () as usize, &SET_A_SAMPLE),
         ];
         for (name, f, hook, original) in detours {
             // SAFETY: as above.
-            match unsafe {
-                larp_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, original)
-            } {
-                Ok(()) => {
-                    tracing::debug!("hook: {name} at title+{:#x} (copies back checked)", f.rva)
-                }
-                Err(e) => tracing::debug!(
-                    "hook: {name} at title+{:#x} not placed: {e} (copies back checked)",
-                    f.rva
-                ),
+            match unsafe { larp_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, original) } {
+                Ok(()) => tracing::debug!("hook: {name} at title+{:#x} (copies back checked)", f.rva),
+                Err(e) => tracing::debug!("hook: {name} at title+{:#x} not placed: {e} (copies back checked)", f.rva),
             }
         }
     }
+    install_photo_layouts(
+        &c.linear_layout_inits,
+        // SAFETY: the image hash matched and the table names five-byte calls in it.
+        |site| unsafe { get::<[u8; 5]>(base + site.rva) == site.bytes },
+        // SAFETY: all three calls matched, the image is not running yet,
+        // and the replacement has the original initializer's signature.
+        |site| unsafe {
+            larp_loader::call_site(base + site.rva, &site.bytes, linear_layout_init as *const () as usize)
+        },
+        &PHOTO_LAYOUTS,
+    );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn photo_hooks_require_the_supported_image_and_all_three_calls() {
+        assert!(install("unsupported", 0).is_err());
+        let sites = [0, 1, 2].map(|rva| CallSite { rva, bytes: [0; 5] });
+        for fail in 0..3 {
+            let enabled = AtomicBool::new(false);
+            install_photo_layouts::<&str>(
+                &sites,
+                |site| site.rva != fail,
+                |_| unreachable!(),
+                &enabled,
+            );
+            assert!(!enabled.load(Ordering::Relaxed));
+        }
+        for fail in 0..=3 {
+            let enabled = AtomicBool::new(false);
+            let mut tried = Vec::new();
+            install_photo_layouts(
+                &sites,
+                |_| true,
+                |site| {
+                    assert!(!enabled.load(Ordering::Relaxed));
+                    tried.push(site.rva);
+                    if site.rva == fail {
+                        Err("failed")
+                    } else {
+                        Ok(())
+                    }
+                },
+                &enabled,
+            );
+            assert_eq!(tried, &([0, 1, 2])[..(fail + 1).min(3)]);
+            assert_eq!(enabled.load(Ordering::Acquire), fail == 3);
+        }
+    }
+
+    #[test]
+    fn photo_readers_change_only_the_two_pitch_pairs_after_initialization() {
+        for (enabled, destination, metadata, adjust) in [
+            (false, 17, Some((3584, 536)), false),
+            (true, 0, Some((3584, 536)), false),
+            (true, 19, Some((3584, 536)), false),
+            (true, 17, None, false),
+            (true, 17, Some((3456, 536)), false),
+            (true, 17, Some((3584, 536)), true),
+        ] {
+            let mut item = [0usize; 11];
+            item[3] = 17;
+            item[10] = destination;
+            let before = item;
+            let desc = item.as_ptr() as u64 + 8;
+            let mut fields = [0xA5A5_A5A5u32; 12];
+            let layout = fields.as_mut_ptr() as u64;
+            let mut expected = fields;
+            expected[6] = 3456;
+            expected[8] = 536;
+            let mut calls = 0;
+            // SAFETY: live item and layout cover every accessed offset.
+            let value = unsafe {
+                init_photo_layout(
+                    layout,
+                    desc,
+                    |a, b| {
+                        calls += 1;
+                        assert_eq!((a, b), (layout, desc));
+                        put(a as usize + 0x18, 3456u32);
+                        put(a as usize + 0x20, 536u32);
+                        0xFEDC_BA98_7654_3210
+                    },
+                    &AtomicBool::new(enabled),
+                    |block| {
+                        assert!(enabled && destination == 17);
+                        assert_eq!(block, 17);
+                        metadata
+                    },
+                )
+            };
+            if adjust {
+                expected[2..4].copy_from_slice(&[3584, 1_921_024]);
+                expected[6..8].copy_from_slice(&[3584, 1_921_024]);
+            }
+            assert_eq!(calls, 1);
+            assert_eq!(value, 0xFEDC_BA98_7654_3210);
+            assert_eq!(fields, expected);
+            assert_eq!(item, before);
+        }
+    }
+
+    #[test]
+    fn missing_or_overflowing_photo_arguments_only_forward() {
+        for (a, b) in [(0, 16), (16, 0), (16, 8), (u64::MAX, 16), (16, u64::MAX)] {
+            // SAFETY: the fake original ignores pointers and no access is valid.
+            let out = unsafe {
+                init_photo_layout(
+                    a,
+                    b,
+                    |x, y| x ^ y,
+                    &AtomicBool::new(true),
+                    |_| unreachable!(),
+                )
+            };
+            assert_eq!(out, a ^ b);
+        }
+    }
 }

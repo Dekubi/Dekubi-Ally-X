@@ -3,6 +3,22 @@
 version = 4
 
 [[package]]
+name = "ab_glyph"
+version = "0.2.33"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b197ad61b81eb8cd7e6feaab2e6c3bbca6c3a6f0ab37555c193658a7ff2bffe9"
+dependencies = [
+ "ab_glyph_rasterizer",
+ "owned_ttf_parser",
+]
+
+[[package]]
+name = "ab_glyph_rasterizer"
+version = "0.1.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -184,6 +200,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
+name = "fast-bcpack"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "36114b8e8d6cb7ce2321b4374279e3d2f4160b83ddd597f693a46bfa581bd75f"
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -242,8 +264,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
 
 [[package]]
+name = "itoa"
+version = "1.0.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
+
+[[package]]
 name = "larp"
-version = "0.2.19"
+version = "0.2.20"
 dependencies = [
  "anyhow",
  "blake3",
@@ -258,6 +286,7 @@ dependencies = [
  "larp-pe",
  "larp-shader",
  "larp-tracy",
+ "larp-ultrawide",
  "memchr",
  "mimalloc",
  "tracing",
@@ -268,7 +297,7 @@ dependencies = [
 
 [[package]]
 name = "larp-core"
-version = "0.2.19"
+version = "0.2.20"
 dependencies = [
  "anyhow",
  "thiserror",
@@ -277,16 +306,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "larp-deflate"
+version = "0.2.20"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "larp-formats"
-version = "0.2.19"
+version = "0.2.20"
+dependencies = [
+ "fast-bcpack",
+]
 
 [[package]]
 name = "larp-game"
-version = "0.2.19"
+version = "0.2.20"
 dependencies = [
  "larp-core",
  "larp-formats",
  "larp-loader",
+ "larp-overlay",
  "memchr",
  "thiserror",
  "tracing",
@@ -296,16 +336,19 @@ dependencies = [
 
 [[package]]
 name = "larp-gpu"
-version = "0.2.19"
+version = "0.2.20"
 dependencies = [
  "anyhow",
  "blake3",
  "cc",
- "larp-core",
  "larp-formats",
+ "larp-overlay",
  "larp-pipeline",
  "larp-shader",
  "larp-tracy",
+ "serde",
+ "serde_json",
+ "smallvec",
  "tracing",
  "windows",
  "windows-sys",
@@ -314,14 +357,18 @@ dependencies = [
 
 [[package]]
 name = "larp-hle"
-version = "0.2.19"
+version = "0.2.20"
 dependencies = [
  "blake3",
+ "iced-x86",
  "larp-core",
+ "larp-deflate",
  "larp-formats",
  "larp-game",
  "larp-gpu",
  "larp-loader",
+ "larp-opus",
+ "larp-overlay",
  "larp-pe",
  "larp-tracy",
  "opus-pure",
@@ -333,7 +380,7 @@ dependencies = [
 
 [[package]]
 name = "larp-loader"
-version = "0.2.19"
+version = "0.2.20"
 dependencies = [
  "anyhow",
  "blake3",
@@ -347,8 +394,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "larp-opus"
+version = "0.2.20"
+dependencies = [
+ "cc",
+]
+
+[[package]]
+name = "larp-overlay"
+version = "0.2.20"
+dependencies = [
+ "ab_glyph",
+]
+
+[[package]]
 name = "larp-pe"
-version = "0.2.19"
+version = "0.2.20"
 dependencies = [
  "object",
  "thiserror",
@@ -356,7 +417,7 @@ dependencies = [
 
 [[package]]
 name = "larp-pipeline"
-version = "0.2.19"
+version = "0.2.20"
 dependencies = [
  "anyhow",
  "blake3",
@@ -367,7 +428,7 @@ dependencies = [
 
 [[package]]
 name = "larp-shader"
-version = "0.2.19"
+version = "0.2.20"
 dependencies = [
  "blake3",
  "larp-tracy",
@@ -379,12 +440,16 @@ dependencies = [
 
 [[package]]
 name = "larp-tracy"
-version = "0.2.19"
+version = "0.2.20"
 dependencies = [
  "tracy-client",
  "tracy-client-sys",
  "windows-sys",
 ]
+
+[[package]]
+name = "larp-ultrawide"
+version = "0.2.20"
 
 [[package]]
 name = "lazy_static"
@@ -487,6 +552,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ccd077a3f06e5fc42b04bb59f70d5fe0cdb2c119eef0e240af7e287180ee23ba"
 
 [[package]]
+name = "owned_ttf_parser"
+version = "0.25.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9940e65afd456f5d960fb31337ddc19f3ab0d29683527145bde9b68d6a1cf17f"
+dependencies = [
+ "ttf-parser",
+]
+
+[[package]]
 name = "pin-project-lite"
 version = "0.2.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -564,23 +638,46 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
 
 [[package]]
-name = "serde_core"
-version = "1.0.229"
+name = "serde"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
+dependencies = [
+ "serde_core",
+ "serde_derive",
+]
+
+[[package]]
+name = "serde_core"
+version = "1.0.230"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "serde_json"
+version = "1.0.157"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
+dependencies = [
+ "itoa",
+ "memchr",
+ "serde",
+ "serde_core",
+ "zmij",
 ]
 
 [[package]]
@@ -790,6 +887,12 @@ dependencies = [
  "cc",
  "windows-targets",
 ]
+
+[[package]]
+name = "ttf-parser"
+version = "0.25.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 
 [[package]]
 name = "unicode-ident"
@@ -1053,3 +1156,9 @@ name = "zlib-rs"
 version = "0.6.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b268e58e7c693d7c271f93ffc4ba3b380412554231c85bf61ca7af91042a4112"
+
+[[package]]
+name = "zmij"
+version = "1.0.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"

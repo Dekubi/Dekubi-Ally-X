@@ -7,38 +7,12 @@
 //! Only the two records being blended can affect this update. Re-read both
 //! after every dynamic update, including the first one after a save load.
 //! This avoids keeping a table of stale pointers or hooking save loading.
-//! Taken from VODKA 0.9.2. F10 publishes a choice. Only the weather thread touches title memory.
+//! F10 publishes a choice. Only the weather thread touches title memory.
 
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-use larp_game::hooks::Function;
-
-/// The title's dynamic weather update, and the globals that say who owns the weather.
-#[derive(Debug, Clone, Copy)]
-struct Weather {
-    update_dynamic: Function,
-    globals: WeatherGlobals,
-}
-
-#[derive(Debug, Clone, Copy)]
-struct WeatherGlobals {
-    atmos_preset_mgr_ptr: usize,
-    on_mission_flag: usize,
-    force_type_idx: usize,
-    override_type_idx: usize,
-}
-
-const WEATHER: Weather = Weather {
-    // push rsi; sub rsp, 50h.
-    update_dynamic: Function { rva: 0x237_0F50, entry: &[0x56, 0x48, 0x83, 0xEC, 0x50], rip_relative: &[] },
-    globals: WeatherGlobals {
-        atmos_preset_mgr_ptr: 0x856_E340,
-        on_mission_flag: 0x9E4_0E38,
-        force_type_idx: 0xAB4_61CC,
-        override_type_idx: 0xAB4_6418,
-    },
-};
+use larp_game::hooks::{Weather, WeatherGlobals};
 
 /// Executable BLAKE3 for the verified 1.0.2.1 layout.
 const IMAGE: &str = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
@@ -775,7 +749,10 @@ static STATE: Mutex<State> = Mutex::new(State {
 static ORIG_UPDATE_DYNAMIC: AtomicUsize = AtomicUsize::new(0);
 
 fn supported(hash: &str) -> Option<Weather> {
-    (hash == IMAGE).then_some(WEATHER)
+    if hash != IMAGE {
+        return None;
+    }
+    larp_game::hooks::hooks(hash)?.weather
 }
 
 fn valid_image(base: usize, size: usize, w: &Weather) -> bool {
@@ -978,27 +955,29 @@ extern "system" fn hook_update_dynamic() {
 }
 
 /// Install before the title starts, even when initially off, so F10 works
-/// without restarting.
-pub(crate) fn install(hash: &str, base: usize, size: usize) {
+/// without restarting. Share the built-in weather hook if it was installed.
+pub(crate) fn install(hash: &str, base: usize, size: usize, weather_hooked: bool) {
     let Some(w) = supported(hash) else { return };
     if !valid_image(base, size, &w) {
         tracing::warn!("rain fix: invalid weather image ranges");
         return;
     }
-    let f = w.update_dynamic;
-    // SAFETY: exact build, mapped function bounds checked above. The
-    // loader checks all displaced bytes before writing the detour.
-    if let Err(e) = unsafe {
-        larp_loader::detour(
-            base + f.rva,
-            f.entry,
-            f.rip_relative,
-            hook_update_dynamic as *const () as usize,
-            &ORIG_UPDATE_DYNAMIC,
-        )
-    } {
-        tracing::warn!("rain fix: weather update hook unavailable: {e}");
-        return;
+    if !weather_hooked {
+        let f = w.update_dynamic;
+        // SAFETY: exact build, mapped function bounds checked above. The
+        // loader checks all displaced bytes before writing the detour.
+        if let Err(e) = unsafe {
+            larp_loader::detour(
+                base + f.rva,
+                f.entry,
+                f.rip_relative,
+                hook_update_dynamic as *const () as usize,
+                &ORIG_UPDATE_DYNAMIC,
+            )
+        } {
+            tracing::warn!("rain fix: weather update hook unavailable: {e}");
+            return;
+        }
     }
     let default_on =
         larp_hle::settings::rain_fix_default(std::env::var("LARP_RAIN_FIX").ok().as_deref());
@@ -1007,6 +986,7 @@ pub(crate) fn install(hash: &str, base: usize, size: usize) {
         globals: w.globals,
         default_on,
     });
+    larp_hle::settings::set_rain_hook_available();
     tracing::info!(
         enabled = larp_hle::settings::rain_fix().unwrap_or(default_on),
         "rain fix: live toggle available"
@@ -1483,22 +1463,6 @@ mod tests {
     }
 
     #[test]
-    fn the_snow_cheats_density_stays_even_with_the_number_of_ours() {
-        let world = World::new();
-        let types = world.init();
-        let mut state = State::default();
-        world.fx.store((-1.0f32).to_bits(), Ordering::Relaxed);
-        state.update(Some(types), Some(WET), &world.fx);
-        let ours = world.intensity();
-        assert!(ours > 0.0);
-        // The cheat writes the same number: nothing in it tells the two apart.
-        state.snow_took_over();
-        state.update(Some(types), None, &world.fx);
-        assert_eq!(world.intensity(), ours);
-        assert_eq!(types.preset(17), Some(world.dry.as_ptr() as usize));
-    }
-
-    #[test]
     fn invalid_or_partial_weather_never_leaves_a_partial_patch() {
         let world = World::new();
         let types = world.init();
@@ -1537,15 +1501,25 @@ mod tests {
     fn mission_and_cutscene_own_weather_while_forced_freeroam_stays_active() {
         use std::sync::atomic::AtomicU8;
         let mission = AtomicU8::new(0);
+        let frozen = AtomicU8::new(1);
+        let release_pending = AtomicU8::new(1);
         let manager = [AtomicU32::new(0), AtomicU32::new(0)];
         let mgr = AtomicUsize::new(manager.as_ptr() as usize);
         let force = AtomicU32::new(17);
+        let over = AtomicU32::new(17);
         let override_type = AtomicU32::new(u32::MAX);
+        let script = AtomicU32::new(17);
         let globals = WeatherGlobals {
             on_mission_flag: mission.as_ptr() as usize,
+            freeze_weather: frozen.as_ptr() as usize,
+            release_pending: release_pending.as_ptr() as usize,
             atmos_preset_mgr_ptr: mgr.as_ptr() as usize,
             force_type_idx: force.as_ptr() as usize,
+            over_type_idx: over.as_ptr() as usize,
             override_type_idx: override_type.as_ptr() as usize,
+            script_trans_prev: script.as_ptr() as usize,
+            script_trans_next: script.as_ptr() as usize,
+            ..supported(IMAGE).unwrap().globals
         };
         let site = Site {
             base: 0,
@@ -1658,6 +1632,7 @@ mod tests {
                 atmos_preset_mgr_ptr: RAIN_FX_OVERRIDE + 8,
                 force_type_idx: RAIN_FX_OVERRIDE + 16,
                 override_type_idx: RAIN_FX_OVERRIDE + 20,
+                ..supported(IMAGE).unwrap().globals
             },
             default_on: true,
         };

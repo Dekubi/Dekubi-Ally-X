@@ -13,7 +13,8 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use larp_gpu::cheats_feed::{self, Cheat, Outcome};
-use larp_gpu::overlay::{self, Band, Panel, Row, Span, Tone};
+use larp_gpu::overlay;
+use larp_overlay::settings::{SettingsView, Row, Setting, Control, Info, Status};
 
 use crate::settings as menu;
 
@@ -33,7 +34,7 @@ pub fn available() -> bool {
     cheats_feed::cheats_enabled()
 }
 
-const COLUMNS: u16 = 64;
+
 /// Rows shown at once; the list scrolls past them.
 const VISIBLE: usize = 14;
 const REPEAT_AFTER: Duration = Duration::from_millis(350);
@@ -471,64 +472,12 @@ impl State {
         }
     }
 
-    fn panel(&self) -> Panel {
-        let span = |column: u16, text: String, tone: Tone| Span { column, text, tone };
-        let row = |band: Band, spans: Vec<Span>| Row { band, spans };
-        let right = |text: &str| COLUMNS.saturating_sub(text.chars().count() as u16 + 1);
-        let mut rows = vec![
-            row(
-                Band::Title,
-                vec![
-                    span(2, "DEKUBI X  MOD MENU / CHEATS".into(), Tone::Heading),
-                    span(right("[MODS]"), "[MODS]".into(), Tone::Value),
-                    span(
-                        right("LB/RB: SETTINGS TABS  [MODS]"),
-                        "LB/RB: SETTINGS TABS".into(),
-                        Tone::Dim,
-                    ),
-                ],
-            ),
-            row(
-                Band::Plain,
-                vec![span(
-                    2,
-                    "UP/DOWN PICK   LEFT/RIGHT CYCLE   ENTER APPLY   ESC CLOSE".into(),
-                    Tone::Dim,
-                )],
-            ),
-            row(Band::Rule, vec![]),
-        ];
-        let first = self
-            .at
-            .saturating_sub(VISIBLE / 2)
-            .min(ROWS.len() - VISIBLE);
-        for i in first..(first + VISIBLE).min(ROWS.len()) {
-            let selected = i == self.at;
-            let (value, on) = self.value(i);
-            let tone = if on {
-                Tone::Heading
-            } else if selected {
-                Tone::Text
-            } else {
-                Tone::Dim
-            };
-            rows.push(row(
-                if selected {
-                    Band::Selected
-                } else {
-                    Band::Plain
-                },
-                vec![
-                    span(
-                        2,
-                        ROWS[i].0.into(),
-                        if selected { Tone::Text } else { Tone::Dim },
-                    ),
-                    span(right(&value), value, tone),
-                ],
-            ));
-        }
-        rows.push(row(Band::Rule, vec![]));
+    fn show(&self) {
+        let first = self.at.saturating_sub(VISIBLE / 2).min(ROWS.len() - VISIBLE);
+        let rows = (first..first+VISIBLE).map(|i| {
+            let (value, changed) = self.value(i);
+            Row::Setting(Setting { label: ROWS[i].0.into(), control: Control::Fixed(value), changed, tag: None })
+        }).collect();
         let status = self
             .last
             .and_then(cheats_feed::last_cheat_outcome)
@@ -537,43 +486,22 @@ impl State {
             .filter(|s| !s.is_empty())
             .or_else(|| (!self.note.is_empty()).then(|| self.note.clone()))
             .unwrap_or_else(|| "READY: STORY-MODE CHEATS RUN NATIVELY ON THE GAME THREAD.".into());
-        let tone = if status.starts_with("REFUSED") {
-            Tone::Fixed
-        } else {
-            Tone::Value
-        };
-        rows.push(row(
-            Band::Plain,
-            vec![span(
-                2,
-                status.chars().take(usize::from(COLUMNS) - 4).collect(),
-                tone,
-            )],
-        ));
-        let cam = if cheats_feed::camera_hooked() {
-            "ON"
-        } else {
-            "OFF"
-        };
-        let counts = format!(
-            "CATALOGS: {} VEHICLES  {} WEAPONS   CAM HOOK: {cam}",
-            cheats_feed::vehicles().len(),
-            cheats_feed::weapons().len()
-        );
-        rows.push(row(Band::Plain, vec![span(2, counts, Tone::Dim)]));
-        Panel {
-            columns: COLUMNS,
-            rows,
-        }
-    }
-
-    fn show(&self) {
-        overlay::show(self.panel().fit(COLUMNS));
+        overlay::show_settings(SettingsView {
+            version: overlay::version().into(), tabs: vec![TAB_NAME.into()], tab: 0, limiter: None,
+            fps: None, vram: None, rows, selected: self.at-first, scroll: 0.,
+            info: Info { title: ROWS[self.at].0.into(),
+                about: "Up/down to select, left/right to change, Enter to apply. Esc closes. F10 opens Settings.".into(),
+                facts: vec![("Vehicles".into(), cheats_feed::vehicles().len().to_string()),
+                            ("Weapons".into(), cheats_feed::weapons().len().to_string()),
+                            ("Camera hook".into(), if cheats_feed::camera_hooked() {"On"} else {"Off"}.into())],
+                ..Info::default() },
+            status: Some(Status { problem: status.starts_with("REFUSED"), text: status }),
+            hints: vec![], hover: None,
+        });
     }
 
     fn close(&mut self, hold: bool, now: Instant) {
         self.open = false;
-        menu::set_menu_open(false);
         cheats_feed::set_menu_open(false);
         self.repeat = None;
         self.swallow = hold.then_some((self.held, now + SWALLOW_MAX));
@@ -616,7 +544,6 @@ fn input_at(held: u32, raw_vks: &[u8], now: Instant) -> bool {
         // One overlay: the settings menu gives way.
         menu::close_menu();
         s.open = true;
-        menu::set_menu_open(true);
         cheats_feed::set_menu_open(true);
         s.note.clear();
         s.swallow = None;

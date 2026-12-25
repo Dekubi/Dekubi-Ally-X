@@ -18,16 +18,28 @@ extern "system" fn create_device(
     out: *mut *const Object,
 ) -> HRESULT {
     larp_gpu::resource::use_allocator(super::xmem::XMemAlloc, super::xmem::XMemFree);
-    larp_gpu::on_failure(host_gpu_failed);
+    larp_gpu::on_failure(save_gpu_failure, host_gpu_failed);
+    larp_gpu::on_window_gone(super::lifecycle::window_gone);
     device::create(adapter, parameters, iid, out)
 }
 
-/// A host GPU failure ends the run like a crash: reported to the crash log,
+/// The crash log gets a host GPU failure when it is found, and again with
+/// each thing learned of it: the last record of a run counts.
+fn save_gpu_failure(what: &str) {
+    larp_loader::save_crash(&gpu_failure(what));
+}
+
+fn gpu_failure(what: &str) -> String {
+    format!("larp: host GPU failure: {what}")
+}
+
+/// A host GPU failure, saved before, ends the run like a crash: printed,
 /// then the process ends as the console ends a title.
 fn host_gpu_failed(what: &str) -> ! {
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+    larp_core::logging::flush();
+    larp_loader::print_crash(&gpu_failure(what));
     super::gameinput::shutdown();
-    larp_loader::log_crash(&format!("larp: host GPU failure: {what}"));
     const DXGI_ERROR_DEVICE_REMOVED: u32 = 0x887A_0005;
     // SAFETY: ends our own process.
     unsafe { TerminateProcess(GetCurrentProcess(), DXGI_ERROR_DEVICE_REMOVED) };
@@ -35,27 +47,22 @@ fn host_gpu_failed(what: &str) -> ! {
 }
 
 /// Keeps the host's translations of the title's shaders in `dir` (a
-/// folder of the cache) across runs, and its compiled pipelines in
-/// `pipelines` (beside it, `<cache>/pipelines`, unless the user names
-/// another folder: `LARP_PIPELINE_CACHE_DIR`).
-pub fn use_shader_cache(dir: std::path::PathBuf, pipelines: std::path::PathBuf) {
-    larp_gpu::pipeline::use_pipeline_cache(pipelines);
+/// folder of the cache) across runs, and its compiled pipelines beside it
+/// (`pipelines`).
+pub fn use_shader_cache(dir: std::path::PathBuf) {
+    larp_gpu::pipeline::use_pipeline_cache(dir.with_file_name("pipelines"));
     larp_gpu::shader_cache::use_shader_cache(dir);
 }
 
-pub use larp_gpu::pipeline::{
-    configure_graphics_pipeline_residency, render_phases_hooked, save_pipeline_cache,
-    stacks_at_stall, wait_until_all_made,
+pub use larp_gpu::{card_wait_standing, notices_from};
+pub use larp_gpu::pipeline::{save_pipeline_cache, stacks_at_stall, wait_until_all_made};
+/// Offline shader cache warming helpers (`larp prepare-shaders`).
+pub use larp_gpu::shader_cache::{
+    prepare_host_for_cache, stats as shader_cache_stats, warm_container,
 };
 /// Our own compiled shaders in place of translations, for the run's start and the offline
 /// translator.
 pub use larp_gpu::shader_replace;
-
-/// Caps implicit swapchain sizing (used when no explicit resolution was requested)
-/// so a high-res UI overlay plane does not inflate a default Series S swapchain to 4K.
-pub fn set_default_present_cap(width: u32, height: u32) {
-    larp_gpu::set_default_present_cap(width, height);
-}
 
 /// The title's watchdog heartbeat is at `at`: it is fed while the title's
 /// threads wait for pipelines.
@@ -97,8 +104,3 @@ pub(crate) fn module() -> HleModule {
         ],
     }
 }
-
-/// Computes the experimental title-side HUD dimensions selected in settings.
-pub use larp_gpu::hud_layout::{
-    enable_live, selected_edges, selected_virtual_size, set_active_virtual_size, virtual_hud,
-};

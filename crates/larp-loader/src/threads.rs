@@ -30,6 +30,14 @@ fn images() -> std::sync::MutexGuard<'static, Vec<Mapped>> {
     IMAGES.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// Snapshot the executable's bounds before suspending any thread. Never
+/// block a stall report on a thread holding the image list lock.
+pub(crate) fn title_bounds() -> Option<(usize, usize)> {
+    let images = IMAGES.try_lock().ok()?;
+    let image = &images.iter().find(|m| !m.image.info().is_dll())?.image;
+    Some((image.base(), image.info().size_of_image as usize))
+}
+
 pub(crate) fn mapped(image: &LoadedImage) {
     // SAFETY: reads our own static, so the linker keeps it (and its section).
     unsafe { std::ptr::from_ref(&ON_THREAD).read_volatile() };
@@ -127,7 +135,10 @@ extern "C" fn detach_all() {
             id => break id,
         }
     };
-    end_other_threads(&[watchdog]);
+    larp_core::logging::shutdown();
+    // TerminateThread would strand the stderr lock if the pipe is full.
+    let logger = larp_core::logging::worker_thread_id().unwrap_or(0);
+    end_other_threads(&[watchdog, logger]);
     for image in dlls.iter().chain(&exes) {
         // SAFETY: attached images are bound. A non-null third argument
         // tells the entry points the process is ending.
@@ -144,6 +155,7 @@ extern "C" fn detach_all() {
 /// Ends this process when the title images do not detach in time. It does
 /// not use the heap or any lock: a thread that ended can hold them.
 fn end_process() {
+    larp_core::logging::shutdown();
     // SAFETY: ends this process, which is exiting anyway.
     unsafe {
         windows_sys::Win32::System::Threading::TerminateProcess(

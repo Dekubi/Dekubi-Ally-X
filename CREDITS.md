@@ -4,6 +4,10 @@ Dekubi X (Dekubi-Ally-X) is maintained by [Dekubi](https://github.com/Dekubi). M
 open-source projects and people below. Each project's license still applies.
 Projects without a link are no longer available on GitHub (checked 2026-12-10).
 
+## 0.2.20 source credits
+
+The engine, launcher, F9 and F10 integration incorporates VODKA 0.9.2 by skuza and contributors (GPL-3.0-or-later), including VI-Ultrawide by outcome. See the source notices and the credits below. Archivo is distributed under the SIL Open Font License. The distribution includes notices for libopus, libdeflate, D3D12 Memory Allocator and NVIDIA Image Scaling.
+
 ## Project contributors
 
 | Contributor | Role |
