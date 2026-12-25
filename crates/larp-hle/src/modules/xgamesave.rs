@@ -689,6 +689,40 @@ fn delete(root: &Path, name: &str) -> HRESULT {
     S_OK
 }
 
+/// The public blob records have a 32-bit size. Size and bounded read checks
+/// from VODKA 0.7.1 (borxR, skuza-oss #1324).
+fn blob_size(bytes: u64) -> Result<u32, HRESULT> {
+    u32::try_from(bytes).map_err(|_| NO_ACCESS)
+}
+
+/// The blob file's `expected` bytes; refused if they do not fit a blob record
+/// or the file changed size under us (one extra byte is probed for growth).
+fn read_payload(path: &Path, expected: u64) -> Result<Vec<u8>, HRESULT> {
+    use std::io::Read;
+    let size = blob_size(expected)? as usize;
+    let file = std::fs::File::open(path).map_err(|e| io_error(path, &e))?;
+    let mut data = Vec::new();
+    data.try_reserve_exact(size + 1).map_err(|_| NO_ACCESS)?;
+    file.take(expected + 1)
+        .read_to_end(&mut data)
+        .map_err(|e| io_error(path, &e))?;
+    if data.len() != size {
+        tracing::warn!(path = %path.display(), expected, "game save: a blob changed size");
+        return Err(NO_ACCESS);
+    }
+    Ok(data)
+}
+
+/// The blobs under `prefix` with the sizes to report. All are checked before
+/// any callback: an oversized one must not look like a shorter, complete list.
+fn listed(blobs: Vec<(String, u64)>, prefix: &str) -> Result<Vec<(String, u32)>, HRESULT> {
+    blobs
+        .into_iter()
+        .filter(|(name, _)| name.starts_with(prefix))
+        .map(|(name, size)| Ok((name, blob_size(size)?)))
+        .collect()
+}
+
 /// Reads the named blobs (all of them for `None`) of a container.
 fn read(c: &Container, names: Option<Vec<String>>) -> Result<Vec<(String, Vec<u8>)>, HRESULT> {
     let _saves = saves_lock();
@@ -704,7 +738,9 @@ fn read(c: &Container, names: Option<Vec<String>>) -> Result<Vec<(String, Vec<u8
                 .iter()
                 .position(|b| *b == name)
                 .ok_or(BLOB_NOT_FOUND)?;
-            let data = std::fs::read(version.blob(i)).map_err(|e| io_error(&c.dir, &e))?;
+            let path = version.blob(i);
+            let len = std::fs::metadata(&path).map_err(|e| io_error(&path, &e))?.len();
+            let data = read_payload(&path, len)?;
             Ok((name, data))
         })
         .collect()
@@ -937,11 +973,15 @@ extern "system" fn enumerate_blobs(
         let version = current_named(&c.dir, &c.name).ok().flatten();
         version.map(|v| v.sizes()).unwrap_or_default()
     };
-    for (name, size) in blobs.into_iter().filter(|(n, _)| n.starts_with(&prefix)) {
+    let blobs = match listed(blobs, &prefix) {
+        Ok(blobs) => blobs,
+        Err(hr) => return hr,
+    };
+    for (name, size) in blobs {
         let name = cstring(&name);
         let info = BlobInfo {
             name: name.as_ptr(),
-            size: size as u32,
+            size,
         };
         if !callback(&info, context) {
             break;
@@ -1129,3 +1169,24 @@ static VTABLE: Methods<30> = Methods([
     submit_async as *const (),         // 0xe0
     submit_result as *const (),        // 0xe8
 ]);
+
+#[cfg(test)]
+mod read_size_tests {
+    use super::*;
+
+    #[test]
+    fn a_save_read_of_the_wrong_or_an_oversized_length_fails() {
+        let dir = std::env::temp_dir().join(format!("larp-blobsize-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("0");
+        std::fs::write(&path, b"abc").unwrap();
+        assert_eq!(read_payload(&path, 3).unwrap(), b"abc");
+        for expected in [0, 2, 4, 1 << 32] {
+            assert_eq!(read_payload(&path, expected), Err(NO_ACCESS), "{expected}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        let blobs = vec![("ok".to_owned(), 3), ("big".to_owned(), 1 << 32)];
+        assert_eq!(listed(blobs.clone(), ""), Err(NO_ACCESS));
+        assert_eq!(listed(blobs, "ok"), Ok(vec![("ok".to_owned(), 3)]));
+    }
+}
