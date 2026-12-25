@@ -3638,12 +3638,6 @@ pub(super) fn mnk_pad(keys: &[KeyState]) -> PadState {
             &mut right_trigger,
             &mut left_y,
         );
-        // Cinematic cameras and the wheel show the trigger itself as a button.
-        let ramp_ms = if cinematic || wheel_open { 0 } else { GAS_RAMP_MS.load(Ordering::Relaxed) };
-        right_trigger = GAS_RAMP
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .step(Instant::now(), right_trigger, ramp_ms);
     } else if flying {
         apply_flight_overrides(
             &cfg,
@@ -3656,6 +3650,19 @@ pub(super) fn mnk_pad(keys: &[KeyState]) -> PadState {
             &mut left_y,
         );
     }
+
+    // Cinematic cameras and the wheel show the trigger itself as a button, and
+    // gas on a mouse button is not eased. Anything but driving starts it anew.
+    let mouse_gas = cfg.move_up.iter().any(|&vk| is_mouse_vk(vk) && bound_vk_held(keys, mb, vk));
+    let ramp_ms = if !driving || cinematic || wheel_open || mouse_gas {
+        0
+    } else {
+        GAS_RAMP_MS.load(Ordering::Relaxed)
+    };
+    right_trigger = GAS_RAMP
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .step(Instant::now(), right_trigger, ramp_ms);
 
     // The world map's clicks (`crate::mapmouse`): short presses of A, B, X,
     // LB, RB and the triggers.
@@ -3791,6 +3798,12 @@ mod tests {
             ramp.step(at(ms), 0.0, 500);
         }
         assert_eq!(ramp.step(at(2950), 0.0, 500), 0.0);
+        // Out of the car at full gas and into another: from none again.
+        for ms in (3000..=3600).step_by(50) {
+            ramp.step(at(ms), 1.0, 500);
+        }
+        ramp.step(at(3650), 1.0, 0);
+        assert_eq!(ramp.step(at(3700), 1.0, 500), 0.0);
     }
 
     #[test]
