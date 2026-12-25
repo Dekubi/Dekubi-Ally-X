@@ -729,15 +729,20 @@ fn read(c: &Container, names: Option<Vec<String>>) -> Result<Vec<(String, Vec<u8
     let version = current_named(&c.dir, &c.name)
         .map_err(|e| io_error(&c.dir, &e))?
         .ok_or(BLOB_NOT_FOUND)?;
-    let names = names.unwrap_or_else(|| version.blobs.clone());
-    names
+    // All of them: by index, as enumeration lists them, even if names repeat.
+    let wanted: Vec<(usize, String)> = match names {
+        None => version.blobs.iter().cloned().enumerate().collect(),
+        Some(names) => names
+            .into_iter()
+            .map(|name| {
+                let i = version.blobs.iter().position(|b| *b == name);
+                Ok((i.ok_or(BLOB_NOT_FOUND)?, name))
+            })
+            .collect::<Result<_, HRESULT>>()?,
+    };
+    wanted
         .into_iter()
-        .map(|name| {
-            let i = version
-                .blobs
-                .iter()
-                .position(|b| *b == name)
-                .ok_or(BLOB_NOT_FOUND)?;
+        .map(|(i, name)| {
             let path = version.blob(i);
             let len = std::fs::metadata(&path).map_err(|e| io_error(&path, &e))?.len();
             let data = read_payload(&path, len)?;
@@ -1173,6 +1178,20 @@ static VTABLE: Methods<30> = Methods([
 #[cfg(test)]
 mod read_size_tests {
     use super::*;
+
+    #[test]
+    fn a_read_of_all_blobs_keeps_repeated_names_apart() {
+        let root = std::env::temp_dir().join(format!("larp-blobdup-{}", std::process::id()));
+        let dir = container_dir(&root, "slot");
+        std::fs::create_dir_all(dir.join("v1")).unwrap();
+        std::fs::write(dir.join("v1").join(MANIFEST), manifest("slot", "", &["a", "a"])).unwrap();
+        std::fs::write(dir.join("v1").join("0"), b"abc").unwrap();
+        std::fs::write(dir.join("v1").join("1"), b"d").unwrap();
+        let slot = Container { name: "slot".into(), dir };
+        let all = read(&slot, None).unwrap();
+        assert_eq!(all, [("a".into(), b"abc".to_vec()), ("a".into(), b"d".to_vec())]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn a_save_read_of_the_wrong_or_an_oversized_length_fails() {
