@@ -3549,7 +3549,7 @@ impl State {
     /// pipeline, and per stage the user data, root views and the
     /// descriptors its tables hold.
     /// False if the draw or dispatch must not run: a root SRV it reads
-    /// could not be given a view.
+    /// could not be given a view, or a heap has no host side.
     pub(crate) fn bind(&mut self, list: &HostList, p: &HostPipeline, compute: bool) -> bool {
         let _zone = larp_tracy::zone_fine!("draw: bind (pipeline, roots, tables)");
         // Scope thread-local weak shadow lookups (`descriptor::host::find_in_list`)
@@ -3577,16 +3577,15 @@ impl State {
         if self.host_heaps != self.heaps {
             let mut heaps: [Option<ID3D12DescriptorHeap>; 2] = [None, None];
             let mut n = 0usize;
-            for &h in &self.heaps {
-                if h != 0
-                    && let Some(host_heap) = crate::descriptor::heap(h as This).host()
-                {
-                    list.keep(&host_heap.heap);
-                    if n < heaps.len() {
-                        heaps[n] = Some(host_heap.heap.clone());
-                        n += 1;
-                    }
-                }
+            for h in self.heaps.into_iter().filter(|&h| h != 0) {
+                // Its host side could not be made yet: nothing is recorded as
+                // bound, so the next draw asks again.
+                let Some(host_heap) = crate::descriptor::heap(h as This).host() else {
+                    return false;
+                };
+                list.keep(&host_heap.heap);
+                heaps[n] = Some(host_heap.heap.clone());
+                n += 1;
             }
             // SAFETY: an open list and shader-visible heaps.
             unsafe { l.SetDescriptorHeaps(&heaps[..n]) };
