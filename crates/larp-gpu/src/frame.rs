@@ -315,9 +315,10 @@ pub(crate) extern "system" fn wait(
     }
     // The end of the wait may be left to the present ([`gate`]). Not with
     // Frame Warp, which reads the look before the gate: it would grow old there.
+    // Nor with Reflex, whose present markers are around the gate too.
     let mut at_flip = None;
     if blocking_flip && gate::enabled() {
-        if generation_paces() || crate::latewarp::active() {
+        if generation_paces() || crate::latewarp::active() || crate::reflex::is_active() {
             gate::disarm();
         } else {
             at_flip = gate::arm(Instant::now(), interval, wait);
