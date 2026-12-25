@@ -28,6 +28,7 @@ mod console_insn;
 mod crash;
 mod detour;
 pub mod dynamic_fps;
+mod fault_notes;
 mod frame_batch_take;
 mod hooks;
 pub mod prepare;
@@ -36,6 +37,7 @@ pub mod queue_hook;
 mod relocate;
 mod replay;
 pub mod resolve;
+mod script_guard;
 pub mod script_hook;
 pub mod settings_hook;
 mod stacks;
@@ -60,6 +62,7 @@ pub use replay::{
     MAX_ADDED, detour_found, replay_bytes, replay_dirty, replay_for, replay_install, replayed,
 };
 pub use resolve::{ImportResolver, Provenance, Resolution};
+pub use script_guard::enable_script_guard;
 pub use stacks::{dump_stacks, dump_stacks_on_schedule};
 pub use threads::disable_thread_calls;
 pub use thunks::UnimplementedPolicy;

@@ -380,7 +380,7 @@ pub(crate) unsafe extern "system" fn handler(info: *mut EXCEPTION_POINTERS) -> i
 
     // SAFETY: both were checked above; the context is the faulting thread's, for this exception alone.
     let (fault, context) = unsafe { (&*pointers.ExceptionRecord, &mut *pointers.ContextRecord) };
-    if crate::frame_batch_take::recover(fault, context) {
+    if crate::frame_batch_take::recover(fault, context) || crate::script_guard::recover(fault, context) {
         return -1; // EXCEPTION_CONTINUE_EXECUTION
     }
 
@@ -676,6 +676,9 @@ unsafe fn report(what: &str, info: *const EXCEPTION_POINTERS, to_file: bool) {
     ));
     for (i, pc) in unwind(*context).into_iter().enumerate() {
         line(format!("  #{i:<2} {}", locate(pc as usize)));
+    }
+    if let Some(counts) = crate::script_guard::counts() {
+        line(format!("  {counts}"));
     }
     // A breakpoint is a title assertion. One of them fires on a pointer
     // read from the thread's static block (the texture-request job's lists

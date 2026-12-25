@@ -71,6 +71,7 @@ const RUNTIME_ONLY: &[&str] = &[
     "LARP_PRESENT_GATE",
     "LARP_FRAME_BATCH_POOL",
     "LARP_FRAME_BATCH_RECOVERY",
+    "LARP_SCRIPT_GUARD",
     "LARP_BIND_SPARE_TRIM",
     "LARP_IDLE_INDIRECT_CAP_MB",
     // Player settings, pacing, input, panel, streaming, scheduling and diagnostics (VODKA 0.9.0):

@@ -4,7 +4,6 @@
 //! waiters still arbitrate through the title's compare-and-swap. Never skip
 //! the breakpoint or allocate a context from the exception handler.
 
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -13,9 +12,10 @@ use windows_sys::Win32::System::Diagnostics::Debug::{CONTEXT, EXCEPTION_RECORD};
 use windows_sys::Win32::System::Threading::Sleep;
 
 use crate::crash::read_bytes;
+use crate::fault_notes::worth_a_line;
 
 /// The image this recovery is written for.
-const TITLE_HASH: &str = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
+pub(crate) const TITLE_HASH: &str = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
 
 /// The image's pointer to the pool, and in the pool the free list's head
 /// (`u64`, changed with `lock cmpxchg`): the first free context's index in the
@@ -47,35 +47,14 @@ static TITLE_BASE: AtomicUsize = AtomicUsize::new(0);
 static RECOVERS: AtomicU64 = AtomicU64::new(0);
 
 // The interrupted thread could hold a logger or allocator lock: the handler
-// only publishes integers and wakes a thread started beforehand, which logs.
+// only publishes integers and wakes the thread that logs (`fault_notes`).
 // Notices at the same moment become one, with the longest wait.
 const WARN_AFTER: Duration = Duration::from_millis(50);
-static REPORTER: OnceLock<Option<std::thread::Thread>> = OnceLock::new();
 static WAITING_US: AtomicU64 = AtomicU64::new(0);
 static FINISHED_US: AtomicU64 = AtomicU64::new(0);
 
-fn start_reporter() -> Option<std::thread::Thread> {
-    std::thread::Builder::new()
-        .name("larp-fault-notes".into())
-        .spawn(|| {
-            let mut said = 0;
-            loop {
-                std::thread::park();
-                say(&mut said);
-            }
-        })
-        .inspect_err(|error| tracing::warn!(%error, "no log of recovered title faults"))
-        .ok()
-        .map(|handle| handle.thread().clone())
-}
-
-/// Whether the `n`th event is worth a line when `said` were already told:
-/// each of the first eight, then each doubling.
-fn worth_a_line(n: u64, said: u64) -> bool {
-    n > said && (said < 8 || n >= 2 * said)
-}
-
-fn say(said: &mut u64) {
+/// Logs what is new; `said` is the count already told ([`crate::fault_notes`]).
+pub(crate) fn say(said: &mut u64) {
     let ms = |us: u64| us as f64 / 1e3;
     let waiting = WAITING_US.swap(0, Ordering::Relaxed);
     if waiting != 0 {
@@ -89,15 +68,9 @@ fn say(said: &mut u64) {
     }
 }
 
-fn wake() {
-    if let Some(Some(thread)) = REPORTER.get() {
-        thread.unpark();
-    }
-}
-
 fn note_wait(slot: &AtomicU64, elapsed: Duration) {
     slot.fetch_max(elapsed.as_micros() as u64, Ordering::Relaxed);
-    wake();
+    crate::fault_notes::wake();
 }
 
 /// Arms the recovery if the image at `base` is the known one; a zero base
@@ -107,7 +80,7 @@ pub fn enable_frame_batch_take(hash: &str, base: usize) -> bool {
     let on = hash == TITLE_HASH && matches_image(base);
     TITLE_BASE.store(if on { base } else { 0 }, Ordering::Relaxed);
     if on {
-        REPORTER.get_or_init(start_reporter);
+        crate::fault_notes::start();
     }
     on
 }
@@ -209,21 +182,6 @@ mod tests {
             (RETEST_RVA + RETEST_CODE.len()).wrapping_add_signed(displacement(18)),
             BREAK_RVA
         );
-    }
-
-    #[test]
-    fn says_the_first_eight_and_then_each_doubling() {
-        let mut said = 0;
-        let told: Vec<u64> = (1..=40)
-            .filter(|&n| {
-                let new = worth_a_line(n, said);
-                if new {
-                    said = n;
-                }
-                new
-            })
-            .collect();
-        assert_eq!(told, [1, 2, 3, 4, 5, 6, 7, 8, 16, 32]);
     }
 
     #[test]
