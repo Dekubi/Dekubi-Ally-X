@@ -665,7 +665,6 @@ pub(crate) fn after_present() {
     };
     r.id = r.id.wrapping_add(1);
     if status_code != SUCCESS {
-        crate::dlssfg::OBSERVED.clear();
         sleep(api, r);
         return;
     }
