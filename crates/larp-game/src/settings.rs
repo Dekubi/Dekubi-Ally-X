@@ -1476,7 +1476,9 @@ pub const SETTINGS: &[Setting] = &[
         0x58c,
         Kind::I32,
         QUALITY,
-        When::Now,
+        // The scene they are traced in is made once, with one instance list at Low and more above:
+        // a change across Low while playing reads or writes past them (VODKA 0.9.0).
+        When::Start("the title makes the scene they are traced in once, at start"),
     ),
     untested(
         "rt_lod_light_shadows",
