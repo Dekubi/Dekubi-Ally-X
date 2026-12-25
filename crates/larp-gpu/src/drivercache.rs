@@ -4,8 +4,12 @@ use std::sync::Once;
 use std::time::{Duration, Instant};
 use windows_sys::Win32::System::Memory::WIN32_MEMORY_REGION_INFORMATION;
 
-/// Looks for views, then the thread ends.
+/// Looks for new views; after them only looks while the PC is short of RAM.
 const LOOKS: u32 = 5;
+/// Free RAM under which views trimmed before are trimmed again (their pages come back as the
+/// driver reads them), and the least seconds between two such looks (VODKA 0.9.0).
+const LOW_RAM: u64 = 2 << 30;
+const LOW_RAM_EVERY: u64 = 60;
 /// 8 MiB per VirtualUnlock call (with 2 ms yield between pieces) keeps the
 /// Windows working-set lock hold short so trimming never causes frame hitches.
 const PIECE: usize = 8 << 20;
@@ -61,8 +65,19 @@ fn run(every: u64, trim: bool) {
         let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_IDLE);
     }
     let mut done: Vec<CacheView> = Vec::new();
-    for look in 1..=LOOKS {
-        std::thread::sleep(Duration::from_secs(every));
+    for look in 1u32.. {
+        let extra = look > LOOKS;
+        if extra && !trim {
+            return;
+        }
+        std::thread::sleep(Duration::from_secs(if extra { every.max(LOW_RAM_EVERY) } else { every }));
+        let low = trim && crate::host::available_physical_ram().is_some_and(|free| free < LOW_RAM);
+        if extra && !low {
+            continue;
+        }
+        if low {
+            done.clear();
+        }
         let t0 = Instant::now();
         let views = find();
         done.retain(|view| views.contains(view));
@@ -94,8 +109,9 @@ fn run(every: u64, trim: bool) {
         }
         let mb = |b: u64| b >> 20;
         tracing::info!(
-            "driver shader cache (LARP_DRIVER_CACHE_TRIM), look {look} of {LOOKS}: {} views of {} MB mapped; new views {} \
+            "driver shader cache (LARP_DRIVER_CACHE_TRIM), look {look}{}: {} views of {} MB mapped; new views {} \
              {}; pieces skipped as the range was no longer that view {} (must be 0); {} ms",
+            if low { " (short of RAM: all again)" } else { "" },
             views.len(),
             mb(mapped),
             fresh.len(),
