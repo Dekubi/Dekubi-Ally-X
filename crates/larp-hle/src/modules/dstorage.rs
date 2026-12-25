@@ -1594,8 +1594,64 @@ fn unpack(
         Some(tables) => stats::timed(Phase::Unpack, || bcpack::decode(bc, source, out, tables))
             .map(|()| out.len())
             .map_err(|e| fail(request, INVALID_DATA, &e.to_string())),
-        None => inflate(source, out).map_err(|hr| fail(request, hr, "zlib")),
+        None => inflate(source, out)
+            .or_else(|hr| inflate_again(request, source.len(), out).ok_or(hr))
+            .map_err(|hr| fail(request, hr, "zlib")),
     }
+}
+
+/// The largest record read again.
+const AGAIN_MOST: usize = 16 << 20;
+
+/// A zlib file read whose stream was damaged, read once more past Windows' file cache, whose
+/// page may be the bad one (VODKA 0.8.0). None: damaged there too, or not a file read.
+#[cold]
+fn inflate_again(request: &Request, len: usize, out: &mut [u8]) -> Option<usize> {
+    if request.options != ZLIB || len == 0 || len.max(out.len()) > AGAIN_MOST {
+        return None;
+    }
+    // SAFETY: a file object we created; the title keeps it open until the
+    // request completes.
+    let file = &unsafe { &*request.source.cast::<Instance<File>>() }.state.file;
+    let n = inflate_from_disk(file, request.offset, len, out);
+    tracing::warn!(
+        offset = request.offset,
+        len,
+        good = n.is_some(),
+        "dstorage: a damaged zlib record read again from the disk"
+    );
+    n
+}
+
+/// Inflates the record of `len` bytes at `offset`, read uncached (else as `file` reads). Only a
+/// stream that fills `out` and whose checksum holds counts. Up to four bytes behind the record
+/// are given too: some of the title's leave the end of their checksum out of their size.
+fn inflate_from_disk(file: &std::fs::File, offset: u64, len: usize, out: &mut [u8]) -> Option<usize> {
+    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_NO_BUFFERING, FILE_SHARE_READ, ReOpenFile};
+    // Offset, length and buffer of an uncached read lie on the disk's sectors.
+    const ALIGN: usize = 4096;
+    const GENERIC_READ: u32 = 0x8000_0000;
+    let skip = (offset % ALIGN as u64) as usize;
+    let span = (skip + len + 4).next_multiple_of(ALIGN);
+    let mut bytes = vec![0u8; span + ALIGN];
+    let pad = bytes.as_ptr().align_offset(ALIGN);
+    let aligned = bytes.get_mut(pad..pad + span)?;
+    // SAFETY: a live file handle.
+    let handle = unsafe {
+        ReOpenFile(file.as_raw_handle(), GENERIC_READ, FILE_SHARE_READ, FILE_FLAG_NO_BUFFERING)
+    };
+    let uncached = (!handle.is_null() && handle != INVALID_HANDLE_VALUE)
+        // SAFETY: a new handle, owned by this file alone.
+        .then(|| unsafe { std::fs::File::from_raw_handle(handle) });
+    uncached.iter().chain([file]).find_map(|from| {
+        let read = shield::file_read(|| from.seek_read(aligned, offset - skip as u64)).ok()?;
+        let end = read.min(skip + len + 4);
+        if end < skip + len {
+            return None;
+        }
+        inflate(&aligned[skip..end], out).ok().filter(|&n| n == out.len())
+    })
 }
 
 /// Inflates a zlib stream into `out`, returning the bytes written. A stream
@@ -1860,6 +1916,40 @@ mod queue_tests {
         for (i, f) in spares.iter().enumerate() {
             assert!(!spares[..i].contains(f), "spare slot {} repeats", 12 + i);
         }
+    }
+
+    #[test]
+    fn a_damaged_record_is_read_again_from_the_file() {
+        // A zlib stream of one stored block, 5,000 bytes of 0x33, across sectors.
+        let data = [0x33u8; 5000];
+        let (mut a, mut b) = (1u32, 0u32);
+        for &d in &data {
+            a = (a + u32::from(d)) % 65521;
+            b = (b + a) % 65521;
+        }
+        let mut record = vec![0x78, 0x01, 0x01];
+        record.extend(5000u16.to_le_bytes());
+        record.extend((!5000u16).to_le_bytes());
+        record.extend(data);
+        record.extend(((b << 16) | a).to_be_bytes());
+        let path = std::env::temp_dir().join(format!("larp-again-{}.bin", std::process::id()));
+        let mut bytes = vec![0x42; 4093];
+        bytes.extend(&record);
+        std::fs::write(&path, &bytes).unwrap();
+        let file = std::fs::File::open(&path).unwrap();
+        let again = |len: usize, size: usize| {
+            let mut out = vec![0; size];
+            inflate_from_disk(&file, 4093, len, &mut out).map(|_| out)
+        };
+        assert_eq!(again(record.len(), 5000).as_deref(), Some(&data[..]));
+        // The checksum left out of the record's size, then more than it.
+        assert!(again(record.len() - 4, 5000).is_some());
+        assert!(again(record.len() - 5, 5000).is_none());
+        // Past the file's end, and a stream that does not fill the destination.
+        assert!(again(record.len() + 1, 5000).is_none());
+        assert!(again(record.len(), 5001).is_none());
+        drop(file);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
