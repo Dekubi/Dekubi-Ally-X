@@ -177,7 +177,7 @@ const CONTENT_X: i32 = SIDE_W + 20;
 const PAGES: [&str; 6] = ["Game", "Display", "Upscaling", "HDR", "Mods", "Controls"];
 /// The page each combo (`LABELS` order) and each check box (`build_controls` order) is on.
 const COMBO_PAGE: [usize; 8] = [0, 1, 2, 2, 2, 3, 1, 2];
-const CHECK_PAGE: [usize; 9] = [0, 4, 1, 0, 0, 1, 2, 1, 1];
+const CHECK_PAGE: [usize; 10] = [0, 4, 1, 0, 0, 1, 2, 1, 1, 1];
 const CARD1_RECT: RECT = RECT {
     left: CONTENT_X,
     top: 76,
@@ -219,7 +219,7 @@ const CBN_SELCHANGE: u32 = 1;
 #[derive(Clone, Copy)]
 struct Ui {
     combos: [HWND; 8],
-    checks: [HWND; 9],
+    checks: [HWND; 10],
     last_run: HWND,
     status: HWND,
     bar: HWND,
@@ -719,7 +719,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
         let none = [0u16];
         let mut ui = Ui {
             combos: [std::ptr::null_mut(); 8],
-            checks: [std::ptr::null_mut(); 9],
+            checks: [std::ptr::null_mut(); 10],
             last_run: std::ptr::null_mut(),
             status: std::ptr::null_mut(),
             bar: std::ptr::null_mut(),
@@ -780,6 +780,7 @@ unsafe fn build_controls(parent: HWND, instance: *mut std::ffi::c_void, choice: 
             ("Smooth frame pacing (FG)", choice.even_pacing),
             ("Dynamic VRAM (Auto mip drop)", choice.dynamic_vram),
             ("Boost recording threads (6-8 cores)", choice.record_priority),
+            ("Rain fix (missing rain in free roam)", choice.rain_fix),
         ];
         for (i, (text, on)) in checks.into_iter().enumerate() {
             let page = CHECK_PAGE[i];
@@ -927,6 +928,7 @@ fn read_choice(ui: &Ui) -> Choice {
         even_pacing: check(6),
         dynamic_vram: check(7),
         record_priority: check(8),
+        rain_fix: check(9),
     }
 }
 

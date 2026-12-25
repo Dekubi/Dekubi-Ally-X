@@ -21,6 +21,7 @@ mod mods;
 #[cfg(windows)]
 mod nvprofile;
 mod pieces;
+mod rain;
 mod record_room;
 mod run;
 mod shader;

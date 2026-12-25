@@ -24,6 +24,7 @@ pub const K_GAME: &str = "DEKUBI_LAUNCHER_GAME";
 pub const K_HDR: &str = "DEKUBI_MENU_HDR";
 pub const K_WINDOW_FILTER: &str = "DEKUBI_WINDOW_FILTER";
 pub const K_DYNFPS: &str = "DEKUBI_LAUNCHER_DYNFPS";
+pub const K_RAIN_FIX: &str = "DEKUBI_LAUNCHER_RAIN_FIX";
 pub const K_EVEN_PACING: &str = "DEKUBI_LAUNCHER_EVEN_PACING";
 pub const K_DYNAMIC_VRAM: &str = "DEKUBI_LAUNCHER_DYNAMIC_VRAM";
 pub const K_RECORD_PRIORITY: &str = "DEKUBI_LAUNCHER_RECORD_PRIORITY";
@@ -198,6 +199,7 @@ pub struct Choice {
     pub even_pacing: bool,
     pub dynamic_vram: bool,
     pub record_priority: bool,
+    pub rain_fix: bool,
 }
 
 /// The value of `key`: the last line that names it, trimmed.
@@ -279,6 +281,7 @@ pub fn load(text: &str) -> Choice {
         even_pacing: on(K_EVEN_PACING, false),
         dynamic_vram: on(K_DYNAMIC_VRAM, false),
         record_priority: on(K_RECORD_PRIORITY, false),
+        rain_fix: on(K_RAIN_FIX, true),
     }
 }
 
@@ -304,6 +307,7 @@ pub fn updates(c: &Choice) -> Vec<(&'static str, String)> {
         (K_EVEN_PACING, flag(c.even_pacing)),
         (K_DYNAMIC_VRAM, flag(c.dynamic_vram)),
         (K_RECORD_PRIORITY, flag(c.record_priority)),
+        (K_RAIN_FIX, flag(c.rain_fix)),
     ]
 }
 
@@ -372,6 +376,8 @@ pub fn launch_env(text: &str, preload: bool) -> Vec<(&'static str, Option<String
     // Dynamic FPS, smooth pacing, dynamic VRAM, record priority, and HDR / RenoDX.
     env.push(("DEKUBI_DYNAMIC_FPS", flag(c.dynamic_fps)));
     env.push(("LARP_EVEN_PACING", flag(c.even_pacing)));
+    // On without the variable; F10 changes it live.
+    env.push(("LARP_RAIN_FIX", (!c.rain_fix).then(|| "0".to_owned())));
     env.push(("LARP_DYNAMIC_VRAM", flag(c.dynamic_vram)));
     env.push(("LARP_OPT_RECORD_PRIORITY", flag(c.record_priority)));
     match value(5) {

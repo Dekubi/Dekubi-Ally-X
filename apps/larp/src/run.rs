@@ -284,6 +284,7 @@ pub fn run(
     crate::hooks::lod_scale(&hash, image.base());
     crate::hooks::first_person(&hash, image.base());
     crate::hooks::rain_height_range(&hash, image.base());
+    crate::rain::install(&hash, image.base(), image.info().size_of_image as usize);
     // SAFETY: the mapped image for this hash; no title thread runs yet.
     unsafe { crate::batch_contexts::install(&hash, image.base()) };
     crate::dekubi_hooks::install(&image);

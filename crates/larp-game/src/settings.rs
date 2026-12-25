@@ -52,6 +52,8 @@ pub enum Target {
     WindowFilter,
     /// Live smooth frame pacing (`LARP_EVEN_PACING`): 0 off, 1 on.
     EvenPacing,
+    /// Missing rain in free roam brought back (`apps/larp` `rain`): 0 off, 1 on.
+    RainFix,
     /// Live dynamic VRAM mip drop for Auto texture detail (`LARP_DYNAMIC_VRAM`): 0 off, 1 on.
     DynamicVram,
     /// The pictures frame generation makes to each of the title's frames
@@ -99,6 +101,7 @@ impl Target {
             Target::Exposure => Some("0.0 EV"),
             Target::WindowFilter => Some("bilinear"),
             Target::EvenPacing => Some("off"),
+            Target::RainFix => Some("as the launcher"),
             Target::DynamicVram => Some("off"),
             Target::HudPlacement => Some("centered"),
             Target::HudScale => Some("100%"),
@@ -132,6 +135,7 @@ impl Target {
             | Target::Exposure
             | Target::WindowFilter
             | Target::EvenPacing
+            | Target::RainFix
             | Target::DynamicVram
             | Target::FrameGeneration
             | Target::FrameGenerator
@@ -537,6 +541,17 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("off", 0.0), c("on", 1.0)],
         when: When::Now,
         env: Some("LARP_EVEN_PACING"),
+    },
+    Setting {
+        key: "rain_fix",
+        page: Page::Picture,
+        label: "Rain fix",
+        about: "Brings back missing rain in free roam (live, no restart). Missions and cutscenes keep their own weather.",
+        target: Target::RainFix,
+        choices: &[c("off", 0.0), c("on", 1.0)],
+        when: When::Now,
+        // `LARP_RAIN_FIX` is only the default (the launcher's box): it does not lock this row.
+        env: None,
     },
     Setting {
         key: "reflex",
