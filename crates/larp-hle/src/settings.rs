@@ -61,7 +61,48 @@ struct Opt {
     env: Option<(String, f64)>,
 }
 
+/// Whether the title's anti-aliasing must stay on: an external upscaler needs the
+/// jitter that goes with it (`LARP_ALLOW_TAA_OFF=1`: off is let through).
+fn protect_jitter() -> bool {
+    jitter_required(
+        larp_gpu::dlss::external_requested(),
+        std::env::var("LARP_ALLOW_TAA_OFF").ok().as_deref(),
+    )
+}
+
+fn jitter_required(external: bool, allow_off: Option<&str>) -> bool {
+    external && allow_off.is_none_or(|v| v.trim() != "1")
+}
+
+/// The upscaler is not the title's setting: an anti-aliasing chosen off is given
+/// to it again when the upscaler changes, unless another choice waits.
+fn queue_taa_for_switch(opts: &mut [Opt]) -> bool {
+    let off = opts
+        .iter_mut()
+        .find(|o| o.def.key == "taa" && o.queued.is_none() && o.written() == Some(0.0));
+    let Some(o) = off else { return false };
+    o.queued = Some(o.running);
+    true
+}
+
 impl Opt {
+    /// [`Opt::written`] as the title's block gets it: with `protect`
+    /// ([`protect_jitter`]) an anti-aliasing chosen off stays the title's own, or
+    /// its default. (larp-more-better)
+    fn block_value(&self, protect: bool) -> Option<f64> {
+        let value = self.written();
+        if protect && self.def.key == "taa" && value == Some(0.0) {
+            static SAID: std::sync::Once = std::sync::Once::new();
+            SAID.call_once(|| {
+                tracing::warn!(
+                    "settings: taa = 0 not given while an upscaler needs the jitter (LARP_ALLOW_TAA_OFF=1 gives it)"
+                );
+            });
+            return Some(self.title.filter(|&v| v > 0.0).unwrap_or(1.0));
+        }
+        value
+    }
+
     /// The number this run writes, if any.
     fn written(&self) -> Option<f64> {
         self.env
@@ -1248,6 +1289,7 @@ pub unsafe fn applying(block: *mut u8) {
     let Some(s) = guard.as_mut() else { return };
     let first = !s.applied;
     s.applied = true;
+    let protect = protect_jitter();
     let mut ours = Vec::new();
     for o in &mut s.opts {
         if o.def.key == "lod_scale" {
@@ -1260,12 +1302,12 @@ pub unsafe fn applying(block: *mut u8) {
         let Some(was) = (unsafe { get(block, o.def.target) }) else {
             continue;
         };
-        match o.written() {
-            None => o.title = Some(was),
+        if first || o.written().is_none() {
+            o.title = Some(was);
+        }
+        match o.block_value(protect) {
+            None => {}
             Some(v) => {
-                if first {
-                    o.title = Some(was);
-                }
                 // SAFETY: as above, and writable (the caller).
                 unsafe { put(block, o.def.target, v) };
                 if first {
@@ -1361,6 +1403,7 @@ pub unsafe fn asking(manager: usize) {
     unsafe {
         std::ptr::copy_nonoverlapping((manager + m.current_at) as *const u8, block, BLOCK_SIZE)
     };
+    let protect = protect_jitter();
     let mut given = Vec::new();
     for o in &mut s.opts {
         let Some(pick) = o.queued.take() else {
@@ -1373,7 +1416,7 @@ pub unsafe fn asking(manager: usize) {
             larp_gpu::frame::configure_fps(o.written().map(|v| v.round() as u32));
         }
         if o.def.target.in_block()
-            && let Some(v) = pick.map(|i| o.def.choices[i].value).or(o.title)
+            && let Some(v) = o.block_value(protect).or(o.title)
         {
             // SAFETY: our copy, BLOCK_SIZE bytes.
             unsafe { put(block, o.def.target, v) };
@@ -1545,6 +1588,29 @@ mod tests {
                 c.text
             );
         }
+    }
+
+    #[test]
+    fn taa_off_waits_while_an_upscaler_needs_the_jitter() {
+        use super::{jitter_required, queue_taa_for_switch};
+        assert!(!jitter_required(false, None));
+        assert!(jitter_required(true, None) && jitter_required(true, Some("0")));
+        assert!(!jitter_required(true, Some(" 1")));
+        let def = SETTINGS.iter().find(|s| s.key == "taa").unwrap();
+        let off = def.choices.iter().position(|c| c.value == 0.0);
+        let mut opts = [Opt { def, wanted: off, running: off, queued: None, title: Some(2.0), env: None }];
+        assert_eq!(opts[0].block_value(false), Some(0.0));
+        assert_eq!(opts[0].block_value(true), Some(2.0));
+        opts[0].title = Some(0.0);
+        assert_eq!(opts[0].block_value(true), Some(1.0));
+        assert!(queue_taa_for_switch(&mut opts));
+        assert_eq!(opts[0].queued, Some(off));
+        // A choice that waits is not replaced.
+        opts[0].queued = Some(None);
+        assert!(!queue_taa_for_switch(&mut opts));
+        assert_eq!(opts[0].queued, Some(None));
+        opts[0].running = None;
+        assert_eq!(opts[0].block_value(true), None);
     }
 
     /// `upscaler_mode` read from a variable of its own, so no other test

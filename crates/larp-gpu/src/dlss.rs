@@ -177,6 +177,13 @@ fn asked_upscaler() -> u32 {
     }
 }
 
+/// Whether the next frame reset will use an external temporal upscaler. Unlike
+/// [`answers`], this does not latch the first choice, nor give the last reset's
+/// while a live switch waits. (larp-more-better)
+pub fn external_requested() -> bool {
+    wanted() && NOT_USED.get().is_none() && asked_upscaler() != OWN
+}
+
 fn asked_for() -> u64 {
     u64::from(ASKED_SCALE.load(Relaxed)) | u64::from(asked_upscaler()) << UPSCALER_SHIFT
 }
