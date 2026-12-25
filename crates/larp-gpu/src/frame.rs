@@ -181,7 +181,10 @@ fn sleep_precisely(wait: Duration) {
         return std::thread::sleep(wait);
     }
     let end = Instant::now() + wait;
-    std::thread::sleep(wait.saturating_sub(SPIN_TAIL));
+    // (A sleep of 0 gives the time slice away.)
+    if wait > SPIN_TAIL {
+        std::thread::sleep(wait - SPIN_TAIL);
+    }
     while Instant::now() < end {
         std::hint::spin_loop();
     }
