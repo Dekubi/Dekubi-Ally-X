@@ -1799,7 +1799,10 @@ pub(crate) fn memory_line() {
     let numbered = crate::memory::held();
     let (started, finished) = crate::host::submissions();
     let waiting = crate::host::retired_waiting();
+    let [slab_live, slab_kept] = crate::ownedslab::stats();
     tracing::info!(
+        slab_live_mb = slab_live >> 20,
+        slab_kept_mb = slab_kept >> 20,
         "memory: process {} MB private and resident; host copies of title memory {} alive {} MB; placed textures kept \
          {}; snapshot buffers kept {} MB; submissions started and not finished {}; objects waiting for one to finish {}",
         crate::host::private_resident() >> 20,
