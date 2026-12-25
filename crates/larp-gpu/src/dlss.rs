@@ -999,13 +999,6 @@ fn parse_preset(value: Option<&str>) -> Result<Option<u32>, &str> {
     }
 }
 
-/// `LARP_DLSS_RR_PRESET`: ray reconstruction's model (`default`, `d`, `e`,
-/// `f`; `NVSDK_NGX_RayReconstruction_Hint_Render_Preset`: A to C are gone,
-/// G on revert to the default).
-fn rr_preset(name: &str) -> Option<u32> {
-    Some(match name.trim().to_ascii_lowercase().as_str() {
-        "" | "default" | "0" => 0,
-        "d" | "4" => 4,
 /// The preset for a perf-quality value: the one asked, else NVIDIA's own
 /// choice, K up to Balanced, M for Performance and L for Ultra Performance.
 /// RTX 20 and 30 cards keep K: they compute M and L without FP8, which costs
@@ -1024,6 +1017,13 @@ fn finds_exposure(preset: u32) -> bool {
     !matches!(preset, PRESET_J | PRESET_K)
 }
 
+/// `LARP_DLSS_RR_PRESET`: ray reconstruction's model (`default`, `d`, `e`,
+/// `f`; `NVSDK_NGX_RayReconstruction_Hint_Render_Preset`: A to C are gone,
+/// G on revert to the default).
+fn rr_preset(name: &str) -> Option<u32> {
+    Some(match name.trim().to_ascii_lowercase().as_str() {
+        "" | "default" | "0" => 0,
+        "d" | "4" => 4,
         "e" | "5" => 5,
         "f" | "6" => 6,
         _ => return None,
@@ -1187,6 +1187,7 @@ pub fn prepare() -> Result<String, String> {
         release,
         layout,
         preset,
+        without_fp8: !matches!(crate::mfg::arch(), crate::mfg::Arch::Ada | crate::mfg::Arch::Blackwell),
         negate_jitter,
         rr: rr_why.is_none(),
         rr_preset,
@@ -1194,7 +1195,6 @@ pub fn prepare() -> Result<String, String> {
     Ok(format!(
         "NGX core {core}, model folder {}, preset {}, parameter maps with {}{}; {}",
         model.as_deref().unwrap_or("none (the program's own)"),
-        without_fp8: !matches!(crate::mfg::arch(), crate::mfg::Arch::Ada | crate::mfg::Arch::Blackwell),
         preset.map_or("by the quality mode".to_owned(), preset_name),
         layout.name,
         if negate_jitter {
