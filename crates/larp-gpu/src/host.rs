@@ -1171,6 +1171,7 @@ pub(crate) fn tick() {
     COARSE_MS.fetch_max(now_ms(), Ordering::Relaxed);
     crate::heaps::sweep_if_pressed();
     crate::cardmem::tick_dynamic_vram();
+    trim_spare_chunks();
 }
 
 /// This moment, for telling later how long ago it was ([`long_ago`]): the
@@ -4716,7 +4717,8 @@ fn scratch_buffer(host: &Host, size: u64) -> Option<(ID3D12Resource, *mut u8, bo
 /// Things of some sizes that nothing holds now, kept for whoever next asks
 /// for one of the same size.
 struct Spare<T> {
-    kept: Vec<(T, u64)>,
+    /// Each with its bytes and the frame it was given in, oldest first.
+    kept: Vec<(T, u64, u64)>,
     bytes: u64,
 }
 
@@ -4730,21 +4732,53 @@ impl<T> Spare<T> {
 
     /// A kept thing of `size` bytes, the one given last.
     fn take(&mut self, size: u64) -> Option<T> {
-        let at = self.kept.iter().rposition(|(_, s)| *s == size)?;
+        let at = self.kept.iter().rposition(|(_, s, _)| *s == size)?;
         self.bytes -= size;
         Some(self.kept.remove(at).0)
     }
 
     /// Keeps `thing` (`size` bytes) unless that takes the kept bytes past
     /// `most`: then it comes back.
-    fn give(&mut self, thing: T, size: u64, most: u64) -> Option<T> {
+    fn give(&mut self, thing: T, size: u64, frame: u64, most: u64) -> Option<T> {
         if self.bytes + size > most {
             return Some(thing);
         }
         self.bytes += size;
-        self.kept.push((thing, size));
+        self.kept.push((thing, size, frame));
         None
     }
+
+    /// Takes out the things given before frame `before`, oldest first and
+    /// at most `most` bytes of them. The one given last is taken first, so
+    /// these are the ones no list needed since.
+    fn cold(&mut self, before: u64, most: u64) -> Vec<(T, u64)> {
+        let mut bytes = 0;
+        let n = self
+            .kept
+            .iter()
+            .take_while(|(_, size, frame)| {
+                bytes += size;
+                *frame < before && bytes <= most
+            })
+            .count();
+        let cold: Vec<(T, u64)> = self.kept.drain(..n).map(|(t, s, _)| (t, s)).collect();
+        self.bytes -= cold.iter().map(|(_, s)| s).sum::<u64>();
+        cold
+    }
+}
+
+#[test]
+fn spare_gives_up_only_what_stayed_cold() {
+    let mut spare = Spare::new();
+    for (thing, frame) in [(0, 1), (1, 2), (2, 3), (3, 900)] {
+        assert_eq!(spare.give(thing, 4, frame, 16), None);
+    }
+    assert_eq!(spare.give(4, 4, 900, 16), Some(4));
+    // At most two things' bytes in a look, the oldest; never the warm one.
+    assert_eq!(spare.cold(300, 8), [(0, 4), (1, 4)]);
+    assert_eq!(spare.cold(300, 8), [(2, 4)]);
+    assert_eq!((spare.cold(300, 8).len(), spare.bytes), (0, 4));
+    assert_eq!(spare.take(4), Some(3));
 }
 
 /// Scratch chunks no list holds.
@@ -4782,8 +4816,9 @@ fn give_chunks(chunks: Vec<(Chunk, u64)>) {
     let mut freed = Vec::new();
     {
         let mut spare = SPARE.lock().unwrap_or_else(|e| e.into_inner());
+        let frame = crate::frame::current();
         for (chunk, size) in chunks {
-            match spare.give(chunk, size, SPARE_MOST) {
+            match spare.give(chunk, size, frame, SPARE_MOST) {
                 None => {
                     ALIVE[3].fetch_add(1, Ordering::Relaxed);
                     ALIVE[4].fetch_add(size, Ordering::Relaxed);
@@ -4798,6 +4833,46 @@ fn give_chunks(chunks: Vec<(Chunk, u64)>) {
     }
     // Freed outside the lock.
     drop(freed);
+}
+
+/// Frames between looks for idle scratch chunks, and the most bytes one
+/// look frees.
+const SPARE_LOOK: (u64, u64) = (60, 32 << 20);
+
+/// Frees the scratch chunks no list needed for 600 frames (120 with the card
+/// near its target): a burst left up to [`SPARE_MOST`] of them on the card
+/// for the rest of the run (`LARP_BIND_SPARE_TRIM=0` keeps them; the idea is
+/// VODKA's, 0.9.2). Released on the reaper's thread.
+fn trim_spare_chunks() {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static ON: OnceLock<bool> = OnceLock::new();
+    let (frame, next) = (crate::frame::current(), NEXT.load(Ordering::Relaxed));
+    if frame < next
+        || NEXT
+            .compare_exchange(next, frame + SPARE_LOOK.0, Ordering::Relaxed, Ordering::Relaxed)
+            .is_err()
+        || !*ON.get_or_init(|| !std::env::var("LARP_BIND_SPARE_TRIM").is_ok_and(|v| v.trim() == "0"))
+    {
+        return;
+    }
+    let age = if crate::cardmem::pressed() { 120 } else { 600 };
+    let cold = SPARE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .cold(frame.saturating_sub(age), SPARE_LOOK.1);
+    if cold.is_empty() {
+        return;
+    }
+    let (count, bytes) = (cold.len() as u64, cold.iter().map(|(_, s)| s).sum::<u64>());
+    for at in [1, 3] {
+        ALIVE[at].fetch_sub(count, Ordering::Relaxed);
+        ALIVE[at + 1].fetch_sub(bytes, Ordering::Relaxed);
+    }
+    tracing::debug!(count, bytes, "idle scratch chunks freed");
+    // (Refused, the batch comes back in the error and is dropped here.)
+    if let Some(reaper) = reaper_tx() {
+        let _ = reaper.try_send((0, vec![(0, 0, Box::new(cold))]));
+    }
 }
 
 /// What the host keeps for copies in the card's own memory
@@ -14898,6 +14973,18 @@ impl HostList {
             self.keep(&old_buf);
         }
         Some(buffer)
+    }
+
+    /// The bytes of the buffer [`Self::indirect_scratch`] keeps.
+    pub(crate) fn indirect_kept(&self) -> u64 {
+        let slot = self.indirect_args.lock().unwrap_or_else(|e| e.into_inner());
+        slot.as_ref().map_or(0, |(_, size)| *size)
+    }
+
+    /// Lets that buffer go. Only of a list whose submissions have all run.
+    pub(crate) fn drop_indirect(&self) {
+        let gone = self.indirect_args.lock().unwrap_or_else(|e| e.into_inner()).take();
+        drop(gone);
     }
 
     /// A place of `size` bytes in the list's indirect scratch buffer

@@ -301,9 +301,9 @@ impl Detached {
     }
 }
 
-/// A host list that has run and waits to be used again, and the bytes of
-/// upload memory it keeps.
-struct Idle(crate::host::HostList, u64);
+/// A host list that has run and waits to be used again, the bytes of
+/// upload memory it keeps, and its share of [`IDLE_INDIRECT`].
+struct Idle(crate::host::HostList, u64, u64);
 
 // SAFETY: D3D12 objects are free-threaded, and an idle list is touched by
 // nobody until it is taken out again.
@@ -331,6 +331,53 @@ static IDLE: std::sync::Mutex<(Vec<Idle>, u64)> = std::sync::Mutex::new((Vec::ne
 /// larger allocations and 7 lists a frame were made).
 const IDLE_MOST: (usize, u64) = (1024, 256 << 20);
 
+/// Bytes of the indirect argument buffers over 64 KiB that [`IDLE`]'s lists keep.
+static IDLE_INDIRECT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The most of [`IDLE_INDIRECT`]: 32 MiB, 16 on a card with a budget under
+/// 10 GB, or `LARP_IDLE_INDIRECT_CAP_MB` (0: no limit). VODKA's, 0.9.2.
+fn idle_indirect_cap() -> u64 {
+    static MB: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    let asked = MB.get_or_init(|| std::env::var("LARP_IDLE_INDIRECT_CAP_MB").ok()?.trim().parse().ok());
+    match asked {
+        Some(0) => u64::MAX,
+        Some(mb) => mb.saturating_mul(1 << 20),
+        None if crate::cardmem::tight_budget() => 16 << 20,
+        None => 32 << 20,
+    }
+}
+
+/// Counts `bytes` more into `total` if that stays within `cap`.
+fn within_cap(total: &std::sync::atomic::AtomicU64, bytes: u64, cap: u64) -> bool {
+    use std::sync::atomic::Ordering::Relaxed;
+    total
+        .fetch_update(Relaxed, Relaxed, |t| t.checked_add(bytes).filter(|t| *t <= cap))
+        .is_ok()
+}
+
+#[test]
+fn idle_indirect_stays_within_its_cap() {
+    let total = std::sync::atomic::AtomicU64::new(0);
+    assert!(within_cap(&total, 10, 16) && !within_cap(&total, 7, 16) && within_cap(&total, 6, 16));
+    assert!(!within_cap(&total, u64::MAX, u64::MAX));
+    assert_eq!(total.into_inner(), 16);
+}
+
+/// What `host`, released and about to be idle, keeps of [`IDLE_INDIRECT`]:
+/// past the cap its buffer goes, and the list makes one again when it needs
+/// one. The buffers grow to a list's largest frame and never shrank.
+fn indirect_kept(host: &crate::host::HostList) -> u64 {
+    let bytes = host.indirect_kept();
+    if bytes <= 64 << 10 {
+        return 0;
+    }
+    if within_cap(&IDLE_INDIRECT, bytes, idle_indirect_cap()) {
+        return bytes;
+    }
+    host.drop_indirect();
+    0
+}
+
 /// Draw states of lists that have run, cleared (`State::clear`), for the
 /// title's lists whose state goes with their submission ([`detach`]): a
 /// state taken new there grew its vectors and maps again in every
@@ -349,8 +396,9 @@ fn spare_state() -> crate::draw::State {
 /// A host list that has run and was given back ([`IDLE`]), if one is kept.
 fn idle_list() -> Option<crate::host::HostList> {
     let mut idle = IDLE.lock().unwrap_or_else(|e| e.into_inner());
-    let Idle(list, bytes) = idle.0.pop()?;
+    let Idle(list, bytes, indirect) = idle.0.pop()?;
     idle.1 -= bytes;
+    IDLE_INDIRECT.fetch_sub(indirect, std::sync::atomic::Ordering::Relaxed);
     Some(list)
 }
 
@@ -421,7 +469,8 @@ pub(crate) fn recycle(lists: Vec<Detached>, ran: &[usize]) {
             }
             host.release();
             let bytes = host.scratch_kept();
-            to_idle.push((host, bytes));
+            let indirect = indirect_kept(&host);
+            to_idle.push(Idle(host, bytes, indirect));
             projected += 1;
         }
         if !states.is_empty() {
@@ -436,11 +485,12 @@ pub(crate) fn recycle(lists: Vec<Detached>, ran: &[usize]) {
         }
         if !to_idle.is_empty() {
             let mut idle = IDLE.lock().unwrap_or_else(|e| e.into_inner());
-            for (host, bytes) in to_idle {
-                if idle.0.len() < IDLE_MOST.0 && idle.1 + bytes <= IDLE_MOST.1 {
-                    idle.0.push(Idle(host, bytes));
-                    idle.1 += bytes;
+            for kept in to_idle {
+                if idle.0.len() < IDLE_MOST.0 && idle.1 + kept.1 <= IDLE_MOST.1 {
+                    idle.1 += kept.1;
+                    idle.0.push(kept);
                 } else {
+                    IDLE_INDIRECT.fetch_sub(kept.2, std::sync::atomic::Ordering::Relaxed);
                     #[cfg(feature = "diagnostics")]
                     crate::copystat::add(crate::copystat::C::HostListsOver, 1);
                 }
@@ -481,11 +531,13 @@ pub(crate) fn recycle(lists: Vec<Detached>, ran: &[usize]) {
         // goes; and its allocators' leases.
         host.release();
         let bytes = host.scratch_kept();
+        let indirect = indirect_kept(&host);
         let mut idle = IDLE.lock().unwrap_or_else(|e| e.into_inner());
         if idle.0.len() < IDLE_MOST.0 && idle.1 + bytes <= IDLE_MOST.1 {
-            idle.0.push(Idle(host, bytes));
+            idle.0.push(Idle(host, bytes, indirect));
             idle.1 += bytes;
         } else {
+            IDLE_INDIRECT.fetch_sub(indirect, std::sync::atomic::Ordering::Relaxed);
             #[cfg(feature = "diagnostics")]
             crate::copystat::add(crate::copystat::C::HostListsOver, 1);
         }
