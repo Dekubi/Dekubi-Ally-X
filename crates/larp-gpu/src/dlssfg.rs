@@ -2435,7 +2435,7 @@ mod give_up_tests {
 }
 
 /// Inputs gathered so far are let go: no present takes them.
-fn forget_inputs() {
+pub(crate) fn forget_inputs() {
     {
         let mut pending = held(&PENDING);
         pending.clear();

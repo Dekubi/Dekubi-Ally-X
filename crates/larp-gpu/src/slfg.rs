@@ -948,6 +948,9 @@ struct State {
     /// Frame generation on, and the frames generated to each it was asked.
     on: bool,
     generated: u32,
+    /// DLSS-G keeps its resources on the card: since it was last switched on,
+    /// through pauses, until generation is no longer asked for.
+    resident: bool,
     /// The most the card generates natively, as DLSS-G reported (0 not asked yet).
     native_most: u32,
     /// The most the card generates, within DLSS-G and MFG unlocker limits (0 not asked yet).
@@ -985,6 +988,10 @@ pub(crate) fn before_present(frame: u64, size: [u32; 2]) {
     let state = state.get_or_insert_with(State::default);
     let inputs = crate::dlssfg::for_streamline(wanted != 0 && frame != 0);
     let previous_sizes = state.previous_sizes.take();
+    if wanted == 0 && !state.kept.is_empty() {
+        // One a present, as while generating.
+        state.kept.remove(0);
+    }
     if frame == 0 {
         // Reflex is not active: no frame number, no markers, no generation.
         if wanted != 0 {
@@ -1100,6 +1107,12 @@ pub(crate) fn before_present(frame: u64, size: [u32; 2]) {
     }
 }
 
+/// Whether DLSS-G is to give its resources back: it has some and no frames are
+/// asked for any more (a frame without inputs only pauses it).
+fn releases(resident: bool, wanted: u32) -> bool {
+    resident && wanted == 0
+}
+
 fn switch(functions: &Functions, state: &mut State, on: bool, wanted: u32, size: [u32; 2]) {
     let Some(set_options) = functions.dlssg_set_options else {
         return;
@@ -1138,8 +1151,16 @@ fn switch(functions: &Functions, state: &mut State, on: bool, wanted: u32, size:
         }
     }
     let generated = if on { wanted.min(state.most.max(1)) } else { 0 };
-    if on == state.on && generated == state.generated {
+    let release = releases(state.resident, wanted);
+    if on == state.on && generated == state.generated && !release {
         return;
+    }
+    if release {
+        // Whatever comes of it, asked once. What the card still runs may read
+        // our copies: it is waited for, as before a resize.
+        state.resident = false;
+        crate::host::settle_now(crate::host::WHY_SYNC);
+        crate::dlssfg::forget_inputs();
     }
     if on {
         crate::mfg::try_unlock_loaded_providers();
@@ -1151,7 +1172,12 @@ fn switch(functions: &Functions, state: &mut State, on: bool, wanted: u32, size:
             abi::DLSSG_OFF
         });
         options.num_frames_to_generate = gen_count.max(1);
-        options.flags = abi::DLSSG_RETAIN_RESOURCES_WHEN_OFF;
+        // Kept through a menu or a load, given back when no longer asked for.
+        options.flags = if release {
+            0
+        } else {
+            abi::DLSSG_RETAIN_RESOURCES_WHEN_OFF
+        };
         options.num_back_buffers = buffers();
         options.color_width = size[0];
         options.color_height = size[1];
@@ -1164,6 +1190,7 @@ fn switch(functions: &Functions, state: &mut State, on: bool, wanted: u32, size:
     tracing::info!(
         on,
         times = if on { generated + 1 } else { 1 },
+        released = release,
         code,
         result = abi::result_name(code),
         "Streamline: DLSS Frame Generation switched"
@@ -1173,6 +1200,7 @@ fn switch(functions: &Functions, state: &mut State, on: bool, wanted: u32, size:
             crate::mfg::try_unlock_loaded_providers();
         }
         state.on = on;
+        state.resident |= on;
         state.generated = generated;
         if on && !crate::mfg::gate_patched() {
             crate::mfg::try_unlock_loaded_providers();
@@ -1212,6 +1240,7 @@ fn switch(functions: &Functions, state: &mut State, on: bool, wanted: u32, size:
             );
             if code == abi::RESULT_OK || code == abi::RESULT_WARN_OUT_OF_VRAM {
                 state.on = true;
+                state.resident = true;
                 state.generated = fallback;
                 state.most = state.most.min(fallback);
                 state.stepped_down = true;
@@ -1281,6 +1310,7 @@ pub(crate) fn resizing() {
         // SAFETY: filled options.
         unsafe { set_options(&viewport, &options) };
         s.on = false;
+        s.resident = false;
         s.generated = 0;
         s.previous_sizes = None;
         FG_PER.store(1, Relaxed);
@@ -1345,6 +1375,13 @@ pub(crate) fn line(frames: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resources_are_given_back_when_no_longer_asked_for_and_kept_through_a_pause() {
+        assert!(!releases(true, 1), "a menu while generation is asked for");
+        assert!(releases(true, 0), "turned off, also while paused");
+        assert!(!releases(false, 0), "asked once");
+    }
 
     #[test]
     fn backend_variable_asks_streamline_only_by_its_names() {
