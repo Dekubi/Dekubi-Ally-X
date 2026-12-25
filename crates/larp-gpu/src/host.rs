@@ -19211,6 +19211,7 @@ impl Host {
         over: &[std::sync::Arc<crate::resource::HostTexture>],
         frame: u64,
     ) -> Option<bool> {
+        let gate = crate::frame::take_gate();
         let _zone = larp_tracy::zone!("present: copy and Present");
         let texture = &shown.texture;
         // SAFETY: a live resource.
@@ -19546,6 +19547,10 @@ impl Host {
             }
             if let Some((buffer, footprint)) = capture {
                 crate::capture::save_read_back(frame, &buffer, &footprint);
+            }
+            // The rest of the flip's wait, now that the copy is sent.
+            if let Some(gate) = gate {
+                gate.wait();
             }
             {
                 let _zone = larp_tracy::zone!("swap chain Present");

@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 use crate::object::{HRESULT, S_FALSE, S_OK, This};
 
 mod framepace;
+mod gate;
+pub(crate) use gate::take_gate;
 
 /// What a wait returns when its time is up first.
 const TIMEOUT: HRESULT = S_FALSE;
@@ -122,6 +124,13 @@ static PACER: Mutex<Option<framepace::Pacer>> = Mutex::new(None);
 
 fn pacer() -> std::sync::MutexGuard<'static, Option<framepace::Pacer>> {
     PACER.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The frame the adaptive pacer last saw arrive goes now.
+fn release_pacer() {
+    if let Some(pacer) = pacer().as_mut() {
+        pacer.released(Instant::now());
+    }
 }
 
 fn clock() -> std::sync::MutexGuard<'static, Option<Clock>> {
@@ -279,15 +288,30 @@ pub(crate) extern "system" fn wait(
     } else if blocking_flip && frame_pacing() {
         *pacer() = None;
     }
+    // The end of the wait may be left to the present ([`gate`]). Not with
+    // Frame Warp, which reads the look before the gate: it would grow old there.
+    let mut at_flip = None;
+    if blocking_flip && gate::enabled() {
+        if generation_paces() || crate::latewarp::active() {
+            gate::disarm();
+        } else {
+            at_flip = gate::arm(Instant::now(), interval, wait);
+        }
+    }
     crate::framewaits::slept(wait.min(limit).as_micros() as u64);
     let hr = if wait > limit {
         std::thread::sleep(limit);
         TIMEOUT
     } else {
-        sleep_precisely(wait);
+        match at_flip {
+            // Its lateness is the reserve's to cover: no spinning here.
+            Some(first) if !first.is_zero() => std::thread::sleep(first),
+            Some(_) => {}
+            None => sleep_precisely(wait),
+        }
         last(kind).fetch_max(tick, Ordering::Relaxed);
-        if adaptive && let Some(pacer) = pacer().as_mut() {
-            pacer.released(Instant::now());
+        if adaptive && at_flip.is_none() {
+            release_pacer();
         }
         if even {
             let now = Instant::now();
