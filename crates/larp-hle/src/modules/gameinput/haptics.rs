@@ -16,7 +16,7 @@
 //! that group's two channels into a ring; a thread of ours plays the ring on
 //! channels 3 and 4 (the actuators) of the controller's 4-channel USB audio
 //! endpoint, "Speakers (DualSense Wireless Controller)", through WASAPI in
-//! shared mode. Channels 1 and 2 (the pad's speaker) stay silent. When the
+//! shared mode. Channel 2 is the pad's speaker ([`super::speaker`]). When the
 //! group has nothing to play the title skips it, and the endpoint plays
 //! silence.
 //!
@@ -44,21 +44,21 @@ const OUTPUT_PROLOGUE: [u8; 17] = [
 ];
 /// The mix group manager (a pointer, title offset) and the `PadHaptics`
 /// group's index (u16, a field of the audio engine object at 0x14aa31d00).
-const MANAGER: usize = 0xa92_4088;
+pub(super) const MANAGER: usize = 0xa92_4088;
 const PAD_HAPTICS_ID: usize = 0xaa3_6944;
 /// In the manager: group count (u32) and the groups (pointer).
-const GROUP_COUNT: usize = 0x14;
-const GROUPS: usize = 0x18;
-const GROUP_SIZE: usize = 0x820;
+pub(super) const GROUP_COUNT: usize = 0x14;
+pub(super) const GROUPS: usize = 0x18;
+pub(super) const GROUP_SIZE: usize = 0x820;
 /// In a group: channel buffer pointers, channel count, output object,
 /// output (send) count.
-const GROUP_BUFFERS: usize = 0x670;
-const GROUP_CHANNELS: usize = 0x7d0;
+pub(super) const GROUP_BUFFERS: usize = 0x670;
+pub(super) const GROUP_CHANNELS: usize = 0x7d0;
 const GROUP_OUTPUT: usize = 0x7b0;
 const GROUP_SENDS: usize = 0x7cc;
 
 /// Samples per channel in a mixer frame.
-const FRAME: usize = 256;
+pub(super) const FRAME: usize = 256;
 /// The mixer's and the controller's rate.
 const RATE: u32 = 48_000;
 /// Ring capacity in stereo frames (~85 ms); older audio is dropped beyond it.
@@ -236,6 +236,8 @@ unsafe extern "system" fn output_step(group: usize) -> usize {
             }
         }
     }
+    // SAFETY: as above.
+    unsafe { super::speaker::output(group) };
     let original = TRAMPOLINE.load(Ordering::Relaxed);
     // SAFETY: our trampoline executes the displaced prologue and jumps back.
     unsafe {
@@ -541,6 +543,7 @@ pub(super) unsafe fn apply_asked(base: usize, size: usize) {
 #[cfg(windows)]
 mod player {
     use super::{BACKLOG, GAIN, LOG, RATE, STOPPING, interleave, lock};
+    use super::super::speaker;
     use std::sync::atomic::Ordering;
     use std::time::{Duration, Instant};
 
@@ -585,7 +588,9 @@ mod player {
                 Ok(Some((device, name))) => {
                     announced = false;
                     // SAFETY: as above.
-                    if let Err(e) = unsafe { play(&device, &name) }
+                    let played = unsafe { play(&device, &name) };
+                    super::super::speaker::playing(false);
+                    if let Err(e) = played
                         && !STOPPING.load(Ordering::Acquire)
                     {
                         tracing::warn!(error = %e, "haptics: playback stopped; looking for the controller again");
@@ -755,18 +760,23 @@ mod player {
                 if STOPPING.load(Ordering::Acquire) {
                     break;
                 }
+                speaker::playing(channels == 4);
                 let padding = client.GetCurrentPadding()?;
                 if padding >= target {
                     continue;
                 }
                 let want = (target - padding) as usize;
-                let (got, stats) = {
+                let ((got, spoken), stats) = {
                     let mut guard = lock();
                     let Some(ring) = guard.as_mut() else {
                         return Ok(());
                     };
                     ring.trim(BACKLOG);
-                    let got = ring.pop_into(&mut frames[..want]);
+                    let voice = speaker::ready(padding == 0);
+                    let n = speaker::together(ring.len, voice).min(want);
+                    let felt = ring.pop_into(&mut frames[..n]);
+                    frames[felt..n].fill([0.0; 2]);
+                    let got = (n, n.min(voice));
                     let stats = (ring.frames, ring.dropped, ring.peak);
                     if LOG.load(Ordering::Relaxed) && logged.elapsed() >= Duration::from_secs(5) {
                         ring.frames = 0;
@@ -782,6 +792,7 @@ mod player {
                     let gain = f32::from_bits(GAIN.load(Ordering::Relaxed));
                     let out = &mut mixed[..got * channels];
                     interleave(&frames[..got], gain, channels, out);
+                    speaker::interleave(spoken, channels, out);
                     if float {
                         std::ptr::copy_nonoverlapping(out.as_ptr(), data.cast::<f32>(), out.len());
                     } else {

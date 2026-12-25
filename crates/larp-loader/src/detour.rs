@@ -314,6 +314,31 @@ pub unsafe fn call_site(target: usize, old: &[u8; 5], hook: usize) -> Result<(),
     unsafe { patch(target, old, &new) }
 }
 
+/// Aims the near conditional jump at `target` (the six bytes `old`: `0F 8x`
+/// and a 32-bit displacement) at `hook`; the condition is the instruction's
+/// own. On an error the code is as it was. (VODKA)
+///
+/// # Safety
+/// `target` is that jump in mapped code; `hook` goes on with the title's
+/// code, every register it still needs and the stack as they were, and lives
+/// as long as the process; no thread is executing those bytes.
+pub unsafe fn jump_site(target: usize, old: &[u8; 6], hook: usize) -> Result<(), DetourError> {
+    if old[0] != 0x0F || old[1] & 0xF0 != 0x80 {
+        return Err(DetourError::OtherCode(target));
+    }
+    // SAFETY: mapped code, by contract.
+    if unsafe { std::slice::from_raw_parts(target as *const u8, 6) } != old {
+        return Err(DetourError::OtherCode(target));
+    }
+    // From the end of these six bytes, as `reach`'s from the end of five at
+    // `target + 1`.
+    let to = reach(target + 1, hook)?;
+    let mut new = *old;
+    new[2..].copy_from_slice(&to.to_le_bytes());
+    // SAFETY: as this function's contract.
+    unsafe { patch(target, old, &new) }
+}
+
 /// `len` zeroed, writable bytes of ours that a 32-bit displacement in code
 /// near `target` reaches, for a table of the title's moved out of its
 /// image ([`patch`] then aims the instructions that address it). Never
@@ -408,6 +433,29 @@ pub unsafe fn call_stub(target: usize, old: &[u8], stub: &[u8]) -> Result<(), De
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_conditional_jump_goes_to_the_hook_and_other_code_is_left() {
+        let old = [0x0f, 0x84, 0xf6, 0x03, 0x00, 0x00];
+        // SAFETY: a page of ours; nothing runs in it.
+        unsafe {
+            let page = windows_sys::Win32::System::Memory::VirtualAlloc(
+                std::ptr::null(),
+                PAGE,
+                windows_sys::Win32::System::Memory::MEM_COMMIT | windows_sys::Win32::System::Memory::MEM_RESERVE,
+                PAGE_EXECUTE_READWRITE,
+            )
+            .cast::<u8>();
+            assert!(!page.is_null());
+            std::ptr::copy_nonoverlapping(old.as_ptr(), page, old.len());
+            let at = page as usize;
+            assert!(jump_site(at, &[0x90; 6], at + 0x800).is_err());
+            assert!(jump_site(at, &[0x0f, 0x84, 0, 0, 0, 0], at + 0x800).is_err());
+            jump_site(at, &old, at + 0x800).unwrap();
+            let now = std::slice::from_raw_parts(page, old.len());
+            assert_eq!(now, [0x0f, 0x84, 0xfa, 0x07, 0x00, 0x00]);
+        }
+    }
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::System::Memory::{
         CreateFileMappingW, FILE_MAP_READ, FILE_MAP_WRITE, MEM_COMMIT, MEM_RELEASE, MEM_RESERVE,

@@ -1053,6 +1053,13 @@ pub(super) fn release_report(
     )
 }
 
+/// Whether headphones are in a DualSense's jack, from a full USB report (the
+/// second status byte's bit 0, as Linux's `hid-playstation` reads it).
+#[cfg(windows)]
+fn headphones(report: &[u8]) -> Option<bool> {
+    (*report.first()? == 0x01).then(|| report.get(54).map(|status| status & 1 != 0))?
+}
+
 #[cfg(windows)]
 pub(super) use host::{hid_paths, pads_into, rumble, stop_rumble};
 
@@ -1198,10 +1205,12 @@ mod host {
 
     use super::{
         CONNECTED_NOW, DONGLE, PadState, RELEASING, SONY, Sony, Triggers, apply_split_click,
-        clear_effects, dongle_empty, effect_off, enabled, lightbar, mac, parse, raw_clicks,
+        clear_effects, dongle_empty, headphones, effect_off, enabled, lightbar, mac, parse, raw_clicks,
         release_report, resolve_trigger_transition, rumble_report_with_lightbar, serial_mac,
         sync_active_hooks, triggers,
     };
+
+    use super::super::speaker;
 
     /// How often to look for newly connected pads.
     const SCAN: Duration = Duration::from_secs(2);
@@ -1726,6 +1735,9 @@ mod host {
         };
         let mut sent_lightbar: Option<[u8; 3]> = None;
         let mut write_failed = false;
+        // The speaker as it was asked for last, and whether the pad has it on.
+        let speaks = kind == Sony::DualSense && !bluetooth;
+        let (mut sent_speaker, mut speaker_on, mut jack) = (false, false, None);
         // Clear any leftover adaptive-trigger resistance from a previous
         // session before the title sets new effects (#1285).
         release_adaptive_triggers(handle, wrote, kind, bluetooth, reports.output);
@@ -1739,7 +1751,8 @@ mod host {
             let wanted_triggers = triggers();
             let lightbar = lightbar();
             let need_lightbar = lightbar.is_some() && lightbar != sent_lightbar;
-            if (wanted != sent || wanted_triggers != sent_triggers || need_lightbar)
+            let speaker = speaks && speaker::wants(id, jack);
+            if (wanted != sent || wanted_triggers != sent_triggers || need_lightbar || speaker != sent_speaker)
                 && reports.output > 0
                 && !wrote.is_null()
             {
@@ -1747,7 +1760,7 @@ mod host {
                 sent = wanted;
                 sent_triggers = wanted_triggers;
                 sent_lightbar = lightbar;
-                let report = rumble_report_with_lightbar(
+                let mut report = rumble_report_with_lightbar(
                     kind,
                     bluetooth,
                     reports.output,
@@ -1756,7 +1769,16 @@ mod host {
                     outgoing_triggers,
                     lightbar,
                 );
-                if !write(handle, wrote, &report)
+                sent_speaker = speaker;
+                if speaker || speaker_on {
+                    speaker::set_report(&mut report[1..], speaker);
+                }
+                let written = write(handle, wrote, &report);
+                if written && speaker != speaker_on {
+                    speaker_on = speaker;
+                    speaker::path_set(id, speaker);
+                }
+                if !written
                     && !write_failed
                     && !RELEASING.load(Ordering::Acquire)
                 {
@@ -1835,6 +1857,9 @@ mod host {
                 }
             }
             let report = &reports.input[..got as usize];
+            if speaks {
+                jack = headphones(report).or(jack);
+            }
             // The adapter without a pad: nothing held, and no pad listed.
             let mut pulse_update: Option<Option<(u32, Instant)>> = None;
             let state = if dongle && dongle_empty(report) {
@@ -1893,6 +1918,14 @@ mod host {
                     release_report(kind, bluetooth, reports.output, sent_lightbar.is_some());
                 let _ = write(handle, wrote, &report);
             }
+        }
+        if speaks {
+            speaker::gone(id);
+        }
+        if speaker_on && !wrote.is_null() {
+            let mut report = release_report(kind, bluetooth, reports.output, false);
+            speaker::set_report(&mut report[1..], false);
+            let _ = write(handle, wrote, &report);
         }
         tracing::info!(
             why,
@@ -2254,6 +2287,18 @@ mod tests {
 
     fn at_rest(v: f32) -> bool {
         v == 0.0
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn headphones_are_read_from_full_reports_only() {
+        let mut usb = [0u8; 64];
+        usb[0] = 0x01;
+        assert_eq!(headphones(&usb), Some(false));
+        usb[54] = 0x03;
+        assert_eq!(headphones(&usb), Some(true));
+        assert_eq!(headphones(&usb[..10]), None);
+        assert_eq!(headphones(&[]), None);
     }
 
     #[test]

@@ -52,6 +52,8 @@ pub enum Target {
     WindowFilter,
     /// Live smooth frame pacing (`LARP_EVEN_PACING`): 0 off, 1 on.
     EvenPacing,
+    /// The phone and police radio on a DualSense's speaker: 0 off, 1 there alone, 2 on the main output too.
+    ControllerSpeaker,
     /// What a button of the player's pad presses in play, counted from 1: `set` is on foot,
     /// driving, a boat or an aircraft, `button` its place in the choices.
     Remap { set: u8, button: u8 },
@@ -117,6 +119,7 @@ impl Target {
             Target::WindowFilter => Some("bilinear"),
             Target::EvenPacing => Some("off"),
             Target::GasRamp => Some("off"),
+            Target::ControllerSpeaker => Some("off"),
             Target::Remap { set: 0, .. } => Some("unchanged"),
             Target::Remap { .. } => Some("as on foot"),
             Target::StickSensitivity { .. } => Some("100%"),
@@ -158,6 +161,7 @@ impl Target {
             | Target::WindowFilter
             | Target::EvenPacing
             | Target::GasRamp
+            | Target::ControllerSpeaker
             | Target::Remap { .. }
             | Target::StickSensitivity { .. }
             | Target::StickCurve { .. }
@@ -621,6 +625,16 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("off", 0.0), c("on", 1.0)],
         when: When::Now,
         env: Some("LARP_EVEN_PACING"),
+    },
+    Setting {
+        key: "controller_speaker",
+        page: Page::Picture,
+        label: "Controller speaker",
+        about: "Plays the phone, voices on it and the police radio on a DualSense's speaker, as on the PS5. Only with the pad on a USB cable, DualSense vibration on and no headphones in the pad. Some scripted calls stay on the normal output. Not tried on a real pad yet.",
+        target: Target::ControllerSpeaker,
+        choices: &[c("off", 0.0), c("controller only", 1.0), c("both outputs", 2.0)],
+        when: When::Start("the title's sound is hooked for it once, at start"),
+        env: Some("LARP_DS_SPEAKER"),
     },
     remap("controller_remap_cross", "On foot: Cross / A", 0, 0),
     remap("controller_remap_circle", "On foot: Circle / B", 0, 1),

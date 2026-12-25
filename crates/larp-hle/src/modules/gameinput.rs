@@ -27,6 +27,7 @@ use crate::{HleExport, HleModule};
 mod haptics;
 pub mod mouse;
 pub(crate) mod remap;
+pub(crate) mod speaker;
 pub(crate) mod sticks;
 mod taps;
 mod playstation;
@@ -263,6 +264,9 @@ impl PadState {
 /// A pad of the host's (not the script, not the keyboard) has pressed
 /// something since the start.
 static HOST_PAD_USED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The last press came from a pad, not the keyboard.
+static LAST_FROM_PAD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 struct PadActivity([AtomicU64; PADS]);
 
@@ -622,6 +626,7 @@ fn menu_input(pads: &[Option<PadState>; PADS], keys: &[KeyState]) -> bool {
     }
     let pad_pressed = pads.iter().flatten().any(PadState::pressed);
     if pad_pressed || !keys.is_empty() {
+        LAST_FROM_PAD.store(pad_pressed, Ordering::Relaxed);
         menu::from_pad(pad_pressed && keys.is_empty());
     }
     menu::input_with_state(held, pad_buttons, &raw_vks)
