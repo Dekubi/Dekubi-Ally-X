@@ -623,10 +623,20 @@ impl HostHeap {
         };
         // A slot never written is undefined: shaders reading one (a slot
         // the title wrote in a way we do not know, or a table entry no
-        // used-resource entry names) read a wild address. Every slot starts
-        // null instead.
+        // used-resource entry names) read a wild address. Every view slot
+        // starts null instead, and the title's slots of a sampler heap as
+        // point samplers. The spare ones after them are linear: a pixel asks
+        // for one there where its sampler is unknown.
         let started = std::time::Instant::now();
-        if let Err(e) = h.fill_null(kind, size) {
+        let filled = initialize_slots(
+            sampler,
+            count,
+            size,
+            // SAFETY: a live sampler heap, indices in count..size.
+            |i, desc| unsafe { host.device.CreateSampler(desc, h.cpu(i)) },
+            |total| h.fill_null(kind, total),
+        );
+        if let Err(e) = filled {
             tracing::warn!(error = %e, "host descriptor heap: its slots not made null");
         }
         tracing::debug!(
@@ -700,6 +710,37 @@ impl HostHeap {
     /// view.
     fn null_sampler(&self, index: u32) {
         null_sampler(self.cpu(index));
+    }
+}
+
+fn initialize_slots(
+    sampler: bool,
+    count: u32,
+    size: u32,
+    mut write_sampler: impl FnMut(u32, &D3D12_SAMPLER_DESC),
+    fill_null: impl FnOnce(u32) -> windows::core::Result<()>,
+) -> windows::core::Result<()> {
+    if sampler {
+        let desc = fallback_sampler();
+        for i in count..size {
+            write_sampler(i, &desc);
+        }
+        fill_null(count)
+    } else {
+        fill_null(size)
+    }
+}
+
+fn fallback_sampler() -> D3D12_SAMPLER_DESC {
+    D3D12_SAMPLER_DESC {
+        Filter: D3D12_FILTER_MIN_MAG_MIP_LINEAR,
+        AddressU: D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+        AddressV: D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+        AddressW: D3D12_TEXTURE_ADDRESS_MODE_CLAMP,
+        MaxLOD: f32::MAX,
+        MaxAnisotropy: 1,
+        ComparisonFunc: D3D12_COMPARISON_FUNC_NEVER,
+        ..Default::default()
     }
 }
 
