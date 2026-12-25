@@ -172,6 +172,8 @@ The bundled `series-s.cmd` / `series-x.cmd` launchers clear inherited `LARP_*` v
 | `LARP_SUN_TILE_PACK` | `0` | on | `0` leaves out the sun tile packing fix. |
 | `LARP_WATER_TAPS` | `1` | off | Fewer samples in the water resolve. |
 | `LARP_PAIRED_SHADOWS` | `0` | on | `0` runs two cascade shadow programs and the local shadow classifier in their older forms instead of lane pairs. |
+| `LARP_LOCAL_WAVE_BODY` | `0` | on | `0` runs the three programs that build the shadow masks in their older form. |
+| `LARP_DS_SDL` | `1` | off | `1` lets SDL read DualShock 4 and DualSense pads itself; their trigger effects, light bar, haptics and speaker are then not sent. |
 | `LARP_SHADER_REPLACE` | `<folder>`, `0` | `bin\shader-replace` | Folder of replacement shaders; `0` runs every shader as translated (no folder needed). For bisecting `0x887A0005`. |
 | `LARP_NVIDIA_SHADOW_REPLACE` | `auto`, `1`/`o3`, `od`, `0` | `auto` | Controls `191ecaed66eea3b1` (`CS_ShadowRenderTiledCascades`) on Windows NVIDIA. `auto` uses `-O3` on Ada/Ampere/Turing (`#1201`) and selects the `nvidia-od` `-Od` sidecar on Blackwell `616.00..620.99` to avoid `ptxas` OOM (`#249`/`#1215`); `1`/`o3` forces `-O3`, `od` forces `-Od`, `0` skips the replacement. |
 | `LARP_HOST_FLOAT` | `0`/`off`, `1`/`on`, bitmask `1..7` | `0` (off) | Opt-in NVIDIA-only float lowering fast-paths (`1` / `on` enables `0b111`; bit `0` = native `FMax`/`FMin`, bit `1` = `legacy_mul` normal non-zero constant shortcut, bit `2` = `med3` clamp for two non-NaN constants). Gated strictly to DXGI `VendorId == 0x10de` at runtime (no-op on AMD/Intel) and folded into `shader_cache.rs` `build()` so `=0` and `=1` shader caches stay isolated. |

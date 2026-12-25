@@ -131,6 +131,33 @@ fn water_tap_rules(
         .filter(move |r| r.len == len && r.fnv == fnv && enabled())
 }
 
+// Ported from @challi1337's #3916, adapted from fablinoo/kelvaroq (GPL-3.0-or-later).
+// Lighting tiles are 16 pixels wide. An eight-bit column wraps at pixel 4096,
+// leaving the right edge unlit at 5120x2160. Both the native programs and
+// the replacements share the same buffer, so the nine-bit format must apply
+// unconditionally on every host. See crate::wide_tiles for the layout.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TileRole {
+    Writer,
+    Reader,
+}
+
+pub(crate) struct WideTile {
+    /// Used by the table audit. Translation applies both roles together.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub role: TileRole,
+    pub code: Code,
+}
+
+const WIDE_TILES: &[WideTile] = include!("by_hash/wide_tiles.rs");
+
+fn wide_tile_rules(len: usize, fnv: u64) -> impl Iterator<Item = &'static Code> {
+    WIDE_TILES
+        .iter()
+        .map(|t| &t.code)
+        .filter(move |r| r.len == len && r.fnv == fnv)
+}
+
 const S_NOP: u32 = 0xBF80_0000;
 
 /// The rules for a program's GFX10 code as stored, on this host, in the table's
@@ -142,6 +169,7 @@ pub(super) fn code_rules(code: &[u8]) -> impl Iterator<Item = &'static Code> {
 fn code_rules_for(len: usize, fnv: u64) -> impl Iterator<Item = &'static Code> {
     code_rules_with(len, fnv, sun_tile_pack)
         .chain(water_tap_rules(len, fnv, water_taps_enabled))
+        .chain(wide_tile_rules(len, fnv))
 }
 
 fn code_rules_with(
@@ -457,6 +485,15 @@ fn on_unless_0(cell: &'static std::sync::OnceLock<bool>, name: &str) -> bool {
 }
 
 /// `LARP_CUBE_ARRAYS`.
+/// Programs of which only a byte range `[from, to)` of the console code is worked by each
+/// half-wave for itself, on a host of 32-lane waves. Why: with the entries.
+const LOCAL_WAVE_BODY: &[(u64, usize, usize)] = include!("by_hash/local_wave_body.rs");
+
+fn local_wave_body_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LARP_LOCAL_WAVE_BODY").ok().as_deref().map(str::trim) != Some("0"))
+}
+
 fn cube_arrays_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     on_unless_0(&ON, "LARP_CUBE_ARRAYS")
@@ -515,6 +552,8 @@ pub(super) struct Lowering {
     pub bounded_scalar_reads: bool,
     /// [`CUBE_ARRAYS`].
     pub cube_array_sample: Option<usize>,
+    /// [`LOCAL_WAVE_BODY`]: byte range `[from, to)` where half-wave operations are sufficient.
+    pub local_wave_body: Option<(usize, usize)>,
     /// [`ROUNDED_POINT_SAMPLES`].
     pub rounded_points: bool,
     /// Table view containing a scalar unsigned UAV: user-data index and table dword.
@@ -538,6 +577,10 @@ fn lowering_of(h: u64) -> Lowering {
         exchanged_adds: EXCHANGED_ADDS.contains(&h),
         bounded_scalar_reads: BOUNDED_SCALAR_READS.contains(&h),
         cube_array_sample: CUBE_ARRAYS.iter().find(|e| e.0 == h && cube_arrays_on()).map(|e| e.1),
+        local_wave_body: LOCAL_WAVE_BODY
+            .iter()
+            .find(|e| e.0 == h && super::host_uses_wave32() && local_wave_body_on())
+            .map(|e| (e.1, e.2)),
         rounded_points: ROUNDED_POINT_SAMPLES.contains(&h) && rounded_point_samples_on(),
         uint_buffer: classifier_flags(h, classifier_uint()),
     }
@@ -557,6 +600,7 @@ thread_local! {
             exchanged_adds: false,
             bounded_scalar_reads: false,
             cube_array_sample: None,
+            local_wave_body: None,
             rounded_points: false,
             uint_buffer: None,
         }) };
@@ -816,7 +860,7 @@ fn rules_digest_with_scoped(
     if l != Lowering::default() {
         let Lowering {
             alike, halves, batch, counted, chosen_samplers, own_barriers, ordered_views, exchanged_adds,
-            bounded_scalar_reads, cube_array_sample, rounded_points, uint_buffer,
+            bounded_scalar_reads, cube_array_sample, local_wave_body, rounded_points, uint_buffer,
         } = l;
         push_tag!(4);
         for on in [alike, halves, batch, counted, chosen_samplers] {
@@ -839,6 +883,11 @@ fn rules_digest_with_scoped(
         // Only when on: the digest of every program the lists do not name stays as it was.
         if bounded_scalar_reads {
             f.u64(9);
+        }
+        if let Some((from, to)) = local_wave_body {
+            f.u64(22);
+            f.usize(from);
+            f.usize(to);
         }
         if let Some(offset) = cube_array_sample {
             f.u64(19);
@@ -1166,6 +1215,71 @@ mod loops_open_tests {
 }
 
 #[cfg(test)]
+mod wide_tiles_audit {
+    use super::*;
+
+    // Two readers extract coordinates and flags in separate stretches.
+    // Compare byte ranges by stored code key, including siblings in this table.
+    #[test]
+    fn the_wide_tiles_table_is_well_formed_and_clear_of_the_other_tables() {
+        let writers = WIDE_TILES.iter().filter(|t| t.role == TileRole::Writer).count();
+        assert_eq!((writers, WIDE_TILES.len() - writers), (2, 34));
+        let mut programs = std::collections::HashSet::new();
+        for (i, tile) in WIDE_TILES.iter().enumerate() {
+            let c = &tile.code;
+            programs.insert((c.len, c.fnv));
+            assert!(c.every_host);
+            assert!(c.from < c.to && c.to <= c.len);
+            assert_eq!(c.from % 4, 0);
+            assert_eq!(c.to - c.from, std::mem::size_of_val(c.words));
+
+            // Lowering uses container IDs, not the FNV of the stored code.
+            // These sample offsets and wave bodies are disjoint even without
+            // filtering by program. Rounded point samples replace no bytes.
+            for &(_, offset) in CUBE_ARRAYS {
+                assert!(!(c.from..c.to).contains(&offset));
+            }
+            for &(_, from, to) in LOCAL_WAVE_BODY {
+                assert!(c.to <= from || to <= c.from);
+            }
+
+            for other in CODE
+                .iter()
+                .chain(SUN_TILE_PACK)
+                .chain(WATER_TAPS)
+                .chain(WIDE_TILES[..i].iter().map(|t| &t.code))
+            {
+                if (c.len, c.fnv) == (other.len, other.fnv) {
+                    assert!(
+                        c.to <= other.from || other.to <= c.from,
+                        "program {:#x}:{:#x}: {:#x}..{:#x} overlaps {:#x}..{:#x}",
+                        c.len, c.fnv, c.from, c.to, other.from, other.to
+                    );
+                }
+            }
+        }
+        assert_eq!(programs.len(), 34);
+    }
+
+    #[test]
+    fn both_wave_sizes_apply_and_key_every_wide_tile_site() {
+        let check = || {
+            for tile in WIDE_TILES {
+                let c = &tile.code;
+                let active = code_rules_for(c.len, c.fnv);
+                assert_eq!(active.filter(|r| r.from == c.from && r.words == c.words).count(), 1);
+                let mut key = Feed(blake3::Hasher::new());
+                assert!(feed_code(&mut key, c.len, c.fnv));
+                assert!(wide_tile_rules(c.len, c.fnv ^ 1).next().is_none());
+                assert!(wide_tile_rules(c.len + 4, c.fnv).next().is_none());
+            }
+        };
+        crate::with_translation_setting(&super::super::lower::TEST_HOST_WAVE32, Some(true), check);
+        super::super::lower::with_lane_pairs(check);
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1210,8 +1324,25 @@ mod tests {
     /// The tables are grouped by program family, not sorted; lookups and [`rules_for`] do not
     /// depend on the order.
     #[test]
+    fn shadow_bodies_only_apply_on_wave32() {
+        assert_eq!(LOCAL_WAVE_BODY.len(), 3);
+        for &(h, from, to) in LOCAL_WAVE_BODY {
+            assert_eq!(rule_of(h), Some(Rule::WaveWide));
+            crate::with_translation_setting(&super::super::lower::TEST_HOST_WAVE32, Some(true), || {
+                assert_eq!(lowering_of(h).local_wave_body, local_wave_body_on().then_some((from, to)));
+            });
+            super::super::lower::with_lane_pairs(|| assert_eq!(lowering_of(h).local_wave_body, None));
+        }
+        assert_eq!(lowering_of(0).local_wave_body, None);
+    }
+
+    #[test]
     fn tables_name_each_program_once() {
-        let tables: [(&str, Vec<u64>); 12] = [
+        let tables: [(&str, Vec<u64>); 16] = [
+            ("BOUNDED_SCALAR_READS", BOUNDED_SCALAR_READS.to_vec()),
+            ("CUBE_ARRAYS", CUBE_ARRAYS.iter().map(|e| e.0).collect()),
+            ("LOCAL_WAVE_BODY", LOCAL_WAVE_BODY.iter().map(|e| e.0).collect()),
+            ("ROUNDED_POINT_SAMPLES", ROUNDED_POINT_SAMPLES.to_vec()),
             ("TABLE", TABLE.iter().map(|e| e.0).collect()),
             ("WHOLE", WHOLE.iter().map(|e| e.0).collect()),
             ("OWN_BARRIERS", OWN_BARRIERS.iter().map(|e| e.0).collect()),
@@ -1243,7 +1374,7 @@ mod tests {
         let aux = crate::aux_sources();
         assert!(!core.is_empty());
         assert_eq!(scoped.len(), 8);
-        assert_eq!(aux.len(), 8);
+        assert_eq!(aux.len(), 9);
         for s in scoped {
             assert!(!core.contains(s), "scoped source leaked into core sources");
             assert!(!aux.contains(s), "scoped source overlapped aux sources");

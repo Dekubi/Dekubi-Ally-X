@@ -17,6 +17,7 @@ pub mod native;
 pub mod resource;
 pub mod spill;
 pub mod structure;
+pub mod wide_tiles;
 
 pub use dxbc::{Container, FourCC, Part};
 pub use dxil::{DxilProgram, ShaderKind, XboxExtras};
@@ -116,6 +117,7 @@ pub fn sources() -> &'static [&'static str] {
         include_str!("resource.rs"),
         include_str!("spill.rs"),
         include_str!("structure.rs"),
+        include_str!("wide_tiles.rs"),
     ]
 }
 
@@ -145,6 +147,7 @@ pub fn aux_sources() -> &'static [&'static str] {
         include_str!("emit/host.rs"),
         include_str!("emit/rect.rs"),
         include_str!("emit/validator.rs"),
+        include_str!("emit/pair_guard_tests.rs"),
         include_str!("emit/widen_tests.rs"),
         include_str!("ir/tests.rs"),
     ]
@@ -174,6 +177,7 @@ pub const SWITCHES: &[&str] = &[
     "LARP_JOIN_EDGES",
     "LARP_LOOP_REPORT",
     "LARP_MESH_EDGE_FLAGS",
+    "LARP_LOCAL_WAVE_BODY",
     "LARP_PAIRED_SHADOWS",
     "LARP_ROUNDED_POINT_SAMPLES",
     "LARP_SHADER_LOOP_LIMIT",
