@@ -140,7 +140,7 @@ The bundled `series-s.cmd` / `series-x.cmd` launchers clear inherited `LARP_*` v
 | `LARP_DSTORAGE_SHIELD` | `0` / `1` | `1` | The first two DirectStorage workers run whole urgent reads above the title, for at most 60 ms outside file reads in any 100 ms. Off with `LARP_DSTORAGE_PRIORITY=0` too. |
 | `LARP_FRAME_WAITABLE_TIMER` | `0` / `1` | `1` | Spins the last 0.6 ms of a frame wait so a frame begins on its tick. `0` sleeps all of it. |
 | `LARP_BIND_SPARE_TRIM` | `0` / `1` | `1` | Frees list scratch chunks no list needed for 600 frames (120 with the card near its target). `0` keeps up to 128 MiB for the run. |
-| `LARP_IDLE_INDIRECT_CAP_MB` | MB | `16` / `32` | The most memory idle host lists keep in indirect argument buffers: 16 on a card with a budget under 10 GB, else 32. `0`: no limit. |
+| `LARP_IDLE_INDIRECT_CAP_MB` | MB | `16` / `32` | The most memory idle host lists keep in indirect argument buffers over 64 KiB (rare; smaller ones are not counted): 16 on a card with a budget under 10 GB, else 32. `0`: no limit. |
 | `LARP_DSTORAGE_STAGING_MB` | `<16..512>` (clamped) | `32` (the title's requested size when unset) | DirectStorage staging buffer size in MiB for fast NVMe drives. |
 | `LARP_STACKS_AT_KILL` | `0`, `1` | `0` | `1` prints every thread's stack when the title's 30 s watchdog kills the run (write to address 0, `+0x23cf683`), to name what the frame loop was stuck in. |
 | `LARP_TITLE_WATCHDOG` | `0` | unset (left alone) | `0` tells the title's 30 s watchdog to quit (1.0.2.1 only), so a long stall is not ended as a crash at `+0x23cf683`. A real hang then stays a hang. |
