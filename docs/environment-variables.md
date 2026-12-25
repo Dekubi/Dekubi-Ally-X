@@ -166,6 +166,12 @@ The bundled `series-s.cmd` / `series-x.cmd` launchers clear inherited `LARP_*` v
 | `LARP_LOOP_REPORT` | `1` to enable, `0` to disable | Off | In a diagnostics build, logs the shader hash and loop offset when a translated loop hits its iteration limit. Any set value other than the literal `0` enables it. |
 | `LARP_MESH_EDGE_FLAGS` | `1` to enable | Off | Reads each mesh primitive corner as a 9-bit vertex index plus an edge flag. By default all 10 bits form the index. |
 | `LARP_DXIL` | Path to `dxil.dll` | Newest installed x64 Windows SDK validator, then DLL search path | Overrides the validator library used by `larp.exe translate <path> --validate`. |
+| `LARP_CLASSIFIER_UINT` | `0`, `1` | on for AMD | Shadow tile classifiers read their packed flags as R32_UINT. On NVIDIA this loses tiled shadows (seen on an RTX 5060). |
+| `LARP_CUBE_ARRAYS` | `0` | on | `0` samples the cube arrays a few programs read as 2D arrays, as before. |
+| `LARP_ROUNDED_POINT_SAMPLES` | `0` | on | `0` leaves out the rounding of point samples in the shadow and atlas programs (square shadows on RTX 50). |
+| `LARP_SUN_TILE_PACK` | `0` | on | `0` leaves out the sun tile packing fix. |
+| `LARP_WATER_TAPS` | `1` | off | Fewer samples in the water resolve. |
+| `LARP_PAIRED_SHADOWS` | `0` | on | `0` runs two cascade shadow programs and the local shadow classifier in their older forms instead of lane pairs. |
 | `LARP_SHADER_REPLACE` | `<folder>`, `0` | `bin\shader-replace` | Folder of replacement shaders; `0` runs every shader as translated (no folder needed). For bisecting `0x887A0005`. |
 | `LARP_NVIDIA_SHADOW_REPLACE` | `auto`, `1`/`o3`, `od`, `0` | `auto` | Controls `191ecaed66eea3b1` (`CS_ShadowRenderTiledCascades`) on Windows NVIDIA. `auto` uses `-O3` on Ada/Ampere/Turing (`#1201`) and selects the `nvidia-od` `-Od` sidecar on Blackwell `616.00..620.99` to avoid `ptxas` OOM (`#249`/`#1215`); `1`/`o3` forces `-O3`, `od` forces `-Od`, `0` skips the replacement. |
 | `LARP_HOST_FLOAT` | `0`/`off`, `1`/`on`, bitmask `1..7` | `0` (off) | Opt-in NVIDIA-only float lowering fast-paths (`1` / `on` enables `0b111`; bit `0` = native `FMax`/`FMin`, bit `1` = `legacy_mul` normal non-zero constant shortcut, bit `2` = `med3` clamp for two non-NaN constants). Gated strictly to DXGI `VendorId == 0x10de` at runtime (no-op on AMD/Intel) and folded into `shader_cache.rs` `build()` so `=0` and `=1` shader caches stay isolated. |

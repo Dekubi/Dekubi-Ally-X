@@ -26,10 +26,10 @@ fn relative(path: &Path) -> String {
 
 /// Whether `sources()` leaves this file out: the data tables of the rules
 /// by hash and of the sites, which the registered code beside them reads
-/// (`larp_shader::emit::rules_for`).
+/// (`larp_shader::emit::rules_for`). The tests beside them are listed.
 fn exempt(relative: &str) -> bool {
     relative == "emit/sites/table.rs"
-        || (relative.starts_with("emit/by_hash/") && relative.ends_with(".rs"))
+        || (relative.starts_with("emit/by_hash/") && relative.ends_with(".rs") && !relative.ends_with("_tests.rs"))
 }
 
 /// The files `sources()` should list, with their bytes, sorted by path.

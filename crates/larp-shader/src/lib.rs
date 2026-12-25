@@ -24,6 +24,27 @@ pub use native::{
     HwStage, NativeProgram, ResourceType, RootParam, RootType, UsedResource, native_programs,
 };
 
+// Adapted from hodenbaer's #1505 (bbc4959765855a2c1938f800e5d4c37eae6aa3af).
+/// Pipeline workers catch translation panics and reuse the thread. Restore
+/// each temporary mode on unwind too, before another shader can inherit it.
+fn with_translation_setting<T: Copy + 'static, R>(
+    key: &'static std::thread::LocalKey<std::cell::Cell<T>>,
+    value: T,
+    f: impl FnOnce() -> R,
+) -> R {
+    struct Restore<'a, T: Copy>(&'a std::cell::Cell<T>, T);
+    impl<T: Copy> Drop for Restore<'_, T> {
+        fn drop(&mut self) {
+            self.0.set(self.1);
+        }
+    }
+
+    key.with(|cell| {
+        let _restore = Restore(cell, cell.replace(value));
+        f()
+    })
+}
+
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum ShaderError {
     #[error("not a DXBC container")]
@@ -119,25 +140,46 @@ pub fn scoped_sources() -> &'static [&'static str] {
 pub fn aux_sources() -> &'static [&'static str] {
     &[
         include_str!("emit/buffer_tests.rs"),
+        include_str!("emit/by_hash/reflection_tests.rs"),
+        include_str!("emit/by_hash/sun_tile_tests.rs"),
         include_str!("emit/host.rs"),
         include_str!("emit/rect.rs"),
         include_str!("emit/validator.rs"),
+        include_str!("emit/widen_tests.rs"),
+        include_str!("ir/tests.rs"),
     ]
+}
+
+/// Keep the paired-code allocator fallback and the three paired shadow routes
+/// independently reversible via `LARP_PAIRED_SHADOWS=0` (adapted from
+/// @frizzynero / nerofrizzy/Whiskey v0.1.1).
+pub(crate) fn paired_shadows() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        !std::env::var("LARP_PAIRED_SHADOWS")
+            .is_ok_and(|s| matches!(s.trim().to_ascii_lowercase().as_str(), "0" | "false" | "off"))
+    })
 }
 
 /// The switches the translation of a shader reads (`LARP_...`): part of
 /// what a kept translation was made with.
 pub const SWITCHES: &[&str] = &[
     "LARP_BVH_FENCES",
+    "LARP_CLASSIFIER_UINT",
     "LARP_COHERENT_VIEWS",
+    "LARP_CUBE_ARRAYS",
     "LARP_F16_NATIVE",
     "LARP_FMA_SPLIT",
     "LARP_HOST_FLOAT",
     "LARP_JOIN_EDGES",
     "LARP_LOOP_REPORT",
     "LARP_MESH_EDGE_FLAGS",
+    "LARP_PAIRED_SHADOWS",
+    "LARP_ROUNDED_POINT_SAMPLES",
     "LARP_SHADER_LOOP_LIMIT",
     "LARP_SHADER_OPT",
     "LARP_SMEM_VEC",
+    "LARP_SUN_TILE_PACK",
     "LARP_W32_BARRIER_OPT",
+    "LARP_WATER_TAPS",
 ];

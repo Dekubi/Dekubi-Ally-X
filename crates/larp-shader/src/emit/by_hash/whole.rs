@@ -89,10 +89,9 @@
     // filters. Not every lane reaches them (pixels off the target are masked at 0x164, lanes
     // outside a cascade inside its code), and the console waves of a group branch on them
     // each for itself, so the halves cannot meet at a group barrier either.
-    (0xf133e35efed2a48a, Rule::LanePairs), // CS_ShadowRenderTiledCascadesAlphaCBPPPC
-    (0x20b78ee12ecdb57d, Rule::LanePairs), // CS_ShadowRenderTiledCascadesCBPPPC
-    (0xce79e9eba7ae0348, Rule::LanePairs), // CS_ShadowRenderTiledCascadesPPPC
-    (0xfa0bd10a35bfef3c, Rule::LanePairs), // CS_ShadowRenderTiledMiscAlphaPPPC
+    // (The PPPC ones of the family, f133e35efed2a48a, 20b78ee12ecdb57d, ce79e9eba7ae0348 and
+    // fa0bd10a35bfef3c, took lane pairs here too, and gave dark blocks on foliage, fences and
+    // clothes: they take their stripped form now, `stripped_gone.rs`.)
     // The same family without the PPPC paths: CascadesAlphaCB (922e1d0ee1e19a85) and CascadesCB
     // (be6ce5d849d51127). Like the four above: 8 x 16 threads (two console waves), each lane
     // two pixels of the tile ([v1,v0] and [v20,v0] in 922e), no LDS, no `s_barrier`, the
@@ -310,4 +309,26 @@
     // this program's group grid, one host wave's tiles of one list, differing from frame to
     // frame. Under vkd3d-proton the same form lost none.
     (0x1aa2_47ed_3653_b616, Rule::LocalWaves),
+
+    // megafist-dragon, VODKA #468, via recompdev/tequila 94e3ef88; paired-lane route
+    // adapted from @frizzynero (nerofrizzy/Whiskey v0.1.1), reversible via LARP_PAIRED_SHADOWS=0.
+    // CS_RTConstantCostShadowsTileClassificationNormalCones (8 x 8 threads, one console wave): the
+    // classifier of the constant-cost RT local shadows (`rt_local_shadows` medium and above), one
+    // thread per 2 x 2 tiles (16 x 16 render pixels). Without a rule it comes out in the per-half-wave
+    // form on 32-lane hosts (its waterfall reads at 0x2510-0x252c fail the allocation-idiom check).
+    (0x2620_6188_6907_2a85, Rule::LanePairs),
+    // CS_TraceShadowRays_ScreenSpaceOnlyFullRes (8 x 8 threads: one 8 x 8-pixel tile per console
+    // wave), same path. 0x1308-0x1330: `s_bcnt1_i32_b64` of VCC choose the whole tile's path ("some
+    // pixel needs a ray", "every pixel is below the cut-off"); a half-wave would choose for its four
+    // rows alone.
+    (0xeb9a_057a_81d1_8c42, Rule::WaveWide),
+
+    // VGLALALA/vodka-rdna #39 (c72843e4).
+    // CS_RayPrePass_Opaque_SSR and CS_RayPrePass_Alpha, the screen-space reflections' ray
+    // pre-passes (car paint, glass). Run stripped on a host of 32-lane waves, their masks came
+    // out in 4x4 stair-steps: small square blocks in reflections. Run as the console runs them,
+    // every skip kept and the two host waves exchanging, the squares were gone (frontier
+    // 96e6ddc, larp PR #4059; via SousaTrashBin/larp 959b4f0).
+    (0x7168_dd78_1ca7_efb9, Rule::WaveWide),
+    (0xd2b1_69b8_2f67_ec5b, Rule::WaveWide),
 ]

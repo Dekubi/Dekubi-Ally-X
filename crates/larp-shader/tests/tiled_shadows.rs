@@ -51,3 +51,18 @@ fn tiled_shadows_without_cross_lane_code_are_lane_pairs() {
         );
     }
 }
+
+/// The PPPC cascade variants gave dark blocks in lane pairs (seen in game, RTX 4080): they
+/// have no rule, so their stripped form is taken, with its marks.
+#[test]
+fn pppc_cascade_shadows_take_their_stripped_form() {
+    for hash in [
+        0xf133e35efed2a48a,
+        0x20b78ee12ecdb57d,
+        0xce79e9eba7ae0348,
+        0xfa0bd10a35bfef3c,
+    ] {
+        assert!(WHOLE.iter().all(|e| e.0 != hash), "{hash:016x}");
+        assert!(STRIPPED_GONE.contains(&hash), "{hash:016x}");
+    }
+}
