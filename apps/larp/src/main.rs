@@ -137,6 +137,9 @@ enum Command {
         /// Worker threads (default: every logical core).
         #[arg(long)]
         jobs: Option<std::num::NonZeroUsize>,
+        /// Only the programs of these hashes (16 hex digits, comma-separated), as the logs name them.
+        #[arg(long, value_delimiter = ',')]
+        only: Vec<String>,
     },
     /// Prepare, map and bind a title executable; with --execute, run it.
     Run {
@@ -267,6 +270,7 @@ fn main() -> Result<()> {
             pipelines,
             list,
             jobs,
+            only,
         } => {
             // `LARP_VIEW_LIMIT=<null slot>`: translate as on a host whose view heap is capped
             // there, with the end of the title's slots that follows from it.
@@ -279,6 +283,7 @@ fn main() -> Result<()> {
                 pipelines,
                 list,
                 jobs.map(std::num::NonZeroUsize::get),
+                only,
             )
         }
         Command::Run {
