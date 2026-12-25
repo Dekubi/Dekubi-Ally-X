@@ -699,6 +699,26 @@ mod dlssg_version_tests {
     /// #4191: with no `fsr\` folder the menu said only that the layer does
     /// not answer the title's upscaler, not that the runtime is missing.
     #[test]
+    fn history_gap_enforces_both_strict_limits_and_recovers() {
+        use super::{Duration, history_gap};
+        let ms = Duration::from_millis;
+        let mut usual = None;
+        assert!(!history_gap(&mut usual, ms(0)));
+        assert_eq!(usual, None);
+        assert!(!history_gap(&mut usual, ms(16)));
+        assert!(!history_gap(&mut usual, ms(48)));
+        assert_eq!(usual, Some(ms(20)));
+        assert!(history_gap(&mut usual, ms(60) + Duration::from_micros(1)));
+        assert_eq!(usual, None);
+        assert!(!history_gap(&mut usual, ms(40)));
+        assert!(!history_gap(&mut usual, ms(100)));
+        assert!(history_gap(&mut usual, ms(100) + Duration::from_micros(1)));
+        assert!(history_gap(&mut usual, ms(200)));
+        assert!(!history_gap(&mut usual, ms(16)));
+        assert_eq!(usual, Some(ms(16)));
+    }
+
+    #[test]
     fn a_generator_not_prepared_says_why_its_runtime_is_not_there() {
         let said = no_upscaler(Some("no fsr/amd_fidelityfx_loader_dx12.dll"));
         assert!(said.starts_with("its runtime is not there (no fsr/amd_fidelityfx_loader_dx12.dll)"), "{said}");
@@ -3330,6 +3350,24 @@ static SL_EARLIER: Mutex<Option<Option<View>>> = Mutex::new(None);
 
 /// `LARP_SLFG_NO_CAMERA=1`: Streamline's frame generation is given identity
 /// clip-to-clip transforms and a camera at the origin, as from #590 to
+/// When Streamline's frame generation was last given a frame, and the usual
+/// time between two ([`history_gap`]).
+static SL_PACE: Mutex<(Option<Instant>, Option<Duration>)> = Mutex::new((None, None));
+
+// From larp-more-better v0.8.0 (GPL-3.0-or-later).
+// Either limit can break continuity. Reseed after a hitch so a sustained
+// frame-rate change cannot keep tripping the old relative threshold.
+fn history_gap(usual: &mut Option<Duration>, interval: Duration) -> bool {
+    if interval > Duration::from_millis(100) || usual.is_some_and(|step| interval > step * 3) {
+        *usual = None;
+        return true;
+    }
+    if !interval.is_zero() {
+        *usual = Some(usual.map_or(interval, |step| (step * 7 + interval) / 8));
+    }
+    false
+}
+
 /// v1.3.0-rc.1, whatever the title's camera is.
 fn streamline_without_camera() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -3568,6 +3606,12 @@ fn streamline_frame(enabled: bool) -> Option<ForStreamline> {
     let (camera, anew) = streamline_camera(held(&SL_EARLIER).replace(view), view);
     TITLE_FRAMES.fetch_add(1, Relaxed);
     Some(ForStreamline {
+    let gap = {
+        let (last, usual) = &mut *held(&SL_PACE);
+        let now = Instant::now();
+        last.replace(now)
+            .is_some_and(|last| history_gap(usual, now.saturating_duration_since(last)))
+    };
         depth: inputs.copies.depth.clone(),
         vectors: inputs.copies.vectors.clone(),
         render: inputs.render,
@@ -3576,7 +3620,7 @@ fn streamline_frame(enabled: bool) -> Option<ForStreamline> {
         camera,
         jitter: inputs.jitter,
         vectors_scale: inputs.vectors_scale,
-        reset: inputs.reset || anew,
+        reset: inputs.reset || anew || gap,
         depth_inverted: inputs.depth_inverted,
         vectors_jittered: inputs.vectors_jittered,
         keep: Box::new(inputs.copies.clone()),
