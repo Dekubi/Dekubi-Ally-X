@@ -717,6 +717,31 @@ pub(crate) fn parse_ini_text(text: &str) -> HashMap<String, String> {
     custom
 }
 
+/// The lines of a `controls.ini`, from 1, that do not read in full: no `=`,
+/// or a binding with a key we do not know. The rest of the file still counts.
+fn unread_lines(text: &str) -> Vec<(usize, &str)> {
+    let names = binding_key_names();
+    let lines = text.trim_start_matches('\u{FEFF}').lines().enumerate();
+    lines
+        .filter(|(_, line)| {
+            let code = line.split([';', '#']).next().unwrap_or("").trim();
+            if code.is_empty() || code.starts_with('[') {
+                return false;
+            }
+            let Some((key, value)) = code.split_once('=') else {
+                return true;
+            };
+            let value = value.trim();
+            names.iter().any(|n| key.trim().eq_ignore_ascii_case(n))
+                && !value.is_empty()
+                && !value.eq_ignore_ascii_case("none")
+                && !value.eq_ignore_ascii_case("unbound")
+                && value.split(',').any(|part| parse_vk(part.trim()).is_none())
+        })
+        .map(|(i, line)| (i + 1, line.trim()))
+        .collect()
+}
+
 /// The text of the `controls.ini` at `path`, or none when it cannot be read:
 /// UTF-16 by its byte order mark (LE or BE), else UTF-8 with any byte that
 /// is not (a code page's accented letter in a comment) replaced. The keys
@@ -1103,6 +1128,14 @@ fn store() -> &'static Mutex<LiveStore> {
         let (found, tried) = first_controls(&candidates);
         if let Some((path, text)) = found {
             custom = parse_ini_text(&text);
+            for (line, entry) in unread_lines(&text) {
+                tracing::warn!(
+                    path = %path.display(),
+                    line,
+                    entry,
+                    "controls.ini: ignoring what does not read on this line"
+                );
+            }
             raw_text = text;
             tracing::info!(
                 path = %path.display(),
@@ -4147,6 +4180,14 @@ mod tests {
         );
         assert!(key_held(&keys, 0x11), "generic CTRL must match VK_RCONTROL");
         assert!(key_held(&keys, 0x12), "generic ALT must match VK_LMENU");
+    }
+
+    #[test]
+    fn an_unreadable_controls_line_is_named_and_the_rest_counts() {
+        let text = "; note\n[keys]\njump = SPACE\nsprint = SHIFT, Nope\ngarbage\nwalk = none\n";
+        assert_eq!(unread_lines(text), [(4, "sprint = SHIFT, Nope"), (5, "garbage")]);
+        let bound = build_bindings(&parse_ini_text(text));
+        assert_eq!(bound, build_bindings(&parse_ini_text("jump = SPACE\nsprint = SHIFT\nwalk = none\n")));
     }
 
     fn default_bindings() -> Bindings {
