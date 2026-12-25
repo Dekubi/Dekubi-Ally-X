@@ -511,7 +511,7 @@ pub extern "system" fn XMemVirtualAlloc(
     // What physical pages are mapped into, for their places
     // (`Physical::wanted`).
     if kind & MEM_RESERVE_PLACEHOLDER != 0 && !at.is_null() {
-        physical().reservations.insert(at as usize, size);
+        physical().reservations.one(at as usize, size);
     }
     at
 }
@@ -923,7 +923,8 @@ struct Physical {
     pages: HashMap<usize, Page>,
     /// The title's reservations that take physical pages, by base: their
     /// length ([`Physical::wanted`]).
-    reservations: BTreeMap<usize, usize>,
+    /// A new one takes away those it overlaps: the title released them itself.
+    reservations: Placeholders,
     /// Mapped views by address: their length and what they show.
     views: BTreeMap<usize, (usize, Slice)>,
     /// The placeholders known to cover exactly a range (`map` needs no
@@ -1042,7 +1043,7 @@ impl Physical {
     /// the addresses: its distance in pages from the start of the
     /// reservation it is mapped into.
     fn wanted(&self, address: usize) -> Option<usize> {
-        let (&base, &len) = self.reservations.range(..=address).next_back()?;
+        let (&base, &len) = self.reservations.0.range(..=address).next_back()?;
         (address < base + len).then(|| (address - base) / PAGE)
     }
 }
@@ -2567,4 +2568,16 @@ mod tests {
         known.one(6 * PAGE, PAGE);
         assert!(known.starts(6 * PAGE) && known.ends(6 * PAGE) && known.ends(7 * PAGE));
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_reused_reservation_replaces_those_it_overlaps() {
+    let mut phys = Physical::default();
+    phys.reservations.one(PAGE, 4 * PAGE);
+    phys.reservations.one(8 * PAGE, PAGE);
+    phys.reservations.one(3 * PAGE, 4 * PAGE);
+    assert_eq!(phys.wanted(2 * PAGE), None);
+    assert_eq!(phys.wanted(4 * PAGE), Some(1));
+    assert_eq!(phys.wanted(8 * PAGE), Some(0));
 }
