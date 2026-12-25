@@ -39,10 +39,11 @@ impl Taps {
             }
         }
         keys.buttons |= u32::from(self.pending & 0x3fff);
-        if self.pending & (1 << 14) != 0 {
+        // A trigger still down keeps its own pressure (the gas ramp's).
+        if self.pending & (1 << 14) != 0 && keys.left_trigger <= 0.5 {
             keys.left_trigger = 1.0;
         }
-        if self.pending & (1 << 15) != 0 {
+        if self.pending & (1 << 15) != 0 && keys.right_trigger <= 0.5 {
             keys.right_trigger = 1.0;
         }
         keys

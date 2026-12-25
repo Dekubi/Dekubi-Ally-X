@@ -445,13 +445,14 @@ fn fallback(keys: &[KeyState]) -> PadState {
 }
 
 /// A pad with the keyboard's stand-in state on top: its buttons added, and
-/// a trigger or stick the keys drive taking the keys' value while held.
+/// a stick the keys drive taking the keys' value while held, and the
+/// triggers pressed as far as the further of the two.
 fn with_keys(pad: PadState, keys: &PadState) -> PadState {
     let or = |pad: f32, key: f32| if key != 0.0 { key } else { pad };
     PadState {
         buttons: pad.buttons | keys.buttons,
-        left_trigger: or(pad.left_trigger, keys.left_trigger),
-        right_trigger: or(pad.right_trigger, keys.right_trigger),
+        left_trigger: pad.left_trigger.max(keys.left_trigger),
+        right_trigger: pad.right_trigger.max(keys.right_trigger),
         left_x: or(pad.left_x, keys.left_x),
         left_y: or(pad.left_y, keys.left_y),
         right_x: or(pad.right_x, keys.right_x),

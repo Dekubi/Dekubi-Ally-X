@@ -2566,6 +2566,7 @@ fn raw_mouse_lost(owner: Option<usize>, ours: usize, alive: impl Fn(usize) -> bo
 /// Takes raw mouse input back after an overlay (such as NVIDIA's) redirected it and closed: Windows keeps one
 /// target per process, and nothing gives it back.
 #[cfg(windows)]
+#[cfg_attr(test, allow(dead_code))] // the tests have no real window
 fn reclaim_raw_mouse(hwnd: usize) {
     use windows_sys::Win32::UI::Input::{GetRegisteredRawInputDevices, RAWINPUTDEVICE};
     use windows_sys::Win32::UI::WindowsAndMessaging::IsWindow;
@@ -3314,6 +3315,45 @@ fn apply_driving_overrides(
     *left_y = on(0x10) - on(0x11);
 }
 
+/// F10's gas ramp: milliseconds to full throttle, 0 off.
+static GAS_RAMP_MS: AtomicU32 = AtomicU32::new(0);
+
+pub(crate) fn set_gas_ramp(ms: u32) {
+    GAS_RAMP_MS.store(ms, Ordering::Relaxed);
+}
+
+/// How far the keyboard's gas is down, and when it was last looked at.
+struct GasRamp {
+    level: f32,
+    last: Option<Instant>,
+}
+
+static GAS_RAMP: Mutex<GasRamp> = Mutex::new(GasRamp { level: 0.0, last: None });
+
+impl GasRamp {
+    /// Milliseconds from full gas to none once the key is let go.
+    const FALL_MS: f32 = 250.0;
+
+    /// The throttle for the key's `target` (0 or 1); as it comes with `rise_ms` 0.
+    fn step(&mut self, now: Instant, target: f32, rise_ms: u32) -> f32 {
+        if rise_ms == 0 {
+            (self.level, self.last) = (0.0, None);
+            return target;
+        }
+        // A hitch does not count as a long press.
+        let ms = self
+            .last
+            .replace(now)
+            .map_or(0.0, |t| (now.saturating_duration_since(t).as_secs_f32() * 1e3).min(100.0));
+        self.level = if target > self.level {
+            (self.level + ms / rise_ms as f32).min(target)
+        } else {
+            (self.level - ms / Self::FALL_MS).max(target)
+        };
+        self.level
+    }
+}
+
 /// The game's stick dead zone, cleared radially for the puzzle drag (as the
 /// mouse-look curve does) so a small drag already registers its direction.
 const DRAG_DEAD_ZONE: f32 = 0.24;
@@ -3598,6 +3638,12 @@ pub(super) fn mnk_pad(keys: &[KeyState]) -> PadState {
             &mut right_trigger,
             &mut left_y,
         );
+        // Cinematic cameras and the wheel show the trigger itself as a button.
+        let ramp_ms = if cinematic || wheel_open { 0 } else { GAS_RAMP_MS.load(Ordering::Relaxed) };
+        right_trigger = GAS_RAMP
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .step(Instant::now(), right_trigger, ramp_ms);
     } else if flying {
         apply_flight_overrides(
             &cfg,
@@ -3726,6 +3772,26 @@ mod tests {
     use super::*;
 
     static MOUSE_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn the_gas_ramp_rises_over_its_time_and_a_tap_stays_light() {
+        let (mut ramp, start) = (GasRamp { level: 0.0, last: None }, Instant::now());
+        let at = |ms| start + std::time::Duration::from_millis(ms);
+        assert_eq!(ramp.step(at(0), 1.0, 0), 1.0, "off: full gas at once");
+        assert_eq!(ramp.step(at(0), 1.0, 500), 0.0);
+        let tap = ramp.step(at(50), 1.0, 500);
+        assert!((tap - 0.1).abs() < 1e-4, "{tap}");
+        assert!(ramp.step(at(2000), 1.0, 500) < 0.31, "a hitch counts 100 ms at most");
+        for ms in (2050..=2500).step_by(50) {
+            ramp.step(at(ms), 1.0, 500);
+        }
+        assert_eq!(ramp.step(at(2550), 1.0, 500), 1.0);
+        assert!(ramp.step(at(2600), 0.0, 500) > 0.7);
+        for ms in (2650..=2900).step_by(50) {
+            ramp.step(at(ms), 0.0, 500);
+        }
+        assert_eq!(ramp.step(at(2950), 0.0, 500), 0.0);
+    }
 
     #[test]
     fn raw_mouse_input_is_taken_back_only_from_a_window_that_is_gone() {

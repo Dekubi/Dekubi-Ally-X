@@ -291,7 +291,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         },
         Target::WindowFilter => larp_gpu::planes::parse_window_filter(&text).map(f64::from),
         // One of the option's own values, by its text.
-        Target::HudPlacement | Target::HudScale | Target::Reflex => s
+        Target::HudPlacement | Target::HudScale | Target::Reflex | Target::GasRamp => s
             .choices
             .iter()
             .find(|c| c.text.eq_ignore_ascii_case(text.trim()))
@@ -441,6 +441,7 @@ fn ours(target: Target, value: Option<f64>) {
         Target::Sharpening => larp_gpu::sharpen::ask(value.unwrap_or(0.0)),
         Target::Exposure => larp_gpu::planes::ask_exposure(value.unwrap_or(0.0)),
         Target::WindowFilter => larp_gpu::planes::ask_window_filter(value.unwrap_or(0.0) as u32),
+        Target::GasRamp => crate::modules::gameinput::mouse::set_gas_ramp(value.unwrap_or(0.0) as u32),
         Target::EvenPacing => larp_gpu::frame::ask_even_pacing(value.map(|v| v != 0.0)),
         Target::RainFix => RAIN_FIX.store(value.map_or(0, |v| if v == 0.0 { 1 } else { 2 }), std::sync::atomic::Ordering::Relaxed),
         Target::DynamicVram => larp_gpu::cardmem::ask_dynamic_vram(value.map(|v| v != 0.0)),
@@ -519,7 +520,7 @@ fn ours_status(target: Target) -> String {
         Target::EvenPacing => larp_gpu::frame::even_pacing_status(),
         Target::RainFix | Target::TextureSharpness | Target::AnisotropicFiltering => String::new(),
         Target::DynamicVram => larp_gpu::cardmem::dynamic_vram_status(),
-        Target::HudPlacement | Target::HudScale => String::new(),
+        Target::HudPlacement | Target::HudScale | Target::GasRamp => String::new(),
         Target::FrameGenerator => larp_gpu::dlssfg::status(),
         Target::TextureDetail => larp_gpu::cardmem::texture_drop_status(),
         Target::NvapiCvv => larp_gpu::nvapi::status(),
@@ -1149,6 +1150,7 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::Exposure
             | Target::WindowFilter
             | Target::EvenPacing
+            | Target::GasRamp
             | Target::RainFix
             | Target::DynamicVram
             | Target::FrameGeneration
@@ -1206,6 +1208,7 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::Exposure
             | Target::WindowFilter
             | Target::EvenPacing
+            | Target::GasRamp
             | Target::RainFix
             | Target::DynamicVram
             | Target::FrameGeneration

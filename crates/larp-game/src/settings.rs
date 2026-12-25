@@ -52,6 +52,8 @@ pub enum Target {
     WindowFilter,
     /// Live smooth frame pacing (`LARP_EVEN_PACING`): 0 off, 1 on.
     EvenPacing,
+    /// Milliseconds the keyboard's gas key takes to full throttle (0: at once).
+    GasRamp,
     /// Missing rain in free roam brought back (`apps/larp` `rain`): 0 off, 1 on.
     RainFix,
     /// Live dynamic VRAM mip drop for Auto texture detail (`LARP_DYNAMIC_VRAM`): 0 off, 1 on.
@@ -107,6 +109,7 @@ impl Target {
             Target::Exposure => Some("0.0 EV"),
             Target::WindowFilter => Some("bilinear"),
             Target::EvenPacing => Some("off"),
+            Target::GasRamp => Some("off"),
             Target::RainFix => Some("as the launcher"),
             Target::DynamicVram => Some("off"),
             Target::HudPlacement => Some("centered"),
@@ -143,6 +146,7 @@ impl Target {
             | Target::Exposure
             | Target::WindowFilter
             | Target::EvenPacing
+            | Target::GasRamp
             | Target::RainFix
             | Target::DynamicVram
             | Target::FrameGeneration
@@ -551,6 +555,23 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("off", 0.0), c("on", 1.0)],
         when: When::Now,
         env: Some("LARP_EVEN_PACING"),
+    },
+    Setting {
+        key: "gas_ramp",
+        page: Page::Picture,
+        label: "Keyboard gas ramp",
+        about: "How long the gas key takes to full throttle in cars and boats; a short press stays light. Needs Keyboard driving.",
+        target: Target::GasRamp,
+        choices: &[
+            c("off", 0.0),
+            c("0.3 s", 300.0),
+            c("0.5 s", 500.0),
+            c("0.7 s", 700.0),
+            c("1 s", 1000.0),
+            c("1.5 s", 1500.0),
+        ],
+        when: When::Now,
+        env: None,
     },
     Setting {
         key: "rain_fix",

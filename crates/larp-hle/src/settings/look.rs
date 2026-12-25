@@ -109,7 +109,7 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
                 "look.section.camera",
                 &["first_person", "+vehicle_auto_center"],
             ),
-            ("look.section.vehicle", &["*keyboard_driving"]),
+            ("look.section.vehicle", &["*keyboard_driving", "gas_ramp"]),
             (
                 "look.section.pad",
                 &[
