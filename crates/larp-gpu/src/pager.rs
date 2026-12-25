@@ -833,12 +833,14 @@ impl State {
             ));
             return None;
         };
-        if b.kind != kind || (PAGE << b.order) < round64k(bytes) as usize {
+        // Against the pages committed for it, not the room its order has (VODKA 0.7.2, by
+        // borxR): another size would leave the counts wrong.
+        if b.kind != kind || round64k(bytes) != u64::from(b.committed) * PAGE as u64 {
             breach(format_args!(
                 "{what}: {address:#x}+{bytes:#x} does not match the block handed out there ({:?}, {:#x} bytes); \
                  nothing is given back",
                 b.kind,
-                PAGE << b.order
+                u64::from(b.committed) * PAGE as u64
             ));
             return None;
         }
