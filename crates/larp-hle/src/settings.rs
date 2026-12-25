@@ -1208,6 +1208,9 @@ pub unsafe fn applying(block: *mut u8) {
         if o.def.key == "lod_scale" {
             lod_want(o.written());
         }
+        if o.def.key == "frame_rate" {
+            larp_gpu::frame::configure_fps(o.written().map(|v| v.round() as u32));
+        }
         // SAFETY: the caller's block.
         let Some(was) = (unsafe { get(block, o.def.target) }) else {
             continue;
