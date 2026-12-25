@@ -1172,6 +1172,7 @@ pub(crate) fn tick() {
     crate::heaps::sweep_if_pressed();
     crate::cardmem::tick_dynamic_vram();
     trim_spare_chunks();
+    crate::sharpen::tick();
 }
 
 /// This moment, for telling later how long ago it was ([`long_ago`]): the
@@ -19783,7 +19784,25 @@ fn window_alive(hwnd: HWND) -> bool {
     unsafe { IsWindow(Some(hwnd)) }.as_bool()
 }
 
+/// Whether a window can be a game's: not a trainer's or overlay's small or click-through one.
+fn plausible_window(ex_style: u32, width: i32, height: i32) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+    };
+    ex_style & (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0 | WS_EX_TRANSPARENT.0) == 0
+        && width >= 320
+        && height >= 200
+}
+
+/// This process's first visible window that can be a game's (VODKA 0.9.0), else its first
+/// visible one.
 fn title_window() -> Option<HWND> {
+    use windows::Win32::UI::WindowsAndMessaging::{GWL_EXSTYLE, GetClientRect, GetWindowLongPtrW};
+    #[derive(Default)]
+    struct Found {
+        game: Option<HWND>,
+        any: Option<HWND>,
+    }
     extern "system" fn visit(hwnd: HWND, found: LPARAM) -> windows::core::BOOL {
         let mut process = 0;
         // SAFETY: a window handle from the enumeration; `found` is ours.
@@ -19792,16 +19811,32 @@ fn title_window() -> Option<HWND> {
             if process == windows::Win32::System::Threading::GetCurrentProcessId()
                 && IsWindowVisible(hwnd).as_bool()
             {
-                *(found.0 as *mut Option<HWND>) = Some(hwnd);
-                return false.into();
+                let found = &mut *(found.0 as *mut Found);
+                found.any.get_or_insert(hwnd);
+                let mut client = RECT::default();
+                let _ = GetClientRect(hwnd, &mut client);
+                let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+                if plausible_window(style, client.right, client.bottom) {
+                    found.game = Some(hwnd);
+                    return false.into();
+                }
             }
         }
         true.into()
     }
-    let mut found: Option<HWND> = None;
+    let mut found = Found::default();
     // SAFETY: the callback only writes `found`, which outlives the call.
     let _ = unsafe { EnumWindows(Some(visit), LPARAM(&raw mut found as isize)) };
-    found
+    found.game.or(found.any)
+}
+
+#[cfg(test)]
+#[test]
+fn overlay_windows_are_no_game_windows() {
+    assert!(plausible_window(0, 1280, 720));
+    assert!(!plausible_window(0, 1, 1));
+    assert!(!plausible_window(0x80, 1280, 720)); // WS_EX_TOOLWINDOW
+    assert!(!plausible_window(0x20, 1920, 1080)); // WS_EX_TRANSPARENT
 }
 
 /// The window the swap chain shows the picture in; 0 before there is one.

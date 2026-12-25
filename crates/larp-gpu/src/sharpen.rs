@@ -228,8 +228,20 @@ unsafe impl Send for Pass {}
 // SAFETY: as above.
 unsafe impl Sync for Pass {}
 
+static PASS: OnceLock<Option<Pass>> = OnceLock::new();
+
+/// Gives our texture back while sharpening is off (once a frame; lists recorded with it hold
+/// it themselves; VODKA 0.8.0).
+pub(crate) fn tick() {
+    if strength() <= 0.0
+        && let Some(Some(pass)) = PASS.get()
+    {
+        let copy = pass.copy.lock().unwrap_or_else(|e| e.into_inner()).take();
+        drop(copy);
+    }
+}
+
 fn pass(device: &ID3D12Device) -> Option<&'static Pass> {
-    static PASS: OnceLock<Option<Pass>> = OnceLock::new();
     PASS.get_or_init(|| {
         Pass::new(device)
             .map_err(|e| give_up(format!("its heap or root signature ({e})")))
