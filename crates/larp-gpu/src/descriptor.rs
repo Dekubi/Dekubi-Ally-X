@@ -66,8 +66,26 @@ pub(crate) struct Heap {
     /// Shader-visible view and sampler heaps get a host heap with the same
     /// descriptor order when a draw first uses them (decision 0007, step
     /// 3); slots written before wait in `pending`.
-    host: std::sync::OnceLock<Option<host::HostHeap>>,
-    pending: std::sync::Mutex<Vec<u32>>,
+    host: std::sync::OnceLock<host::HostHeap>,
+    pending: std::sync::Mutex<Pending>,
+}
+
+/// Slots written before there is a host heap, and when to try again to make one that failed.
+#[derive(Default)]
+struct Pending {
+    slots: Vec<u32>,
+    retry: Option<std::time::Instant>,
+}
+
+impl Pending {
+    /// `count`: the heap's slots. (The making reads each slot as it is then: once is enough.)
+    fn push(&mut self, index: u32, count: u32) {
+        if self.retry.is_some() && self.slots.len() >= 2 * count as usize {
+            self.slots.sort_unstable();
+            self.slots.dedup();
+        }
+        self.slots.push(index);
+    }
 }
 
 pub(crate) fn heap<'a>(this: This) -> &'a Heap {
@@ -84,9 +102,18 @@ impl Heap {
     /// The host heap, made on first use from what the title wrote so far.
     /// Made late because a host view heap the size of the title's
     /// costs over 100 MB of commit, which its boot needs for its page pool.
+    /// One that cannot be made (memory short for a moment) is tried again a second later
+    /// (VODKA 0.7.4), its writes kept.
     pub(crate) fn host(&self) -> Option<&host::HostHeap> {
+        self.host_with(host::HostHeap::new)
+    }
+
+    fn host_with(
+        &self,
+        make: impl FnOnce(bool, u32) -> Option<host::HostHeap>,
+    ) -> Option<&host::HostHeap> {
         if let Some(h) = self.host.get() {
-            return h.as_ref();
+            return Some(h);
         }
         if self.desc.flags & SHADER_VISIBLE == 0 || !matches!(self.desc.kind, VIEWS_KIND | SAMPLERS)
         {
@@ -95,16 +122,22 @@ impl Heap {
         let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
         // A recorder can take the fast path as soon as the OnceLock is
         // initialized. Publish only after replaying the queued writes.
-        self.host
-            .get_or_init(|| {
-                let step = u64::from(increment(self.desc.kind)?);
-                let h = host::HostHeap::new(self.samplers(), self.desc.count)?;
-                for i in pending.drain(..) {
-                    h.mirror(i, self.start + u64::from(i) * step, false);
-                }
-                Some(h)
-            })
-            .as_ref()
+        if let Some(h) = self.host.get() {
+            return Some(h);
+        }
+        let step = u64::from(increment(self.desc.kind)?);
+        let now = std::time::Instant::now();
+        if pending.retry.is_some_and(|at| now < at) {
+            return None;
+        }
+        let Some(h) = make(self.samplers(), self.desc.count) else {
+            pending.retry = Some(now + std::time::Duration::from_secs(1));
+            return None;
+        };
+        for i in std::mem::take(&mut *pending).slots {
+            h.mirror(i, self.start + u64::from(i) * step, false);
+        }
+        Some(self.host.get_or_init(|| h))
     }
 
     /// The handle of descriptor `index` of this heap.
@@ -206,19 +239,15 @@ fn mirror(handle: u64, by: host::By) {
     // waited were replayed, [`Heap::host`]): nothing waits, and the lock
     // over the waiting writes is not taken.
     if let Some(host) = heap.host.get() {
-        if let Some(host) = host {
-            host.mirror_by(index, handle, by);
-        }
+        host.mirror_by(index, handle, by);
         return;
     }
     let mut pending = heap.pending.lock().unwrap_or_else(|e| e.into_inner());
     match heap.host.get() {
-        None => pending.push(index),
+        None => pending.push(index, heap.desc.count),
         Some(host) => {
             drop(pending);
-            if let Some(host) = host {
-                host.mirror_by(index, handle, by);
-            }
+            host.mirror_by(index, handle, by);
         }
     }
 }
@@ -254,7 +283,7 @@ pub fn view_slot_freeing(handle: u64) {
 /// shaders pick by index) is told the slot changed.
 pub fn view_slot_freed(handle: u64) {
     if let Some((heap, index)) = shader_slot(handle)
-        && let Some(Some(host)) = heap.host.get()
+        && let Some(host) = heap.host.get()
     {
         host.buffer_slot_freed(index);
     }
@@ -274,7 +303,7 @@ pub fn view_slot_freed(handle: u64) {
 /// here, so in other slots, and the old targets' memory stayed.
 pub(crate) fn view_slot_returning(handle: u64) {
     if let Some((heap, index)) = shader_slot(handle)
-        && let Some(Some(host)) = heap.host.get()
+        && let Some(host) = heap.host.get()
         && host.keeps(index)
     {
         mirror_now(handle);
@@ -289,7 +318,7 @@ pub(crate) fn remake(handle: u64, by: host::By) {
     let Some((heap, index)) = shader_slot(handle) else {
         return;
     };
-    if let Some(Some(host)) = heap.host.get() {
+    if let Some(host) = heap.host.get() {
         host.remake(index, handle, by);
     }
 }
@@ -323,8 +352,8 @@ pub(crate) fn unmake_shown(
         return false;
     };
     match heap.host.get() {
-        Some(Some(host)) => host.unmake_shown(index, handle, texture),
-        _ => false,
+        Some(host) => host.unmake_shown(index, handle, texture),
+        None => false,
     }
 }
 
@@ -334,7 +363,7 @@ pub(crate) fn release_dynamic(heap: usize, first: u32, n: u32) {
     let heaps = SHADER_HEAPS.read().unwrap_or_else(|e| e.into_inner());
     if heaps.iter().any(|&(_, _, h)| h == heap)
         // SAFETY: registered heaps are live (removed when dropped).
-        && let Some(Some(host)) = unsafe { &*(heap as *const Heap) }.host.get()
+        && let Some(host) = unsafe { &*(heap as *const Heap) }.host.get()
     {
         host.release(first, n);
     }
@@ -346,7 +375,7 @@ impl Drop for Heap {
         shader_heaps_change(|heaps| heaps.retain(|&(_, _, h)| h != at));
         // Both caches are keyed by the HostHeap's address, which a later
         // Box<Heap> may reuse. Drop them before this heap's fields go.
-        if let Some(Some(host)) = self.host.get() {
+        if let Some(host) = self.host.get() {
             crate::draw::forget_heap(host);
             crate::memory::forget_heap(host);
         }
@@ -1248,7 +1277,7 @@ pub(crate) fn make_waiting() {
                 Some(View::Shader(r, _) | View::Unordered(r, _, _)) => r == resource,
                 _ => false,
             };
-            if same && let Some(Some(host)) = heap.host.get() {
+            if same && let Some(host) = heap.host.get() {
                 host.mirror(index, handle, true);
             }
         }
@@ -1788,18 +1817,15 @@ fn apart_from_makings<R>(handle: u64, f: impl FnOnce() -> R) -> R {
         return f();
     };
     if let Some(host) = heap.host.get() {
-        return match host {
-            Some(host) => host.apart(index, f),
-            None => f(),
-        };
+        return host.apart(index, f);
     }
     let pending = heap.pending.lock().unwrap_or_else(|e| e.into_inner());
     match heap.host.get() {
-        Some(Some(host)) => {
+        Some(host) => {
             drop(pending);
             host.apart(index, f)
         }
-        _ => f(),
+        None => f(),
     }
 }
 
@@ -1837,7 +1863,7 @@ fn placed_record(handle: u64, view: View) {
     // title's create always makes the slot, as every create did when the
     // padding made each record new.
     if let Some((heap, index)) = shader_slot(handle)
-        && let Some(Some(host)) = heap.host.get()
+        && let Some(host) = heap.host.get()
     {
         host.remake(index, handle, host::By::Write);
         return;
@@ -2042,7 +2068,28 @@ static FUNCTIONS: Table<24> = {
 
 #[cfg(test)]
 mod tests {
-    use super::{SHAPES, due, fill_text, normalize_placed_desc, shape_of};
+    use super::{SHAPES, due, fill_text, normalize_placed_desc, shape_of, test_view_heap};
+
+    #[test]
+    fn a_heap_that_could_not_be_made_keeps_its_writes_and_is_tried_again() {
+        let heap = test_view_heap();
+        heap.pending.lock().unwrap().push(3, 32);
+        assert!(heap.host_with(|_, _| None).is_none());
+        assert!(heap.host_with(|_, _| panic!("not within the second")).is_none());
+        let mut pending = heap.pending.lock().unwrap();
+        for _ in 0..1000 {
+            pending.push(5, 32);
+        }
+        assert!(pending.slots.contains(&3) && pending.slots.len() <= 65);
+        pending.retry = Some(std::time::Instant::now());
+        drop(pending);
+        let mut asked = false;
+        heap.host_with(|_, _| {
+            asked = true;
+            None
+        });
+        assert!(asked);
+    }
 
     #[test]
     fn fill_line_is_due_once_per_interval() {
