@@ -1136,7 +1136,10 @@ impl State {
         } else {
             PadState::default()
         };
-        let capture = mapped && mouse::mouse_captured();
+        // Taps unread when the capture was let go are dropped, even if it is
+        // back before this poll (VODKA 0.7.1).
+        let lost = mouse::take_capture_lost();
+        let capture = mapped && mouse::mouse_captured() && !lost;
         let fallback = (!any_pad).then(PadState::default);
         // The stick turned furthest, of all pads (Frame Warp).
         let mut look = (0.0f32, 0.0f32);

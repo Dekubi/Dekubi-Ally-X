@@ -67,6 +67,8 @@ static RAW_DY: AtomicI32 = AtomicI32::new(0);
 static WHEEL_ACCUM: AtomicI32 = AtomicI32::new(0);
 static MOUSE_BUTTONS: AtomicU32 = AtomicU32::new(0);
 static CAPTURED: AtomicBool = AtomicBool::new(false);
+/// The capture was let go since the last poll, which may find it taken again.
+static CAPTURE_LOST: AtomicBool = AtomicBool::new(false);
 static RAW_INPUT_HWND: Mutex<usize> = Mutex::new(0);
 static CAPTURE_HWND: AtomicUsize = AtomicUsize::new(0);
 #[cfg(windows)]
@@ -2103,6 +2105,10 @@ pub fn mouse_captured() -> bool {
     CAPTURED.load(Ordering::Relaxed)
 }
 
+pub(super) fn take_capture_lost() -> bool {
+    CAPTURE_LOST.swap(false, Ordering::Acquire)
+}
+
 pub(super) fn discard_motion() {
     RAW_DX.store(0, Ordering::Relaxed);
     RAW_DY.store(0, Ordering::Relaxed);
@@ -2643,6 +2649,7 @@ pub fn set_capture(hwnd: windows_sys::Win32::Foundation::HWND, capture: bool) ->
                 os_post_cursor_sync(prev_hwnd);
             }
             MOUSE_BUTTONS.store(0, Ordering::Relaxed);
+            CAPTURE_LOST.store(true, Ordering::Release);
             RIGHT_STICK_MOUSE_ACTIVE.store(false, Ordering::Relaxed);
             discard_motion();
             tracing::debug!("mouse: released");
@@ -4132,6 +4139,21 @@ mod tests {
                 to_map: false
             }
         );
+    }
+
+    #[test]
+    fn a_capture_let_go_is_reported_to_the_next_poll_once() {
+        let _guard = MOUSE_TEST_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _os = MockOsGuard::install();
+        let hwnd = 0x404 as windows_sys::Win32::Foundation::HWND;
+        take_capture_lost();
+        CAPTURE_HWND.store(0x404, Ordering::Release);
+        CAPTURED.store(true, Ordering::Release);
+        set_capture(hwnd, false);
+        assert!(take_capture_lost());
+        assert!(!take_capture_lost());
     }
 
     #[test]
