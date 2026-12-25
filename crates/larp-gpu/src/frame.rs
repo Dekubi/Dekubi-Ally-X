@@ -11,7 +11,7 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::object::{HRESULT, S_FALSE, S_OK, This};
@@ -137,6 +137,34 @@ fn clock() -> std::sync::MutexGuard<'static, Option<Clock>> {
     CLOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// The cap the player chose, in frames a second; 0: the title's own.
+static CONFIGURED_FPS: AtomicU32 = AtomicU32::new(0);
+
+/// Sets the cap the player chose (`None`: the title's own), for the title's
+/// next request of an interval ([`capped`]).
+pub fn configure_fps(fps: Option<u32>) {
+    CONFIGURED_FPS.store(fps.unwrap_or(0), Ordering::Relaxed);
+}
+
+/// The interval for a request of `asked_us` microseconds under a cap of
+/// `fps` (0: none). The title asks for 60 Hz at its start and on display
+/// changes whatever the cap: that is the cap's interval (VODKA 0.7.1, by
+/// @Anon0ne). A slower request (a 30 Hz cutscene) stays the title's.
+fn capped(asked_us: u32, fps: u32) -> Duration {
+    let asked = match asked_us {
+        0 => SIXTIETH,
+        us => Duration::from_micros(u64::from(us)),
+    };
+    if fps == 0 {
+        return asked;
+    }
+    let cap = Duration::from_micros((1_000_000 + u64::from(fps) / 2) / u64::from(fps));
+    match asked_us {
+        16_666 | 16_667 => cap,
+        _ => asked.max(cap),
+    }
+}
+
 /// Device method: a frame every `length` microseconds. The period is how
 /// many intervals a frame may take to reach the display (pipeline depth),
 /// not part of the rate.
@@ -147,11 +175,8 @@ pub(crate) extern "system" fn set_interval(
     _period: u32,
     _flags: u32,
 ) -> HRESULT {
-    let interval = match length {
-        0 => SIXTIETH,
-        us => Duration::from_micros(u64::from(us)),
-    };
-    tracing::info!(?interval, "frame interval: asked by the title");
+    let interval = capped(length, CONFIGURED_FPS.load(Ordering::Relaxed));
+    tracing::info!(?interval, asked_us = length, "frame interval: asked by the title");
     // A new interval starts from now, after the last tick handed out.
     let first = LAST
         .iter()
@@ -375,4 +400,26 @@ pub(crate) extern "system" fn statistics(
         unsafe { count.write(0) };
     }
     S_OK
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_60_hz_request_keeps_the_configured_cap() {
+        for (asked, fps, us) in [
+            (16_667, 40, 25_000),
+            (16_666, 40, 25_000),
+            (0, 40, 25_000),
+            (25_000, 40, 25_000),
+            (33_333, 40, 33_333),
+            (16_667, 60, 16_667),
+            (16_667, 120, 8_333),
+            (16_666, 0, 16_666),
+            (0, 0, 16_667),
+        ] {
+            assert_eq!(capped(asked, fps), Duration::from_micros(us), "{asked} at {fps}");
+        }
+    }
 }
