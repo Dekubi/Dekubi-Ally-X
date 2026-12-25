@@ -16,10 +16,14 @@ use std::time::{Duration, Instant};
 
 use crate::object::{HRESULT, S_FALSE, S_OK, This};
 
+mod framepace;
+
 /// What a wait returns when its time is up first.
 const TIMEOUT: HRESULT = S_FALSE;
 /// The frame-origin event: the one that starts frames and makes tokens.
 const ORIGIN: u32 = 0;
+/// The flip event: the one the title waits for before each present.
+const FLIP: u32 = 2;
 /// Make the frame's token even if the wait times out (the title starts the
 /// frame early).
 const TOKEN_ON_TIMEOUT: u32 = 2;
@@ -70,13 +74,7 @@ fn even_pacing() -> bool {
     }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
-        let on = std::env::var("LARP_EVEN_PACING").ok().is_some_and(|v| {
-            let s = v.trim();
-            s == "1"
-                || s.eq_ignore_ascii_case("on")
-                || s.eq_ignore_ascii_case("true")
-                || s.eq_ignore_ascii_case("yes")
-        });
+        let on = asked_on("LARP_EVEN_PACING");
         if on {
             tracing::info!(
                 "frame pacing: even (LARP_EVEN_PACING=1: frames begin at least one interval apart)"
@@ -84,6 +82,46 @@ fn even_pacing() -> bool {
         }
         on
     })
+}
+
+/// Whether the switch `var`, off unless set, is turned on.
+fn asked_on(var: &str) -> bool {
+    std::env::var(var).ok().is_some_and(|v| {
+        let s = v.trim();
+        s == "1"
+            || s.eq_ignore_ascii_case("on")
+            || s.eq_ignore_ascii_case("true")
+            || s.eq_ignore_ascii_case("yes")
+    })
+}
+
+/// `LARP_FRAME_PACING=1` (VODKA 0.9.0, on by default there): the flip waits
+/// of a title that runs below its cap are spaced evenly ([`framepace`]). Off
+/// unless set: evening out the frames can cost a few percent of the rate.
+fn frame_pacing() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = asked_on("LARP_FRAME_PACING");
+        if on {
+            tracing::info!("frame pacing: adaptive (LARP_FRAME_PACING=1)");
+        }
+        on
+    })
+}
+
+/// Frame generation is asked for, so it paces the presents. Asked for and
+/// not only running: at a start, in a menu or while it pauses a hold here
+/// could keep it from generating.
+fn generation_paces() -> bool {
+    crate::dlssfg::asked_count() != 0
+        || crate::dlssfg::generated_each() != 0
+        || crate::xefg::on()
+}
+
+static PACER: Mutex<Option<framepace::Pacer>> = Mutex::new(None);
+
+fn pacer() -> std::sync::MutexGuard<'static, Option<framepace::Pacer>> {
+    PACER.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn clock() -> std::sync::MutexGuard<'static, Option<Clock>> {
@@ -229,6 +267,18 @@ pub(crate) extern "system" fn wait(
         tick -= 1;
         wait = Duration::ZERO;
     }
+    // One pacer at a time: the player's even pacing and frame generation go
+    // before the adaptive one, which then forgets what it learned.
+    let blocking_flip = kind == FLIP && limit >= interval && wait <= limit;
+    let adaptive = blocking_flip && frame_pacing() && !even_pacing() && !generation_paces();
+    if adaptive {
+        let hold = pacer()
+            .get_or_insert_default()
+            .arrived(Instant::now(), interval.as_micros() as u32);
+        wait = wait.max(hold.unwrap_or_default().min(limit));
+    } else if blocking_flip && frame_pacing() {
+        *pacer() = None;
+    }
     crate::framewaits::slept(wait.min(limit).as_micros() as u64);
     let hr = if wait > limit {
         std::thread::sleep(limit);
@@ -236,6 +286,9 @@ pub(crate) extern "system" fn wait(
     } else {
         sleep_precisely(wait);
         last(kind).fetch_max(tick, Ordering::Relaxed);
+        if adaptive && let Some(pacer) = pacer().as_mut() {
+            pacer.released(Instant::now());
+        }
         if even {
             let now = Instant::now();
             let mut begun = LAST_BEGIN.lock().unwrap_or_else(|e| e.into_inner());
