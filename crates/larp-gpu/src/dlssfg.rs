@@ -1813,7 +1813,9 @@ impl Presenting {
                 }
                 // NVIDIA Reflex 2 Frame Warp (`crate::latewarp`) warps both generated and real
                 // frames before separate interface planes (`pictures.over`), RenoDX, and the F10 overlay.
-                if crate::latewarp::active() {
+                if crate::latewarp::active()
+                    && crate::latewarp::has_interface_plane(!pictures.over.is_empty())
+                {
                     let fg_slot = match shown {
                         Shown::Generated(i) => Some((i, pictures.generated.len() + 1)),
                         Shown::Kept => None,
@@ -3348,8 +3350,6 @@ struct StreamlineCamera {
 /// before had no usable frame, `Some(None)` when its frame had no camera.
 static SL_EARLIER: Mutex<Option<Option<View>>> = Mutex::new(None);
 
-/// `LARP_SLFG_NO_CAMERA=1`: Streamline's frame generation is given identity
-/// clip-to-clip transforms and a camera at the origin, as from #590 to
 /// When Streamline's frame generation was last given a frame, and the usual
 /// time between two ([`history_gap`]).
 static SL_PACE: Mutex<(Option<Instant>, Option<Duration>)> = Mutex::new((None, None));
@@ -3368,6 +3368,8 @@ fn history_gap(usual: &mut Option<Duration>, interval: Duration) -> bool {
     false
 }
 
+/// `LARP_SLFG_NO_CAMERA=1`: Streamline's frame generation is given identity
+/// clip-to-clip transforms and a camera at the origin, as from #590 to
 /// v1.3.0-rc.1, whatever the title's camera is.
 fn streamline_without_camera() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -3604,14 +3606,14 @@ fn streamline_frame(enabled: bool) -> Option<ForStreamline> {
     };
     let view = if streamline_without_camera() { None } else { inputs.camera.as_ref().and_then(|camera| View::of(camera, &inputs)) };
     let (camera, anew) = streamline_camera(held(&SL_EARLIER).replace(view), view);
-    TITLE_FRAMES.fetch_add(1, Relaxed);
-    Some(ForStreamline {
     let gap = {
         let (last, usual) = &mut *held(&SL_PACE);
         let now = Instant::now();
         last.replace(now)
             .is_some_and(|last| history_gap(usual, now.saturating_duration_since(last)))
     };
+    TITLE_FRAMES.fetch_add(1, Relaxed);
+    Some(ForStreamline {
         depth: inputs.copies.depth.clone(),
         vectors: inputs.copies.vectors.clone(),
         render: inputs.render,

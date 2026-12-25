@@ -197,6 +197,20 @@ pub(crate) fn active() -> bool {
     true
 }
 
+/// Whether the last frame came without an interface plane of its own.
+static NO_INTERFACE_PLANE: AtomicBool = AtomicBool::new(false);
+
+/// Whether this frame may be warped: without an interface plane of its own the
+/// interface is in the picture and would turn with it. Such a frame's inputs
+/// are dropped, so that no later frame is warped by them. (VODKA)
+pub(crate) fn has_interface_plane(separate: bool) -> bool {
+    NO_INTERFACE_PLANE.store(!separate, Relaxed);
+    if !separate {
+        let _ = crate::dlssfg::take_for_latewarp();
+    }
+    separate
+}
+
 /// Human-readable status for the overlay / diagnostics.
 pub fn status() -> String {
     if !wanted() {
@@ -210,6 +224,9 @@ pub fn status() -> String {
     }
     if !active() {
         return "Frame Warp paused while external Frame Generation is active".to_owned();
+    }
+    if NO_INTERFACE_PLANE.load(Relaxed) {
+        return "Frame Warp paused: the interface is in the picture".to_owned();
     }
     if crate::dlssfg::generated_each() != 0 {
         return "Frame Warp active + Frame Gen (NGX 15)".to_owned();

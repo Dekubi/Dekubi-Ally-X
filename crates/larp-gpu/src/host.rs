@@ -19460,7 +19460,7 @@ impl Host {
             }
             // NVIDIA Reflex 2 Frame Warp (`crate::latewarp`) warps the rendered scene before separate
             // interface planes (`over`) and the F10 overlay are drawn on top.
-            if crate::latewarp::active() {
+            if crate::latewarp::active() && crate::latewarp::has_interface_plane(!over.is_empty()) {
                 to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
                 if crate::latewarp::record(list, &back, format, [width, height]) {
                     state = D3D12_RESOURCE_STATE_COPY_DEST;
