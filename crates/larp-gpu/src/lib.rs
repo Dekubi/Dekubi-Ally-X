@@ -163,6 +163,7 @@ pub use host::{
 };
 pub use hostmem::title_wc_heap;
 pub use output_mode::{set_default_present_cap, set_present_size};
+pub use sampler::{ask_aniso16, ask_texture_sharpness, parse_texture_sharpness};
 pub use titleviews::title_memory_view;
 /// For the runtime's changes of mapping (`larp-hle` xmem): `f`, a call
 /// that maps (`unmap` false) or takes away (true) a view of title memory,

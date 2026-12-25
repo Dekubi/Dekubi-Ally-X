@@ -971,8 +971,9 @@ impl HostPipeline {
                     });
                 }
             }
-            places.extend(super::samplers::places(&host.device, &t.static_samplers));
-            for (n, s) in t.static_samplers.iter().enumerate() {
+            let own_samplers = super::samplers::asked(&t.static_samplers);
+            places.extend(super::samplers::places(&host.device, &own_samplers));
+            for (n, s) in own_samplers.iter().enumerate() {
                 samplers.push(D3D12_STATIC_SAMPLER_DESC {
                     Filter: D3D12_FILTER(s.filter as i32),
                     AddressU: D3D12_TEXTURE_ADDRESS_MODE(s.address[0] as i32),
@@ -1053,8 +1054,8 @@ impl HostPipeline {
             tracing::trace!(?shaders, "host pipeline: made");
             crate::host::name(&pso, || format!("{shaders:?}"));
             return Some(HostPipeline {
-                compute: true,
                 first_bind: FirstBind::default(),
+                compute: true,
                 mesh: false,
                 pso,
                 root,
@@ -1125,8 +1126,8 @@ impl HostPipeline {
             tracing::trace!(?shaders, "host mesh pipeline: made");
             crate::host::name(&pso, || format!("{shaders:?}"));
             return Some(HostPipeline {
-                compute: false,
                 first_bind: FirstBind::default(),
+                compute: false,
                 mesh: true,
                 pso,
                 root,
@@ -1268,8 +1269,8 @@ impl HostPipeline {
             "host pipeline: graphics state"
         );
         Some(HostPipeline {
-            compute: false,
             first_bind: FirstBind::default(),
+            compute: false,
             mesh: false,
             pso,
             root,
@@ -1914,7 +1915,6 @@ mod quad_mask_tests {
         // Topology undefined and no depth format: not prewarmed.
         assert!(!GraphicsState::default().takes_quad_mask());
     }
-}
 
     #[test]
     fn first_bind_lock_is_on_unless_turned_off() {
@@ -1994,3 +1994,4 @@ mod quad_mask_tests {
         assert_eq!(first.run_if(|| false, key, || 7), 7);
         assert!(!first.done(), "nothing is noted of it");
     }
+}

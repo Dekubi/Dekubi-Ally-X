@@ -146,6 +146,7 @@ const RUNTIME_ONLY: &[&str] = &[
     "LARP_REFLEX_SLEEP",
     "LARP_RELAUNCHED_FROM",
     "LARP_RESIDENCY_ALIAS_POOL",
+    "LARP_SECONDARY_MIP_BIAS",
     "LARP_SEND_AS_PREPARED",
     "LARP_SEND_AS_PREPARED_MIN_WEIGHT",
     "LARP_SEND_AS_PREPARED_PARTS",
@@ -512,6 +513,9 @@ struct Parts {
     /// What the static samplers' places in a name are this run
     /// (`super::samplers::identity`): the list's, none, or this run's own.
     samplers: &'static [u8],
+    /// Whether the static samplers filter at 16x (`crate::sampler::aniso16`):
+    /// asked by the settings file or the environment.
+    aniso16: bool,
     /// The loaded D3D12 runtime's modules: path, size and time.
     modules: [Vec<u8>; 2],
     /// The `LARP_` and `VKD3D_` variables that may change a description.
@@ -536,6 +540,7 @@ impl Parts {
         driver.push(u8::from(self.blackwell));
         part(&driver);
         part(self.samplers);
+        part(&[u8::from(self.aniso16)]);
         for module in &self.modules {
             part(module);
         }
@@ -568,6 +573,7 @@ fn identity_now(dir: &Path) -> Option<[u8; IDENTITY]> {
         blackwell: host.is_some_and(|h| h.is_nvidia_blackwell()),
         // After the host is made: its device primes the samplers.
         samplers: super::samplers::identity(),
+        aniso16: crate::sampler::aniso16(),
         modules: [module("d3d12.dll"), module("D3D12Core.dll")],
         env: blob_env(std::env::vars_os()),
     };
@@ -714,6 +720,7 @@ mod tests {
             driver: Some(61664),
             blackwell: false,
             samplers: b"title places",
+            aniso16: true,
             modules: [
                 b"d3d12.dll: C:/w/d3d12.dll".to_vec(),
                 b"D3D12Core.dll: not loaded".to_vec(),
@@ -734,7 +741,7 @@ mod tests {
     #[test]
     fn every_part_changes_the_identity() {
         type Flip = fn(&mut Parts);
-        let flips: [(&str, Flip); 15] = [
+        let flips: [(&str, Flip); 16] = [
             ("dir", |p| p.dir.push(b'2')),
             ("exe", |p| p.exe[31] ^= 1),
             ("translation settings", |p| p.translation[0] ^= 1),
@@ -746,6 +753,7 @@ mod tests {
             // The static samplers' places: a refused list, or no order kept.
             ("samplers refused", |p| p.samplers = b"this run's places"),
             ("samplers unordered", |p| p.samplers = b"unordered"),
+            ("the title's own anisotropy", |p| p.aniso16 = false),
             ("d3d12", |p| p.modules[0].push(b'!')),
             ("d3d12core", |p| {
                 p.modules[1] = b"D3D12Core.dll: C:/w/D3D12Core.dll".to_vec()

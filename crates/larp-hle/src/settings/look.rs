@@ -163,7 +163,7 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
             ),
             (
                 "look.section.detail",
-                &["taa", "texture_detail", "+graphics_preset"],
+                &["taa", "texture_detail", "texture_sharpness", "anisotropic_filtering", "+graphics_preset"],
             ),
         ],
     ),

@@ -331,6 +331,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
                 .map(|c| c.value)
         }
         // The levels down, 0 to 2 (0 or 1 for a switch), or one of the
+        Target::TextureSharpness => larp_gpu::parse_texture_sharpness(&text).map(f64::from),
         // option's own values.
         Target::TextureDetail | Target::FirstPerson => match text.trim() {
             "0" => Some(0.0),
@@ -489,6 +490,8 @@ fn display_choice(target: Target, text: &str) -> String {
         "auto" => Some("menu.choice.auto"),
         _ => None,
     };
+        Target::TextureSharpness => larp_gpu::ask_texture_sharpness(value.unwrap_or(0.0) as u32),
+        Target::AnisotropicFiltering => larp_gpu::ask_aniso16(value != Some(0.0)),
     key.map_or_else(|| text.to_owned(), |k| larp_core::i18n::text(k).to_owned())
 }
 
@@ -514,7 +517,7 @@ fn ours_status(target: Target) -> String {
         Target::Exposure => larp_gpu::planes::exposure_status(),
         Target::WindowFilter => larp_gpu::planes::window_filter_status(),
         Target::EvenPacing => larp_gpu::frame::even_pacing_status(),
-        Target::RainFix => String::new(),
+        Target::RainFix | Target::TextureSharpness | Target::AnisotropicFiltering => String::new(),
         Target::DynamicVram => larp_gpu::cardmem::dynamic_vram_status(),
         Target::HudPlacement | Target::HudScale => String::new(),
         Target::FrameGenerator => larp_gpu::dlssfg::status(),
@@ -1190,6 +1193,8 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
                     write(block, 0x63C, Kind::U32, f64::from(legacy.0));
                     write(block, 0x640, Kind::U32, f64::from(legacy.1));
                 }
+            | Target::TextureSharpness
+            | Target::AnisotropicFiltering
             }
             Target::UpscalerScale
             | Target::Reflex
@@ -1246,6 +1251,8 @@ pub unsafe fn applying(block: *mut u8) {
                 }
                 // SAFETY: as above, and writable (the caller).
                 unsafe { put(block, o.def.target, v) };
+            | Target::TextureSharpness
+            | Target::AnisotropicFiltering
                 if first {
                     ours.push(format!(
                         "{} {} (the title's {})",

@@ -56,6 +56,12 @@ pub enum Target {
     RainFix,
     /// Live dynamic VRAM mip drop for Auto texture detail (`LARP_DYNAMIC_VRAM`): 0 off, 1 on.
     DynamicVram,
+    /// How much of the upscaler bias the title gives its textures is kept
+    /// (`larp_gpu::ask_texture_sharpness`): 0 all, 1 one level less, 2 none.
+    TextureSharpness,
+    /// Whether the title's anisotropic samplers filter at 16x
+    /// (`larp_gpu::ask_aniso16`): 0 its own level, 1 at 16x.
+    AnisotropicFiltering,
     /// The pictures frame generation makes to each of the title's frames
     /// (`larp_gpu::dlssfg`): 0 none, 1 to 5.
     FrameGeneration,
@@ -105,6 +111,8 @@ impl Target {
             Target::DynamicVram => Some("off"),
             Target::HudPlacement => Some("centered"),
             Target::HudScale => Some("100%"),
+            Target::TextureSharpness => Some("sharp"),
+            Target::AnisotropicFiltering => Some("on"),
             Target::Reflex => Some("on"),
             Target::AntiLag2 => Some("off"),
             Target::FrameGeneration => Some("off"),
@@ -140,6 +148,8 @@ impl Target {
             | Target::FrameGeneration
             | Target::FrameGenerator
             | Target::TextureDetail
+            | Target::TextureSharpness
+            | Target::AnisotropicFiltering
             | Target::NvapiCvv
             | Target::HdrTonemap { .. }
             | Target::FirstPerson
@@ -614,6 +624,26 @@ pub const SETTINGS: &[Setting] = &[
         env: Some("LARP_CVV"),
     },
     Setting {
+    Setting {
+        key: "texture_sharpness",
+        page: Page::Picture,
+        label: "Texture sharpness",
+        about: "Sharp keeps fine texture detail when upscaling, as the title asks. Soft is one level softer, for grating or fabric that shimmers. Off looks blurry.",
+        target: Target::TextureSharpness,
+        choices: &[c("sharp", 0.0), c("soft", 1.0), c("off", 2.0)],
+        when: When::Start("the title's samplers are made with it once, at start"),
+        env: Some("LARP_SECONDARY_MIP_BIAS"),
+    },
+    Setting {
+        key: "anisotropic_filtering",
+        page: Page::Picture,
+        label: "16x anisotropic filtering",
+        about: "Keeps roads, floors and walls sharp when seen at a low angle. Off uses the title's own, lower levels. A change prepares some pipelines again.",
+        target: Target::AnisotropicFiltering,
+        choices: &[c("off", 0.0), c("on", 1.0)],
+        when: When::Start("the title's samplers and pipelines are made with it"),
+        env: Some("LARP_ANISO_16"),
+    },
         key: "hdr_tonemap",
         page: Page::Picture,
         label: "HDR tone mapper",
