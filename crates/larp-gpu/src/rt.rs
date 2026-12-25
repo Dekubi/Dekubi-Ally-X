@@ -1580,7 +1580,7 @@ impl Drop for Lease {
         };
         if let Some(b) = emptied {
             C[C_SLABS_RELEASED].fetch_add(1, Ordering::Relaxed);
-            crate::host::retire(b.resource);
+            crate::host::retire_release(b.len as usize, b.resource);
         }
     }
 }
@@ -1812,7 +1812,11 @@ pub(crate) fn freed(at: u64) -> bool {
         arrays_end(at, block.len);
         C[C_BLOCKS_RELEASED].fetch_add(1, Ordering::Relaxed);
         // (a reserved block's memory goes once no span of it is left either)
-        crate::host::retire((block.resource, block.sparse));
+        match block.sparse {
+            // Its end does more than release.
+            Some(sparse) => crate::host::retire((block.resource, sparse)),
+            None => crate::host::retire_release(block.len as usize, block.resource),
+        }
         return false;
     }
     if !title {

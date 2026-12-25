@@ -286,6 +286,44 @@ fn give_back() -> bool {
     })
 }
 
+/// Heaps handed to the release thread and not yet destroyed, and the most of
+/// them (256 MiB) at once.
+static LEAVING: AtomicU64 = AtomicU64::new(0);
+const LEAVING_MOST: u64 = 2;
+
+/// Counted in `pending` until dropped; `None` when that is full.
+struct Leaving(&'static AtomicU64);
+
+impl Leaving {
+    fn enter(pending: &'static AtomicU64) -> Option<Leaving> {
+        pending
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+                (n < LEAVING_MOST).then_some(n + 1)
+            })
+            .ok()
+            .map(|_| Leaving(pending))
+    }
+}
+
+impl Drop for Leaving {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// The host's release of an empty heap taken out of its pool, which can take
+/// the driver tens of milliseconds: on the release thread (after VODKA 0.9.0),
+/// or here if that has enough to do or the card is past its target and needs
+/// the memory now. Not under [`POOLS`].
+fn let_go(kind: usize, heap: ID3D12Heap) {
+    let short = kind == Kind::Card as usize
+        && crate::cardmem::figures().is_some_and(|f| f.budget != 0 && f.used >= f.target());
+    if !short && let Some(leaving) = Leaving::enter(&LEAVING) {
+        // (In this order: it leaves the count once it is destroyed.)
+        crate::host::reap_now(0, (heap, leaving));
+    }
+}
+
 /// Releases all empty card buffer heaps when `LARP_HEAPS_GIVE_BACK` is on and
 /// card VRAM is near its budget.
 pub(crate) fn sweep_if_pressed() {
@@ -308,7 +346,7 @@ pub(crate) fn sweep_if_pressed() {
     for h in gone {
         crate::hostmem::heap_of_pieces_gone(crate::hostmem::Place::Card, HEAP);
         COUNT[3].fetch_add(1, Ordering::Relaxed);
-        drop(h);
+        let_go(Kind::Card as usize, h.heap);
     }
 }
 
@@ -361,7 +399,7 @@ fn put_back(kind: usize, heap: usize, mut at: u64, mut len: u64) {
         };
         crate::hostmem::heap_of_pieces_gone(place, HEAP);
         COUNT[3].fetch_add(1, Ordering::Relaxed);
-        drop(h);
+        let_go(kind, h.heap);
     }
 }
 
@@ -595,4 +633,22 @@ pub(crate) fn counts() -> [u64; 5] {
         heaps,
         COUNT[3].load(Ordering::Relaxed),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_so_many_heaps_wait_for_the_release_thread() {
+        static PENDING: AtomicU64 = AtomicU64::new(0);
+        let first = Leaving::enter(&PENDING);
+        let second = Leaving::enter(&PENDING);
+        assert!(first.is_some() && second.is_some());
+        assert!(Leaving::enter(&PENDING).is_none());
+        drop(first);
+        assert!(Leaving::enter(&PENDING).is_some());
+        drop(second);
+        assert_eq!(PENDING.load(Ordering::Relaxed), 0);
+    }
 }
