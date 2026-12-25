@@ -5,6 +5,7 @@
 
 mod advisor;
 mod agility;
+mod batch_contexts;
 mod census;
 mod copyback;
 mod dekubi;

@@ -368,7 +368,7 @@ unsafe fn sse4a(code: *const u8, xmm: &mut [M128A; 16]) -> Option<usize> {
     Some(len)
 }
 
-unsafe extern "system" fn handler(info: *mut EXCEPTION_POINTERS) -> i32 {
+pub(crate) unsafe extern "system" fn handler(info: *mut EXCEPTION_POINTERS) -> i32 {
     if info.is_null() {
         return EXCEPTION_CONTINUE_SEARCH;
     }
@@ -376,6 +376,12 @@ unsafe extern "system" fn handler(info: *mut EXCEPTION_POINTERS) -> i32 {
     let pointers = unsafe { &*info };
     if pointers.ExceptionRecord.is_null() || pointers.ContextRecord.is_null() {
         return EXCEPTION_CONTINUE_SEARCH;
+    }
+
+    // SAFETY: both were checked above; the context is the faulting thread's, for this exception alone.
+    let (fault, context) = unsafe { (&*pointers.ExceptionRecord, &mut *pointers.ContextRecord) };
+    if crate::frame_batch_take::recover(fault, context) {
+        return -1; // EXCEPTION_CONTINUE_EXECUTION
     }
 
     // an instruction of the console's CPU this one lacks: emulated, the title goes on
@@ -756,6 +762,19 @@ unsafe fn report(what: &str, info: *const EXCEPTION_POINTERS, to_file: bool) {
 /// Words listed below and in all around a register's value ([`words_near`]).
 const WORDS_BEFORE: usize = 4;
 const WORDS_NEAR: usize = 16;
+
+/// The bytes at `address`, or `None` where a plain read would fault. No lock and no allocation of ours.
+pub(crate) fn read_bytes<const N: usize>(address: usize) -> Option<[u8; N]> {
+    use windows_sys::Win32::System::Diagnostics::Debug::ReadProcessMemory;
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    let mut bytes = [0; N];
+    let mut done = 0;
+    // SAFETY: the system checks the source range; the destination is a live N-byte array.
+    let ok = unsafe {
+        ReadProcessMemory(GetCurrentProcess(), address as *const _, bytes.as_mut_ptr().cast(), N, &mut done)
+    };
+    (ok != 0 && done == N).then_some(bytes)
+}
 
 /// Whether `len` bytes at `address` are committed memory that reads do not
 /// fault on (no guard page, some access), by the address space's
