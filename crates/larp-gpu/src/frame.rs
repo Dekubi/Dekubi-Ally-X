@@ -165,6 +165,28 @@ fn next_tick(kind: u32) -> (u64, Duration, Duration) {
         interval,
     )
 }
+
+/// How long before a tick the thread wakes to watch the clock itself.
+const SPIN_TAIL: Duration = Duration::from_micros(600);
+
+/// `LARP_FRAME_WAITABLE_TIMER` (on unless `0`; VODKA 0.9.0): the last [`SPIN_TAIL`] of a frame's
+/// wait is spun, so the frame begins on its tick and not when Windows next looks at its timers.
+/// (VODKA keeps a high-resolution timer per thread; the standard library's sleep uses one too.)
+fn sleep_precisely(wait: Duration) {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let on = *ON.get_or_init(|| {
+        std::env::var("LARP_FRAME_WAITABLE_TIMER").map_or(true, |v| v.trim() != "0")
+    });
+    if !on || wait.is_zero() {
+        return std::thread::sleep(wait);
+    }
+    let end = Instant::now() + wait;
+    std::thread::sleep(wait.saturating_sub(SPIN_TAIL));
+    while Instant::now() < end {
+        std::hint::spin_loop();
+    }
+}
+
 /// Device method: blocks until the next tick (or the time-out); an origin
 /// wait then hands out the new frame's token. Other events keep the token
 /// the title passes. Ticks are absolute (start plus whole intervals), so
@@ -209,7 +231,7 @@ pub(crate) extern "system" fn wait(
         std::thread::sleep(limit);
         TIMEOUT
     } else {
-        std::thread::sleep(wait);
+        sleep_precisely(wait);
         last(kind).fetch_max(tick, Ordering::Relaxed);
         if even {
             let now = Instant::now();
