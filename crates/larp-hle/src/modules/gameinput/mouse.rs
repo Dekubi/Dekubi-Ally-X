@@ -569,8 +569,8 @@ fn parse_vk(name: &str) -> Option<u8> {
         "MOUSE1" | "LMB" | "LEFTMOUSE" => Some(0x01),
         "MOUSE2" | "RMB" | "RIGHTMOUSE" => Some(0x02),
         "MOUSE3" | "MMB" => Some(0x04),
-        "MOUSE4" | "XBUTTON1" => Some(0x05),
-        "MOUSE5" | "XBUTTON2" => Some(0x06),
+        "MOUSE4" | "MB4" | "XBUTTON1" => Some(0x05),
+        "MOUSE5" | "MB5" | "XBUTTON2" => Some(0x06),
         "SPACE" | "SPACEBAR" => Some(0x20),
         "SHIFT" => Some(0x10),
         "LSHIFT" | "LEFT_SHIFT" | "LEFTSHIFT" => Some(0xA0),
@@ -584,7 +584,7 @@ fn parse_vk(name: &str) -> Option<u8> {
         "TAB" => Some(0x09),
         "ENTER" | "RETURN" => Some(0x0D),
         "ESC" | "ESCAPE" => Some(0x1B),
-        "BACKSPACE" | "BACK" => Some(0x08),
+        "BACKSPACE" | "BKSP" | "BACK" => Some(0x08),
         "UP" | "ARROW_UP" => Some(0x26),
         "DOWN" | "ARROW_DOWN" => Some(0x28),
         "LEFT" | "ARROW_LEFT" => Some(0x25),
@@ -1041,7 +1041,10 @@ fn upsert_ini_key(text: &str, key: &str, aliases: &[&str], value: &str) -> Strin
             && matches_target(lhs.trim())
         {
             if !replaced {
-                out_lines.push(format!("{key} = {value}"));
+                // The line's comment stays, as in settings.ini.
+                let comment = trimmed.find([';', '#']).map(|at| &trimmed[at..]);
+                let gap = if comment.is_some() { " " } else { "" };
+                out_lines.push(format!("{key} = {value}{gap}{}", comment.unwrap_or_default()));
                 replaced = true;
             }
             continue;
@@ -4515,6 +4518,8 @@ mod tests {
 
     #[test]
     fn upsert_ini_key_preserves_comments_and_deduplicates_aliases() {
+        let kept = upsert_ini_key("jump = E  # mine\n", "jump", &[], "Space");
+        assert_eq!(kept, "jump = Space # mine\n");
         let raw = "# User comment\n[Controls]\na = Shift\nsensitivity = 1.5\njump = Space\n";
         let updated = upsert_ini_key(raw, "sprint", &["a"], "Ctrl");
         assert!(updated.contains("# User comment"));
@@ -4562,6 +4567,7 @@ mod tests {
         );
         assert_eq!(parse_vk("Mouse4"), Some(0x05));
         assert_eq!(parse_vk("Mouse5"), Some(0x06));
+        assert_eq!([parse_vk("MB4"), parse_vk("mb5"), parse_vk("Bksp")], [Some(5), Some(6), Some(8)]);
         assert_eq!(vk_name(0x05), "Mouse4");
         assert_eq!(vk_name(0x06), "Mouse5");
     }
