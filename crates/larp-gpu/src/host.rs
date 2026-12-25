@@ -10800,6 +10800,8 @@ impl Host {
         };
         if let Err(e) = ran {
             tracing::warn!(error = %e, "mips: a level could not be read back from the card");
+            // The card may still run the copy: its buffer, list and fence are never freed or used again.
+            std::mem::forget((buffer, texture.clone(), own.take()));
             return None;
         }
         let mut data = std::ptr::null_mut();
@@ -19559,6 +19561,7 @@ impl Host {
                     crate::slfg::before_present(crate::reflex::presenting(), [width, height]);
                 }
                 crate::xefg::before_present();
+                leave_dxgi_fullscreen(&p.swap_chain);
                 presented(p.swap_chain.Present(0, present_flags()));
                 crate::xefg::after_present();
                 if streamline {
@@ -19726,6 +19729,8 @@ impl Host {
             let associated = swap_chain
                 .GetParent::<IDXGIFactory1>()
                 .and_then(|parent| parent.MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER));
+            // The factory (or its proxy) the swap chain was asked of may be another one.
+            let _ = factory.MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER);
             if let Err(e) = associated {
                 tracing::warn!(error = %e, "window: DXGI still handles Alt+Enter (its full-screen state shows nothing)");
             }
@@ -20944,7 +20949,33 @@ pub fn set_borderless(on: bool) -> bool {
     }
 }
 
+/// The shown window was activated or resized: the presenter asks DXGI once whether the swap chain
+/// went into its full-screen state, where a flip-model swap chain shows nothing.
+static CHECK_FULLSCREEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Leaves DXGI's full-screen state (VODKA 0.7.4). On the presenting thread, which owns the swap chain.
+fn leave_dxgi_fullscreen(swap_chain: &IDXGISwapChain3) {
+    if !CHECK_FULLSCREEN.load(Ordering::Relaxed) || !CHECK_FULLSCREEN.swap(false, Ordering::Relaxed) {
+        return;
+    }
+    let mut full = windows::core::BOOL(0);
+    // SAFETY: a live swap chain and a writable BOOL; no output is asked for.
+    if unsafe { swap_chain.GetFullscreenState(Some(&mut full), None) }.is_err() || !full.as_bool() {
+        return;
+    }
+    // SAFETY: a live swap chain; the windowed state takes no output.
+    match unsafe { swap_chain.SetFullscreenState(false, None) } {
+        Ok(()) => tracing::info!("window: left DXGI's full-screen state"),
+        Err(e) => tracing::warn!(error = %e, "window: could not leave DXGI's full-screen state"),
+    }
+}
+
 pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lparam: isize) -> bool {
+    if matches!(message, WM_ACTIVATE | windows::Win32::UI::WindowsAndMessaging::WM_SIZE)
+        && hwnd as usize == SHOWN_IN.load(Ordering::Acquire)
+    {
+        CHECK_FULLSCREEN.store(true, Ordering::Relaxed);
+    }
     if message == WM_APP_BORDERLESS {
         if WINDOWED.lock().unwrap_or_else(|e| e.into_inner()).is_none() {
             switch_borderless(HWND(hwnd));
