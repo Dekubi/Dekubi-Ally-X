@@ -2412,12 +2412,14 @@ pub(crate) fn built(list: usize, count: u32, descs: *const u8) {
                 ),
                 None => (job.info.ResultDataMaxSizeInBytes, "a build"),
             };
-            // An update that must be a full build, in a range too small for one: the structure
-            // that stands there stays, as [`record_jobs`] keeps it for short scratch.
-            if standing.is_none()
+            // A bottom level's update that must be a full build, in a range too small for one:
+            // the structure that stands there stays, as [`record_jobs`] keeps it for short
+            // scratch.
+            if !job.top
+                && standing.is_none()
                 && job.flags & 0x20 != 0
                 && range_at(dest).is_some_and(|(_, range, _)| range > 0 && need > range)
-                && map_read().as_ref().and_then(|m| m.get(&dest)).is_some_and(|s| s.top == job.top)
+                && map_read().as_ref().and_then(|m| m.get(&dest)).is_some_and(|s| !s.top)
             {
                 C[C_LARGER].fetch_add(1, Ordering::Relaxed);
                 continue;
@@ -3731,8 +3733,9 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
             let mut flags = job.flags;
             let update = flags & 0x20 != 0;
             let signature = job.signature;
-            // An update made a full build, over a structure that still works: it stays when
-            // the full build does not fit.
+            // An update made a full build, over a bottom level that still works: it stays when
+            // the full build does not fit. Not a top level: its instance array already holds
+            // the new instances.
             let mut keep_standing = false;
             if update && !mapped.as_ref().is_some_and(|s| s.1 == Some(signature)) {
                 C[C_UPDATE_WITHOUT].fetch_add(1, Ordering::Relaxed);
@@ -3745,7 +3748,7 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
                         );
                     });
                 }
-                keep_standing = mapped.as_ref().is_some_and(|s| s.0 == job.top);
+                keep_standing = !job.top && mapped.as_ref().is_some_and(|s| !s.0);
                 flags &= !0x20;
             }
             // SAFETY: a live buffer.
