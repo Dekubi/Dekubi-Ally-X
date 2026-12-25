@@ -1837,7 +1837,7 @@ mod host {
         XInputSetState,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetWindowThreadProcessId,
+        GetForegroundWindow, GetSystemMetrics, GetWindowThreadProcessId, SM_SWAPBUTTON,
     };
 
     use super::*;
@@ -2021,6 +2021,15 @@ mod host {
         if !focused() {
             return Vec::new();
         }
+        // `GetAsyncKeyState` reads the physical buttons; the window messages
+        // name them after the user's left and right swap.
+        // SAFETY: a plain query.
+        let swapped = unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0;
+        super::mouse::release_missed_buttons(|vk| {
+            let vk = if swapped && vk <= 2 { 3 - vk } else { vk };
+            // SAFETY: a plain query.
+            unsafe { GetAsyncKeyState(i32::from(vk)) < 0 }
+        });
         // Left/right modifier keys only, as devices report them; no mouse buttons (below 0x08).
         let held = (0x08..=0xFE_u8)
             .filter(|vk| !(0x10..=0x12).contains(vk))

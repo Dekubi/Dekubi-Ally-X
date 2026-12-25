@@ -69,6 +69,8 @@ static MOUSE_BUTTONS: AtomicU32 = AtomicU32::new(0);
 static CAPTURED: AtomicBool = AtomicBool::new(false);
 /// The capture was let go since the last poll, which may find it taken again.
 static CAPTURE_LOST: AtomicBool = AtomicBool::new(false);
+/// The held buttons the last poll found physically up.
+static STALE_BUTTONS: AtomicU32 = AtomicU32::new(0);
 static RAW_INPUT_HWND: Mutex<usize> = Mutex::new(0);
 static CAPTURE_HWND: AtomicUsize = AtomicUsize::new(0);
 #[cfg(windows)]
@@ -2103,6 +2105,22 @@ fn bound_keys_of(cfg: &Bindings) -> Vec<(larp_core::pad::PadControl, Vec<u8>)> {
 
 pub fn mouse_captured() -> bool {
     CAPTURED.load(Ordering::Relaxed)
+}
+
+/// Lets go of the buttons whose button-up the window missed (VODKA 0.7.1):
+/// held here but physically up (`down`, by virtual key) on two polls in a
+/// row, as the up message of a real click may still be queued on the first.
+pub(super) fn release_missed_buttons(down: impl Fn(u8) -> bool) {
+    let buttons = [(MB_LEFT, 1), (MB_RIGHT, 2), (MB_MIDDLE, 4), (MB_X1, 5), (MB_X2, 6)];
+    let held = MOUSE_BUTTONS.load(Ordering::Relaxed);
+    let up = buttons
+        .iter()
+        .filter(|&&(bit, vk)| held & bit != 0 && !down(vk))
+        .fold(0, |all, &(bit, _)| all | bit);
+    let twice = up & STALE_BUTTONS.swap(up, Ordering::Relaxed);
+    if twice != 0 {
+        MOUSE_BUTTONS.fetch_and(!twice, Ordering::Relaxed);
+    }
 }
 
 pub(super) fn take_capture_lost() -> bool {
@@ -4154,6 +4172,19 @@ mod tests {
         set_capture(hwnd, false);
         assert!(take_capture_lost());
         assert!(!take_capture_lost());
+    }
+
+    #[test]
+    fn a_button_whose_up_was_missed_is_let_go_on_the_second_poll() {
+        let _guard = MOUSE_TEST_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        MOUSE_BUTTONS.store(MB_LEFT | MB_RIGHT, Ordering::Relaxed);
+        release_missed_buttons(|vk| vk == 2);
+        assert_eq!(MOUSE_BUTTONS.load(Ordering::Relaxed), MB_LEFT | MB_RIGHT);
+        release_missed_buttons(|vk| vk == 2);
+        assert_eq!(MOUSE_BUTTONS.load(Ordering::Relaxed), MB_RIGHT);
+        MOUSE_BUTTONS.store(0, Ordering::Relaxed);
     }
 
     #[test]
