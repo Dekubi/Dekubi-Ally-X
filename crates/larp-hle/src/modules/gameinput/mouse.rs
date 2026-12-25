@@ -4241,6 +4241,20 @@ mod tests {
         assert_eq!(unread_lines(text), [(4, "sprint = SHIFT, Nope"), (5, "garbage")]);
         let bound = build_bindings(&parse_ini_text(text));
         assert_eq!(bound, build_bindings(&parse_ini_text("jump = SPACE\nsprint = SHIFT\nwalk = none\n")));
+        // The files we ship and write name nothing.
+        let mut stock = vec![
+            include_str!("../../../../../docs/controls.example.ini").to_owned(),
+            default_controls_ini_text(false),
+            default_controls_ini_text(true),
+        ];
+        for profile in Profile::ALL {
+            let mut text = default_controls_ini_text(false);
+            apply_profile_to(&mut text, &mut HashMap::new(), profile);
+            stock.push(text);
+        }
+        for text in &stock {
+            assert_eq!(unread_lines(text), []);
+        }
     }
 
     fn default_bindings() -> Bindings {
