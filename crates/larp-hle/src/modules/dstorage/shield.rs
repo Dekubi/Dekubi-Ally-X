@@ -8,9 +8,7 @@ use std::cell::Cell;
 use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
-use windows_sys::Win32::System::Threading::{
-    THREAD_PRIORITY_BELOW_NORMAL, THREAD_PRIORITY_HIGHEST,
-};
+use windows_sys::Win32::System::Threading::THREAD_PRIORITY_HIGHEST;
 
 const LIMIT: Duration = Duration::from_millis(60);
 const WINDOW: Duration = Duration::from_millis(100);
@@ -113,7 +111,7 @@ fn end() {
     if let Some((start, file)) = ACTIVE.take() {
         // Going down can itself take the processor away: stop the clock first.
         let wall = start.elapsed();
-        set_priority(THREAD_PRIORITY_BELOW_NORMAL);
+        set_priority(super::BASE.get());
         let mut budget = BUDGET.lock().unwrap_or_else(|e| e.into_inner());
         budget.charge(Instant::now(), wall, file);
     }
@@ -128,7 +126,9 @@ impl Drop for Guard {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows_sys::Win32::System::Threading::{GetCurrentThread, GetThreadPriority};
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentThread, GetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL, THREAD_PRIORITY_NORMAL,
+    };
 
     fn priority() -> i32 {
         // SAFETY: the pseudo-handle is the test's own thread.
@@ -144,6 +144,15 @@ mod tests {
             assert_eq!(file_read(priority), THREAD_PRIORITY_HIGHEST);
             drop(guard);
             assert_eq!(priority(), THREAD_PRIORITY_BELOW_NORMAL);
+
+            // An urgent read keeps the title's priority for the landing after it.
+            super::super::set_raised(true);
+            let guard = raise();
+            assert!(guard.is_some());
+            retry_wait(Duration::ZERO);
+            assert_eq!(priority(), THREAD_PRIORITY_NORMAL);
+            drop(guard);
+            super::super::set_raised(false);
 
             let guard = raise();
             retry_wait(Duration::ZERO);

@@ -775,16 +775,25 @@ fn rises() -> bool {
     *ON.get_or_init(|| default_on(std::env::var("LARP_DSTORAGE_PRIORITY").ok().as_deref()))
 }
 
+thread_local! {
+    /// The priority [`set_raised`] gave this worker, which the end of [`shield`] goes back to.
+    static BASE: std::cell::Cell<i32> = const {
+        std::cell::Cell::new(windows_sys::Win32::System::Threading::THREAD_PRIORITY_BELOW_NORMAL)
+    };
+}
+
 /// Puts this worker at the title's priority or below it.
 fn set_raised(raised: bool) {
     use windows_sys::Win32::System::Threading::{
         THREAD_PRIORITY_BELOW_NORMAL, THREAD_PRIORITY_NORMAL,
     };
-    set_priority(if raised {
+    let priority = if raised {
         THREAD_PRIORITY_NORMAL
     } else {
         THREAD_PRIORITY_BELOW_NORMAL
-    });
+    };
+    BASE.set(priority);
+    set_priority(priority);
 }
 
 /// Sets this thread's priority; false if Windows refuses.
@@ -817,16 +826,7 @@ fn work(scheduler: &'static Scheduler, reader: usize) {
             continue;
         };
         drop(lanes);
-        let mut guard = None;
-        if shield::on() && shield::eligible(reader, &job) {
-            guard = shield::raise();
-        }
-        if guard.is_some() {
-            // The guard puts the worker below the title when it ends.
-            if std::mem::take(&mut raised) {
-                RAISED.fetch_sub(1, Ordering::Relaxed);
-            }
-        } else if raised && !job.urgent {
+        if raised && !job.urgent {
             set_raised(false);
             RAISED.fetch_sub(1, Ordering::Relaxed);
             raised = false;
@@ -838,6 +838,11 @@ fn work(scheduler: &'static Scheduler, reader: usize) {
             if raised {
                 set_raised(true);
             }
+        }
+        // On top of that priority, which is the worker's again when the guard ends.
+        let mut guard = None;
+        if shield::on() && shield::eligible(reader, &job) {
+            guard = shield::raise();
         }
         stats::started(job.queued);
         let result = execute(&job.request, job.into.as_ref());
@@ -1781,18 +1786,12 @@ fn into_destination(
     match into {
         Some(Destination::Title) => {}
         Some(Destination::Buffer(_)) => {
-            // SAFETY: the buffer holds the request's `destination_size`
-            // bytes, at least `len`, and the request's hold keeps them until
-            // it has run.
-            let whole = request.destination_size as usize;
+            // SAFETY: the buffer, made zeroed, holds the request's
+            // `destination_size` bytes, at least `len`, and the request's hold
+            // keeps them until it has run.
             let out =
-                unsafe { std::slice::from_raw_parts_mut(request.destination.cast::<u8>(), whole) };
-            let written = fill(&mut out[..len])?;
-            // A pooled buffer holds an earlier read's bytes, and its detiling reads
-            // them all: what this request does not bring is zeros.
-            if let Some(rest) = out.get_mut(written..) {
-                rest.fill(0);
-            }
+                unsafe { std::slice::from_raw_parts_mut(request.destination.cast::<u8>(), len) };
+            fill(out)?;
             return Ok(());
         }
         // (None: a page destination, which `execute` fails before.)
