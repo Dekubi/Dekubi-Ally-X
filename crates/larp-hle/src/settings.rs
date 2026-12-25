@@ -1322,6 +1322,11 @@ pub unsafe fn asking(manager: usize) {
             continue;
         };
         o.running = pick;
+        // Here too: a pick equal to the title's own value changes nothing in its
+        // block, so [`applying`] does not run.
+        if o.def.key == "frame_rate" {
+            larp_gpu::frame::configure_fps(o.written().map(|v| v.round() as u32));
+        }
         if o.def.target.in_block()
             && let Some(v) = pick.map(|i| o.def.choices[i].value).or(o.title)
         {
