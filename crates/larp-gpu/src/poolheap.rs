@@ -339,6 +339,87 @@ fn kind(desc: &D3D12_RESOURCE_DESC) -> usize {
     }
 }
 
+/// The most video memory holding overlaps to the shared bytes may cost.
+const LIMIT_COSTS: u64 = 256 << 20;
+
+/// `LARP_ALIAS_OVERLAP_LIMIT` (on unless `0`): two members that share a page of title memory mostly
+/// share only a part of their bytes, and the title reads what it kept in the rest. A wider overlap
+/// on the card wrote over that: coloured outlines at water and silhouettes (VODKA, larp #1816).
+fn overlap_limit() -> bool {
+    std::env::var("LARP_ALIAS_OVERLAP_LIMIT").map_or(true, |v| v.trim() != "0")
+}
+
+/// The host bytes two members with `common` title bytes may overlap by, each (title bytes, host size).
+fn allowed_overlap(common: u64, a: (u64, u64), b: (u64, u64)) -> u64 {
+    let part = |(bytes, size): (u64, u64)| (u128::from(common.min(bytes)) * u128::from(size) / u128::from(bytes.max(1))) as u64;
+    part(a).min(part(b))
+}
+
+/// The shoreline pass's RGBA32F storage and the R11G11B10 target over a part of it: the card lays
+/// the two out unlike each other, so a part of one is no part of the other (VODKA, #295, #322).
+fn shoreline_pair(a: &D3D12_RESOURCE_DESC, b: &D3D12_RESOURCE_DESC) -> bool {
+    use windows::Win32::Graphics::Direct3D12::{
+        D3D12_RESOURCE_DIMENSION_TEXTURE2D, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+    };
+    use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_R11G11B10_FLOAT, DXGI_FORMAT_R32G32B32A32_FLOAT};
+    let is = |d: &D3D12_RESOURCE_DESC, format, flags| {
+        d.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D && d.Format == format && d.Flags == flags
+    };
+    let storage = |d| is(d, DXGI_FORMAT_R32G32B32A32_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+    let target = |d| {
+        is(
+            d,
+            DXGI_FORMAT_R11G11B10_FLOAT,
+            D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET | D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+        )
+    };
+    (storage(a) && target(b)) || (storage(b) && target(a))
+}
+
+/// What [`pack`] places.
+struct Sized {
+    address: usize,
+    size: u64,
+    alignment: u64,
+    heap: usize,
+}
+
+/// Largest first, each at the lowest offset (0, or the end of one placed) where it overlaps
+/// everything placed by no more than `allow` says: the offsets, and each heap's (from, to, member).
+#[allow(clippy::type_complexity)]
+fn pack(
+    ones: &[Sized],
+    heaps_n: usize,
+    allow: impl Fn(usize, usize) -> u64,
+) -> (Vec<u64>, Vec<Vec<(u64, u64, usize)>>) {
+    let mut order: Vec<usize> = (0..ones.len()).collect();
+    order.sort_by_key(|&i| (std::cmp::Reverse(ones[i].size), ones[i].address));
+    let mut placed: Vec<Vec<(u64, u64, usize)>> = vec![Vec::new(); heaps_n];
+    let mut ends: Vec<Vec<u64>> = vec![vec![0]; heaps_n];
+    let mut offsets = vec![0u64; ones.len()];
+    for i in order {
+        let one = &ones[i];
+        let there = &mut placed[one.heap];
+        // The highest end always fits: nothing placed reaches past it.
+        let at = ends[one.heap]
+            .iter()
+            .map(|&end| end.next_multiple_of(one.alignment))
+            .find(|&at| {
+                there.iter().all(|&(from, to, j)| {
+                    to <= at || from >= at + one.size || to.min(at + one.size) - from.max(at) <= allow(i, j)
+                })
+            })
+            .unwrap_or(0);
+        offsets[i] = at;
+        let end = at + one.size;
+        there.push((at, end, i));
+        if let Err(spot) = ends[one.heap].binary_search(&end) {
+            ends[one.heap].insert(spot, end);
+        }
+    }
+    (offsets, placed)
+}
+
 /// The layout of reservation `range`, the pool's `placement`th, for
 /// `members` (module comment).
 fn lay_out(
@@ -362,6 +443,9 @@ fn lay_out(
         size: u64,
         alignment: u64,
         heap: usize,
+        /// Its bytes in title memory, and the part of each page they take.
+        bytes: u64,
+        spans: Vec<([usize; 2], usize, usize)>,
     }
     let mut options = D3D12_FEATURE_DATA_D3D12_OPTIONS::default();
     // SAFETY: a plain query into a structure of the size given.
@@ -413,6 +497,12 @@ fn lay_out(
             size,
             alignment,
             heap: if one_heap { 0 } else { kind(&m.desc) },
+            bytes: (m.end - address) as u64,
+            spans: pages[pages.partition_point(|p| p.0 < address & !(PAGE - 1))..]
+                .iter()
+                .take_while(|p| p.0 < m.end)
+                .map(|p| (p.1, address.max(p.0) - p.0, m.end.min(p.0 + PAGE) - p.0))
+                .collect(),
         });
     }
     let mut shares: Vec<Vec<bool>> = vec![vec![false; ones.len()]; ones.len()];
@@ -423,33 +513,51 @@ fn lay_out(
             }
         }
     }
-    // Largest first, each at the lowest offset (0, or the end of one
-    // placed) where everything placed that it would overlap shares a page
-    // with it.
-    let mut order: Vec<usize> = (0..ones.len()).collect();
-    order.sort_by_key(|&i| (std::cmp::Reverse(ones[i].size), ones[i].address));
     let heaps_n = if one_heap { 1 } else { 3 };
-    let mut placed: Vec<Vec<(u64, u64, usize)>> = vec![Vec::new(); heaps_n];
-    let mut ends: Vec<Vec<u64>> = vec![vec![0]; heaps_n];
-    let mut offsets = vec![0u64; ones.len()];
-    for &i in &order {
-        let one = &ones[i];
-        let there = &mut placed[one.heap];
-        let at = ends[one.heap]
-            .iter()
-            .map(|&end| end.next_multiple_of(one.alignment))
-            .find(|&at| {
-                there
-                    .iter()
-                    .all(|&(from, to, j)| to <= at || from >= at + one.size || shares[i][j])
-            })
-            .unwrap_or(0);
-        offsets[i] = at;
-        there.push((at, at + one.size, i));
-        let end = at + one.size;
-        let ends = &mut ends[one.heap];
-        if let Err(spot) = ends.binary_search(&end) {
-            ends.insert(spot, end);
+    let sizes: Vec<Sized> = ones
+        .iter()
+        .map(|o| Sized { address: o.address, size: o.size, alignment: o.alignment, heap: o.heap })
+        .collect();
+    let (mut offsets, mut placed) = pack(&sizes, heaps_n, |i, j| if shares[i][j] { u64::MAX } else { 0 });
+    if overlap_limit() {
+        let mut common = vec![vec![0u64; ones.len()]; ones.len()];
+        let mut on_page: HashMap<[usize; 2], Vec<(usize, usize, usize)>> = HashMap::new();
+        for (i, one) in ones.iter().enumerate() {
+            for &(page, from, to) in &one.spans {
+                on_page.entry(page).or_default().push((i, from, to));
+            }
+        }
+        for there in on_page.values() {
+            for &(i, a0, a1) in there {
+                for &(j, b0, b1) in there {
+                    if i != j {
+                        common[i][j] += a1.min(b1).saturating_sub(a0.max(b0)) as u64;
+                    }
+                }
+            }
+        }
+        let limited = pack(&sizes, heaps_n, |i, j| {
+            let (a, b, common) = (&ones[i], &ones[j], common[i][j]);
+            if !shares[i][j] || (shoreline_pair(&a.desc, &b.desc) && common < a.bytes.max(b.bytes)) {
+                return 0;
+            }
+            allowed_overlap(common, (a.bytes, a.size), (b.bytes, b.size))
+        });
+        let total = |placed: &[Vec<(u64, u64, usize)>]| -> u64 {
+            placed.iter().map(|h| h.iter().map(|p| p.1).max().unwrap_or(0)).sum()
+        };
+        let (free, strict) = (total(&placed), total(&limited.1));
+        let more = strict.saturating_sub(free);
+        let taken = more == 0 || (more <= LIMIT_COSTS && crate::cardmem::may_place(more));
+        tracing::info!(
+            "alias pool: overlaps held to the bytes the title shares (LARP_ALIAS_OVERLAP_LIMIT=0 for not): {} MB against \
+             {} MB without; {}",
+            strict >> 20,
+            free >> 20,
+            if taken { "used" } else { "not used, too much video memory" },
+        );
+        if taken {
+            (offsets, placed) = limited;
         }
     }
     let flags: [D3D12_HEAP_FLAGS; 3] = if one_heap {
@@ -610,4 +718,30 @@ pub(crate) fn report() {
         c[BUSY],
         c[NO_HEAP],
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn members_overlap_by_no_more_than_they_share() {
+        const MB: u64 = 1 << 20;
+        let one = |address, size| Sized { address, size, alignment: 65536, heap: 0 };
+        let ones = [one(0, 8 * MB), one(1, 4 * MB), one(2, 4 * MB)];
+        // The second shares a quarter of its bytes with the first, the third all of its own.
+        let shared = |i: usize, j: usize| match (i.min(j), i.max(j)) {
+            (0, 1) => MB,
+            (0, 2) => 4 * MB,
+            _ => 0,
+        };
+        let (offsets, placed) = pack(&ones, 1, |i, j| allowed_overlap(shared(i, j), (ones[i].size, ones[i].size), (ones[j].size, ones[j].size)));
+        assert_eq!(offsets, [0, 8 * MB, 0]);
+        assert_eq!(placed[0].iter().map(|p| p.1).max(), Some(12 * MB));
+        // Any shared page allowing any overlap is the old layout.
+        let (_, placed) = pack(&ones, 1, |i, j| if shared(i, j) != 0 { u64::MAX } else { 0 });
+        assert_eq!(placed[0].iter().map(|p| p.1).max(), Some(8 * MB));
+        // The host's size may differ from the title's: the shared part is scaled.
+        assert_eq!(allowed_overlap(50, (100, 200), (400, 400)), 50);
+    }
 }

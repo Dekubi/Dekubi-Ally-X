@@ -69,12 +69,15 @@ const RUNTIME_ONLY: &[&str] = &[
     "LARP_FRAME_WAITABLE_TIMER",
     "LARP_FRAME_PACING",
     "LARP_PRESENT_GATE",
+    "LARP_FRAME_BATCH_POOL",
+    "LARP_FRAME_BATCH_RECOVERY",
     "LARP_BIND_SPARE_TRIM",
     "LARP_IDLE_INDIRECT_CAP_MB",
     // Player settings, pacing, input, panel, streaming, scheduling and diagnostics (VODKA 0.9.0):
     // changing one must not throw the prepared list away. `LARP_DATA_DIR` stays in the identity:
     // it picks the settings file, which is not hashed here.
     "LARP_ADS_SENS",
+    "LARP_ALIAS_OVERLAP_LIMIT",
     "LARP_ALIAS_SHARE",
     "LARP_CAPTURE",
     "LARP_CAPTURE_FRAMES",
