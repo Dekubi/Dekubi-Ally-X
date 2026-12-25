@@ -1618,6 +1618,13 @@ fn advance(store: &mut Store, handle: u64, r: &mut Record) {
     }
 }
 
+/// Whether a handle goes on showing its texture instead of a finished change's: a read that
+/// failed or lacks a piece must not put holes where every piece was (VODKA 0.7.1). A first
+/// change shows what it has.
+fn keeps_shown(shown_whole: bool, whole: bool) -> bool {
+    shown_whole && !whole
+}
+
 /// The change `c` of `handle` is complete: the levels it keeps are copied on
 /// the card from the texture the handle shows into its own, which the
 /// handle shows from now on, and the drain makes the slots showing the
@@ -1722,9 +1729,9 @@ fn complete(store: &mut Store, handle: u64, r: &mut Record, c: Change) {
                         )
                     });
                 }
-                add(CARD_COPIES, subresources.len() as u64);
-                add(CARD_BYTES, bytes);
-                if !subresources.is_empty() {
+                if !subresources.is_empty() && !keeps_shown(r.shown_whole, whole) {
+                    add(CARD_COPIES, subresources.len() as u64);
+                    add(CARD_BYTES, bytes);
                     ops.push(Op::Copy {
                         from: old.clone(),
                         into: hosted.clone(),
@@ -1741,6 +1748,9 @@ fn complete(store: &mut Store, handle: u64, r: &mut Record, c: Change) {
                 });
             }
         }
+    }
+    if keeps_shown(r.shown_whole, whole) {
+        return;
     }
     exchange(handle, r, c.first, shape.clone(), hosted.clone(), ops);
     let hashes = kept_check().then(|| Arc::new(hashes));
