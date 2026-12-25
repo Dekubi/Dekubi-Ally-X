@@ -52,6 +52,9 @@ pub enum Target {
     WindowFilter,
     /// Live smooth frame pacing (`LARP_EVEN_PACING`): 0 off, 1 on.
     EvenPacing,
+    /// What a button of the player's pad presses in play, counted from 1: `set` is on foot,
+    /// driving, a boat or an aircraft, `button` its place in the choices.
+    Remap { set: u8, button: u8 },
     /// How strong a stick of the player's pad is in play: 1 as it comes.
     StickSensitivity { right: bool },
     /// The curve of a stick of the player's pad in play: 0 as it comes, 1 softer near its rest.
@@ -114,6 +117,8 @@ impl Target {
             Target::WindowFilter => Some("bilinear"),
             Target::EvenPacing => Some("off"),
             Target::GasRamp => Some("off"),
+            Target::Remap { set: 0, .. } => Some("unchanged"),
+            Target::Remap { .. } => Some("as on foot"),
             Target::StickSensitivity { .. } => Some("100%"),
             Target::StickCurve { .. } => Some("linear"),
             Target::RainFix => Some("as the launcher"),
@@ -153,6 +158,7 @@ impl Target {
             | Target::WindowFilter
             | Target::EvenPacing
             | Target::GasRamp
+            | Target::Remap { .. }
             | Target::StickSensitivity { .. }
             | Target::StickCurve { .. }
             | Target::RainFix
@@ -315,6 +321,42 @@ pub fn renamed_key(key: &str) -> Option<&'static str> {
         .iter()
         .find(|(old, _)| *old == key)
         .map(|&(_, new)| new)
+}
+
+const PAD_BUTTONS: &[Choice] = &[
+    c("Cross / A", 1.0),
+    c("Circle / B", 2.0),
+    c("Square / X", 3.0),
+    c("Triangle / Y", 4.0),
+    c("L1 / LB", 5.0),
+    c("R1 / RB", 6.0),
+    c("L2 / LT", 7.0),
+    c("R2 / RT", 8.0),
+    c("L3 / LS", 9.0),
+    c("R3 / RS", 10.0),
+    c("D-Pad Up", 11.0),
+    c("D-Pad Down", 12.0),
+    c("D-Pad Left", 13.0),
+    c("D-Pad Right", 14.0),
+    c("Options / Menu", 15.0),
+    c("Create / View", 16.0),
+];
+
+const fn remap(key: &'static str, label: &'static str, set: u8, button: u8) -> Setting {
+    Setting {
+        key,
+        page: Page::Picture,
+        label,
+        about: if set == 0 {
+            "What this controller button presses in play; menus keep it as it is. The button prompts still show the game's own."
+        } else {
+            "What this controller button presses in this seat. Until one of its buttons is changed, the seat follows On foot; after that, the unchanged ones are themselves."
+        },
+        target: Target::Remap { set, button },
+        choices: PAD_BUTTONS,
+        when: When::Now,
+        env: None,
+    }
 }
 
 const STICK_SCALES: &[Choice] = &[
@@ -580,6 +622,70 @@ pub const SETTINGS: &[Setting] = &[
         when: When::Now,
         env: Some("LARP_EVEN_PACING"),
     },
+    remap("controller_remap_cross", "On foot: Cross / A", 0, 0),
+    remap("controller_remap_circle", "On foot: Circle / B", 0, 1),
+    remap("controller_remap_square", "On foot: Square / X", 0, 2),
+    remap("controller_remap_triangle", "On foot: Triangle / Y", 0, 3),
+    remap("controller_remap_l1", "On foot: L1 / LB", 0, 4),
+    remap("controller_remap_r1", "On foot: R1 / RB", 0, 5),
+    remap("controller_remap_l2", "On foot: L2 / LT", 0, 6),
+    remap("controller_remap_r2", "On foot: R2 / RT", 0, 7),
+    remap("controller_remap_l3", "On foot: L3 / LS", 0, 8),
+    remap("controller_remap_r3", "On foot: R3 / RS", 0, 9),
+    remap("controller_remap_up", "On foot: D-Pad Up", 0, 10),
+    remap("controller_remap_down", "On foot: D-Pad Down", 0, 11),
+    remap("controller_remap_left", "On foot: D-Pad Left", 0, 12),
+    remap("controller_remap_right", "On foot: D-Pad Right", 0, 13),
+    remap("controller_remap_options", "On foot: Options / Menu", 0, 14),
+    remap("controller_remap_view", "On foot: Create / View", 0, 15),
+    remap("controller_remap_drive_cross", "Driving: Cross / A", 1, 0),
+    remap("controller_remap_drive_circle", "Driving: Circle / B", 1, 1),
+    remap("controller_remap_drive_square", "Driving: Square / X", 1, 2),
+    remap("controller_remap_drive_triangle", "Driving: Triangle / Y", 1, 3),
+    remap("controller_remap_drive_l1", "Driving: L1 / LB", 1, 4),
+    remap("controller_remap_drive_r1", "Driving: R1 / RB", 1, 5),
+    remap("controller_remap_drive_l2", "Driving: L2 / LT", 1, 6),
+    remap("controller_remap_drive_r2", "Driving: R2 / RT", 1, 7),
+    remap("controller_remap_drive_l3", "Driving: L3 / LS", 1, 8),
+    remap("controller_remap_drive_r3", "Driving: R3 / RS", 1, 9),
+    remap("controller_remap_drive_up", "Driving: D-Pad Up", 1, 10),
+    remap("controller_remap_drive_down", "Driving: D-Pad Down", 1, 11),
+    remap("controller_remap_drive_left", "Driving: D-Pad Left", 1, 12),
+    remap("controller_remap_drive_right", "Driving: D-Pad Right", 1, 13),
+    remap("controller_remap_drive_options", "Driving: Options / Menu", 1, 14),
+    remap("controller_remap_drive_view", "Driving: Create / View", 1, 15),
+    remap("controller_remap_boat_cross", "Boat: Cross / A", 2, 0),
+    remap("controller_remap_boat_circle", "Boat: Circle / B", 2, 1),
+    remap("controller_remap_boat_square", "Boat: Square / X", 2, 2),
+    remap("controller_remap_boat_triangle", "Boat: Triangle / Y", 2, 3),
+    remap("controller_remap_boat_l1", "Boat: L1 / LB", 2, 4),
+    remap("controller_remap_boat_r1", "Boat: R1 / RB", 2, 5),
+    remap("controller_remap_boat_l2", "Boat: L2 / LT", 2, 6),
+    remap("controller_remap_boat_r2", "Boat: R2 / RT", 2, 7),
+    remap("controller_remap_boat_l3", "Boat: L3 / LS", 2, 8),
+    remap("controller_remap_boat_r3", "Boat: R3 / RS", 2, 9),
+    remap("controller_remap_boat_up", "Boat: D-Pad Up", 2, 10),
+    remap("controller_remap_boat_down", "Boat: D-Pad Down", 2, 11),
+    remap("controller_remap_boat_left", "Boat: D-Pad Left", 2, 12),
+    remap("controller_remap_boat_right", "Boat: D-Pad Right", 2, 13),
+    remap("controller_remap_boat_options", "Boat: Options / Menu", 2, 14),
+    remap("controller_remap_boat_view", "Boat: Create / View", 2, 15),
+    remap("controller_remap_fly_cross", "Aircraft: Cross / A", 3, 0),
+    remap("controller_remap_fly_circle", "Aircraft: Circle / B", 3, 1),
+    remap("controller_remap_fly_square", "Aircraft: Square / X", 3, 2),
+    remap("controller_remap_fly_triangle", "Aircraft: Triangle / Y", 3, 3),
+    remap("controller_remap_fly_l1", "Aircraft: L1 / LB", 3, 4),
+    remap("controller_remap_fly_r1", "Aircraft: R1 / RB", 3, 5),
+    remap("controller_remap_fly_l2", "Aircraft: L2 / LT", 3, 6),
+    remap("controller_remap_fly_r2", "Aircraft: R2 / RT", 3, 7),
+    remap("controller_remap_fly_l3", "Aircraft: L3 / LS", 3, 8),
+    remap("controller_remap_fly_r3", "Aircraft: R3 / RS", 3, 9),
+    remap("controller_remap_fly_up", "Aircraft: D-Pad Up", 3, 10),
+    remap("controller_remap_fly_down", "Aircraft: D-Pad Down", 3, 11),
+    remap("controller_remap_fly_left", "Aircraft: D-Pad Left", 3, 12),
+    remap("controller_remap_fly_right", "Aircraft: D-Pad Right", 3, 13),
+    remap("controller_remap_fly_options", "Aircraft: Options / Menu", 3, 14),
+    remap("controller_remap_fly_view", "Aircraft: Create / View", 3, 15),
     Setting {
         key: "left_stick_sensitivity",
         page: Page::Picture,

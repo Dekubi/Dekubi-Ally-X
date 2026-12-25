@@ -377,6 +377,10 @@ pub(crate) fn set_screens(base: usize) {
     SCREENS.store(base, Ordering::Release);
 }
 
+pub(crate) fn screens() -> usize {
+    SCREENS.load(Ordering::Acquire)
+}
+
 /// Whether the player is in the world for certain: no front end, pause, map, shop, wheel or dialog.
 pub(crate) fn pad_gameplay() -> bool {
     let base = SCREENS.load(Ordering::Acquire);

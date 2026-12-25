@@ -333,7 +333,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         Target::WindowFilter => larp_gpu::planes::parse_window_filter(&text).map(f64::from),
         Target::TextureSharpness => larp_gpu::parse_texture_sharpness(&text).map(f64::from),
         // One of the option's own values, by its text.
-        Target::HudPlacement | Target::HudScale | Target::Reflex | Target::GasRamp | Target::StickSensitivity { .. } | Target::StickCurve { .. } => s
+        Target::HudPlacement | Target::HudScale | Target::Reflex | Target::GasRamp | Target::Remap { .. } | Target::StickSensitivity { .. } | Target::StickCurve { .. } => s
             .choices
             .iter()
             .find(|c| c.text.eq_ignore_ascii_case(text.trim()))
@@ -482,6 +482,9 @@ fn ours(target: Target, value: Option<f64>) {
         Target::Sharpening => larp_gpu::sharpen::ask(value.unwrap_or(0.0)),
         Target::Exposure => larp_gpu::planes::ask_exposure(value.unwrap_or(0.0)),
         Target::WindowFilter => larp_gpu::planes::ask_window_filter(value.unwrap_or(0.0) as u32),
+        Target::Remap { set, button } => {
+            crate::modules::gameinput::remap::choose(set, button, value);
+        }
         Target::StickSensitivity { right } => {
             crate::modules::gameinput::sticks::set_sensitivity(right, value.unwrap_or(1.0));
         }
@@ -567,7 +570,7 @@ fn ours_status(target: Target) -> String {
         Target::EvenPacing => larp_gpu::frame::even_pacing_status(),
         Target::RainFix | Target::TextureSharpness | Target::AnisotropicFiltering => String::new(),
         Target::DynamicVram => larp_gpu::cardmem::dynamic_vram_status(),
-        Target::HudPlacement | Target::HudScale | Target::GasRamp | Target::StickSensitivity { .. } | Target::StickCurve { .. } => {
+        Target::HudPlacement | Target::HudScale | Target::GasRamp | Target::Remap { .. } | Target::StickSensitivity { .. } | Target::StickCurve { .. } => {
             String::new()
         }
         Target::FrameGenerator => larp_gpu::dlssfg::status(),
@@ -1200,6 +1203,7 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::WindowFilter
             | Target::EvenPacing
             | Target::GasRamp
+            | Target::Remap { .. }
             | Target::StickSensitivity { .. }
             | Target::StickCurve { .. }
             | Target::RainFix
@@ -1260,6 +1264,7 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::WindowFilter
             | Target::EvenPacing
             | Target::GasRamp
+            | Target::Remap { .. }
             | Target::StickSensitivity { .. }
             | Target::StickCurve { .. }
             | Target::RainFix

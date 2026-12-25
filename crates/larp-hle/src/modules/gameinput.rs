@@ -26,6 +26,7 @@ use crate::{HleExport, HleModule};
 
 mod haptics;
 pub mod mouse;
+pub(crate) mod remap;
 pub(crate) mod sticks;
 mod taps;
 mod playstation;
@@ -932,6 +933,7 @@ struct Slot {
 struct State {
     mapped: bool,
     taps: [taps::Taps; FALLBACK + 1],
+    remaps: [remap::Remap; PADS],
     slots: [Slot; DEVICES],
     callbacks: Vec<Registration>,
     /// Asynchronous enumerations, delivered by the next poll.
@@ -988,6 +990,7 @@ impl Hub {
             state: Mutex::new(State {
                 mapped: true,
                 taps: Default::default(),
+                remaps: Default::default(),
                 slots: Default::default(),
                 callbacks: Vec::new(),
                 pending: Vec::new(),
@@ -1071,8 +1074,9 @@ impl Hub {
         let keys = fullscreen_key(keys);
         // Neutralise mapped mouse buttons as well as host keys/pads while
         // the settings overlay or pipeline prewarm owns input.
-        let blocked = menu_input(&pads, &keys) || larp_gpu::pipeline::holding_input();
-        let events = self.state().poll(&self.devices, pads, keys, blocked);
+        let menu = menu_input(&pads, &keys);
+        let blocked = menu || larp_gpu::pipeline::holding_input();
+        let events = self.state().poll(&self.devices, pads, keys, menu, blocked);
         stats::polled();
         self.deliver(events);
     }
@@ -1118,10 +1122,16 @@ impl State {
         devices: &[Device; DEVICES],
         mut pads: [Option<PadState>; PADS],
         mut keys: Vec<KeyState>,
+        menu: bool,
         blocked: bool,
     ) -> Vec<Event> {
         let now = now();
         let mut events = std::mem::take(&mut self.pending);
+        let wanted = remap::wanted(crate::vehicle::pad_seat);
+        for (pad, remap) in pads.iter_mut().zip(&mut self.remaps) {
+            let given = remap.apply(pad.unwrap_or_default(), menu, blocked, crate::mousehook::pad_gameplay, &wanted);
+            *pad = pad.map(|_| given);
+        }
         if blocked {
             pads = pads.map(|p| p.map(|_| PadState::default()));
             keys.clear();
