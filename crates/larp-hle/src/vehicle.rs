@@ -79,6 +79,9 @@ const PED_COMP_POOLS: usize = 0x0abb_eee8;
 const PED_COMP_VEH_ALT: usize = 0x46;
 const PED_COMP_VEHICLE: usize = 0x47;
 const PED_COMP_WEAPON: usize = 0x4b;
+const PED_COMP_WANTED: usize = 0x4a;
+const PED_WANTED_LEVEL_OFF: u64 = 0x5f2c;
+const WANTED_COPY: usize = 0x0744_6558;
 const PED_WEAPON_HASH_OFF: u64 = 0x1714;
 const WEAPON_UNARMED_HASH: u32 = 0xa271_9263;
 const PED_IN_VEHICLE_BIT: u32 = 0x20;
@@ -377,6 +380,39 @@ pub fn seat() -> Seat {
 /// player drives a boat.
 pub(crate) fn pad_seat() -> (Seat, bool) {
     seat_at(crate::mousehook::screens())
+}
+
+/// The player's wanted stars, 0 to 6, in play; `None` where they cannot be read surely.
+pub(crate) fn wanted_stars() -> Option<u8> {
+    let base = crate::mousehook::screens();
+    if base == 0 || !in_play(base) {
+        return None;
+    }
+    // SAFETY: the 1.0.2.1 image; every pointer and the component's size are checked first.
+    unsafe {
+        let player = ((base + LOCAL_PLAYER) as *const u64).read_unaligned();
+        if !ptr_ok(player) || ((player + 0x30) as *const u8).read() != ENTITY_TYPE_PED {
+            return None;
+        }
+        let handle = ((player + 0x9c) as *const u32).read_unaligned();
+        let (comp, size) = ped_comp_with_size(base, handle, PED_COMP_WANTED)?;
+        if size < PED_WANTED_LEVEL_OFF + 4 {
+            return None;
+        }
+        let level = ((comp + PED_WANTED_LEVEL_OFF) as *const u32).read_unaligned();
+        stars_of(level, ((base + WANTED_COPY) as *const u32).read_unaligned())
+    }
+}
+
+/// The stars only when the level and the title's copy of it agree.
+fn stars_of(level: u32, copy: u32) -> Option<u8> {
+    (level == copy && level <= 6).then_some(level as u8)
+}
+
+#[test]
+fn stars_count_only_when_both_fields_agree() {
+    assert_eq!([stars_of(0, 0), stars_of(6, 6)], [Some(0), Some(6)]);
+    assert_eq!([stars_of(7, 7), stars_of(2, 3), stars_of(u32::MAX, u32::MAX)], [None; 3]);
 }
 
 /// The seat at the controls of a vehicle of this type, and whether it is a boat.

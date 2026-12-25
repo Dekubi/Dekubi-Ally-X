@@ -54,6 +54,8 @@ pub enum Target {
     EvenPacing,
     /// The phone and police radio on a DualSense's speaker: 0 off, 1 there alone, 2 on the main output too.
     ControllerSpeaker,
+    /// The wanted stars on a DualSense's player lights: 0 off, 1 on.
+    WantedStars,
     /// What a button of the player's pad presses in play, counted from 1: `set` is on foot,
     /// driving, a boat or an aircraft, `button` its place in the choices.
     Remap { set: u8, button: u8 },
@@ -120,6 +122,7 @@ impl Target {
             Target::EvenPacing => Some("off"),
             Target::GasRamp => Some("off"),
             Target::ControllerSpeaker => Some("off"),
+            Target::WantedStars => Some("off"),
             Target::Remap { set: 0, .. } => Some("unchanged"),
             Target::Remap { .. } => Some("as on foot"),
             Target::StickSensitivity { .. } => Some("100%"),
@@ -162,6 +165,7 @@ impl Target {
             | Target::EvenPacing
             | Target::GasRamp
             | Target::ControllerSpeaker
+            | Target::WantedStars
             | Target::Remap { .. }
             | Target::StickSensitivity { .. }
             | Target::StickCurve { .. }
@@ -635,6 +639,16 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("off", 0.0), c("controller only", 1.0), c("both outputs", 2.0)],
         when: When::Start("the title's sound is hooked for it once, at start"),
         env: Some("LARP_DS_SPEAKER"),
+    },
+    Setting {
+        key: "controller_wanted_stars",
+        page: Page::Picture,
+        label: "Wanted stars on the pad",
+        about: "The five player lights of a DualSense show your wanted stars: none lit without stars, all five blinking at six (live, no restart).",
+        target: Target::WantedStars,
+        choices: SWITCH,
+        when: When::Now,
+        env: None,
     },
     remap("controller_remap_cross", "On foot: Cross / A", 0, 0),
     remap("controller_remap_circle", "On foot: Circle / B", 0, 1),

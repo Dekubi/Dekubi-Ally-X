@@ -49,6 +49,11 @@ pub(crate) fn playstation_touchpad_map_enabled() -> bool {
     playstation::touchpad_map_enabled()
 }
 
+/// Turns the wanted stars on a DualSense's player lights on or off (F10).
+pub(crate) fn show_wanted_stars(on: bool) {
+    playstation::STARS.store(on, Ordering::Relaxed);
+}
+
 /// Stops rumble and releases DualSense adaptive trigger resistance on all open
 /// PlayStation pads before process exit (#875).
 pub fn stop_playstation_rumble() -> bool {

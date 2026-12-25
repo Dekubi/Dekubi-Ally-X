@@ -1054,6 +1054,34 @@ pub(super) fn release_report(
     )
 }
 
+/// The wanted stars go on the player lights (`controller_wanted_stars`).
+pub(super) static STARS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The five player lights, a bit each, for `stars` at a moment: the PS5's symmetric patterns
+/// for players one to five, all five blinking at six.
+fn star_lights(stars: u8, at: std::time::Duration) -> u8 {
+    match stars {
+        0..=5 => [0, 0x04, 0x0A, 0x15, 0x1B, 0x1F][usize::from(stars)],
+        _ if at.as_millis() / 500 % 2 == 0 => 0x1F,
+        _ => 0,
+    }
+}
+
+/// Puts the player lights into a DualSense's report (Linux's
+/// `DS_OUTPUT_VALID_FLAG1_PLAYER_INDICATOR_CONTROL_ENABLE`).
+fn set_player_lights(bluetooth: bool, report: &mut [u8], lights: u8) {
+    let common = if bluetooth { 3 } else { 1 };
+    if report.len() <= common + 43 {
+        return;
+    }
+    report[common + 1] |= 0x10;
+    report[common + 43] = lights;
+    if bluetooth {
+        let crc = crc32(&[&[0xA2], &report[..74]]);
+        report[74..78].copy_from_slice(&crc.to_le_bytes());
+    }
+}
+
 /// Whether headphones are in a DualSense's jack, from a full USB report (the
 /// second status byte's bit 0, as Linux's `hid-playstation` reads it).
 #[cfg(windows)]
@@ -1741,9 +1769,12 @@ mod host {
         // The speaker as it was asked for last, and whether the pad has it on.
         let speaks = kind == Sony::DualSense && !bluetooth;
         let (mut sent_speaker, mut speaker_on, mut jack) = (false, false, None);
+        // The player lights sent last (`None`: the pad's own), the stars and when they were read.
+        let (mut sent_lights, mut stars, mut stars_read) = (None, None, None::<Instant>);
+        let began = Instant::now();
         // Clear any leftover adaptive-trigger resistance from a previous
         // session before the title sets new effects (#1285).
-        release_adaptive_triggers(handle, wrote, kind, bluetooth, reports.output);
+        release_adaptive_triggers(handle, wrote, kind, bluetooth, reports.output, false);
         let why = 'pad: loop {
             if RELEASING.load(Ordering::Acquire) {
                 break 'pad "exiting";
@@ -1756,7 +1787,18 @@ mod host {
             let lightbar = lightbar();
             let need_lightbar = lightbar.is_some() && lightbar != sent_lightbar;
             let speaker = speaks && speaker::wants(id, jack);
-            if (wanted != sent || wanted_triggers != sent_triggers || need_lightbar || speaker != sent_speaker)
+            if kind != Sony::DualSense || !super::STARS.load(Ordering::Relaxed) {
+                stars = None;
+            } else if stars_read.is_none_or(|at| at.elapsed() >= Duration::from_millis(250)) {
+                stars_read = Some(Instant::now());
+                stars = crate::vehicle::wanted_stars();
+            }
+            let lights = stars.map(|stars| super::star_lights(stars, began.elapsed()));
+            if (wanted != sent
+                || wanted_triggers != sent_triggers
+                || need_lightbar
+                || speaker != sent_speaker
+                || lights != sent_lights)
                 && reports.output > 0
                 && !wrote.is_null()
             {
@@ -1777,6 +1819,11 @@ mod host {
                 if speaker || speaker_on {
                     speaker::set_report(&mut report[1..], speaker);
                 }
+                // Off again once when the stars are no longer shown.
+                if let Some(lights) = lights.or(sent_lights.map(|_| 0)) {
+                    super::set_player_lights(bluetooth, &mut report, lights);
+                }
+                sent_lights = lights;
                 let written = write(handle, wrote, &report);
                 if !written && !retried {
                     sent_triggers = before;
@@ -1943,7 +1990,7 @@ mod host {
         );
         // Release adaptive triggers before closing the HID handle so resistance
         // does not stick until the pad is power-cycled (#1285).
-        release_adaptive_triggers(handle, wrote, kind, bluetooth, reports.output);
+        release_adaptive_triggers(handle, wrote, kind, bluetooth, reports.output, sent_lights.is_some());
         on_pad_disconnected(id);
         // SAFETY: ours, and nothing uses them any more.
         unsafe {
@@ -1964,6 +2011,7 @@ mod host {
         kind: Sony,
         bluetooth: bool,
         output_len: usize,
+        lights_off: bool,
     ) {
         if kind != Sony::DualSense || output_len == 0 || wrote.is_null() {
             return;
@@ -1972,7 +2020,10 @@ mod host {
             left: effect_off(),
             right: effect_off(),
         };
-        let report = rumble_report_with_lightbar(kind, bluetooth, output_len, 0, 0, off, None);
+        let mut report = rumble_report_with_lightbar(kind, bluetooth, output_len, 0, 0, off, None);
+        if lights_off {
+            super::set_player_lights(bluetooth, &mut report, 0);
+        }
         // Once more when it fails: a stiff trigger would stay so.
         if !write(handle, wrote, &report) && !write(handle, wrote, &report) {
             tracing::debug!(
@@ -2096,6 +2147,24 @@ mod host {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn wanted_stars_light_that_many_player_lights() {
+        use super::{Sony, crc32, rumble_report_with_lightbar, set_player_lights, star_lights};
+        let ms = std::time::Duration::from_millis;
+        for stars in 0..=5 {
+            assert_eq!(star_lights(stars, ms(700)).count_ones(), u32::from(stars));
+        }
+        assert_eq!([star_lights(6, ms(0)), star_lights(6, ms(500)), star_lights(6, ms(1000))], [0x1F, 0, 0x1F]);
+        for (bluetooth, common) in [(false, 1), (true, 3)] {
+            let mut r = rumble_report_with_lightbar(Sony::DualSense, bluetooth, 78, 0, 0, Default::default(), None);
+            set_player_lights(bluetooth, &mut r, 0x0A);
+            assert_eq!((r[common + 1] & 0x10, r[common + 43]), (0x10, 0x0A));
+            if bluetooth {
+                assert_eq!(r[74..78], crc32(&[&[0xA2], &r[..74]]).to_le_bytes());
+            }
+        }
+    }
+
     /// An effect the title keeps on one trigger leaves the other trigger
     /// to `SetRumble`'s level; a trigger with an effect of its own keeps it.
     #[test]

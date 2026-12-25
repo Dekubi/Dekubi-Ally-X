@@ -125,6 +125,7 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
                     "+ds_haptics",
                     "+haptics_gain",
                     "controller_speaker",
+                    "controller_wanted_stars",
                 ],
             ),
             (

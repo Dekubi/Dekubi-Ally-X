@@ -346,7 +346,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             .map(|c| c.value),
         // Also the switch's old numbers, which the documented variable
         // takes: 0 off, 1 on.
-        Target::AntiLag2 | Target::EvenPacing | Target::DynamicVram | Target::RainFix | Target::AnisotropicFiltering => match text.trim() {
+        Target::AntiLag2 | Target::EvenPacing | Target::DynamicVram | Target::WantedStars | Target::RainFix | Target::AnisotropicFiltering => match text.trim() {
             "0" => Some(0.0),
             "1" => Some(1.0),
             t => s
@@ -489,6 +489,7 @@ fn ours(target: Target, value: Option<f64>) {
         Target::Exposure => larp_gpu::planes::ask_exposure(value.unwrap_or(0.0)),
         Target::WindowFilter => larp_gpu::planes::ask_window_filter(value.unwrap_or(0.0) as u32),
         Target::ControllerSpeaker => crate::modules::gameinput::speaker::ask(value),
+        Target::WantedStars => crate::modules::gameinput::show_wanted_stars(value == Some(1.0)),
         Target::Remap { set, button } => {
             crate::modules::gameinput::remap::choose(set, button, value);
         }
@@ -577,7 +578,7 @@ fn ours_status(target: Target) -> String {
         Target::EvenPacing => larp_gpu::frame::even_pacing_status(),
         Target::RainFix | Target::TextureSharpness | Target::AnisotropicFiltering => String::new(),
         Target::DynamicVram => larp_gpu::cardmem::dynamic_vram_status(),
-        Target::HudPlacement | Target::HudScale | Target::GasRamp | Target::ControllerSpeaker | Target::Remap { .. } | Target::StickSensitivity { .. } | Target::StickCurve { .. } => {
+        Target::HudPlacement | Target::HudScale | Target::GasRamp | Target::ControllerSpeaker | Target::WantedStars | Target::Remap { .. } | Target::StickSensitivity { .. } | Target::StickCurve { .. } => {
             String::new()
         }
         Target::FrameGenerator => larp_gpu::dlssfg::status(),
@@ -1211,6 +1212,7 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::EvenPacing
             | Target::GasRamp
             | Target::ControllerSpeaker
+            | Target::WantedStars
             | Target::Remap { .. }
             | Target::StickSensitivity { .. }
             | Target::StickCurve { .. }
@@ -1273,6 +1275,7 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::EvenPacing
             | Target::GasRamp
             | Target::ControllerSpeaker
+            | Target::WantedStars
             | Target::Remap { .. }
             | Target::StickSensitivity { .. }
             | Target::StickCurve { .. }
