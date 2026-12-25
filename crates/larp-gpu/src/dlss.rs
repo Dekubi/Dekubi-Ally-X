@@ -398,7 +398,10 @@ const DLSS_MV_LOW_RES: i32 = 1 << 1;
 const DLSS_MV_JITTERED: i32 = 1 << 2;
 const DLSS_DEPTH_INVERTED: i32 = 1 << 3;
 const DLSS_AUTO_EXPOSURE: i32 = 1 << 6;
-/// `NVSDK_NGX_DLSS_Hint_Render_Preset_M`: the preset requested by default.
+/// `NVSDK_NGX_DLSS_Hint_Render_Preset_J` to `_M`: the transformer models.
+const PRESET_J: u32 = 10;
+const PRESET_K: u32 = 11;
+const PRESET_L: u32 = 12;
 const PRESET_M: u32 = 13;
 
 /// `NVSDK_NGX_SUCCEED`.
@@ -785,7 +788,10 @@ pub(crate) struct Ngx {
     pub(crate) evaluate: EvaluateFeature,
     pub(crate) release: ReleaseFeature,
     pub(crate) layout: Layout,
-    preset: u32,
+    /// The Super Resolution preset asked for, if any ([`sr_preset`]).
+    preset: Option<u32>,
+    /// The card computes presets L and M slowly (RTX 20 and 30).
+    without_fp8: bool,
     negate_jitter: bool,
     /// Ray reconstruction is there (the capability parameters say so), and
     /// its preset (`LARP_DLSS_RR_PRESET`).
@@ -961,31 +967,33 @@ fn probe(allocate: GetParams, destroy: DestroyParams) -> Option<Layout> {
     None
 }
 
-/// The preset asked (`LARP_DLSS_PRESET`: a letter or the number), else M.
-/// Read once, at NGX's start: a value it does not know is said once.
-fn preset() -> u32 {
+/// The preset asked (`LARP_DLSS_PRESET`: a letter or the number), else none:
+/// [`sr_preset`] picks. Read once, at NGX's start: a value it does not know is
+/// said once.
+fn preset() -> Option<u32> {
     let value = std::env::var("LARP_DLSS_PRESET").ok();
     parse_preset(value.as_deref()).unwrap_or_else(|v| {
         tracing::warn!(
-            "LARP_DLSS_PRESET=\"{v}\" is no preset NGX has (A to O, or 0 to 15): preset M is asked"
+            "LARP_DLSS_PRESET=\"{v}\" is no preset NGX has (J, K, L, M, or 0, 10 to 13): chosen by the quality mode"
         );
-        PRESET_M
+        None
     })
 }
 
-/// `LARP_DLSS_PRESET`'s value as NGX's preset number: `A`..`O` are 1..15,
-/// and a number is taken as it is if NGX has it (0, its default, to 15).
-/// Unset or blank is M; anything else is the trimmed value, refused.
-fn parse_preset(value: Option<&str>) -> Result<u32, &str> {
+/// `LARP_DLSS_PRESET`'s value as NGX's preset number: `J` to `M`, or their
+/// numbers, or 0, NGX's default. NGX 310.9.16 removed A to D, deprecated E and
+/// F and reserves the rest. Unset or blank is none; anything else is the
+/// trimmed value, refused.
+fn parse_preset(value: Option<&str>) -> Result<Option<u32>, &str> {
     let v = value.unwrap_or("").trim();
-    if v.is_empty() {
-        return Ok(PRESET_M);
-    }
-    match v.parse::<u32>() {
-        Ok(n @ 0..=15) => Ok(n),
-        Ok(_) => Err(v),
-        Err(_) => match v.to_ascii_uppercase().as_bytes() {
-            [c @ b'A'..=b'O'] => Ok(u32::from(c - b'A') + 1),
+    match v.to_ascii_uppercase().as_str() {
+        "" => Ok(None),
+        "J" => Ok(Some(PRESET_J)),
+        "K" => Ok(Some(PRESET_K)),
+        "L" => Ok(Some(PRESET_L)),
+        "M" => Ok(Some(PRESET_M)),
+        n => match n.parse() {
+            Ok(n @ (0 | 10..=13)) => Ok(Some(n)),
             _ => Err(v),
         },
     }
@@ -998,6 +1006,24 @@ fn rr_preset(name: &str) -> Option<u32> {
     Some(match name.trim().to_ascii_lowercase().as_str() {
         "" | "default" | "0" => 0,
         "d" | "4" => 4,
+/// The preset for a perf-quality value: the one asked, else NVIDIA's own
+/// choice, K up to Balanced, M for Performance and L for Ultra Performance.
+/// RTX 20 and 30 cards keep K: they compute M and L without FP8, which costs
+/// more than the lower render size gains. (VODKA)
+fn sr_preset(asked: Option<u32>, without_fp8: bool, quality: i32) -> u32 {
+    asked.unwrap_or(match quality {
+        0 if !without_fp8 => PRESET_M,
+        3 if !without_fp8 => PRESET_L,
+        _ => PRESET_K,
+    })
+}
+
+/// Whether the feature must find the exposure itself: only J and K take an
+/// exposure texture (DLSS guide, 3.9).
+fn finds_exposure(preset: u32) -> bool {
+    !matches!(preset, PRESET_J | PRESET_K)
+}
+
         "e" | "5" => 5,
         "f" | "6" => 6,
         _ => return None,
@@ -1168,7 +1194,8 @@ pub fn prepare() -> Result<String, String> {
     Ok(format!(
         "NGX core {core}, model folder {}, preset {}, parameter maps with {}{}; {}",
         model.as_deref().unwrap_or("none (the program's own)"),
-        preset_name(preset),
+        without_fp8: !matches!(crate::mfg::arch(), crate::mfg::Arch::Ada | crate::mfg::Arch::Blackwell),
+        preset.map_or("by the quality mode".to_owned(), preset_name),
         layout.name,
         if negate_jitter {
             ", jitter negated (LARP_DLSS_JITTER=negate)"
@@ -1690,7 +1717,7 @@ fn make_feature(
             c"DLSS.Hint.Render.Preset.UltraQuality",
         ]
     };
-    let preset = if rr { ngx.rr_preset } else { ngx.preset };
+    let preset = if rr { ngx.rr_preset } else { sr_preset(ngx.preset, ngx.without_fp8, quality) };
     for hint in hints {
         map.set_u32(hint, preset);
     }
@@ -1957,7 +1984,10 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
         let (feature, old) = {
             let mut slot = ctx.feature.lock().unwrap_or_else(|e| e.into_inner());
             // With no exposure texture the feature finds the exposure.
-            let auto_exposure = ctx.flags & FFX_AUTO_EXPOSURE != 0 || exposure.is_none();
+            let quality = perf_quality(wanted_render[0] as f32 / upscale[0].max(1) as f32);
+            let auto_exposure = ctx.flags & FFX_AUTO_EXPOSURE != 0
+                || exposure.is_none()
+                || (!rr && finds_exposure(sr_preset(ngx.preset, ngx.without_fp8, quality)));
             let fits = slot.as_ref().is_some_and(|f| {
                 f.output == upscale
                     && render[0] <= f.render[0]
@@ -2276,24 +2306,28 @@ mod tests {
     }
 
     #[test]
-    fn the_dlss_preset_is_a_letter_or_a_number_ngx_knows_else_refused() {
-        // Unset or blank: M, nothing to say.
+    fn the_dlss_preset_is_one_ngx_still_has_else_refused() {
         for value in [None, Some(""), Some("  "), Some("\t")] {
-            assert_eq!(parse_preset(value), Ok(13), "{value:?}");
+            assert_eq!(parse_preset(value), Ok(None), "{value:?}");
         }
-        assert_eq!(parse_preset(Some("L")), Ok(12));
-        assert_eq!(parse_preset(Some(" k ")), Ok(11));
-        assert_eq!(parse_preset(Some("13")), Ok(13));
-        assert_eq!(parse_preset(Some("0")), Ok(0));
-        assert_eq!(parse_preset(Some("15")), Ok(15));
-        // Refused, with the trimmed value for the warning: the caller asks M.
-        assert_eq!(parse_preset(Some("Z")), Err("Z"));
+        for (value, preset) in [("L", 12), (" k ", 11), ("13", 13), ("0", 0), ("j", 10)] {
+            assert_eq!(parse_preset(Some(value)), Ok(Some(preset)));
+        }
+        for value in ["Z", "KL", "A", "F", "N", "5", "15", "99", "-1", "1.5"] {
+            assert_eq!(parse_preset(Some(value)), Err(value));
+        }
         assert_eq!(parse_preset(Some(" z ")), Err("z"));
-        assert_eq!(parse_preset(Some("KL")), Err("KL"));
-        assert_eq!(parse_preset(Some("16")), Err("16"));
-        assert_eq!(parse_preset(Some("99")), Err("99"));
-        assert_eq!(parse_preset(Some("-1")), Err("-1"));
-        assert_eq!(parse_preset(Some("1.5")), Err("1.5"));
+    }
+
+    #[test]
+    fn the_default_preset_follows_the_mode_and_the_card() {
+        use super::{finds_exposure, perf_quality, sr_preset};
+        for (scale, newer) in [(1.0, 11), (2.0 / 3.0, 11), (0.58, 11), (0.5, 13), (1.0 / 3.0, 12)] {
+            assert_eq!(sr_preset(None, false, perf_quality(scale)), newer, "{scale}");
+            assert_eq!(sr_preset(None, true, perf_quality(scale)), 11, "{scale} without FP8");
+            assert_eq!(sr_preset(Some(10), false, perf_quality(scale)), 10);
+        }
+        assert_eq!([0, 10, 11, 12, 13].map(finds_exposure), [true, false, false, true, true]);
     }
 }
 
