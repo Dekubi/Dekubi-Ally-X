@@ -1,5 +1,9 @@
 // Simplified Chinese launcher translations — originally contributed by @megumiss (PR #137).
 export default {
+  "Select shader-replace from a clean extraction of this release": "从此版本新解压的副本中选择 shader-replace",
+  "Verified the restored shader pack.": "已验证恢复的着色器包。",
+  "Repair missing shaders": "恢复缺失的着色器",
+  "nvngx_dlssnr.dll 310.9.16 / standalone NR v0.10.11 ZIP": "nvngx_dlssnr.dll 310.9.16 / NR v0.10.11 ZIP",
   "Renodrt": "RenoDRT",
   "Aces": "ACES",
   "Dice": "DICE",

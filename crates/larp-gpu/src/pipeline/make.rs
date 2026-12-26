@@ -1946,6 +1946,13 @@ fn traversal_shadow(p: &Pending) -> bool {
                 | "f2d1a68dd8578797"
                 | "8ded0d53f8c51e1f"
                 | "db875f50a166bd91"
+                // Long-session first-use stalls, including two mesh-only
+                // families that blocked for 427 ms and 380 ms respectively.
+                | "1849013ae3b92fd6"
+                | "a663584ca5993a5d"
+                | "c6a4662a3f8e5430"
+                | "bdc9dc27d70840e5"
+                | "f1c7c3ca19aeaea6"
         ),
         [first, second] if first.stage == "pixel" || second.stage == "pixel" => {
             let (a, b) = if first.stage == "pixel" {
@@ -1972,8 +1979,19 @@ fn traversal_shadow(p: &Pending) -> bool {
 const TRAVERSAL_LIMIT: usize = 32;
 static TRAVERSAL: AtomicUsize = AtomicUsize::new(0);
 
+// One exact single-target base timed out on two recording threads at
+// frame 6929. Never promote every material sharing its pixel program.
+fn blocking_material(p: &Pending) -> bool {
+    p.base.is_none() && p.key() == "1062e06c817d49e5346b56dd2188cd34"
+}
+
 fn predict_traversal(p: &Pending, count: &AtomicUsize) {
-    if p.preload_tier() != TIER_NO_DEPTH_SHADOW || !traversal_shadow(p) {
+    let tier = p.preload_tier();
+    if !match tier {
+        TIER_NO_DEPTH_SHADOW => traversal_shadow(p),
+        TIER_NO_DEPTH_OTHER => blocking_material(p),
+        _ => false,
+    } {
         return;
     }
     // Use the prediction tier so the worker rechecks physical memory,
@@ -1985,7 +2003,7 @@ fn predict_traversal(p: &Pending, count: &AtomicUsize) {
         .is_ok()
         && p.preload_tier
             .compare_exchange(
-                TIER_NO_DEPTH_SHADOW,
+                tier,
                 TIER_PREDICTED,
                 Ordering::Relaxed,
                 Ordering::Relaxed,
@@ -2031,8 +2049,8 @@ pub(crate) fn created(p: Pending) -> Arc<Pending> {
     } else if plan.cuts {
         mark_prediction(&p, lazy, true, false, &CUTS);
     }
-    if lazy
-        && p.preload_tier() == TIER_NO_DEPTH_SHADOW
+    if (lazy || blocking_material(&p))
+        && matches!(p.preload_tier(), TIER_NO_DEPTH_SHADOW | TIER_NO_DEPTH_OTHER)
         && preload_no_depth_mode() == PreloadNoDepthMode::Auto
     {
         predict_traversal(&p, &TRAVERSAL);
@@ -2199,6 +2217,9 @@ fn listed(lazy: bool, replay_drawn: bool, plan: Predictions, baseline: ProgressC
                 if sibling && p.preload_tier() == TIER_PREDICTED {
                     related_preloads += 1;
                 }
+            }
+            if blocking_material(&p) && preload_no_depth_mode() == PreloadNoDepthMode::Auto {
+                predict_traversal(&p, &TRAVERSAL);
             }
             if !preload_on_creation(lazy, p.computes(), p.preload_tier()) {
                 return;
@@ -3179,7 +3200,11 @@ impl Queue {
             match p.preload_tier() {
                 // Serve known blocking shadows before other historical
                 // draws while headroom lasts. Requests and compute still win.
-                TIER_DRAWN if traversal_shadow(p) => self.preload_drawn.push_front(p.clone()),
+                TIER_DRAWN if traversal_shadow(p) || blocking_material(p) => self.preload_drawn.push_front(p.clone()),
+                // Full startup warmed these but released them when the RAM
+                // floor closed. Keep their tier and prioritize within it.
+                TIER_NO_DEPTH_SHADOW if traversal_shadow(p) => self.preload_shadows.push_front(p.clone()),
+                TIER_PREDICTED if blocking_material(p) => self.preload_other.push_front(p.clone()),
                 TIER_DRAWN => self.preload_drawn.push_back(p.clone()),
                 TIER_NO_DEPTH_SHADOW => self.preload_shadows.push_back(p.clone()),
                 TIER_NO_DEPTH_OTHER | TIER_PREDICTED => self.preload_other.push_back(p.clone()),
@@ -5353,7 +5378,16 @@ mod tests {
         };
         let count = AtomicUsize::new(TRAVERSAL_LIMIT - 1);
         let pixel = "a8eb1a0cbb89ea6c";
-        assert!(!traversal_shadow(&shadow(pixel, 1)));
+        let mut material = shadow(pixel, 1);
+        assert!(!traversal_shadow(&material));
+        let material_count = AtomicUsize::new(0);
+        predict_traversal(&material, &material_count);
+        assert_eq!(material.preload_tier(), TIER_NO_DEPTH_OTHER);
+        material.key = "1062e06c817d49e5346b56dd2188cd34".to_owned();
+        predict_traversal(&material, &material_count);
+        predict_traversal(&material, &material_count);
+        assert_eq!(material.preload_tier(), TIER_PREDICTED);
+        assert_eq!(material_count.load(Ordering::Relaxed), 1);
         assert!(!traversal_shadow(&shadow("other", 0)));
         let mut reversed = shadow(pixel, 0);
         reversed.shaders.reverse();

@@ -5,7 +5,7 @@ import ts from 'typescript'
 import { launcherScript, statements } from './launcher-source.mjs'
 import { t } from '../src/i18n.ts'
 
-const names = ['esc', 'tx', 'renderSetup', 'renderHardware', 'renderSetupRow', 'renderRuntimeRow', 'renderRuntimes',
+const names = ['esc', 'tx', 'renderSetup', 'renderHardware', 'renderSetupRow', 'localRuntime', 'renderRuntimeRow', 'renderRuntimes',
   'renderRuntimeBadgeHtml', 'runtimeDot', 'runSetupAction', 'applySetupFix', 'reviewSetupChange', 'applyAllSetupFixes', 'compactGpuName', 'formatBytes', 'larpRootDir',
   'isBulkSetupFix', 'confirmSaveImport', 'confirmUseFolder', 'confirmSaveRestore', 'slotCount', 'saveDate']
 const functions = statements.filter(n => ts.isFunctionDeclaration(n) && names.includes(n.name.text))

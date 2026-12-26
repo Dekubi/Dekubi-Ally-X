@@ -1,6 +1,10 @@
 // Full Japanese (ja) launcher translations for Dekubi X.
 // English source text is the fallback and the lookup key. Keep numbered placeholders ({0}, {1}, ...) intact.
 export default {
+  "Select shader-replace from a clean extraction of this release": "このバージョンを新しく展開したフォルダーから shader-replace を選択",
+  "Verified the restored shader pack.": "復元したシェーダーパックを検証しました。",
+  "Repair missing shaders": "不足しているシェーダーを復元",
+  "nvngx_dlssnr.dll 310.9.16 / standalone NR v0.10.11 ZIP": "nvngx_dlssnr.dll 310.9.16 / NR v0.10.11 ZIP",
   "Renodrt": "RenoDRT",
   "Aces": "ACES",
   "Dice": "DICE",

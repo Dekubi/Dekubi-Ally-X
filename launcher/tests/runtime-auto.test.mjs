@@ -9,7 +9,7 @@ import { launcherScript, statements } from './launcher-source.mjs'
 // Exercise the real plan, scheduler, status/install IPC handlers and Play path.
 // No launcher, network, file writes or wall-clock timers are used.
 const names = ['eligible', 'candidates', 'automaticRuntimeIds', 'createRuntimeAuto', 'selectedRuntimes', 'settingValue',
-  'isNvidiaGpu', 'vendor', 'installRuntimeIds', 'finishRuntimeInstall', 'refreshRuntimes', 'runRuntimeAction',
+  'isNvidiaGpu', 'vendor', 'localRuntime', 'installRuntimeIds', 'finishRuntimeInstall', 'refreshRuntimes', 'runRuntimeAction',
   'launchProcess', 'isBusyProcess', 'requiredSetupFailure', 'saveConfig', 'isLaunchModified']
 const functions = statements.filter(node => ts.isFunctionDeclaration(node) && names.includes(node.name?.text))
 assert.equal(functions.length, names.length)
@@ -130,7 +130,7 @@ test('all triggers use the recommended vendor stack and exclude optional and exp
   assert.deepEqual(s.ids('change'), [])
 })
 
-test('a saved Frame Warp preference only schedules Latewarp for compatible settings', () => {
+test('a saved Frame Warp preference recommends local Latewarp without scheduling a download', () => {
   const s = fixture(['dlss-latewarp'])
   s.hardware = { vendorId: 0x10de, arch: 'ampere' }
   s.config.launch.dlssInt8 = 'auto-precision'
@@ -142,13 +142,15 @@ test('a saved Frame Warp preference only schedules Latewarp for compatible setti
     assert.deepEqual(s.ids('play'), [])
     for (const rate of ['default', 'off']) {
       s.values.frame_generation = rate
-      assert.deepEqual(s.ids('change'), ['dlss-latewarp'])
+      assert.ok(s.selectedRuntimes().recommended.some(pkg => pkg.id === 'dlss-latewarp'))
+      assert.deepEqual(s.ids('change'), [])
     }
     for (const generator of ['default', 'dlss']) {
       s.values.frame_generator = generator
       for (const { value } of segmentedTitleControls.frame_generation) {
         s.values.frame_generation = value
-        assert.deepEqual(s.ids('play'), ['dlss-latewarp'])
+        assert.ok(s.selectedRuntimes().recommended.some(pkg => pkg.id === 'dlss-latewarp'))
+        assert.deepEqual(s.ids('play'), [])
       }
     }
   }
@@ -317,13 +319,13 @@ test('manual installs remain available after opt-out and a late reply cannot rep
     assert.equal(automatic, false)
     return new Promise(resolve => { release = resolve })
   }
-  const manual = s.runRuntimeAction('dlss-nr')
+  const manual = s.runRuntimeAction('streamline')
   s.config.paths.larpExe = 'another.exe'
   s.runtimeRequest++
   release()
   await manual
-  assert.deepEqual(s.calls, ['dlss-nr'])
-  assert.equal(s.packages.find(pkg => pkg.id === 'dlss-nr').status, 'Missing')
+  assert.deepEqual(s.calls, ['streamline'])
+  assert.equal(s.packages.find(pkg => pkg.id === 'streamline').status, 'Missing')
   assert.equal(s.runtimeProgress, undefined)
 })
 
@@ -489,4 +491,29 @@ test('manual install all shares one manual deadline across IPC calls', async () 
   assert.deepEqual(s.calls, ['dlss', 'streamline'])
   assert.ok(batches[0] > 0)
   assert.equal(batches[0], batches[1])
+})
+
+test('local runtime actions use verified import and cancellation leaves files untouched', async () => {
+  for (const id of ['dlss-nr', 'dlss-nr-compat', 'dlss-latewarp']) {
+    const s = fixture([id])
+    const path = id === 'dlss-latewarp' ? 'nvngx_latewarp.dll' : 'nvngx_dlssnr.dll'
+    s.open = async options => {
+      assert.equal(options.multiple, false)
+      assert.ok(options.title.includes(path))
+      return null
+    }
+    await s.runRuntimeAction(id)
+    assert.deepEqual(s.calls, [])
+    s.open = async () => path
+    s.invoke = async (command, args) => {
+      assert.equal(command, 'import_runtime')
+      assert.equal(args.id, id)
+      assert.deepEqual(Array.from(args.files), [path])
+      s.calls.push(id)
+      return s.packages.map(p => p.id === id ? { ...p, status: 'Verified' } : p)
+    }
+    await s.runRuntimeAction(id)
+    assert.deepEqual(s.calls, [id])
+    assert.equal(s.packages.find(p => p.id === id).status, 'Verified')
+  }
 })

@@ -1,6 +1,10 @@
 // Traduction française du lanceur Dekubi X.
 // La clé est le texte anglais source ; utilisez les mêmes arguments numérotés ({0}, {1}…) dans la traduction.
 export default {
+  "Select shader-replace from a clean extraction of this release": "Sélectionnez shader-replace dans une copie de cette version fraîchement extraite",
+  "Verified the restored shader pack.": "Pack de shaders restauré et vérifié.",
+  "Repair missing shaders": "Restaurer les shaders manquants",
+  "nvngx_dlssnr.dll 310.9.16 / standalone NR v0.10.11 ZIP": "nvngx_dlssnr.dll 310.9.16 / NR v0.10.11 ZIP",
   "Renodrt": "RenoDRT",
   "Aces": "ACES",
   "Dice": "DICE",

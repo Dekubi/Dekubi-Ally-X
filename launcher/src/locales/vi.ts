@@ -1,5 +1,9 @@
 // Bản dịch tiếng Việt của @anlegame cho trình khởi chạy Dekubi X.
 export default {
+  "Select shader-replace from a clean extraction of this release": "Chọn shader-replace từ bản giải nén mới của phiên bản này",
+  "Verified the restored shader pack.": "Đã xác minh gói shader vừa khôi phục.",
+  "Repair missing shaders": "Khôi phục shader bị thiếu",
+  "nvngx_dlssnr.dll 310.9.16 / standalone NR v0.10.11 ZIP": "nvngx_dlssnr.dll 310.9.16 / NR v0.10.11 ZIP",
   "Renodrt": "RenoDRT",
   "Aces": "ACES",
   "Dice": "DICE",

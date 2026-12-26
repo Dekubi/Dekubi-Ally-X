@@ -30,11 +30,24 @@ include!(concat!(env!("OUT_DIR"), "/shipped_shaders.rs"));
 
 pub(crate) const SHADOW_OD: &str = "nvidia-od/191ecaed66eea3b1.compute.dxil";
 
-// The v0.9.1 shader pack (road headlight ring pixel shader + local-shadow tile compute fixes).
-// Pin one digest over the sorted release manifest (name, NUL, binary SHA-256), including
-// the guarded variant. Regenerate with bundled_shader_fingerprint when shipping changed
-// replacements. Launcher-only builds never read Cargo's DXC outputs.
-const SHADER_PACK_SHA256: &str = "2368ea39ed70fb2c6f4e12965f16099215d3f209ba8ff9193e3a84f54ccba535";
+// Canonical 0.2.22 pack, independently rebuilt with SDK 10.0.26100.0 DXC.
+// Include the HDR and NVIDIA variants in both the inventory and digest.
+const HDR_VARIANTS: [&str; 2] = ["hdr/6c948c6e56430fb7.pixel.dxil", "hdr/7c649c422f6208e4.pixel.dxil"];
+const SHADER_PACK_SHA256: &str = "762a487425ec08938d86aff04cc0d945971cebc8371c0079dde35263e66f98a3";
+
+fn canonical_shader<'a>(name: &str, bytes: &'a [u8]) -> std::borrow::Cow<'a, [u8]> {
+    if name.ends_with(".dxil") || !bytes.contains(&b'\r') {
+        return std::borrow::Cow::Borrowed(bytes);
+    }
+    // Only CRLF in text declarations is checkout-dependent.
+    let mut normalized = Vec::with_capacity(bytes.len());
+    for (i, &byte) in bytes.iter().enumerate() {
+        if byte != b'\r' || bytes.get(i + 1) != Some(&b'\n') {
+            normalized.push(byte);
+        }
+    }
+    std::borrow::Cow::Owned(normalized)
+}
 
 fn shader_fingerprint(dir: &Path, names: &[&str]) -> Result<String> {
     shader_fingerprint_with(dir, names, |_| None)
@@ -58,7 +71,9 @@ fn shader_fingerprint_with<'a>(
             Ok(mut file) => {
                 let len = file.metadata()?.len();
                 anyhow::ensure!((1..=16 * 1024 * 1024).contains(&len), "Invalid size for {name}");
-                let read = std::io::copy(&mut file.by_ref().take(len + 1), &mut digest)?;
+                let mut data = Vec::new();
+                let read = file.by_ref().take(len + 1).read_to_end(&mut data)? as u64;
+                digest.update(canonical_shader(name, &data));
                 anyhow::ensure!(read == len, "Incomplete read of {name}");
             }
             Err(error)
@@ -67,7 +82,7 @@ fn shader_fingerprint_with<'a>(
                     && let Some(bytes) = supplied(name) =>
             {
                 anyhow::ensure!((1..=16 * 1024 * 1024).contains(&bytes.len()), "Invalid size for {name}");
-                digest.update(bytes);
+                digest.update(canonical_shader(name, bytes));
             }
             Err(error) => return Err(error).with_context(|| format!("Missing {name}")),
         }
@@ -81,8 +96,90 @@ fn shader_fingerprint_with<'a>(
 fn bundled_names() -> Vec<&'static str> {
     let mut names = RELEASE_SHADERS.to_vec();
     names.push(SHADOW_OD);
+    names.extend(HDR_VARIANTS);
     names.sort_unstable();
     names
+}
+
+const RELEASE_DIGESTS: &str = include_str!("../shaders.sha256");
+
+fn mismatches(dir: &Path) -> Vec<&'static str> {
+    use sha2::{Digest, Sha256};
+    RELEASE_DIGESTS.lines().filter_map(|line| {
+        let (expected, name) = line.split_once("  ")?;
+        let path = dir.join(name);
+        let matches = unlinked_metadata(&path)
+            .filter(|m| m.is_file() && (1..=16 * 1024 * 1024).contains(&m.len()))
+            .and_then(|_| fs::read(path).ok())
+            .is_some_and(|bytes| format!("{:x}", Sha256::digest(canonical_shader(name, &bytes))) == expected);
+        (!matches).then_some(name)
+    }).collect()
+}
+
+/// Release gate. The inventory comes from the shader sources and the
+/// per-member hashes come from a clean DXC build, never the candidate pack.
+pub(crate) fn verify_release_pack(dir: &Path) -> Result<()> {
+    anyhow::ensure!(unlinked_metadata(dir).is_some_and(|m| m.is_dir()) && only_bundled_members(dir),
+        "Unexpected, linked or inaccessible shader pack entries");
+    let changed = mismatches(dir);
+    anyhow::ensure!(changed.is_empty(), "Missing or changed shaders: {}", changed.join(", "));
+    anyhow::ensure!(bundled_pack_complete(dir, SHADER_PACK_SHA256), "Bundled shader fingerprint mismatch");
+    Ok(())
+}
+
+/// Recover missing members only. A different existing file may be a
+/// customization, so do not touch it, even when a source pack is valid.
+pub(crate) fn restore_missing(dir: &Path, source: &Path) -> Result<()> {
+    verify_release_pack(source)?;
+    restore_missing_checked(dir, source, SHADER_PACK_SHA256)
+}
+
+fn restore_missing_checked(dir: &Path, source: &Path, expected: &str) -> Result<()> {
+    use std::io::{ErrorKind, Write};
+    anyhow::ensure!(bundled_pack_complete(source, expected), "Wrong shader repair source");
+    if fs::symlink_metadata(dir).is_err_and(|e| e.kind() == ErrorKind::NotFound) {
+        fs::create_dir(dir)?;
+    }
+    anyhow::ensure!(unlinked_metadata(dir).is_some_and(|m| m.is_dir()) && only_bundled_members(dir),
+        "Preserving custom or linked shader files. Select a clean release folder.");
+    let mut missing = Vec::new();
+    for name in bundled_names() {
+        let path = dir.join(name);
+        match fs::symlink_metadata(&path) {
+            Ok(_) => anyhow::ensure!(
+                shader_fingerprint(dir, &[name])? == shader_fingerprint(source, &[name])?,
+                "Preserving modified {name}. Move customized files outside shader-replace before repairing."
+            ),
+            Err(e) if e.kind() == ErrorKind::NotFound => missing.push(name),
+            Err(e) => return Err(e.into()),
+        }
+    }
+    // Each persisted file is complete and independently usable. A retry
+    // after interruption only stages the remaining missing files.
+    for name in missing {
+        let path = dir.join(name);
+        let parent = path.parent().context("Invalid shader path")?;
+        if parent != dir && !parent.exists() {
+            fs::create_dir(parent)?;
+        }
+        anyhow::ensure!(unlinked_metadata(parent).is_some_and(|m| m.is_dir()), "Linked shader directory");
+        let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+        let mut bytes = Vec::new();
+        use std::io::Read;
+        fs::File::open(source.join(name))?.take(16 * 1024 * 1024 + 1).read_to_end(&mut bytes)?;
+        anyhow::ensure!(!bytes.is_empty() && bytes.len() <= 16 * 1024 * 1024, "Bad size for {name}");
+        if expected == SHADER_PACK_SHA256 {
+            use sha2::{Digest, Sha256};
+            let digest = Sha256::digest(canonical_shader(name, &bytes));
+            let record = format!("{digest:x}  {name}");
+            anyhow::ensure!(RELEASE_DIGESTS.lines().any(|l| l == record), "Changed repair source: {name}");
+        }
+        temp.write_all(&bytes)?;
+        temp.as_file().sync_all()?;
+        temp.persist_noclobber(&path)?;
+    }
+    anyhow::ensure!(bundled_pack_complete(dir, expected), "Shader repair incomplete. Recheck the installation.");
+    Ok(())
 }
 
 fn bundled_fingerprint(dir: &Path) -> Result<String> {
@@ -270,11 +367,11 @@ fn only_bundled_members(dir: &Path) -> bool {
         let Ok(entry) = entry else { return false };
         let path = entry.path();
         let Some(meta) = unlinked_metadata(&path) else { return false };
-        if meta.is_dir() && entry.file_name() == "nvidia-od" {
+        if meta.is_dir() && (entry.file_name() == "nvidia-od" || entry.file_name() == "hdr") {
             let Ok(mut variants) = fs::read_dir(path) else { return false };
             return variants.all(|file| {
                 file.is_ok_and(|file| {
-                    file.path() == dir.join(SHADOW_OD)
+                    (file.path() == dir.join(SHADOW_OD) || HDR_VARIANTS.iter().any(|name| file.path() == dir.join(name)))
                         && unlinked_metadata(&file.path()).is_some_and(|m| m.is_file())
                 })
             });
@@ -374,7 +471,20 @@ fn shader_pack_issue(
 }
 
 fn bundled_shader_issue(config: &Config, dir: &Path, launcher_build: &str) -> Option<Check> {
-    shader_pack_issue(bundled_fingerprint(dir), launcher_build, || {
+    let fingerprint = bundled_fingerprint(dir).and_then(|hash| {
+        anyhow::ensure!(only_bundled_members(dir), "Unexpected or linked files in shader-replace");
+        Ok(hash)
+    });
+    if matches!(&fingerprint, Ok(hash) if hash != SHADER_PACK_SHA256) {
+        let changed = mismatches(dir);
+        if !changed.is_empty() {
+            return Some(Check::new("shaders", "Shader replacements", Status::Bad, format!(
+                "{} files differ from this release, including {}. Restore the matching shader-replace folder.",
+                changed.len(), changed.iter().take(3).copied().collect::<Vec<_>>().join(", ")
+            )));
+        }
+    }
+    shader_pack_issue(fingerprint, launcher_build, || {
         // Like core_mismatch, leave wrapped installation validation to the
         // platform. A missing selection belongs to the core path check.
         let exe = &config.paths.larp_exe;
@@ -884,10 +994,11 @@ mod shared_tests {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path().join("shader-replace");
         fs::create_dir_all(dir.join("nvidia-od")).unwrap();
+        fs::create_dir_all(dir.join("hdr")).unwrap();
         let mut config = Config::default();
         config.paths.shader_replace.clear();
         let mut skipped = Vec::new();
-        for name in RELEASE_SHADERS.iter().copied().chain([SHADOW_OD]) {
+        for name in bundled_names() {
             if matches!(name.rsplit('.').next(), Some("dxil" | "views" | "interface")) {
                 fs::copy(source.join(name), dir.join(name)).unwrap();
             } else {
@@ -927,11 +1038,76 @@ mod shared_tests {
     /// its fingerprint (standing in for the release digest).
     fn fixture_pack(dir: &Path) -> String {
         fs::create_dir_all(dir.join("nvidia-od")).unwrap();
+        fs::create_dir_all(dir.join("hdr")).unwrap();
         for name in bundled_names() {
             let fixture = format!("fixture {name}");
             fs::write(dir.join(name), embedded(name).unwrap_or(fixture.as_bytes())).unwrap();
         }
         bundled_fingerprint(dir).unwrap()
+    }
+
+    #[test]
+    fn declaration_line_endings_are_portable_but_binary_changes_are_not() {
+        assert_eq!(canonical_shader("a.views", b"x\r\ny"), &b"x\ny"[..]);
+        assert_eq!(canonical_shader("a.views", b"x\ry"), &b"x\ry"[..]);
+        assert_eq!(canonical_shader("a.dxil", b"x\r\ny"), &b"x\r\ny"[..]);
+    }
+
+    #[test]
+    fn checked_in_manifest_covers_exactly_the_release_sources_and_variants() {
+        use sha2::{Digest, Sha256};
+        let mut pack = Sha256::new();
+        let mut names = Vec::new();
+        for line in RELEASE_DIGESTS.lines() {
+            let (sha, name) = line.split_once("  ").unwrap();
+            names.push(name);
+            pack.update(name.as_bytes());
+            pack.update([0]);
+            assert_eq!(sha.len(), 64);
+            for i in (0..64).step_by(2) {
+                pack.update([u8::from_str_radix(&sha[i..i+2], 16).unwrap()]);
+            }
+        }
+        assert_eq!(names, bundled_names());
+        assert_eq!(format!("{:x}", pack.finalize()), SHADER_PACK_SHA256);
+    }
+
+    #[test]
+    fn hdr_is_required_and_only_the_two_bundled_variants_are_allowed() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("shader-replace");
+        let expected = fixture_pack(&dir);
+        let path = dir.join(HDR_VARIANTS[0]);
+        let original = fs::read(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        assert!(!bundled_pack_complete(&dir, &expected));
+        fs::write(&path, b"corrupt").unwrap();
+        assert!(!bundled_pack_complete(&dir, &expected));
+        fs::write(&path, original).unwrap();
+        assert!(bundled_pack_complete(&dir, &expected));
+        fs::write(dir.join("hdr/extra.dxil"), b"extra").unwrap();
+        assert!(!bundled_pack_complete(&dir, &expected));
+    }
+
+    #[test]
+    fn repair_rejects_wrong_packs_preserves_modifications_and_resumes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source = tmp.path().join("clean");
+        let dest = tmp.path().join("local");
+        let expected = fixture_pack(&source);
+        assert!(restore_missing_checked(&dest, &source, "wrong").is_err());
+        assert!(!dest.exists());
+        restore_missing_checked(&dest, &source, &expected).unwrap();
+        let hdr = dest.join(HDR_VARIANTS[0]);
+        let od = dest.join(SHADOW_OD);
+        fs::remove_file(&hdr).unwrap();
+        fs::write(&od, b"custom").unwrap();
+        assert!(restore_missing_checked(&dest, &source, &expected).is_err());
+        assert_eq!(fs::read(&od).unwrap(), b"custom");
+        assert!(!hdr.exists());
+        fs::remove_file(od).unwrap();
+        restore_missing_checked(&dest, &source, &expected).unwrap();
+        assert!(bundled_pack_complete(&dest, &expected));
     }
 
     #[test]
@@ -1287,9 +1463,10 @@ mod shared_tests {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path().join("shader-replace");
         fs::create_dir_all(dir.join("nvidia-od")).unwrap();
+        fs::create_dir_all(dir.join("hdr")).unwrap();
         let mut config = Config::default();
         config.paths.shader_replace.clear();
-        for name in RELEASE_SHADERS.iter().copied().chain([SHADOW_OD]) {
+        for name in bundled_names() {
             fs::write(dir.join(name), b"fixture").unwrap();
         }
         let check = check_shader_replace(&config, temp.path());

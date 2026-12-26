@@ -59,7 +59,7 @@ function renderRuntimeRow(pkg: Package): string {
       <div class="runtime-actions" role="group" aria-labelledby="package-${id}">
         <span class="component-status" id="badge-${id}" data-status="${esc(status)}">${renderRuntimeBadgeHtml(status)}</span>
         ${pkg.status !== 'Verified' ? `<button type="button" class="btn sm ${pkg.status === 'Installed' ? 'primary' : ''}" data-runtime="${id}" data-unavailable="${unavailable}">
-          ${pkg.status === 'Installed' ? tx('Repair') : icons.download + tx('Install')}
+          ${localRuntime(id) ? icons.upload + tx('Import file…') : pkg.status === 'Installed' ? tx('Repair') : icons.download + tx('Install')}
         </button>` : ''}
         <button type="button" class="btn sm ghost icon-only component-more" id="more-${id}" popovertarget="actions-${id}" aria-label="${tx('More actions for {0}', t(pkg.title))}">⋯</button>
         <div popover="auto" id="actions-${id}" class="component-menu" role="group" aria-labelledby="package-${id}">
@@ -92,7 +92,7 @@ function renderRuntimes(): string {
       <div class="card-head">
         <h2 class="card-title" id="recommended-heading">${tx('Recommended for your GPU')}</h2>
         <span class="component-status" data-status="${!pending.length && ready ? 'Verified' : ''}">${state.runtimeLoading ? tx('Checking…') : tx('{0}/{1} Verified', verified, recommended.length)}</span>
-        ${pending.length && ready ? `<button type="button" class="btn sm" data-runtime="all">${icons.download}${tx('Install recommended')}</button>` : ''}
+        ${pending.some(pkg => !localRuntime(pkg.id)) && ready ? `<button type="button" class="btn sm" data-runtime="all">${icons.download}${tx('Install recommended')}</button>` : ''}
       </div>
       ${recommended.map(renderRuntimeRow).join('')}
     </section>` : ''}
@@ -239,7 +239,12 @@ export function finishRuntimeInstall(): void {
   state.runtimeAuto?.settled()
 }
 
+function localRuntime(id: string): boolean {
+  return id === 'dlss-nr' || id === 'dlss-nr-compat' || id === 'dlss-latewarp'
+}
+
 async function installRuntimeIds(ids: string[], trigger?: import('../runtime-auto').RuntimeTrigger, batch?: number): Promise<void> {
+  ids = ids.filter(id => !localRuntime(id))
   const larpExe = state.config.paths.larpExe
   if (state.runtimeBusy || state.setupBusy || state.updateInstalling || state.process?.active ||
       (state.starting && !trigger) || !larpExe || !ids.length) return
@@ -284,15 +289,24 @@ async function installRuntimeIds(ids: string[], trigger?: import('../runtime-aut
 
 async function runRuntimeAction(act: string, id?: string): Promise<void> {
   if (state.runtimeBusy || state.runtimeAuto?.active || state.setupBusy || state.updateInstalling || isBusyProcess() || !state.config.paths.larpExe) return
+  // Local-only packages have no redistributable download source. Keep
+  // the settings shortcut and the runtime card on the same import path.
+  if (localRuntime(act)) {
+    id = act
+    act = 'import'
+  }
   if (act !== 'import') {
     await installRuntimeIds(act === 'all' ? selectedRuntimes().pending.map(pkg => pkg.id) : [act])
     return
   }
   const larpExe = state.config.paths.larpExe
+  const nr = id === 'dlss-nr' || id === 'dlss-nr-compat'
+  const local = id && localRuntime(id)
   const selection = await open({
-    title: t('Import runtime files'),
-    multiple: true,
-    filters: [{ name: t('Runtime files'), extensions: ['dll', 'zip', 'nupkg', 'txt'] }],
+    title: nr ? t('nvngx_dlssnr.dll 310.9.16 / standalone NR v0.10.11 ZIP')
+      : local ? 'nvngx_latewarp.dll 310.7' : t('Import runtime files'),
+    multiple: !local,
+    filters: [{ name: t('Runtime files'), extensions: nr ? ['dll', 'zip'] : local ? ['dll'] : ['dll', 'zip', 'nupkg', 'txt'] }],
   })
   const files = Array.isArray(selection) ? selection : selection ? [selection] : []
   if (!id || !files.length || state.runtimeBusy || state.runtimeAuto?.active || state.setupBusy || state.updateInstalling || isBusyProcess() ||
@@ -544,6 +558,8 @@ function renderSetupRow(check: SetupCheck): string {
   const locked = state.setupBusy || state.setupLoading || state.runtimeBusy || state.starting ? ' disabled' : ''
   const id = esc(check.id)
   const actions = [
+    check.id === 'shaders' && !check.fix && ['bad', 'warn'].includes(check.status) && !state.config.paths.shaderReplace
+      ? `<button type="button" class="btn sm" data-action="setup-repair-shaders"${locked}>${tx('Repair missing shaders')}</button>` : '',
     check.fix ? `<button type="button" class="btn sm ${check.status === 'bad' ? 'primary' : ''}" data-action="setup-fix" data-fix="${id}"${locked}>
           ${busy ? icons.refresh : ''}<span>${busy ? tx('Applying…') : tx(check.fix)}</span>
         </button>` : '',
@@ -634,6 +650,23 @@ const systemPage: Page = {
 async function runSetupAction(name: string, triggerBtn?: HTMLButtonElement): Promise<void> {
   if (state.setupBusy || state.updateInstalling || state.runtimeBusy || state.starting) return
   switch (name) {
+    case 'setup-repair-shaders': {
+      if (state.setupBusy || state.runtimeBusy || isBusyProcess()) return
+      const larpExe = state.config.paths.larpExe
+      const source = await open({ directory: true, multiple: false, title: t('Select shader-replace from a clean extraction of this release') })
+      if (!source || larpExe !== state.config.paths.larpExe || state.config.paths.shaderReplace || isBusyProcess()) return
+      state.setupBusy = 'shaders'
+      try {
+        await invoke('repair_missing_shaders', { larpExe, source })
+        setNotice(t('Verified the restored shader pack.'))
+      } catch (error) {
+        setNotice(error, true)
+      } finally {
+        state.setupBusy = null
+        await refreshPcChecks()
+      }
+      break
+    }
     case 'setup-recheck':
       if (state.setupLoading || state.runtimeLoading || state.runtimeBusy) return
       for (const check of state.setupChecks) delete state.setupResults[check.id]

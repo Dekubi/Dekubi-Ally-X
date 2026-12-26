@@ -10,6 +10,10 @@ import zipfile
 v = sys.argv[1]
 
 dist = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "dist", f"Dekubi-Larp-{v}")
+if sys.argv[2:] == ["candidate"]:
+    dist = os.path.join(dist, "candidate")
+elif sys.argv[2:] not in ([], ["release"]):
+    raise SystemExit("Invalid release channel")
 top = f"Dekubi X {v}"
 d = os.path.join(dist, top)
 zp = os.path.join(dist, f"Dekubi-Larp-{v}-portable.zip")

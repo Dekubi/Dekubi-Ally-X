@@ -924,6 +924,7 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     case 'open-link':
       await invoke<void>('open_link', { name: triggerBtn?.dataset.link ?? '' })
       break
+    case 'setup-repair-shaders':
     case 'setup-recheck':
     case 'setup-pagefile':
     case 'setup-review':

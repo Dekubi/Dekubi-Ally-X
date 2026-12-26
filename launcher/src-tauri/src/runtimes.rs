@@ -18,6 +18,9 @@ const MAX_MEMBER: u64 = 192 * 1024 * 1024;
 const NR_DLL: &str = "nvngx_dlssnr.dll";
 // Only the pinned NR archive and its two known DLLs need higher limits.
 const NR_ARCHIVE_SIZE: u64 = 745_405_590;
+// VODKA 0.9.2's standalone NR v0.10.11 archive. Local import only.
+// Extract just the selected member and verify its independent DLL pin too.
+const NR_ZIP_SHA256: &str = "ccdaeed76f8a1cf4247909b11635b79aa23a727012a7baf867c8b4796f7488e4";
 const NR_MAX_MEMBER: u64 = 276_162_560;
 
 // Its archive states no licence: never downloaded, only checked once the player has put it there.
@@ -653,7 +656,10 @@ fn extract<'a>(
     package: &'a Package,
     missing: Option<&[&str]>,
 ) -> Result<Staged<'a>> {
-    if let Source::Archive { pin: Some(pin), .. } = package.source {
+    if package.is_nr() {
+        verify(&hash(&mut archive, NR_ARCHIVE_SIZE)?, NR_ZIP_SHA256, "the local Neural Rendering ZIP")?;
+        archive.seek(SeekFrom::Start(0))?;
+    } else if let Source::Archive { pin: Some(pin), .. } = package.source {
         verify(
             &hash(&mut archive, package.download_limit())?,
             pin,
@@ -937,6 +943,9 @@ pub fn install(app: &AppHandle, root: &Path, id: Option<&str>, batch: &InstallBa
 pub fn import(app: &AppHandle, root: &Path, id: &str, files: &[PathBuf]) -> Result<()> {
     let package = lookup(id)?;
     ensure!(!files.is_empty(), "Choose at least one runtime file");
+    if package.is_nr() {
+        ensure!(files.len() == 1, "Select one nvngx_dlssnr.dll or the matching standalone ZIP");
+    }
     let (dir, _guard) = prepare_dir(root, package)?;
     let mut staged = Vec::new();
     for file in files {
@@ -954,7 +963,9 @@ pub fn import(app: &AppHandle, root: &Path, id: &str, files: &[PathBuf]) -> Resu
             .find(|member| actual.eq_ignore_ascii_case(member.sha256))
         {
             staged.push((member, stage(source, &dir, member)?));
-        } else if matches!(package.source, Source::Archive { .. }) {
+        } else if matches!(package.source, Source::Archive { .. })
+            || (package.is_nr() && actual.eq_ignore_ascii_case(NR_ZIP_SHA256))
+        {
             staged.extend(extract(source, &dir, package, None).with_context(|| {
                 format!(
                     "{} is not a verified file or archive for {}",
@@ -968,7 +979,11 @@ pub fn import(app: &AppHandle, root: &Path, id: &str, files: &[PathBuf]) -> Resu
             );
         }
     }
-    guarded_commit(&dir, staged, None)
+    guarded_commit(&dir, staged, None)?;
+    if package.is_nr() {
+        ensure!(matches!(status(root, package).status, State::Verified), "Neural Rendering file verification failed after import");
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -982,6 +997,16 @@ mod tests {
         Member::new("player.dll", "custom", "unmatched"),
         Member::new("missing.dll", "stock", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
     ];
+
+    #[test]
+    #[cfg(windows)]
+    fn untrusted_local_nr_archive_is_rejected_before_extraction() {
+        let temp = tempfile::tempdir().unwrap();
+        let invalid = std::io::Cursor::new(b"PK invalid payload");
+        let error = extract(invalid, temp.path(), lookup("dlss-nr").unwrap(), None).err().unwrap();
+        assert!(error.to_string().contains("SHA-256"));
+        assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 0);
+    }
 
     #[test]
     fn transaction_contention_rejects_downloads_and_imports_before_replacement() {

@@ -5,12 +5,13 @@ repo=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
 version=$(awk -F'"' '/^version = "/ {print $2; exit}' "$repo/Cargo.toml")
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 dist="$repo/../dist/Dekubi-Larp-$version"
+if [[ ${DEKUBI_CANDIDATE:-0} == 1 ]]; then dist="$dist/candidate"; fi
 native=$(realpath "$1")
 [[ -x $native && $DEKUBI_BUILD_ID =~ ^[0-9a-f]{12}-[0-9]{14}$ ]]
 readelf -h "$native" | grep -q 'X86-64'
 # Use the frozen release member list. Never collect runtime logs or settings.
 python3 - "$dist" "$native" "$repo" "$version" <<'PY'
-import hashlib, io, os, pathlib, sys, tarfile, zipfile
+import hashlib, io, os, pathlib, subprocess, sys, tarfile, tempfile, zipfile
 dist, native, repo = map(pathlib.Path, sys.argv[1:4])
 version = sys.argv[4]
 archive = dist / f"Dekubi-Larp-{version}-portable.zip"
@@ -25,6 +26,19 @@ with zipfile.ZipFile(archive) as src:
     for data in (native.read_bytes(), src.read(f"Dekubi X {version}/Dekubi X.exe")):
         if stamp not in data:
             raise SystemExit("Build ID mismatch")
+    with tempfile.TemporaryDirectory() as stage:
+        prefix = f"Dekubi X {version}/shader-replace/"
+        for member in src.infolist():
+            if not member.filename.startswith(prefix) or member.is_dir():
+                continue
+            rel = pathlib.PurePosixPath(member.filename[len(prefix):])
+            if rel.is_absolute() or ".." in rel.parts or member.file_size > 16 * 1024 * 1024:
+                raise ValueError(member.filename)
+            path = pathlib.Path(stage) / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("xb") as file:
+                file.write(src.read(member))
+        subprocess.run([native, "--verify-shader-pack", stage], check=True)
     with tarfile.open(out, "x:gz") as dst:
         def add(name, data, mode=0o644):
             info = tarfile.TarInfo("Dekubi-X/" + name)

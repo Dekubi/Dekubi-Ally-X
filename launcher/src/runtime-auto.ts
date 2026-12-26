@@ -16,7 +16,7 @@ function eligible(snapshot: typeof state, packages: Package[]) {
   if (snapshot.coreMismatch || !config.launch.autoRuntimes || !config.paths.larpExe) return []
   if (config.linux && (!boot.platform.runtimeDir || boot.platform.core !== config.paths.larpExe)) return []
   // The runner uses the custom FSR directory instead of the bundled copy.
-  return packages.filter(pkg => !(pkg.id === 'fsr' && config.linux?.fsr))
+  return packages.filter(pkg => !['dlss-nr', 'dlss-nr-compat', 'dlss-latewarp'].includes(pkg.id) && !(pkg.id === 'fsr' && config.linux?.fsr))
 }
 
 // Only fill in missing packages. An installed but unverified package may hold a

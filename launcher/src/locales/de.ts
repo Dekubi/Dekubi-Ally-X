@@ -1,4 +1,8 @@
 export default {
+  "Select shader-replace from a clean extraction of this release": "shader-replace aus dieser frisch entpackten Version wählen",
+  "Verified the restored shader pack.": "Wiederhergestelltes Shader-Paket geprüft.",
+  "Repair missing shaders": "Fehlende Shader wiederherstellen",
+  "nvngx_dlssnr.dll 310.9.16 / standalone NR v0.10.11 ZIP": "nvngx_dlssnr.dll 310.9.16 / NR v0.10.11 ZIP",
   "Renodrt": "RenoDRT",
   "Aces": "ACES",
   "Dice": "DICE",

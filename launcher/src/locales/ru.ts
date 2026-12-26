@@ -1,5 +1,9 @@
 // English keys are also the fallback strings used by the launcher.
 export default {
+  "Select shader-replace from a clean extraction of this release": "Выберите shader-replace из заново распакованной копии этой версии",
+  "Verified the restored shader pack.": "Восстановленный набор шейдеров проверен.",
+  "Repair missing shaders": "Восстановить недостающие шейдеры",
+  "nvngx_dlssnr.dll 310.9.16 / standalone NR v0.10.11 ZIP": "nvngx_dlssnr.dll 310.9.16 / NR v0.10.11 ZIP",
   "Renodrt": "RenoDRT",
   "Aces": "ACES",
   "Dice": "DICE",

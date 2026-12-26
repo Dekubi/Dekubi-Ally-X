@@ -1,6 +1,10 @@
 // Traditional Chinese launcher translations.
 // Adapted from the Simplified Chinese catalog with OpenCC and Taiwan-specific wording.
 export default {
+  "Select shader-replace from a clean extraction of this release": "從此版本新解壓縮的副本中選取 shader-replace",
+  "Verified the restored shader pack.": "已驗證復原的著色器套件。",
+  "Repair missing shaders": "復原缺少的著色器",
+  "nvngx_dlssnr.dll 310.9.16 / standalone NR v0.10.11 ZIP": "nvngx_dlssnr.dll 310.9.16 / NR v0.10.11 ZIP",
   "Renodrt": "RenoDRT",
   "Aces": "ACES",
   "Dice": "DICE",

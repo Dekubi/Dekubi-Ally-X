@@ -5,13 +5,15 @@
 # Never commit what it writes (binaries, DLLs, zips).
 param(
     [string]$Version = '0.2.22',
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [switch]$Candidate
 )
 $ErrorActionPreference = 'Stop'
 if ($Version -match '^\d+\.0(\.0)?$') { throw "Version $Version looks like N.0 / N.0.0; use a real release number." }
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $proj = Split-Path $root -Parent
 $dist = Join-Path $proj "dist\Dekubi-Larp-$Version"
+if ($Candidate) { $dist = Join-Path $dist 'candidate' }
 $dir = Join-Path $dist "Dekubi X $Version"
 $zip = Join-Path $dist "Dekubi-Larp-$Version-portable.zip"
 
@@ -51,6 +53,8 @@ try {
     }
     $sidecar = Join-Path $shaders 'nvidia-od\191ecaed66eea3b1.compute.dxil'
     if (Test-Path $sidecar) { Copy-Item $sidecar (New-Item -ItemType Directory (Join-Path $pack.FullName 'nvidia-od')).FullName }
+    $verify = Start-Process -FilePath (Join-Path $dir 'larp-launcher.exe') -WindowStyle Hidden -Wait -PassThru -ArgumentList @('--verify-shader-pack', ('"' + $pack.FullName + '"'))
+    if ($verify.ExitCode -ne 0) { throw "Launcher rejected shader pack ($($verify.ExitCode)). Check shaders.sha256 against a clean build." }
     Copy-Item (Join-Path $root 'CREDITS.md') $dir
     $notices = New-Item -ItemType Directory (Join-Path $dir 'licenses')
     foreach ($notice in 'crates/larp-overlay/assets/OFL.txt','third-party/opus-1.5.2/COPYING','third-party/libdeflate-1.27/COPYING','crates/larp-gpu/d3d12ma/LICENSE.txt','crates/larp-gpu/d3d12ma/NOTICES.txt','crates/larp-gpu/src/nis/LICENSE.txt','crates/larp-ultrawide/CREDITS.txt') {
@@ -151,7 +155,8 @@ Open Dekubi X.exe for settings, Mods, Get Runtimes and verified updates. Use "De
 Use Get Runtimes for optional SDL, NVIDIA and AMD components. Import only files you are licensed to use.
 F10 opens settings. F5 opens Mods and Dekubi Online. F9 shows performance.
 "@
-    python -I (Join-Path $PSScriptRoot 'zip_release.py') $Version
+    $channel = if ($Candidate) { 'candidate' } else { 'release' }
+    python -I (Join-Path $PSScriptRoot 'zip_release.py') $Version $channel
     if ($LASTEXITCODE -ne 0) { throw "Archive failed" }
     Write-Host "Folder: $dir"
     Write-Host "Zip: $zip"

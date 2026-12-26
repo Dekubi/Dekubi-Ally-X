@@ -201,6 +201,19 @@ fn is_bundled_shader_dir(larp_exe: PathBuf, path: PathBuf) -> bool {
 /// Asked right before the setting changes, so a click never leads to a pack
 /// that the next start refuses.
 #[tauri::command]
+async fn repair_missing_shaders(state: State<'_, Launcher>, larp_exe: PathBuf, source: PathBuf) -> Reply<()> {
+    let state = state.inner().clone();
+    async_runtime::spawn_blocking(move || {
+        reply(runtime_operation(&state, &larp_exe, false, |root| {
+            platform::validate_runtime(&larp_exe)?;
+            anyhow::ensure!(updater::installed_build_id(&larp_exe).as_deref() == Some(env!("DEKUBI_BUILD_ID")),
+                "Select the core from this launcher release before repairing shaders.");
+            pcsetup::restore_missing(&root.join("shader-replace"), &source)
+        }).map(|_| ()))
+    }).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 async fn check_bundled_shaders(larp_exe: PathBuf) -> Reply<()> {
     async_runtime::spawn_blocking(move || {
         let root = larp_exe.parent().context("Check the Dekubi X core in Settings → Launcher → Folders.");
@@ -1015,6 +1028,14 @@ fn main() {
     // Before any DLL load: never pick up game mod proxies beside the launcher.
     #[cfg(windows)]
     platform::dll_search::restrict();
+    if std::env::args_os().nth(1).as_deref() == Some("--verify-shader-pack".as_ref()) {
+        let Some(dir) = std::env::args_os().nth(2) else { std::process::exit(2) };
+        if let Err(error) = pcsetup::verify_release_pack(std::path::Path::new(&dir)) {
+            eprintln!("{error:#}");
+            std::process::exit(1);
+        }
+        return;
+    }
     // The narrow elevated helper of PC Setup, before any window or
     // single-instance forwarding.
     #[cfg(windows)]
@@ -1078,6 +1099,7 @@ fn main() {
             check_path,
             is_bundled_shader_dir,
             check_bundled_shaders,
+            repair_missing_shaders,
             first_run::inspect_game_dir,
             save_config,
             shortcut::create_desktop_shortcut,

@@ -1,6 +1,10 @@
 // Full Korean (ko) launcher translations for Dekubi X.
 // English source text is the fallback and the lookup key. Keep numbered placeholders ({0}, {1}, ...) intact.
 export default {
+  "Select shader-replace from a clean extraction of this release": "이 버전을 새로 압축 해제한 폴더에서 shader-replace 선택",
+  "Verified the restored shader pack.": "복원된 셰이더 팩을 확인했습니다.",
+  "Repair missing shaders": "누락된 셰이더 복원",
+  "nvngx_dlssnr.dll 310.9.16 / standalone NR v0.10.11 ZIP": "nvngx_dlssnr.dll 310.9.16 / NR v0.10.11 ZIP",
   "Renodrt": "RenoDRT",
   "Aces": "ACES",
   "Dice": "DICE",
