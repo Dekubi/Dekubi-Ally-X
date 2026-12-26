@@ -22493,6 +22493,7 @@ struct Meter {
     /// ([`Meter::intervals_line`]).
     presented: Option<std::time::Instant>,
     intervals: Vec<u32>,
+    interval_steps: Vec<u32>,
     gate: crate::frame::GateStats,
     adaptive_wait_us: u64,
     prep_copies: HitchCopies,
@@ -22523,6 +22524,7 @@ impl Meter {
             logged: now,
             presented: None,
             intervals: Vec::new(),
+            interval_steps: Vec::new(),
             gate: Default::default(),
             adaptive_wait_us: 0,
             prep_copies: HitchCopies::default(),
@@ -22543,9 +22545,21 @@ impl Meter {
         let mut times = std::mem::take(&mut self.intervals);
         let adaptive_wait_us = std::mem::take(&mut self.adaptive_wait_us);
         if times.len() >= 2 {
-            let mut steps: Vec<u32> = times.windows(2).map(|w| w[0].abs_diff(w[1])).collect();
+            let steps = &mut self.interval_steps;
+            steps.clear();
+            steps.extend(times.windows(2).map(|w| w[0].abs_diff(w[1])));
             times.sort_unstable();
             steps.sort_unstable();
+            // Opt-in exact distributions for aggregating multiple windows.
+            // Keep the default report and sampling boundary unchanged.
+            static STATS: OnceLock<bool> = OnceLock::new();
+            if *STATS.get_or_init(|| std::env::var_os("DEKUBI_FRAME_STATS").is_some_and(|v| v == "1")) {
+                #[cfg(not(feature = "diagnostics"))]
+                let [presents, generated, dropped, undelivered] = crate::dlssfg::pacer_totals();
+                #[cfg(not(feature = "diagnostics"))]
+                tracing::info!(presents, generated, dropped, undelivered, "layer pacer cumulative");
+                tracing::info!(intervals_us = ?times, "title frame distribution");
+            }
             let at = |sorted: &[u32], share: f64| {
                 f64::from(sorted[((sorted.len() - 1) as f64 * share).round() as usize]) / 1e3
             };
@@ -22560,9 +22574,9 @@ impl Meter {
                 at(&times, 0.95),
                 at(&times, 0.99),
                 at(&times, 1.0),
-                at(&steps, 0.5),
-                at(&steps, 0.95),
-                at(&steps, 1.0),
+                at(steps, 0.5),
+                at(steps, 0.95),
+                at(steps, 1.0),
                 times.iter().map(|&us| u64::from(us)).sum::<u64>(),
             );
         }

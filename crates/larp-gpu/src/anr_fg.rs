@@ -190,12 +190,31 @@ unsafe impl Send for Shared {}
 // SAFETY: as above.
 unsafe impl Sync for Shared {}
 
-fn shared(device: &ID3D12Device) -> Result<&'static Shared, String> {
-    static SHARED: OnceLock<Result<Shared, String>> = OnceLock::new();
-    SHARED
-        .get_or_init(|| Shared::new(device))
-        .as_ref()
-        .map_err(Clone::clone)
+static SHARED: OnceLock<Result<Shared, String>> = OnceLock::new();
+
+/// Start only for optical flow. A completed failure goes through the same
+/// provider refusal path as a synchronous creation error. Never wait for
+/// compilation on present, even when first enabled through the menu.
+pub(crate) fn prepared(device: &ID3D12Device) -> bool {
+    static START: std::sync::Once = std::sync::Once::new();
+    START.call_once(|| {
+        let device = device.clone();
+        let spawned = std::thread::Builder::new()
+            .name("larp-optical-flow".into())
+            .spawn(move || {
+                let result = std::panic::catch_unwind(|| Shared::new(&device))
+                    .unwrap_or_else(|_| Err("optical flow worker panicked".into()));
+                let _ = SHARED.set(result);
+            });
+        if let Err(error) = spawned {
+            let _ = SHARED.set(Err(format!("starting optical flow worker: {error}")));
+        }
+    });
+    SHARED.get().is_some()
+}
+
+fn shared() -> Result<&'static Shared, String> {
+    SHARED.get().ok_or("optical flow is still preparing")?.as_ref().map_err(Clone::clone)
 }
 
 impl Shared {
@@ -395,8 +414,7 @@ unsafe impl Sync for Context {}
 
 impl Context {
     pub(crate) fn make(size: [u32; 2], format: DXGI_FORMAT) -> Result<Context, String> {
-        let host = crate::host::host().ok_or("no host device")?;
-        shared(&host.device)?;
+        shared()?;
         let picture = make_resource(
             &texture_desc(size, format, D3D12_RESOURCE_FLAG_NONE),
             HISTORY_REST,
@@ -430,7 +448,7 @@ impl Context {
     ) -> Result<(), String> {
         let host = crate::host::host().ok_or("no host device")?;
         let device = &host.device;
-        let shared = shared(device)?;
+        let shared = shared()?;
         if f.size != self.size || f.format != self.format {
             return Err(format!(
                 "the frame ({}x{} format {}) does not fit the context",

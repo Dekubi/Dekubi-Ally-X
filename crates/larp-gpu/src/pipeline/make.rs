@@ -1925,6 +1925,52 @@ fn mark_prediction(p: &Pending, lazy: bool, cuts: bool, sibling: bool, count: &A
     }
 }
 
+// Repeated synchronous shadow waits at world entry and during traversal.
+// Restrict predictions to observed stage combinations on zero-target bases.
+// Other states keep their normal draw history and compilation policy.
+fn traversal_shadow(p: &Pending) -> bool {
+    if p.base.is_some() || !p.graphics.as_ref().is_some_and(|g| g.targets.NumRenderTargets == 0) {
+        return false;
+    }
+    match p.shaders.as_slice() {
+        [a] if a.stage == "mesh" => matches!(
+            a.hash.as_str(),
+            "9b330a4c15bc3e97" | "5e0541f501b3a036" | "f607be37ee4fba77"
+                | "f2d1a68dd8578797" | "8ded0d53f8c51e1f" | "db875f50a166bd91"
+        ),
+        [a, b] if b.stage == "pixel" => matches!(
+            (a.stage, a.hash.as_str(), b.hash.as_str()),
+            ("mesh", "3f780389b33ca91f", "a8eb1a0cbb89ea6c")
+                | ("mesh", "b4bbedc85902060e", "54aeb3fb4b49dab2")
+                | ("mesh", "9e542b2cc2e993cf", "99ea8e0d2ae067fc")
+                | ("mesh", "446ac9d6b8615280", "7b1d07974922601b")
+                | ("vertex", "b33a788ba3adc9bf", "0fc6cbeb2f7104f6")
+                | ("vertex", "0cb180e8e0a447f0", "4a35fea1d37ae3f3")
+                | ("vertex", "f4c8f6469ba0327d", "32dafebdbfabac96")
+                | ("vertex", "221ceb385ecf49e4", "285bc1521b85c013")
+        ),
+        _ => false,
+    }
+}
+
+const TRAVERSAL_LIMIT: usize = 32;
+static TRAVERSAL: AtomicUsize = AtomicUsize::new(0);
+
+fn predict_traversal(p: &Pending, count: &AtomicUsize) {
+    if p.preload_tier() != TIER_NO_DEPTH_SHADOW || !traversal_shadow(p) {
+        return;
+    }
+    // Use the prediction tier so the worker rechecks physical memory,
+    // commit and the card's streaming reserve just before making the PSO.
+    if count.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+        (n < TRAVERSAL_LIMIT).then_some(n + 1)
+    }).is_ok() && p.preload_tier.compare_exchange(
+        TIER_NO_DEPTH_SHADOW, TIER_PREDICTED, Ordering::Relaxed, Ordering::Relaxed,
+    ).is_err() {
+        count.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
 fn preload_on_creation(lazy: bool, compute: bool, tier: u8) -> bool {
     !lazy || compute || matches!(tier, TIER_DRAWN | TIER_PREDICTED)
 }
@@ -1959,6 +2005,9 @@ pub(crate) fn created(p: Pending) -> Arc<Pending> {
         p.mark_preload_drawn();
     } else if plan.cuts {
         mark_prediction(&p, lazy, true, false, &CUTS);
+    }
+    if lazy && p.preload_tier() == TIER_NO_DEPTH_SHADOW && preload_no_depth_mode() == PreloadNoDepthMode::Auto {
+        predict_traversal(&p, &TRAVERSAL);
     }
     if preload_on_creation(lazy, p.computes(), p.preload_tier()) {
         queue(&p);
@@ -2375,6 +2424,7 @@ pub fn wait_until_all_made() {
         kept_compute = KEPT_COMPUTE.load(Ordering::Relaxed),
         preload_ram_skipped = PRELOAD_RAM_SKIPPED.load(Ordering::Relaxed),
         kept_preloaded = KEPT_PRELOADED.load(Ordering::Relaxed),
+        traversal_predictions = TRAVERSAL.load(Ordering::Relaxed),
         cut_preloads = CUTS.load(Ordering::Relaxed),
         predictions_skipped = PREDICTIONS_SKIPPED.load(Ordering::Relaxed),
         "pipelines: the title's render phases are built, it was held until every queued pipeline was made"
@@ -3099,6 +3149,9 @@ impl Queue {
             self.compute_queued.push_back(p.clone());
         } else {
             match p.preload_tier() {
+                // Serve known blocking shadows before other historical
+                // draws while headroom lasts. Requests and compute still win.
+                TIER_DRAWN if traversal_shadow(p) => self.preload_drawn.push_front(p.clone()),
                 TIER_DRAWN => self.preload_drawn.push_back(p.clone()),
                 TIER_NO_DEPTH_SHADOW => self.preload_shadows.push_back(p.clone()),
                 TIER_NO_DEPTH_OTHER | TIER_PREDICTED => self.preload_other.push_back(p.clone()),
@@ -5255,6 +5308,45 @@ mod tests {
         assert!(!matches(&[("mesh", vertex.1), pixel]));
         assert!(!matches(&[vertex, ("pixel", "84115dd138edbac6")]));
         assert!(!matches(&[vertex, pixel, mesh]));
+    }
+
+    #[test]
+    fn traversal_is_bounded_and_only_predicts_known_shadow_bases() {
+        let shadow = |pixel, targets| {
+            let mut state = GraphicsState::default();
+            state.targets.NumRenderTargets = targets;
+            Pending::new(
+                vec![test_shader("mesh", "3f780389b33ca91f"), test_shader("pixel", pixel)],
+                Some(Arc::new(state)),
+            )
+        };
+        let count = AtomicUsize::new(TRAVERSAL_LIMIT - 1);
+        let pixel = "a8eb1a0cbb89ea6c";
+        assert!(!traversal_shadow(&shadow(pixel, 1)));
+        assert!(!traversal_shadow(&shadow("other", 0)));
+        let p = Arc::new(shadow(pixel, 0));
+        predict_traversal(&p, &count);
+        predict_traversal(&p, &count);
+        assert_eq!(p.preload_tier(), TIER_PREDICTED);
+        assert_eq!(count.load(Ordering::Relaxed), TRAVERSAL_LIMIT);
+        let excess = shadow(pixel, 0);
+        predict_traversal(&excess, &count);
+        assert_eq!(excess.preload_tier(), TIER_NO_DEPTH_SHADOW);
+        p.mark_preload_drawn();
+        predict_traversal(&p, &AtomicUsize::new(0));
+        assert_eq!(p.preload_tier(), TIER_DRAWN);
+        assert!(!traversal_shadow(&Pending::quad_of(&p)));
+        let mut queue = Queue::new();
+        let ordinary = Arc::new(shadow("other", 0));
+        ordinary.mark_preload_drawn();
+        assert_eq!(queue.push(&ordinary, QUEUED), Some(true));
+        assert_eq!(queue.push(&p, QUEUED), Some(true));
+        assert_eq!(queue.push(&p, QUEUED), None);
+        assert!(Arc::ptr_eq(queue.preload_drawn.front().unwrap(), &p));
+        assert_eq!(queue.push(&ordinary, REQUESTED), Some(false));
+        assert!(Arc::ptr_eq(&queue.pop(0).unwrap(), &ordinary));
+        assert!(Arc::ptr_eq(&queue.pop(0).unwrap(), &p));
+        assert!(queue.pop(0).is_none());
     }
 
     #[test]

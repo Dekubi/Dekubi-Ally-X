@@ -283,6 +283,10 @@ impl Shared {
     }
 }
 
+fn history_pair<T>(mut allocate: impl FnMut() -> Option<T>) -> Option<[T; 2]> {
+    Some([allocate()?, allocate()?])
+}
+
 struct History {
     size: [u32; 2],
     tex: [ID3D12Resource; 2],
@@ -480,7 +484,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                 ffx::STATE_COMPUTE_READ
             }
         };
-        let moved: Vec<(usize, u32, u32)> = [0, 1, 2, 6]
+        let moved: smallvec::SmallVec<[(usize, u32, u32); 4]> = [0, 1, 2, 6]
             .into_iter()
             .filter(|&i| !named[i].is_null() && crate::resource::host_side(named[i]).is_some())
             .filter(|&i| title.resources[i].state & needs(i) == 0)
@@ -502,16 +506,14 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
         let mut ran_ok = false;
         if let (Some(color), Some(depth), Some(mv), Some(output)) = (color, depth, mv, output) {
             let mut hguard = ctx.history.lock().unwrap_or_else(|e| e.into_inner());
-            let need_new = hguard.as_ref().is_none_or(|h| h.size != upscale);
-            if need_new
-                && let (Some(t0), Some(t1)) = (
-                    make_history_tex(&host.device, upscale),
-                    make_history_tex(&host.device, upscale),
-                )
-            {
-                *hguard = Some(History {
+            if hguard.as_ref().is_none_or(|h| h.size != upscale) {
+                // Drop the obsolete pair before allocating its replacement.
+                // Submitted lists hold their own references through retirement.
+                // Never dispatch with the old extent if either allocation fails.
+                *hguard = None;
+                *hguard = history_pair(|| make_history_tex(&host.device, upscale)).map(|tex| History {
                     size: upscale,
-                    tex: [t0, t1],
+                    tex,
                     cur: 0,
                     valid: false,
                 });
@@ -602,8 +604,9 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                 list.hold(Box::new((prev_tex, next_tex)));
                 ran_ok = true;
             }
-        } else {
-            SKIPPED.fetch_add(1, Relaxed);
+        } else if let Some(hist) = ctx.history.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            // Motion vectors on the next dispatch describe the missing frame.
+            hist.valid = false;
         }
         for &(i, from, to) in &moved {
             crate::barriers::title_transition(list, named[i] as usize, u32::MAX, to, from);
@@ -631,6 +634,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                 },
             );
         } else {
+            SKIPPED.fetch_add(1, Relaxed);
             static SAID: AtomicBool = AtomicBool::new(false);
             if !SAID.swap(true, Relaxed) {
                 tracing::warn!("upscaler (Dekubi temporal): dispatch skipped (missing resource or history)");
@@ -644,6 +648,17 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn history_needs_both_textures_and_stops_at_first_failure() {
+        let mut attempts = 0;
+        assert_eq!(history_pair(|| { attempts += 1; None::<u8> }), None);
+        assert_eq!(attempts, 1);
+        let mut textures = [1].into_iter();
+        assert_eq!(history_pair(|| textures.next()), None);
+        let mut textures = [1, 2].into_iter();
+        assert_eq!(history_pair(|| textures.next()), Some([1, 2]));
+    }
 
     #[test]
     fn hlsl_shaders_compile_cleanly() {

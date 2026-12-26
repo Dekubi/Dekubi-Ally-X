@@ -551,6 +551,12 @@ pub fn prepare() -> Vec<String> {
         });
     }
     let ((generator, start), asked) = (wanted(), asked());
+    if (selected((generator, start)) == Some(Generator::Anr)
+        || (asked == 0 && ASKED_GENERATOR.load(Relaxed) == 0 && crate::anr_fg::config().is_some()))
+        && let Some(host) = crate::host::host()
+    {
+        crate::anr_fg::prepared(&host.device);
+    }
     let name = generator.name();
     lines.push(format!(
         "frame generation {}; changed in the layer's menu, made at the first present it is on for",
@@ -873,7 +879,10 @@ pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
         return;
     };
     use crate::barriers::{ACCESS_COPY_SOURCE, ACCESS_SHADER_RESOURCE, around, holds, record_textures};
-    let (mut read, mut restore) = (Vec::new(), Vec::new());
+    // One transition per guide in the common case. Multi-plane or
+    // multi-mip inputs still spill and restore every original layout.
+    let mut read = smallvec::SmallVec::<[_; 2]>::new();
+    let mut restore = smallvec::SmallVec::<[_; 2]>::new();
     let distinct_vectors = (depth.texture != vectors.texture).then_some(&vectors);
     for source in std::iter::once(&depth).chain(distinct_vectors) {
         // HostList::uses manages legacy states for layer-owned resources.
@@ -2095,6 +2104,14 @@ fn switch(
     wanted
 }
 
+fn prepared_target(target: (Generator, u32), ready: impl FnOnce() -> bool) -> (Generator, u32) {
+    if selected(target) == Some(Generator::Anr) && !ready() {
+        (Generator::Anr, 0)
+    } else {
+        target
+    }
+}
+
 fn selected((generator, count): (Generator, u32)) -> Option<Generator> {
     (count != 0).then_some(generator)
 }
@@ -2128,7 +2145,9 @@ pub(crate) fn present(
             ask(1);
         }
     });
-    let target = wanted();
+    // Use the ordinary real-frame route while preparing, including draining
+    // the previous owner. Retry the unchanged request on the next present.
+    let target = prepared_target(wanted(), || crate::anr_fg::prepared(&host.device));
     let next = selected(target);
     // Resolve the old owner before starting another. Both inactive sides
     // keep draining even on the selected generator's zero-count route.
@@ -3244,6 +3263,13 @@ fn pacer(host: &'static Host) {
     }
 }
 
+/// Cumulative successful DXGI calls for the layer-owned pacer. Excludes
+/// vendor-managed DLSS/XeSS. Diagnostics builds reset these in report().
+#[cfg(not(feature = "diagnostics"))]
+pub(crate) fn pacer_totals() -> [u64; 4] {
+    [&PRESENTED, &GENERATED_PRESENTED, &DROPPED, &UNDELIVERED].map(|v| v.load(Relaxed))
+}
+
 /// The report's line (diagnostics builds): what was counted since the last;
 /// inactive owners remain visible until their outstanding work drains.
 #[cfg(feature = "diagnostics")]
@@ -3302,6 +3328,20 @@ pub(crate) fn report(frames: f64) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn optical_flow_waits_on_real_frames_without_starting_for_other_modes() {
+        use super::{Generator, prepared_target, selected};
+        for g in Generator::ALL {
+            assert_eq!(prepared_target((g, 0), || panic!()), (g, 0));
+            if g != Generator::Anr {
+                assert_eq!(prepared_target((g, 1), || panic!()), (g, 1));
+            }
+        }
+        let request = (Generator::Anr, 1);
+        assert_eq!(selected(prepared_target(request, || false)), None);
+        assert_eq!(prepared_target(request, || true), request);
+    }
+
     #[test]
     fn only_pausing_dlss_keeps_streamline_resources() {
         use super::{Generator, retain_when_off};
