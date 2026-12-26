@@ -107,7 +107,7 @@ try {
             if ((Get-FileHash $file).Hash -ne $xessPins[$name]) { throw "Unexpected Intel XeSS-FG input $name" }
             if ($name.EndsWith('.dll')) {
                 $signature = Get-AuthenticodeSignature $file
-                if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Intel Corporation') {
+                if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Intel Corporation(,|$)') {
                     throw "Invalid Intel signature on $name"
                 }
             }
@@ -122,7 +122,7 @@ try {
             throw "Unexpected Intel libxess.dll"
         }
         $signature = Get-AuthenticodeSignature $xessDll
-        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Intel Corporation') {
+        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Intel Corporation(,|$)') {
             throw "Invalid Intel signature on libxess.dll"
         }
         Copy-Item -LiteralPath $xessDll -Destination (Join-Path $dir 'libxess.dll')

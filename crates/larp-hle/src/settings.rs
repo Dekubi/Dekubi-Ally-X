@@ -364,6 +364,22 @@ fn parse_vendor_choice_env(s: &Setting, text: &str) -> Option<f64> {
     }
 }
 
+fn parse_output_size_env(s: &Setting, text: &str) -> Option<f64> {
+    let trimmed = text.trim();
+    let canonical = match trimmed.to_ascii_lowercase().as_str() {
+        "4k" | "2160p" => "3840x2160",
+        "1440p" => "2560x1440",
+        "1080p" => "1920x1080",
+        "936p" => "1664x936",
+        "720p" => "1280x720",
+        _ => trimmed,
+    };
+    s.choices
+        .iter()
+        .find(|c| c.text.eq_ignore_ascii_case(canonical))
+        .map(|c| c.value)
+}
+
 /// The environment's value for `s`, if a variable fixes it.
 fn env(s: &Setting) -> Option<(String, f64)> {
     let var = s.env?;
@@ -398,21 +414,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             t => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(t)).map(|c| c.value),
         },
         // One of the title's sizes, by its text (`2560x1440`) or common shorthand (`1440p`, `4k`).
-        Target::OutputSize { .. } => {
-            let trimmed = text.trim();
-            let canonical = match trimmed.to_ascii_lowercase().as_str() {
-                "4k" | "2160p" => "3840x2160",
-                "1440p" => "2560x1440",
-                "1080p" => "1920x1080",
-                "936p" => "1664x936",
-                "720p" => "1280x720",
-                _ => trimmed,
-            };
-            s.choices
-                .iter()
-                .find(|c| c.text.eq_ignore_ascii_case(canonical))
-                .map(|c| c.value)
-        }
+        Target::OutputSize { .. } => parse_output_size_env(s, &text),
         // The levels down, 0 to 2 (0 or 1 for a switch), or one of the
         // option's own values.
         Target::TextureDetail | Target::FirstPerson => match text.trim() {
@@ -3143,5 +3145,31 @@ mod tests {
         }
         assert_eq!(parse(def, "0.75").unwrap(), Some(1), "a number names its choice too");
         assert_eq!(parse(def, "0.25"), Some(Some(3)));
+    }
+
+    #[test]
+    fn resolution_env_accepts_canonical_and_shorthand_values() {
+        let def = SETTINGS
+            .iter()
+            .find(|s| matches!(s.target, Target::OutputSize { .. }))
+            .unwrap();
+        let expected = |text: &str| {
+            def.choices
+                .iter()
+                .find(|c| c.text.eq_ignore_ascii_case(text))
+                .map(|c| c.value)
+        };
+        for (input, canon) in [
+            ("4k", "3840x2160"),
+            ("2160P", "3840x2160"),
+            (" 1440p ", "2560x1440"),
+            ("1080p", "1920x1080"),
+            ("936p", "1664x936"),
+            ("720p", "1280x720"),
+            ("1920x1080", "1920x1080"),
+        ] {
+            assert_eq!(parse_output_size_env(def, input), expected(canon), "input={input}");
+        }
+        assert_eq!(parse_output_size_env(def, "bogus"), None);
     }
 }

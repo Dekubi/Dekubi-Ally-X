@@ -664,6 +664,10 @@ DEKUBI_MENU_HDR=renodx-sdr
         assert_eq!(get(&d, "LARP_NO_MODS"), None);
         assert_eq!(get(&d, "DEKUBI_MOD_DLL"), None);
         assert_eq!(
+            get(&launch_env("DEKUBI_MENU_RES=1080", false), "LARP_RESOLUTION").as_deref(),
+            Some("1920x1080")
+        );
+        assert_eq!(
             get(&launch_env("DEKUBI_MENU_DLSS=off", false), "LARP_UPSCALER").as_deref(),
             Some("off")
         );

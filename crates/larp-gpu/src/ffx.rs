@@ -1,7 +1,7 @@
 //! AMD's FidelityFX runtime on the host: the loader
 //! `amd_fidelityfx_loader_dx12.dll` and the effect libraries beside it
 //! (`amd_fidelityfx_upscaler_dx12.dll`, `amd_fidelityfx_framegeneration_dx12.dll`),
-//! from the folder `LARP_FSR_PATH` names. FSR upscaling ([`crate::dlss`])
+//! Loads the AMD FidelityFX runtime from `LARP_FSR_PATH`, or from `fsr\` beside the executable. FSR upscaling ([`crate::dlss`])
 //! and FSR frame generation ([`crate::dlssfg`]) call it through [`api`].
 //!
 //! The runtime is loaded and called by function pointer, not linked:
@@ -286,10 +286,6 @@ pub fn backend() -> Option<BackendDx12> {
     Some(BackendDx12 { header: Header::new(CREATE_BACKEND_DX12), device: host.device.as_raw() })
 }
 
-fn wide(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(Some(0)).collect()
-}
-
 fn export(module: usize, name: &std::ffi::CStr) -> Result<usize, String> {
     use windows_sys::Win32::System::LibraryLoader::GetProcAddress;
     // SAFETY: a loaded module and a terminated name.
@@ -353,8 +349,8 @@ pub fn provider(context: &mut Context) -> Option<String> {
     Some(unsafe { std::ffi::CStr::from_ptr(q.name.cast()) }.to_string_lossy().into_owned())
 }
 
-/// Loads the runtime from `LARP_FSR_PATH` once the host device is made.
-/// Ok: the line to print, with the versions offered on this device; Err:
+/// Loads the runtime from `LARP_FSR_PATH`, or from `fsr\` beside the executable, once the host
+/// device is made. Ok: the line to print, with the versions offered on this device; Err:
 /// why FSR is not there. Calling again returns the first answer.
 pub fn prepare() -> Result<String, String> {
     static ANSWER: OnceLock<Result<String, String>> = OnceLock::new();
@@ -362,26 +358,29 @@ pub fn prepare() -> Result<String, String> {
 }
 
 fn load() -> Result<String, String> {
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::PathBuf;
     use windows_sys::Win32::System::LibraryLoader::{LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW};
     crate::host::host().ok_or("no host D3D12 device")?;
-    let folder = std::env::var("LARP_FSR_PATH")
-        .ok()
-        .filter(|p| !p.trim().is_empty())
+    let dll = std::env::var_os("LARP_FSR_PATH")
+        .filter(|p| !p.to_string_lossy().trim().is_empty())
+        .map(|p| PathBuf::from(p).join("amd_fidelityfx_loader_dx12.dll"))
         .or_else(|| {
-            let beside = std::env::current_exe().ok()?.parent()?.join("fsr");
-            beside
-                .join("amd_fidelityfx_loader_dx12.dll")
-                .is_file()
-                .then(|| beside.to_string_lossy().into_owned())
+            let beside = std::env::current_exe()
+                .ok()?
+                .parent()?
+                .join("fsr")
+                .join("amd_fidelityfx_loader_dx12.dll");
+            beside.is_file().then_some(beside)
         })
         .ok_or("LARP_FSR_PATH unset and no fsr\\ folder beside the executable (amd_fidelityfx_loader_dx12.dll)")?;
-    let path = format!(r"{}\amd_fidelityfx_loader_dx12.dll", folder.trim_end_matches(['\\', '/']));
-    let w = wide(&path);
+    let mut w: Vec<u16> = dll.as_os_str().encode_wide().collect();
+    w.push(0);
     // SAFETY: a terminated path. The altered search finds the effect
     // libraries the loader loads from its own folder.
     let module = unsafe { LoadLibraryExW(w.as_ptr(), std::ptr::null_mut(), LOAD_WITH_ALTERED_SEARCH_PATH) };
     if module.is_null() {
-        return Err(format!("no FidelityFX loader at {path}"));
+        return Err(format!("no FidelityFX loader at {}", dll.display()));
     }
     let module = module as usize;
     let (create, destroy, configure, query, dispatch) = (
@@ -408,5 +407,5 @@ fn load() -> Result<String, String> {
     };
     let upscaler = names(CREATE_UPSCALE);
     let framegeneration = names(CREATE_FRAMEGENERATION);
-    Ok(format!("FidelityFX loader {path}; upscaler versions {upscaler}; frame generation versions {framegeneration}"))
+    Ok(format!("FidelityFX loader {}; upscaler versions {upscaler}; frame generation versions {framegeneration}", dll.display()))
 }
