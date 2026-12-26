@@ -3168,7 +3168,9 @@ mod tests {
             ("720p", "1280x720"),
             ("1920x1080", "1920x1080"),
         ] {
-            assert_eq!(parse_output_size_env(def, input), expected(canon), "input={input}");
+            let want = expected(canon);
+            assert!(want.is_some(), "missing canonical choice {canon}");
+            assert_eq!(parse_output_size_env(def, input), want, "input={input}");
         }
         assert_eq!(parse_output_size_env(def, "bogus"), None);
     }

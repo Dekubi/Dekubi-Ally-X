@@ -77,7 +77,37 @@ struct Copied {
 /// not presented yet, in submission order.
 static HUD_PENDING: Mutex<Vec<Copied>> = Mutex::new(Vec::new());
 static HUD_SUBMITTED: Mutex<Vec<Copied>> = Mutex::new(Vec::new());
+/// Raw pointers of HUDless textures currently referenced by an in-flight FG command list.
+/// Removed when [`InFlight`] drops after the GPU fence completes.
+static HUD_IN_FLIGHT: Mutex<Vec<usize>> = Mutex::new(Vec::new());
 static HUD_NEXT_ID: AtomicU64 = AtomicU64::new(0);
+
+/// Holds a HUDless texture out of [`texture`]'s free pool until the FG command list
+/// reading it has finished on the GPU and [`dlssfg`] drops its retired closure.
+pub(crate) struct InFlight(ID3D12Resource);
+
+// SAFETY: `ID3D12Resource` is a free-threaded COM interface.
+unsafe impl Send for InFlight {}
+// SAFETY: `ID3D12Resource` is a free-threaded COM interface.
+unsafe impl Sync for InFlight {}
+
+impl std::ops::Deref for InFlight {
+    type Target = ID3D12Resource;
+
+    fn deref(&self) -> &ID3D12Resource {
+        &self.0
+    }
+}
+
+impl Drop for InFlight {
+    fn drop(&mut self) {
+        let addr = self.0.as_raw() as usize;
+        let mut in_flight = lock(&HUD_IN_FLIGHT);
+        if let Some(i) = in_flight.iter().position(|&a| a == addr) {
+            in_flight.swap_remove(i);
+        }
+    }
+}
 
 /// The textures the copies go to in turn (a present reads one while later
 /// lists may already be recorded), with their size and format.
@@ -280,15 +310,17 @@ fn hudless_texture(target: &ID3D12Resource, id: u64) -> Option<ID3D12Resource> {
         });
     }
     let textures = &slot.as_ref()?.textures;
-    // A texture a copy still to be presented names is not written over.
+    // A texture a copy still to be presented or read by an in-flight FG list names is not written over.
     let pending = lock(&HUD_PENDING);
     let submitted = lock(&HUD_SUBMITTED);
+    let in_flight = lock(&HUD_IN_FLIGHT);
     let busy = |t: &ID3D12Resource| {
         let at = t.as_raw() as usize;
         pending
             .iter()
             .chain(submitted.iter())
             .any(|c| c.texture.as_raw() as usize == at)
+            || in_flight.contains(&at)
     };
     for i in 0..4 {
         let pick = (id as usize + i) % 4;
@@ -296,7 +328,7 @@ fn hudless_texture(target: &ID3D12Resource, id: u64) -> Option<ID3D12Resource> {
             return Some(textures[pick].clone());
         }
     }
-    drop((pending, submitted));
+    drop((pending, submitted, in_flight));
     HUD_COUNTS[HUD_BUSY].fetch_add(1, Ordering::Relaxed);
     None
 }
@@ -326,7 +358,7 @@ pub(crate) fn submitted(id: u64) {
 /// if any, is the frame's colour without the interface. Called for every
 /// present, frame generation or not: a copy is never left for a later
 /// frame's present to take.
-pub(crate) fn presented(shown: &ID3D12Resource) -> Option<ID3D12Resource> {
+pub(crate) fn presented(shown: &ID3D12Resource) -> Option<InFlight> {
     let shown_addr = shown.as_raw() as usize;
     if !SHOWN
         .iter()
@@ -341,7 +373,11 @@ pub(crate) fn presented(shown: &ID3D12Resource) -> Option<ID3D12Resource> {
         .position(|c| c.target == shown_addr)
         .map(|i| submitted.remove(i));
     submitted.retain(|c| c.target != shown_addr);
-    if first.is_some() {
+    let in_flight = first.map(|c| {
+        lock(&HUD_IN_FLIGHT).push(c.texture.as_raw() as usize);
+        InFlight(c.texture)
+    });
+    if in_flight.is_some() {
         HUD_COUNTS[HUD_TAGGED].fetch_add(1, Ordering::Relaxed);
     } else if wanted() {
         HUD_COUNTS[HUD_MISSING].fetch_add(1, Ordering::Relaxed);
@@ -365,5 +401,5 @@ pub(crate) fn presented(shown: &ID3D12Resource) -> Option<ID3D12Resource> {
             "frame generation: hudless copies, last ten seconds"
         );
     }
-    first.map(|c| c.texture)
+    in_flight
 }

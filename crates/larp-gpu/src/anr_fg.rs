@@ -251,12 +251,22 @@ impl Shared {
         let mode = mode();
         let started = std::time::Instant::now();
         let source = format!("#define MODE {}\n{SOURCE}", mode.define());
-        let code = crate::host::compile(
-            &source,
-            windows::core::s!("main"),
-            windows::core::s!("cs_5_1"),
-        )
-        .map_err(|e| format!("its shader did not compile ({e})"))?;
+        let cache_path = shader_cache_path(mode, &source);
+        let (code, cached) = match cache_path.as_deref().and_then(read_cached_bytecode) {
+            Some(bytes) => (bytes, true),
+            None => {
+                let compiled = crate::host::compile(
+                    &source,
+                    windows::core::s!("main"),
+                    windows::core::s!("cs_5_1"),
+                )
+                .map_err(|e| format!("its shader did not compile ({e})"))?;
+                if let Some(path) = cache_path.as_deref() {
+                    write_cached_bytecode(path, &compiled);
+                }
+                (compiled, false)
+            }
+        };
         // SAFETY: the description points at the live parameters, ranges and sampler; the blob's bytes and the shader
         // code are used before they are dropped; plain heap creation and queries.
         let (root, pso, views) = unsafe {
@@ -294,6 +304,7 @@ impl Shared {
         tracing::info!(
             ms = started.elapsed().as_millis() as u64,
             mode = mode.label(),
+            cached,
             "optical-flow frame generation: shader compiled"
         );
         // SAFETY: plain queries of a live heap and device.
@@ -560,6 +571,59 @@ mod tests {
                 (t.scene_cut * t.confidence - 0.88).abs() < 1e-5,
                 "{range:?}"
             );
+        }
+    }
+
+    #[test]
+    fn shader_bytecode_cache_round_trips_and_rejects_corrupt_files() {
+        let dir = std::env::temp_dir().join(format!("larp-anr-fg-cache-test-{}", std::process::id()));
+        let path = dir.join("anr_fg_test.dxbc");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let fake_dxbc = b"DXBC\x00\x01\x02\x03fake-shader-bytecode";
+        write_cached_bytecode(&path, fake_dxbc);
+        assert_eq!(read_cached_bytecode(&path).as_deref(), Some(fake_dxbc.as_slice()));
+
+        std::fs::write(&path, b"NOPE\x00\x01\x02\x03").unwrap();
+        assert_eq!(read_cached_bytecode(&path), None);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+fn shader_cache_path(mode: Mode, source: &str) -> Option<std::path::PathBuf> {
+    let base = std::env::var_os("LARP_CACHE_DIR")
+        .filter(|v| !v.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("LOCALAPPDATA")
+                .filter(|v| !v.is_empty())
+                .map(|d| std::path::PathBuf::from(d).join("larp").join("cache"))
+        })?;
+    let hash = blake3::hash(source.as_bytes()).to_hex();
+    let tag = match mode {
+        Mode::Anr => "anr",
+        Mode::Lsfg => "lsfg",
+    };
+    Some(base.join("anr-fg").join(format!("anr_fg_{tag}_{}.dxbc", &hash[..16])))
+}
+
+fn read_cached_bytecode(path: &std::path::Path) -> Option<Vec<u8>> {
+    let bytes = std::fs::read(path).ok()?;
+    (bytes.len() >= 32 || (bytes.len() >= 8 && bytes.starts_with(b"DXBC")))
+        .then_some(bytes)
+        .filter(|b| b.starts_with(b"DXBC"))
+}
+
+fn write_cached_bytecode(path: &std::path::Path, bytes: &[u8]) {
+    let Some(parent) = path.parent() else { return };
+    if std::fs::create_dir_all(parent).is_err() {
+        return;
+    }
+    let tmp = path.with_extension(format!("tmp.{}", std::process::id()));
+    if std::fs::write(&tmp, bytes).is_ok() {
+        if std::fs::rename(&tmp, path).is_err() {
+            let _ = std::fs::remove_file(&tmp);
         }
     }
 }

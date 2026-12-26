@@ -2362,7 +2362,7 @@ pub(crate) fn present(
                                 D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE)]);
                         }
                         let frame = crate::anr_fg::Frame {
-                            picture: bare.unwrap_or(&pictures.kept),
+                            picture: bare.map_or(&pictures.kept, |v| v),
                             outputs: &pictures.generated,
                             size,
                             format,

@@ -86,7 +86,7 @@ try {
         if ((Get-FileHash $file).Hash -ne $pins[$name]) { throw "Unexpected FidelityFX input $name" }
         if ($name.EndsWith('.dll')) {
             $signature = Get-AuthenticodeSignature $file
-            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Advanced Micro Devices') {
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Advanced Micro Devices(,|$)') {
                 throw "Invalid AMD signature on $name"
             }
         }
@@ -141,7 +141,7 @@ try {
     $lw = @('Cyberpunk 2077\bin\x64', 'The Finals\Discovery\Binaries\Win64') |
         ForEach-Object { Join-Path ${env:ProgramFiles(x86)} "Steam\steamapps\common\$_\nvngx_latewarp.dll" } |
         Where-Object { Test-Path $_ } | Select-Object -First 1
-    if ($lw -and (Get-AuthenticodeSignature $lw).Status -eq "Valid" -and (Get-AuthenticodeSignature $lw).SignerCertificate.Subject -like 'CN=NVIDIA Corporation*') {
+    if ($lw -and (Get-AuthenticodeSignature $lw).Status -eq "Valid" -and (Get-AuthenticodeSignature $lw).SignerCertificate.Subject -match '^CN=NVIDIA Corporation(,|$)') {
         New-Item -ItemType Directory -Force (Join-Path $dir 'dlss') | Out-Null
         Copy-Item $lw (Join-Path $dir 'dlss\nvngx_latewarp.dll')
     } else { Write-Warning "nvngx_latewarp.dll (NVIDIA-signed) not found in Steam: Reflex 2 Frame Warp will be missing from the package." }

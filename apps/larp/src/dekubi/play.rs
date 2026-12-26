@@ -313,8 +313,8 @@ pub fn updates(c: &Choice) -> Vec<(&'static str, String)> {
 
 /// The environment of the title for these choices: `(variable, value)`, `None` removing the
 /// variable (so one the user's own environment holds cannot fight the choice).
-/// `preload` makes it a pipeline preload run (`LARP_PRELOAD=1`: it exits before any input).
-pub fn launch_env(text: &str, preload: bool) -> Vec<(&'static str, Option<String>)> {
+/// Precompile runs use `prepare-shaders --pipelines` directly (`launcher.rs`) rather than `LARP_PRELOAD`.
+pub fn launch_env(text: &str, _preload: bool) -> Vec<(&'static str, Option<String>)> {
     let c = load(text);
     let value = |i: usize| TABLES[i][c.combos[i]].0;
     let some = |s: &str| Some(s.to_owned());
@@ -328,7 +328,6 @@ pub fn launch_env(text: &str, preload: bool) -> Vec<(&'static str, Option<String
                 _ => "2560x1440",
             }),
         ),
-        ("LARP_PRELOAD", flag(preload)),
         ("LARP_NO_MODS", flag(!c.mods)),
         ("LARP_SKIP_INTRO", flag(c.skip_intro)),
         ("LARP_SKIP_BINK", flag(c.skip_logos)),
@@ -646,7 +645,7 @@ DEKUBI_MENU_HDR=renodx-sdr
         assert_eq!(get(&e, "LARP_UPSCALER"), None);
         assert_eq!(get(&e, "LARP_FRAME_GENERATION").as_deref(), Some("2x"));
         assert_eq!(get(&e, "LARP_FRAME_GENERATOR").as_deref(), Some("mvfg"));
-        assert_eq!(get(&e, "LARP_PRELOAD").as_deref(), Some("1"));
+        assert_eq!(get(&e, "LARP_PRELOAD"), None);
         assert_eq!(get(&e, "LARP_NO_MODS").as_deref(), Some("1"));
         assert_eq!(get(&e, "LARP_SKIP_INTRO").as_deref(), Some("1"));
         assert_eq!(get(&e, "LARP_SKIP_BINK"), None);

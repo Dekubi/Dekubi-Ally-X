@@ -33,7 +33,7 @@ with zipfile.ZipFile(zp, "x", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
 
 def line(p, name):
     with open(p, "rb") as f:
-        h = hashlib.sha256(f.read()).hexdigest()
+        h = hashlib.file_digest(f, "sha256").hexdigest()
     return f"{h} {os.path.getsize(p)} {name}"
 
 

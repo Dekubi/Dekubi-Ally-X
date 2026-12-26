@@ -2506,6 +2506,7 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
     let ctx = unsafe { &*shared };
     let title_list = read::<usize>(desc, 0x10) as This;
     if let Some(dekubi) = &ctx.dekubi {
+        let _ = note_call(desc);
         return crate::dekubi_temporal::dispatch(dekubi, ctx.flags, desc, title_list);
     }
     let epoch = note_call(desc);

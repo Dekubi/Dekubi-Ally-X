@@ -497,7 +497,7 @@ impl Config {
             output,
             // Switching to SR would be a change only if RR last succeeded.
             rr: preset.is_some() && crate::rr::ready() && crate::rr::switching(false),
-            neural: crate::dlss::nr::epoch() != 0,
+            neural: crate::dlss::nr::reserve_active(),
             fg,
             warp: crate::framewarp::active(),
             settings,
