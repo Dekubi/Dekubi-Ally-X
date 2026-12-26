@@ -9,7 +9,7 @@ import zipfile
 # Run: python -I tools/dekubi/zip_release.py 0.2.14   (after package.ps1)
 v = sys.argv[1]
 
-dist = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "releases", f"Dekubi-Larp-{v}")
+dist = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "dist", f"Dekubi-Larp-{v}")
 top = f"Dekubi X {v}"
 d = os.path.join(dist, top)
 zp = os.path.join(dist, f"Dekubi-Larp-{v}-portable.zip")

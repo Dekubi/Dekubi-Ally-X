@@ -1,6 +1,6 @@
 # Builds the portable Dekubi X folder and zip (Windows). Adapted from the manual 0.1.4x
 # convention of Dekubi-Ally-X; output goes OUTSIDE the repository, next to it:
-#   <repo>\..\releases\Dekubi-Larp-<version>\Dekubi X <version>\   and   ...\Dekubi-Larp-<version>-portable.zip
+#   <repo>\..\dist\Dekubi-Larp-<version>\Dekubi X <version>\   and   ...\Dekubi-Larp-<version>-portable.zip
 # Run: powershell -ExecutionPolicy Bypass -File tools\dekubi\package.ps1 [-Version 0.2.1] [-SkipBuild]
 # Never commit what it writes (binaries, DLLs, zips).
 param(
@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 if ($Version -match '^\d+\.0(\.0)?$') { throw "Version $Version looks like N.0 / N.0.0; use a real release number." }
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $proj = Split-Path $root -Parent
-$dist = Join-Path $proj "releases\Dekubi-Larp-$Version"
+$dist = Join-Path $proj "dist\Dekubi-Larp-$Version"
 $dir = Join-Path $dist "Dekubi X $Version"
 $zip = Join-Path $dist "Dekubi-Larp-$Version-portable.zip"
 
