@@ -195,7 +195,7 @@ fn pipeline_keys() {
     // other pipeline's root signature or blob key.
     // Preserve the stock fingerprint with exactly one opt-in extension.
     // No default stage may allocate a slot for the HDR grading constants.
-    let extra = "                layer_constants: hdr_parameter(&shader.hash, visibility, &mut params),\n";
+    let extra = "                layer_constants: hdr_parameter(&shader.hash, !stage_fallback && !stage_lean, visibility, &mut params),\n";
     let build = section(HOST, "fn build(", "let make = |desc:").replace("\r\n", "\n");
     assert_eq!(build.matches(extra).count(), 1);
     let stock_build = build.replacen(extra, "", 1);

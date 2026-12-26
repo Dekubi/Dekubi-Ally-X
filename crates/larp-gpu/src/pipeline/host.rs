@@ -1772,7 +1772,7 @@ impl HostPipeline {
                 fallback && !quad && !stage_lean && shader.translated().is_some_and(|t| t.replaced);
             let mut stage = Stage {
                 shader: shader.clone(),
-                layer_constants: hdr_parameter(&shader.hash, visibility, &mut params),
+                layer_constants: hdr_parameter(&shader.hash, !stage_fallback && !stage_lean, visibility, &mut params),
                 user_data: None,
                 root_cbvs: Vec::new(),
                 promoted_cbvs: Vec::new(),
@@ -4057,8 +4057,8 @@ pub(super) mod tests {
 }
 
 /// Optional HDR grade, bound only when a replacement actually declares this CBV.
-fn hdr_parameter(hash: &str, visibility: D3D12_SHADER_VISIBILITY, params: &mut Vec<D3D12_ROOT_PARAMETER1>) -> Option<u32> {
-    reserve_hdr_constants(crate::shader_replace::layer_constants(hash), visibility, params)
+fn hdr_parameter(hash: &str, allowed: bool, visibility: D3D12_SHADER_VISIBILITY, params: &mut Vec<D3D12_ROOT_PARAMETER1>) -> Option<u32> {
+    reserve_hdr_constants(allowed && crate::shader_replace::layer_constants(hash), visibility, params)
 }
 
 fn reserve_hdr_constants(active: bool, visibility: D3D12_SHADER_VISIBILITY, params: &mut Vec<D3D12_ROOT_PARAMETER1>) -> Option<u32> {
@@ -4083,7 +4083,8 @@ fn reserve_hdr_constants(active: bool, visibility: D3D12_SHADER_VISIBILITY, para
 #[test]
 fn stock_stages_do_not_reserve_hdr_parameters() {
     let mut params = Vec::new();
-    assert_eq!(hdr_parameter("0000000000000000", D3D12_SHADER_VISIBILITY_PIXEL, &mut params), None);
+    assert_eq!(hdr_parameter("0000000000000000", true, D3D12_SHADER_VISIBILITY_PIXEL, &mut params), None);
+    assert_eq!(hdr_parameter("0000000000000000", false, D3D12_SHADER_VISIBILITY_PIXEL, &mut params), None);
     assert!(params.is_empty());
 }
 

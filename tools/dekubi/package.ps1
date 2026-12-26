@@ -93,30 +93,47 @@ try {
         Copy-Item -LiteralPath $file -Destination $runtimeDir.FullName
     }
     # Intel XeSS frame generation (not in the repository).
-    $xess = Join-Path $proj 'xess\libxess_fg.dll'
-    if (Test-Path $xess) {
-        New-Item -ItemType Directory -Force (Join-Path $dir 'xess') | Out-Null
-        Copy-Item $xess (Join-Path $dir 'xess')
-        # XeSS-FG needs Intel's XeLL beside it (crates/larp-gpu/src/xefg.rs load()).
-        $xell = Join-Path $proj 'xess\libxell.dll'
-        if (Test-Path $xell) { Copy-Item $xell (Join-Path $dir 'xess') }
-        else { Write-Warning "xess\libxell.dll not found at ${xell}: XeSS-FG cannot start without it." }
-        # Intel's XeSS license travels with its DLLs.
-        $xlic = Join-Path $proj 'xess\LICENSE.txt'
-        if (Test-Path $xlic) { Copy-Item $xlic (Join-Path $dir 'xess') }
-        else { Write-Warning "xess\LICENSE.txt not found at ${xlic}: Intel's license must ship with the XeSS DLLs." }
-    } else { Write-Warning "xess\libxess_fg.dll not found at ${xess}: XeSS-FG will be missing from the package." }
+    $xessPins = [ordered]@{
+        'libxess_fg.dll' = 'ec5e0c65e075570c6ede72618bb666d0be0c2e10b2ea9762c0fe8cb8e375ab27'
+        'libxell.dll'    = 'd2030dcd694fda8f2ec7e044b13e6db8f0b56d4ba9113a5efad334e3f3ded8c7'
+        'LICENSE.txt'    = '784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df'
+    }
+    $xessDir = Join-Path $proj 'xess'
+    if (Test-Path (Join-Path $xessDir 'libxess_fg.dll')) {
+        $xessOut = New-Item -ItemType Directory -Force (Join-Path $dir 'xess')
+        foreach ($name in $xessPins.Keys) {
+            $file = Join-Path $xessDir $name
+            if (-not (Test-Path $file)) { throw "Missing Intel XeSS-FG input $name at $file" }
+            if ((Get-FileHash $file).Hash -ne $xessPins[$name]) { throw "Unexpected Intel XeSS-FG input $name" }
+            if ($name.EndsWith('.dll')) {
+                $signature = Get-AuthenticodeSignature $file
+                if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Intel Corporation') {
+                    throw "Invalid Intel signature on $name"
+                }
+            }
+            Copy-Item -LiteralPath $file -Destination $xessOut.FullName
+        }
+    } else { Write-Warning "xess\libxess_fg.dll not found at ${xessDir}: XeSS-FG will be missing from the package." }
 
     # Intel XeSS 2.0.2 DX12 runtime (signed by Intel Corporation) + Intel license.
     $xessDll = Join-Path $proj 'OptiScaler\external\xess\bin\libxess.dll'
     if (Test-Path $xessDll) {
-        Copy-Item $xessDll (Join-Path $dir 'libxess.dll')
-        $xessLic = Join-Path $proj 'OptiScaler\external\xess\LICENSE.txt'
-        if (Test-Path $xessLic) {
-            $licDir = Join-Path $dir 'LICENSES'
-            New-Item -ItemType Directory -Force $licDir | Out-Null
-            Copy-Item $xessLic (Join-Path $licDir 'Intel-XeSS-LICENSE.txt')
+        if ((Get-FileHash $xessDll).Hash -ne '251659dd84a3e84de67c886a4186e01f3eca49b00641906fe38bb6b807e5d5b7') {
+            throw "Unexpected Intel libxess.dll"
         }
+        $signature = Get-AuthenticodeSignature $xessDll
+        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Intel Corporation') {
+            throw "Invalid Intel signature on libxess.dll"
+        }
+        Copy-Item -LiteralPath $xessDll -Destination (Join-Path $dir 'libxess.dll')
+        $xessLic = Join-Path $proj 'OptiScaler\external\xess\LICENSE.txt'
+        if (-not (Test-Path $xessLic)) { throw "Missing Intel XeSS LICENSE.txt at $xessLic" }
+        if ((Get-FileHash $xessLic).Hash -ne '784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df') {
+            throw "Unexpected Intel XeSS LICENSE.txt"
+        }
+        $licDir = Join-Path $dir 'licenses'
+        New-Item -ItemType Directory -Force $licDir | Out-Null
+        Copy-Item -LiteralPath $xessLic -Destination (Join-Path $licDir 'Intel-XeSS-LICENSE.txt')
     } else { Write-Warning "Intel libxess.dll not found at ${xessDll}: XeSS will be missing from the package." }
 
     # NVIDIA Reflex 2 Frame Warp (owner's call, with NVIDIA's permission, 2026-12-15): the signed

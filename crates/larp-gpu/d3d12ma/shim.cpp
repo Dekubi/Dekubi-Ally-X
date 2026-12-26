@@ -660,11 +660,16 @@ static HRESULT relocate(Heaps* heaps, ID3D12Device* device, ID3D12Resource* old,
     from->Release();
     if (pool < 0 || pool == 1) return E_FAIL;
 #if defined(_MSC_VER) || !defined(_WIN32)
-    const D3D12_RESOURCE_DESC desc = old->GetDesc();
+    D3D12_RESOURCE_DESC desc = old->GetDesc();
 #else
     D3D12_RESOURCE_DESC desc;
     old->GetDesc(&desc);
 #endif
+    // Tight Alignment requires Alignment == 0 on GetResourceAllocationInfo / CreatePlacedResource;
+    // GetDesc() returns the resolved non-zero alignment of the existing resource.
+    if ((desc.Flags & LARP_TIGHT_ALIGNMENT_FLAG) != 0) {
+        desc.Alignment = 0;
+    }
     const D3D12_RESOURCE_ALLOCATION_INFO info = allocation_info(heaps, device, &desc);
     if (info.SizeInBytes == UINT64_MAX || info.SizeInBytes == 0) return E_FAIL;
     D3D12MA::ALLOCATION_DESC in = {};

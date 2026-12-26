@@ -397,8 +397,22 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             "4" => Some(3.0),
             t => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(t)).map(|c| c.value),
         },
-        // One of the title's sizes, by its text (`2560x1440`).
-        Target::OutputSize { .. } => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
+        // One of the title's sizes, by its text (`2560x1440`) or common shorthand (`1440p`, `4k`).
+        Target::OutputSize { .. } => {
+            let trimmed = text.trim();
+            let canonical = match trimmed.to_ascii_lowercase().as_str() {
+                "4k" | "2160p" => "3840x2160",
+                "1440p" => "2560x1440",
+                "1080p" => "1920x1080",
+                "936p" => "1664x936",
+                "720p" => "1280x720",
+                _ => trimmed,
+            };
+            s.choices
+                .iter()
+                .find(|c| c.text.eq_ignore_ascii_case(canonical))
+                .map(|c| c.value)
+        }
         // The levels down, 0 to 2 (0 or 1 for a switch), or one of the
         // option's own values.
         Target::TextureDetail | Target::FirstPerson => match text.trim() {

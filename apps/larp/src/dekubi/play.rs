@@ -323,9 +323,9 @@ pub fn launch_env(text: &str, preload: bool) -> Vec<(&'static str, Option<String
         (
             "LARP_RESOLUTION",
             some(match value(1) {
-                "1080" => "1080p",
-                "4k" => "4k",
-                _ => "1440p",
+                "1080" => "1920x1080",
+                "4k" => "3840x2160",
+                _ => "2560x1440",
             }),
         ),
         ("LARP_PRELOAD", flag(preload)),
@@ -638,7 +638,7 @@ DEKUBI_MENU_HDR=renodx-sdr
                     DEKUBI_MENU_FG_TYPE=mvfg\r\nDEKUBI_LAUNCHER_MODS=0\r\nDEKUBI_SKIP_INTRO=1\r\n\
                     DEKUBI_MOD_DLL=C:\\m\\storymenu.dll\r\n";
         let e = launch_env(text, true);
-        assert_eq!(get(&e, "LARP_RESOLUTION").as_deref(), Some("4k"));
+        assert_eq!(get(&e, "LARP_RESOLUTION").as_deref(), Some("3840x2160"));
         assert_eq!(
             get(&e, "LARP_UPSCALER_SCALE").as_deref(),
             Some("ultra performance")
@@ -657,7 +657,7 @@ DEKUBI_MENU_HDR=renodx-sdr
         );
         // Nothing saved: the defaults.
         let d = launch_env("", false);
-        assert_eq!(get(&d, "LARP_RESOLUTION").as_deref(), Some("1440p"));
+        assert_eq!(get(&d, "LARP_RESOLUTION").as_deref(), Some("2560x1440"));
         assert_eq!(get(&d, "LARP_UPSCALER_SCALE").as_deref(), Some("quality"));
         assert_eq!(get(&d, "LARP_FRAME_GENERATION").as_deref(), Some("off"));
         assert_eq!(get(&d, "LARP_PRELOAD"), None);
