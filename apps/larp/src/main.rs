@@ -327,29 +327,39 @@ fn parse_budget_mb(value: &str) -> Result<u64, String> {
     }
 }
 
+#[cfg(windows)]
+fn start_full_launcher() -> bool {
+    if std::env::args_os().len() != 1 {
+        return false;
+    }
+    let Some(dir) = dekubi::update::install_dir() else {
+        return false;
+    };
+    dekubi::update::clean_after_update(&dir);
+    let Ok(mut launcher) = std::process::Command::new(dir.join("larp-launcher.exe"))
+        .current_dir(&dir)
+        .spawn()
+    else {
+        return false;
+    };
+    // A failed loader can still return a process handle. A second
+    // instance handing off to an existing launcher exits successfully.
+    for _ in 0..20 {
+        match launcher.try_wait() {
+            Ok(Some(status)) => return status.success(),
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
+            Err(_) => break,
+        }
+    }
+    true
+}
+
 fn main() -> Result<()> {
     #[cfg(windows)]
     tune_allocator();
     #[cfg(windows)]
-    if std::env::args_os().len() == 1
-        && let Some(dir) = dekubi::update::install_dir()
-    {
-        dekubi::update::clean_after_update(&dir);
-        if let Ok(mut launcher) = std::process::Command::new(dir.join("larp-launcher.exe"))
-            .current_dir(&dir)
-            .spawn()
-        {
-            // A failed loader can still return a process handle. A second
-            // instance handing off to an existing launcher exits successfully.
-            for _ in 0..20 {
-                match launcher.try_wait() {
-                    Ok(Some(status)) if !status.success() => return dekubi::launcher::run(),
-                    Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
-                    _ => break,
-                }
-            }
-            return Ok(());
-        }
+    if start_full_launcher() {
+        return Ok(());
     }
     dekubi::apply_data_dir_default();
     let cli = dekubi::parse_cli::<Cli>();
