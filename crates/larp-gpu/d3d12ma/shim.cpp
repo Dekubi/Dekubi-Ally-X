@@ -492,7 +492,8 @@ static HRESULT texture_placed(Heaps* heaps, ID3D12Device* device, const D3D12_RE
         on_tight(heaps, device, asked, heaps->block, &desc, &info);
     if (small_page || tight) {
         *bytes = info.SizeInBytes;
-        if (SUCCEEDED(place(heaps, device, &desc, &info, true, state, grow, texture, how))) {
+        const bool use_small_pool = info.SizeInBytes <= SMALL_MOST;
+        if (SUCCEEDED(place(heaps, device, &desc, &info, use_small_pool, state, grow, texture, how))) {
             *how += 4;
             *saved = whole.SizeInBytes - info.SizeInBytes;
             return S_OK;

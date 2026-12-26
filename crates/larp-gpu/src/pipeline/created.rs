@@ -244,7 +244,7 @@ const IO_BUFFER: usize = 1024 * 1024;
 fn index_file(path: &Path, tag: &[u8; 8], key: fn(&[u8]) -> Option<String>) -> io::Result<(HashSet<String>, u64)> {
     // The catalog mapping lives only through the scan. Drop it before any
     // repair of the torn tail or append to the same file.
-    let catalog = super::catalog::Catalog::open(path, |bytes| bytes.len() as u64)?;
+    let catalog = crate::pipeline_catalog::Catalog::open(path, |bytes| bytes.len() as u64)?;
     if catalog.is_missing() || catalog.full_len() == 0 {
         return Ok((HashSet::new(), 0));
     }

@@ -1658,7 +1658,7 @@ fn f10_never_shows_unloaded_dlss_frame_generation_as_active() {
 
     select(&mut s, Tab::Graphics, rate);
     let (value, tag, notice, applies, ready, _) = shown(&s);
-    assert_eq!((value.as_str(), tag, notice, applies.as_str(), ready.as_str()), ("Off", None, None, "Now", "FSR"));
+    assert_eq!((value.as_str(), tag, notice, applies.as_str(), ready.as_str()), ("Off", None, None, "Now", "FSR, MVFG, ANR-FG / LSFG"));
 
     // Auto works at once, through the generator that is there.
     assert!(act(&mut s, Action::Step(1), now));
@@ -1715,7 +1715,7 @@ fn f10_never_shows_unloaded_dlss_frame_generation_as_active() {
     for (item, name) in [(kind, "Auto (DLSS)"), (rate, "4x")] {
         select(&mut s, Tab::Graphics, item);
         let (value, tag, notice, applies, ready, _) = shown(&s);
-        assert_eq!((value.as_str(), tag, notice, applies.as_str(), ready.as_str()), (name, None, None, "Now", "DLSS, FSR"));
+        assert_eq!((value.as_str(), tag, notice, applies.as_str(), ready.as_str()), (name, None, None, "Now", "DLSS, FSR, MVFG, ANR-FG / LSFG"));
     }
 
     // With upscaling off neither row applies now, and nothing is ready.
@@ -1723,7 +1723,7 @@ fn f10_never_shows_unloaded_dlss_frame_generation_as_active() {
     for item in [kind, rate] {
         select(&mut s, Tab::Graphics, item);
         let (_, tag, notice, applies, ready, _) = shown(&s);
-        assert_eq!((tag.unwrap().text.as_str(), applies.as_str(), ready.as_str()), ("Not running", "With upscaling on", "None"));
+        assert_eq!((tag.unwrap().text.as_str(), applies.as_str(), ready.as_str()), ("Not running", "With upscaling on", "ANR-FG / LSFG"));
         assert!(notice.unwrap().contains("upscaling"));
     }
     std::fs::remove_file(s.path).unwrap();

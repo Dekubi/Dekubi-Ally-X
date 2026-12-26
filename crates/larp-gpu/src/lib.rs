@@ -22,7 +22,11 @@ pub mod framewaits;
 mod aftermath;
 mod allocators;
 mod askwhy;
+mod bgidle;
 mod texheap;
+mod tdr;
+#[path = "pipeline/catalog.rs"]
+pub(crate) mod pipeline_catalog;
 mod barriers;
 mod byteviews;
 mod cullfirst;

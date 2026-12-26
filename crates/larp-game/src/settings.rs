@@ -1043,6 +1043,16 @@ pub const SETTINGS: &[Setting] = &[
         env: None,
     },
     Setting {
+        key: "hdr_paper_white",
+        page: Page::Picture,
+        label: "HDR HUD brightness",
+        about: "Brightness of the HUD, the game's menus and the performance and settings overlays in HDR, in nits. The default is 150.",
+        target: Target::HdrPaperWhite,
+        choices: HDR_PAPER_WHITES,
+        when: When::Now,
+        env: Some("LARP_HDR_PAPER_WHITE"),
+    },
+    Setting {
         key: "hdr_tonemap",
         page: Page::Picture,
         label: "HDR tone mapper",
@@ -1194,16 +1204,6 @@ pub const SETTINGS: &[Setting] = &[
         ],
         when: When::Now,
         env: Some("LARP_HDR_VIGNETTE"),
-    },
-    Setting {
-        key: "hdr_paper_white",
-        page: Page::Picture,
-        label: "HDR HUD brightness",
-        about: "Brightness of the HUD, the game's menus and the performance and settings overlays in HDR, in nits. The default is 150.",
-        target: Target::HdrPaperWhite,
-        choices: HDR_PAPER_WHITES,
-        when: When::Now,
-        env: Some("LARP_HDR_PAPER_WHITE"),
     },
     Setting {
         key: "frame_rate",

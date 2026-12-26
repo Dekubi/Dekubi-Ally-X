@@ -4073,20 +4073,26 @@ pub(crate) fn apply_background_mode(host: &Host) {
     static APPLY: std::sync::Once = std::sync::Once::new();
     APPLY.call_once(|| {
         let value = std::env::var("LARP_D3D12_BG_MODE").unwrap_or_default();
-        let Some(mode) = parse_bg_mode(&value) else { return };
-        let result = host.device.cast::<ID3D12Device6>().and_then(|device| {
-            // SAFETY: a live device, no completion event or output pointer.
-            unsafe { device.SetBackgroundProcessingMode(mode, D3D12_MEASUREMENTS_ACTION_KEEP_ALL, None, None) }
-        });
-        match result {
-            Ok(()) => tracing::info!(mode = %value, "D3D12 background processing mode applied"),
-            Err(error) => tracing::info!(
-                mode = %value,
-                hresult = ?error.code(),
-                %error,
-                "D3D12 background processing mode unchanged. no-work and no-profiling require Developer Mode"
-            ),
+        let mut still_runs = true;
+        if let Some(mode) = parse_bg_mode(&value) {
+            let result = host.device.cast::<ID3D12Device6>().and_then(|device| {
+                // SAFETY: a live device, no completion event or output pointer.
+                unsafe { device.SetBackgroundProcessingMode(mode, D3D12_MEASUREMENTS_ACTION_KEEP_ALL, None, None) }
+            });
+            match result {
+                Ok(()) => {
+                    tracing::info!(mode = %value, "D3D12 background processing mode applied");
+                    still_runs = mode == D3D12_BACKGROUND_PROCESSING_MODE_ALLOWED;
+                }
+                Err(error) => tracing::info!(
+                    mode = %value,
+                    hresult = ?error.code(),
+                    %error,
+                    "D3D12 background processing mode unchanged. no-work and no-profiling require Developer Mode"
+                ),
+            }
         }
+        crate::bgidle::start(still_runs);
     });
 }
 
@@ -4697,6 +4703,7 @@ fn create(
             crate::aftermath::initialize(&device);
         }
         // Keep preparation and warmup at driver defaults. See apply_background_mode.
+        crate::tdr::log();
         let messages = debug
             .then(|| device.cast::<ID3D12InfoQueue>().ok())
             .flatten();

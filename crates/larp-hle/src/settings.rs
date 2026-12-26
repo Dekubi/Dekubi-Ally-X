@@ -707,6 +707,18 @@ fn decode_ini(bytes: &[u8]) -> String {
     }
 }
 
+pub(crate) fn read_ini_utf8(path: &Path) -> std::io::Result<Option<String>> {
+    match std::fs::read_to_string(path) {
+        Ok(text) if text.contains('\0') => Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "INI file contains NUL bytes (expected UTF-8)",
+        )),
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
 pub(crate) fn read_ini(path: &Path) -> std::io::Result<Option<String>> {
     // UTF-16 and ANSI files from Notepad are read too; a BOM is no key.
     let text = std::fs::read(path).map(|bytes| {
@@ -771,7 +783,7 @@ pub(crate) fn save_ini(path: &Path, previous: Option<&str>, text: &str) -> std::
         file.write_all(text.as_bytes())?;
         file.sync_all()?;
         drop(file);
-        if read_ini(path)?.as_deref() != previous {
+        if read_ini_utf8(path)?.as_deref() != previous {
             return Err(std::io::Error::other("INI file changed while saving"));
         }
         replace_file(&new, path)
@@ -795,7 +807,7 @@ fn save_choice(
 
 /// Several choices in one write: all of them are saved, or none.
 fn save_choices(path: &Path, file: &mut file::File, choices: &[(&Setting, &str)]) -> std::io::Result<()> {
-    let previous = read_ini(path)?;
+    let previous = read_ini_utf8(path)?;
     let mut pending = match &previous {
         Some(text) => file::File::parse(text),
         None => file::File::parse(&file.text()),
@@ -2667,7 +2679,7 @@ mod tests {
                 let number = format!("{}", c.value as u32);
                 assert_eq!(parse_vendor_choice_env(def, &number), Some(c.value), "{} {number}", def.key);
             }
-            assert_eq!(parse_vendor_choice_env(def, "4"), None, "{}", def.key);
+            assert_eq!(parse_vendor_choice_env(def, "6"), None, "{}", def.key);
         }
         let generator = SETTINGS.iter().find(|d| d.target == Target::FrameGenerator).unwrap();
         assert_eq!(parse_vendor_choice_env(generator, "0"), None);

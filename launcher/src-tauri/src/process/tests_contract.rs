@@ -542,8 +542,10 @@ const MANAGED: &str = "
     SECONDARY_MIP_BIAS ANISO_16 FULL_REFLECTIONS
     KEPT_MIPS_MB DSTORAGE_CACHE_GB DISPLAY RESOLUTION DISPLAY_MODE HDR HDR_PAPER_WHITE FRAME_RATE FRAME_PACING UPSCALER
     UPSCALER_SCALE SHARPENING SHARPENER RR RR_RAW FRAME_GENERATION FRAME_GENERATOR REFLEX
-    FRAME_WARP_MAX_DEG TEXTURE_DETAIL DEPTH_OF_FIELD FIRST_PERSON VIGNETTE AIM_VIGNETTE DARK_EDGES
-    HEAT_HAZE DRAW_SCALE CROWD_DENSITY TRAFFIC_DENSITY PANEL_SCALE PANEL_KEY COLOR_FILTER";
+    FRAME_WARP FRAME_WARP_MAX_DEG TEXTURE_DETAIL DEPTH_OF_FIELD FIRST_PERSON VIGNETTE AIM_VIGNETTE DARK_EDGES
+    HEAT_HAZE DRAW_SCALE CROWD_DENSITY TRAFFIC_DENSITY PANEL_SCALE PANEL_KEY COLOR_FILTER
+    ANTILAG2 DYNAMIC_VRAM HDR_TONEMAP HDR_GAME_NITS HDR_PEAK_NITS HDR_CONTRAST HDR_HIGHLIGHTS
+    HDR_SHADOWS HDR_FLARE HDR_SATURATION HDR_VIGNETTE";
 
 #[test]
 fn every_action_removes_stale_managed_values_and_inherits_user_overrides() {
@@ -593,6 +595,7 @@ fn every_action_removes_stale_managed_values_and_inherits_user_overrides() {
                     .split_whitespace()
                     .map(|key| (format!("LARP_{key}"), None))
                     .collect();
+                expected.insert("DEKUBI_WINDOW_FILTER".into(), None);
                 expected.extend(
                     set.into_iter()
                         .map(|(key, value)| (key.to_owned(), Some(expand(root, value)))),

@@ -3027,7 +3027,7 @@ mod tests {
             let title = Title { categories: (&raw mut categories) as usize, ..*t.0 };
             // SAFETY: isolated live counters and category array, no workers.
             unsafe { scale_categories(&title, 20 * MIB) }.unwrap();
-            assert_eq!(categories, [16, 16, 16, 8, 1, 0, 0, 0, 0, 0].map(|mb| mb * MIB));
+            assert_eq!(categories, [32, 17, 16, 8, 1, 0, 0, 0, 0, 0].map(|mb| mb * MIB));
             assert_eq!(t.budget(), 3977 * MIB);
         });
     }

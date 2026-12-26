@@ -1,6 +1,7 @@
 aim_vignette
 alpha_transmission
 anisotropic_filtering
+antilag2
 async_compute_enabled
 bvh_quality
 color_filter
@@ -16,6 +17,7 @@ directional_screen_space_shadow_quality
 directional_shadow_quality
 display_mode
 draw_scale
+dynamic_vram
 first_person
 first_person_fov
 first_person_key
@@ -34,10 +36,19 @@ grass_lod
 hair_gpu_memory_budget
 hair_simulation_quality
 hdr
+hdr_black_floor
 hdr_black_level
 hdr_brightness
+hdr_contrast
+hdr_game_nits
+hdr_highlights
 hdr_paper_white
 hdr_peak_brightness
+hdr_peak_nits
+hdr_saturation
+hdr_shadows
+hdr_tonemap
+hdr_vignette
 heat_haze
 imposter_quality
 left_stick_curve
@@ -140,4 +151,5 @@ water_simulation_quality
 water_surface_wave_sim_quality
 water_tessellation_quality
 weapon_max_texture_quality
+window_filter
 world_height_shadow_quality
