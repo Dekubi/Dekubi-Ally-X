@@ -7,15 +7,16 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 #![allow(clippy::too_many_arguments)]
 
+use std::collections::HashMap;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{LazyLock, Mutex, MutexGuard};
 use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
 use windows_sys::Win32::UI::WindowsAndMessaging::{self as wm, HMENU};
-use windows_sys::core::{PCSTR, PCWSTR, w};
+use windows_sys::core::{PCSTR, PCWSTR};
 
 use crate::{HleModule, hle_export};
 
@@ -57,7 +58,13 @@ pub extern "system" fn UnregisterAppStateChangeNotification(registration: usize)
 }
 
 /// The window procedure a title window had before ours.
-const TITLE_PROC: PCWSTR = w!("larp.wndproc");
+/// Not a window property: `SetPropW` needs a global atom and fails once the
+/// session's atom table is full (#2155).
+static TITLE_PROCS: LazyLock<Mutex<HashMap<usize, isize>>> = LazyLock::new(Mutex::default);
+
+fn title_procs() -> MutexGuard<'static, HashMap<usize, isize>> {
+    TITLE_PROCS.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 pub extern "system" fn CreateWindowExW(
     ex_style: u32,
@@ -153,7 +160,7 @@ fn hook(hwnd: HWND) {
     // stored before ours can run.
     unsafe {
         let title = wm::GetWindowLongPtrW(hwnd, wm::GWLP_WNDPROC);
-        wm::SetPropW(hwnd, TITLE_PROC, title as *mut c_void);
+        title_procs().insert(hwnd as usize, title);
         wm::SetWindowLongPtrW(hwnd, wm::GWLP_WNDPROC, window_proc as *const () as isize);
     }
 }
@@ -163,7 +170,7 @@ fn hook(hwnd: HWND) {
 pub(crate) fn title_subclassed(hwnd: HWND) -> bool {
     // SAFETY: read-only queries on our foreground window.
     unsafe {
-        !wm::GetPropW(hwnd, TITLE_PROC).is_null()
+        title_procs().contains_key(&(hwnd as usize))
             && wm::GetWindowLongPtrW(hwnd, wm::GWLP_WNDPROC) != window_proc as *const () as isize
     }
 }
@@ -204,11 +211,13 @@ extern "system" fn window_proc(
     }
     // SAFETY: the procedure `hook` stored, called the way the system would.
     unsafe {
-        let title = wm::GetPropW(hwnd, TITLE_PROC);
-        if message == wm::WM_NCDESTROY {
-            wm::RemovePropW(hwnd, TITLE_PROC);
-        }
-        let title = std::mem::transmute::<*mut c_void, wm::WNDPROC>(title);
+        // The lock is dropped before the call: the title's procedure can re-enter.
+        let title = if message == wm::WM_NCDESTROY {
+            title_procs().remove(&(hwnd as usize))
+        } else {
+            title_procs().get(&(hwnd as usize)).copied()
+        };
+        let title = std::mem::transmute::<isize, wm::WNDPROC>(title.unwrap_or(0));
         wm::CallWindowProcW(title, hwnd, message, wparam, lparam)
     }
 }

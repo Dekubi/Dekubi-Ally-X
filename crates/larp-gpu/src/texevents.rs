@@ -4850,6 +4850,34 @@ fn lock_written(resource: crate::object::This, mode: u8, flagged: bool, wrote: b
     feed(address, [t], Fill::Unmap, &LOCK_COUNTS, 0);
 }
 
+/// Zeroes a title texture's console memory and marks it dirty so its host copy
+/// is refreshed ahead of the next submission's lists, as at a write lock.
+/// (DelusionFix v1.6.0 / DILIH 1.4, GPL-3.0; `LARP_WATER_CLEAR`, on by default.)
+pub fn zeroed(resource: usize) -> Result<u64, &'static str> {
+    const WRITE_LOCK: u8 = 2;
+    let this = resource as crate::object::This;
+    if !crate::resource::is_resource(this) {
+        return Err("the texture's resource object is not one of the layer's");
+    }
+    if crate::resource::lock_excluded(this).is_some() {
+        return Err("a depth or multisampled texture");
+    }
+    let Some((memory, desc)) = crate::resource::texture_memory(this) else {
+        return Err("the resource object is no texture, or one at a handle");
+    };
+    let size = crate::resource::texture_layout(&desc).map_or(0, |t| t.size);
+    if memory.is_null() || size == 0 {
+        return Err("no console memory or layout");
+    }
+    // SAFETY: the texture's console memory, its layout's size (no larger
+    // than the console's: the layout leaves out the metadata planes).
+    unsafe { std::ptr::write_bytes(memory.cast_mut(), 0, size as usize) };
+    let flagged = !crate::resource::title_fills(this);
+    let wrote = crate::texture::host_wrote(resource);
+    lock_written(this, WRITE_LOCK, flagged, wrote);
+    Ok(size)
+}
+
 /// The host copy `host` of texture `resource`, whose contents come from the
 /// title's events, was just made (`crate::resource` `hosted`, under its
 /// lock): it is filled whole from the texture's memory, which holds what

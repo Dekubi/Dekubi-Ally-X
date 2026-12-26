@@ -8033,14 +8033,21 @@ void main(uint3 id : SV_DispatchThreadID) {
 ";
 
 /// A range of the pool copied to another: `quads` 16-byte units from byte `source` to byte
-/// `dest` of u0, the threads stepping by `threads`.
+/// `dest` of u0, the threads stepping by `threads`. A structured view: Wine's builtin
+/// `d3dcompiler_47` has no `Load4` on `RWByteAddressBuffer`.
 const COPY: &str = r"
 cbuffer C : register(b0) { uint source; uint dest; uint quads; uint threads; };
-RWByteAddressBuffer pool : register(u0);
+RWStructuredBuffer<uint> pool : register(u0);
 [numthreads(64, 1, 1)]
 void main(uint3 id : SV_DispatchThreadID) {
+    uint s = source >> 2;
+    uint d = dest >> 2;
     for (uint q = id.x; q < quads; q += threads) {
-        pool.Store4(dest + 16u * q, pool.Load4(source + 16u * q));
+        uint off = 4u * q;
+        pool[d + off]      = pool[s + off];
+        pool[d + off + 1u] = pool[s + off + 1u];
+        pool[d + off + 2u] = pool[s + off + 2u];
+        pool[d + off + 3u] = pool[s + off + 3u];
     }
 }
 ";

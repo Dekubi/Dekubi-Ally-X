@@ -4073,10 +4073,49 @@ fn bg_mode_only_overrides_the_driver_for_explicit_modes() {
     assert_eq!(parse_bg_mode("no-profiling"), Some(D3D12_BACKGROUND_PROCESSING_MODE_DISABLE_PROFILING_BY_SYSTEM));
 }
 
+/// Whether the device supports `SV_Barycentrics`
+/// (`D3D12_OPTIONS3.BarycentricsSupported`), `None` if the query fails.
+pub(crate) fn barycentrics_supported(device: &ID3D12Device) -> Option<bool> {
+    let mut options = D3D12_FEATURE_DATA_D3D12_OPTIONS3::default();
+    // SAFETY: a plain query into a struct of its size.
+    let asked = unsafe {
+        device.CheckFeatureSupport(
+            D3D12_FEATURE_D3D12_OPTIONS3,
+            (&raw mut options).cast(),
+            size_of_val(&options) as u32,
+        )
+    };
+    asked.is_ok().then_some(options.BarycentricsSupported.as_bool())
+}
+
+/// What the device surely lacks of what translated pipelines cannot do
+/// without; an inconclusive query refuses nothing.
+fn missing_shader_caps(barycentrics: Option<bool>, mesh_shaders: Option<bool>) -> Option<&'static str> {
+    match (barycentrics == Some(false), mesh_shaders == Some(false)) {
+        (true, true) => Some("Unsupported GPU: it has neither SV_Barycentrics nor mesh shaders (SM 6.6), which the game needs"),
+        (true, false) => Some("Unsupported GPU: it has no SV_Barycentrics, which the game needs"),
+        (false, true) => Some("Unsupported GPU: it has no mesh shaders (SM 6.6), which the game needs"),
+        (false, false) => None,
+    }
+}
+
+#[test]
+fn only_a_sure_lack_of_a_shader_capability_refuses_a_card() {
+    for known in [Some(true), None] {
+        assert_eq!(missing_shader_caps(known, known), None);
+        assert!(missing_shader_caps(Some(false), known).unwrap().contains("Barycentrics"));
+        assert!(missing_shader_caps(known, Some(false)).unwrap().contains("mesh"));
+    }
+    assert!(missing_shader_caps(Some(false), Some(false)).unwrap().contains("neither"));
+}
+
 /// Called before starting title code, after the usual upscaler probes.
 /// Reuse their device or original failure without retrying initialization.
 pub fn require_gameplay_device() -> Result<(), &'static str> {
     let host = host_for(HostUse::Gameplay)?;
+    if let Some(why) = missing_shader_caps(barycentrics_supported(&host.device), mesh_shader_support(&host.device)) {
+        return Err(why);
+    }
     static PREWARMED: std::sync::Once = std::sync::Once::new();
     PREWARMED.call_once(|| {
         crate::query::prewarm(8);

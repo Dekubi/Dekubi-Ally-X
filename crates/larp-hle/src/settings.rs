@@ -652,8 +652,28 @@ fn ours_status(def: &Setting) -> String {
     }
 }
 
+/// Notepad's encodings: UTF-16 by its BOM, else UTF-8 with bad bytes replaced.
+fn decode_ini(bytes: &[u8]) -> String {
+    let utf16 = |rest: &[u8], word: fn([u8; 2]) -> u16| {
+        let words = rest.chunks_exact(2).map(|c| word([c[0], c[1]]));
+        char::decode_utf16(words)
+            .map(|c| c.unwrap_or('\u{FFFD}'))
+            .collect()
+    };
+    match bytes {
+        [0xFF, 0xFE, rest @ ..] => utf16(rest, u16::from_le_bytes),
+        [0xFE, 0xFF, rest @ ..] => utf16(rest, u16::from_be_bytes),
+        _ => String::from_utf8_lossy(bytes).into_owned(),
+    }
+}
+
 pub(crate) fn read_ini(path: &Path) -> std::io::Result<Option<String>> {
-    match std::fs::read_to_string(path) {
+    // UTF-16 and ANSI files from Notepad are read too; a BOM is no key.
+    let text = std::fs::read(path).map(|bytes| {
+        let text = decode_ini(&bytes);
+        text.strip_prefix('\u{FEFF}').map(str::to_owned).unwrap_or(text)
+    });
+    match text {
         Ok(text) if text.contains('\0') => Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
             "INI file contains NUL bytes (expected UTF-8)",
@@ -668,6 +688,33 @@ pub(crate) fn read_ini(path: &Path) -> std::io::Result<Option<String>> {
 std::thread_local! {
     /// How often [`save_ini`] was called on this thread.
     static INI_WRITES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// A scanner or an editor can hold the file for a moment. Once it stayed held
+/// through every try, later saves try once, so input never waits again.
+fn retry_denied(gave_up: &AtomicBool, mut replace: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
+    const SHARING_VIOLATION: i32 = 32;
+    let held = |e: &std::io::Error| {
+        e.kind() == std::io::ErrorKind::PermissionDenied
+            || e.raw_os_error() == Some(SHARING_VIOLATION)
+    };
+    let mut done = replace();
+    if !gave_up.load(Ordering::Relaxed) {
+        for ms in [5, 10, 20, 40, 80] {
+            if !done.as_ref().is_err_and(held) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+            done = replace();
+        }
+    }
+    gave_up.store(done.as_ref().is_err_and(held), Ordering::Relaxed);
+    done
+}
+
+fn replace_file(new: &Path, path: &Path) -> std::io::Result<()> {
+    static GAVE_UP: AtomicBool = AtomicBool::new(false);
+    retry_denied(&GAVE_UP, || std::fs::rename(new, path))
 }
 
 /// Flush a private sibling file, then check that the source has not changed
@@ -687,7 +734,7 @@ pub(crate) fn save_ini(path: &Path, previous: Option<&str>, text: &str) -> std::
         if read_ini(path)?.as_deref() != previous {
             return Err(std::io::Error::other("INI file changed while saving"));
         }
-        std::fs::rename(&new, path)
+        replace_file(&new, path)
     })();
     if result.is_err() {
         let _ = std::fs::remove_file(new);
@@ -1970,6 +2017,33 @@ fn thread() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_ini_in_notepads_encodings_is_read_and_a_binary_one_is_not() {
+        let path = std::env::temp_dir().join(format!("dekubi-ini-{}.ini", std::process::id()));
+        let utf16: Vec<u8> = "\u{FEFF}fov = 1\n".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        for bytes in [&b"fov = 1\n"[..], b"\xEF\xBB\xBFfov = 1\n", &utf16] {
+            std::fs::write(&path, bytes).unwrap();
+            assert_eq!(read_ini(&path).unwrap().as_deref(), Some("fov = 1\n"));
+        }
+        std::fs::write(&path, b"fov\0= 1").unwrap();
+        assert!(read_ini(&path).is_err());
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(read_ini(&path).unwrap(), None);
+    }
+
+    #[test]
+    fn a_held_ini_is_retried_until_it_stays_held() {
+        let held = || Err(std::io::Error::from_raw_os_error(32));
+        let (gave_up, tries) = (AtomicBool::new(false), std::cell::Cell::new(0));
+        let count = || tries.replace(tries.get() + 1);
+        assert!(retry_denied(&gave_up, || if count() < 2 { held() } else { Ok(()) }).is_ok());
+        assert_eq!(tries.take(), 3);
+        assert!(retry_denied(&gave_up, || { count(); held() }).is_err());
+        assert_eq!(tries.take(), 6);
+        assert!(retry_denied(&gave_up, || { count(); held() }).is_err());
+        assert_eq!(tries.take(), 1, "later saves do not wait");
+    }
 
     #[test]
     fn taa_off_survives_boot_and_live_upscaler_switches() {

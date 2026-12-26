@@ -80,12 +80,25 @@ impl Cache {
         let _zone = larp_tracy::zone!("cache: write");
         let dir = path.parent().expect("hashed path has a parent");
         std::fs::create_dir_all(dir)?;
-        // Write-then-rename so readers never see partial output.
-        let tmp = tempfile_in(dir);
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp)?;
+        // Write-then-rename so readers never see partial output. A stale
+        // `.tmp-*` leftover from a previously crashed process must not
+        // poison the conversion: retry with a fresh name on AlreadyExists.
+        let tmp;
+        let mut file = loop {
+            let candidate = tempfile_in(dir);
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&candidate)
+            {
+                Ok(file) => {
+                    tmp = candidate;
+                    break file;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e.into()),
+            }
+        };
         let written = file.write_all(output);
         drop(file);
         if let Err(error) = written.and_then(|()| std::fs::rename(&tmp, &path)) {

@@ -2342,7 +2342,9 @@ impl HostHeap {
             crate::nullviews::path(crate::nullviews::PATH_LIST);
         }
         let at = self.write_cpu(index);
-        let (made, direct_lease) = crate::directslab::capture_view_lease(|| make(view, at));
+        let (made, direct_lease) = crate::directslab::capture_view_lease(|| {
+            if !self.sampler && sampler_in_views(view, "a slot made for a list") { Ok(None) } else { make(view, at) }
+        });
         let made = made?;
         let direct_lease = direct_lease.filter(|_| made.is_some());
         let (kind, (kept, shift, shape)) = HeldViewKind::resolve(view, made, || {
@@ -3276,7 +3278,13 @@ impl HostHeap {
                 }
                 event.map(|(kept, _, shape)| (kept, 0, shape))
             } else {
-                let (made, lease) = crate::directslab::capture_view_lease(|| make_inner(&view, at));
+                let (made, lease) = crate::directslab::capture_view_lease(|| {
+                    if !self.sampler && sampler_in_views(&view, "a title slot mirrored") {
+                        Ok(None)
+                    } else {
+                        make_inner(&view, at)
+                    }
+                });
                 direct_lease = lease;
                 match made {
                     Ok(kept) => kept.map(|(resource, shift, shape, found)| {
@@ -5781,6 +5789,26 @@ fn neutral_texture(host: &crate::host::Host) -> Option<&'static ID3D12Resource> 
     }).as_ref()
 }
 
+/// A sampler's record in a heap of views: the title's view heap lies in
+/// its frame allocator memory, so a slot can hold a sampler record left
+/// from earlier use. D3D12 allows `CreateSampler` only in a sampler heap;
+/// on AMD (RX 9070 XT) it writes over a CPU descriptor entry in a
+/// GPU-invisible heap, and the later copy faults. A sampler is never read
+/// through a view-heap slot, so give a null view there instead.
+/// Ported from ReVIctory c8e29fa (staticman256, 2026-12-03,
+/// victory-gpu/src/descriptor/host.rs).
+fn sampler_in_views(view: &View, place: &'static str) -> bool {
+    if !matches!(view, View::Sampler(_) | View::ConsoleSampler(_)) {
+        return false;
+    }
+    static SEEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seen = SEEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    if seen <= 16 || seen.is_power_of_two() {
+        tracing::warn!(seen, place, "a sampler's record in a heap of views: a null view there instead");
+    }
+    true
+}
+
 /// Zero samples decode to green in YCoCg and two-channel normals. Give
 /// waiting 2D SRVs a gray sample and use matching nulls for other views.
 fn neutral_for(view: &View, at: D3D12_CPU_DESCRIPTOR_HANDLE) -> (Option<ID3D12Resource>, u8) {
@@ -6051,6 +6079,16 @@ pub(super) fn null_view(at: D3D12_CPU_DESCRIPTOR_HANDLE) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Only a sampler's records are taken for one in a heap of views.
+    #[test]
+    fn only_sampler_records_are_samplers_in_a_heap_of_views() {
+        assert!(sampler_in_views(&View::Sampler([0; 13]), "test"));
+        assert!(sampler_in_views(&View::ConsoleSampler([0; 27]), "test"));
+        assert!(!sampler_in_views(&View::Constant(0, 256), "test"));
+        assert!(!sampler_in_views(&View::Shader(0, None), "test"));
+        assert!(!sampler_in_views(&View::Unordered(0, 0, None), "test"));
+    }
 
     #[test]
     fn cube_array_srvs_have_a_distinct_shape() {

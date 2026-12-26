@@ -237,7 +237,13 @@ extern "system" fn views_setup(query: u64, slots: u64, a: f32, b: f32, c: f32) -
 /// 0)`), then, unless it has one, its CPU pointer (+0x10) is the texture's
 /// readback buffer. Callers `tex_water_targets_a_create_q` (set A) and
 /// `tex_water_targets_b_create_q` (set B); the result is dropped.
-extern "system" fn target_create(object: u64, format: u64, width: u64, height: u64, cpu: u64) -> u64 {
+extern "system" fn target_create(
+    object: u64,
+    format: u64,
+    width: u64,
+    height: u64,
+    cpu: u64,
+) -> u64 {
     let t = at();
     // SAFETY: the title's function of seven arguments, the arguments as the
     // title passes them on (the fifth a qword 0, the sixth the byte, the
@@ -250,6 +256,21 @@ extern "system" fn target_create(object: u64, format: u64, width: u64, height: u
     let object = object as usize;
     // SAFETY: the title's object and its texture, as the title reads them.
     unsafe {
+        if water_clear() {
+            let made = get::<usize>(object);
+            let texture = if made != 0 { get::<usize>(made + 8) } else { 0 };
+            let resource = if texture != 0 {
+                get::<usize>(texture + 0x20)
+            } else {
+                0
+            };
+            if resource != 0 {
+                MADE_TARGETS
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push(resource);
+            }
+        }
         if get::<u64>(object + 0x10) != 0 {
             return 0;
         }
@@ -257,16 +278,51 @@ extern "system" fn target_create(object: u64, format: u64, width: u64, height: u
             return 0;
         }
         let texture = get::<usize>(get::<usize>(object) + 8);
-        put::<u64>(object + 0x10, buffer_of(get::<usize>(texture + 0x20), Case::WaterTarget));
+        put::<u64>(
+            object + 0x10,
+            buffer_of(get::<usize>(texture + 0x20), Case::WaterTarget),
+        );
     }
     0
 }
 
-/// In place of `tex_water_targets_a_clear_cpu_q()` 0x145EBEA10: nothing.
-/// The title zeroes set A's ten targets through their CPU pointers once,
-/// when it has made them; those pointers are readback buffers, zeros
-/// until their first copy. Its one caller tail-jumps to it.
+/// Set A's target count, which `tex_water_targets_a_clear_cpu_q` zeroes.
+const SET_A_TARGETS: usize = 10;
+
+/// The resource objects of the water targets made ([`target_create`]) since
+/// set A was last cleared, oldest first; filled only with [`water_clear`].
+static MADE_TARGETS: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
+
+/// `LARP_WATER_CLEAR` (on by default; `0` turns it off): zeroes set A's ten
+/// shallow-water targets on the card (`larp_gpu::texevents::zeroed`), fixing
+/// shoreline/shallow-water corruption from reused placed heaps.
+/// (DelusionFix v1.6.0 / DILIH 1.4, GPL-3.0.)
+fn water_clear() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("LARP_WATER_CLEAR").is_none_or(|v| v != "0"))
+}
+
+/// In place of `tex_water_targets_a_clear_cpu_q()` 0x145EBEA10.
+/// With [`water_clear`] on, the card's last ten targets are zeroed directly.
 extern "system" fn targets_a_clear() -> u64 {
+    let made = std::mem::take(&mut *MADE_TARGETS.lock().unwrap_or_else(|e| e.into_inner()));
+    if !water_clear() {
+        return 0;
+    }
+    let set_a = &made[made.len().saturating_sub(SET_A_TARGETS)..];
+    let mut bytes = 0u64;
+    for &resource in set_a {
+        match larp_gpu::texevents::zeroed(resource) {
+            Ok(n) => bytes += n,
+            Err(why) => tracing::warn!(resource, why, "copies back: a water set A target not zeroed"),
+        }
+    }
+    tracing::info!(
+        targets = set_a.len(),
+        made = made.len(),
+        bytes,
+        "copies back: water set A zeroed on the card (LARP_WATER_CLEAR)"
+    );
     0
 }
 
