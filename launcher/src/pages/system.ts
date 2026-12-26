@@ -651,18 +651,20 @@ async function runSetupAction(name: string, triggerBtn?: HTMLButtonElement): Pro
   if (state.setupBusy || state.updateInstalling || state.runtimeBusy || state.starting) return
   switch (name) {
     case 'setup-repair-shaders': {
-      if (state.setupBusy || state.runtimeBusy || isBusyProcess()) return
       const larpExe = state.config.paths.larpExe
-      const source = await open({ directory: true, multiple: false, title: t('Select shader-replace from a clean extraction of this release') })
-      if (!source || larpExe !== state.config.paths.larpExe || state.config.paths.shaderReplace || isBusyProcess()) return
+      const blocked = () => !larpExe || larpExe !== state.config.paths.larpExe || state.config.paths.shaderReplace ||
+        state.runtimeBusy || state.runtimeAuto?.active || state.updateInstalling || state.starting || isBusyProcess()
+      if (blocked()) return
       state.setupBusy = 'shaders'
       try {
+        const source = await open({ directory: true, multiple: false, title: t('Select shader-replace from a clean extraction of this release') })
+        if (!source || blocked() || state.setupBusy !== 'shaders') return
         await invoke('repair_missing_shaders', { larpExe, source })
         setNotice(t('Verified the restored shader pack.'))
       } catch (error) {
         setNotice(error, true)
       } finally {
-        state.setupBusy = null
+        if (state.setupBusy === 'shaders') state.setupBusy = null
         await refreshPcChecks()
       }
       break
