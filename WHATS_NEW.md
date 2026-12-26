@@ -7,6 +7,7 @@
 - Frame Warp tracks the camera that consumed the input. Frame IDs advance before idle skips. Texture detail defaults to Auto and explicit levels take priority over pressure adjustments.
 - The renderer includes the 0.9.2 changes to bindings, lighting, shader translation, memory management and frame generation. Send-as-prepared stays in report mode by default.
 - Optional runtimes are separate. Get Runtimes downloads the ones their makers offer; the Frame Warp and neural rendering DLLs are only checked, not downloaded. The VIrage benchmark needs its original checked archive in benchmark-tools. Third-party mod binaries and unlicensed neural rendering DLLs are excluded.
+- **Credits:** the engine, the new launcher and the menus build on VODKA 0.9.2 by skuza and contributors (GPL-3.0-or-later); see `CREDITS.md`.
 
 ## 0.2.19
 
