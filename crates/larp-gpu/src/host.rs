@@ -3315,7 +3315,6 @@ pub(crate) static ALIVE: [std::sync::atomic::AtomicU64; 8] = [const { std::sync:
 pub(crate) static LISTS: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
 
 /// The process's private bytes (around the making of lists).
-#[cfg(feature = "diagnostics")]
 pub(crate) fn private_bytes() -> u64 {
     use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
@@ -3969,6 +3968,10 @@ pub(crate) fn vkd3d_reports_faults() -> Option<String> {
 // Retain the first initialization failure. Optional consumers may decline
 // GPU work, but the title cannot run its mandatory texture readbacks.
 static HOST: OnceLock<Result<Host, String>> = OnceLock::new();
+
+pub(crate) fn host_if_initialized() -> Option<&'static Host> {
+    HOST.get()?.as_ref().ok()
+}
 
 // Preserve the labels from the original DXGI selection. Do not create a
 // device or repeat a driver query when the collector asks for its identity.
@@ -5371,6 +5374,7 @@ pub(crate) struct HostList {
     rt_write_epoch: AtomicU64,
     /// What the title's list holds that this host list does not show, as
     /// [`Repeat`] bits; set when a submission takes it ([`HostList::mark`]).
+    hudless: std::sync::atomic::AtomicU64,
     repeat: std::sync::atomic::AtomicU8,
     /// With [`fill_late`]: fills of this submission done on the card, in its
     /// prelude: the scratch chunk and the offset in it, the host copy and
@@ -13761,6 +13765,7 @@ impl Host {
                 rt_read: std::sync::atomic::AtomicBool::new(false),
                 rt_write: std::sync::atomic::AtomicBool::new(false),
                 rt_write_epoch: AtomicU64::new(0),
+                hudless: std::sync::atomic::AtomicU64::new(0),
                 repeat: std::sync::atomic::AtomicU8::new(0),
                 card_fills: Mutex::default(),
                 card_declared: Mutex::default(),
@@ -17654,6 +17659,7 @@ impl Host {
             let send_title_list = !released && folded.is_none() && (own || list.has_gpu_work());
             if let Some(batches) = folded {
                 list.layouts_submitted();
+                crate::hudless::submitted(list.take_hudless());
                 queue_barriers(&mut prelude, batches);
             }
             #[cfg(feature = "diagnostics")]
@@ -17685,6 +17691,7 @@ impl Host {
                 // Its title barriers run, in this order: the layouts they
                 // leave are the textures' from here.
                 list.layouts_submitted();
+                crate::hudless::submitted(list.take_hudless());
                 lists.push(Some((*list.list).clone()));
                 carried::sent(list.segments());
             }
@@ -19076,6 +19083,7 @@ impl HostList {
         self.rt_read.store(false, Ordering::Relaxed);
         self.rt_write.store(false, Ordering::Relaxed);
         self.repeat.store(0, Ordering::Relaxed);
+        self.hudless.store(0, Ordering::Relaxed);
         if dirty & DIRTY_CARD_CONSTANTS != 0 {
             // Every submission of the list has run: return slabs to the global
             // spare pool so idle command lists pin zero `Pool::Bind` VRAM.
@@ -19411,6 +19419,33 @@ impl HostList {
     /// The list is submitted, in the title's order: its textures are in
     /// the layouts its barriers leave them in
     /// (`crate::resource::HostTexture::stated`).
+    pub(crate) fn mark_hudless(&self, id: u64) {
+        self.hudless.store(id, Ordering::Relaxed);
+    }
+
+    /// The hudless copy the list recorded, if any.
+    pub(crate) fn hudless(&self) -> u64 {
+        self.hudless.load(Ordering::Relaxed)
+    }
+
+    /// As [`HostList::hudless`], taken.
+    pub(crate) fn take_hudless(&self) -> u64 {
+        self.hudless.swap(0, Ordering::Relaxed)
+    }
+
+    pub(crate) fn layout_now(&self, copy: &std::sync::Arc<crate::resource::HostTexture>) -> Option<u32> {
+        if copy.shape() != [1, 1, 1] { return None; }
+        let mut layout = copy.layouts().first()?.1;
+        if self.has_dirty(DIRTY_ENTRIES) {
+            self.record.session().entries(|entries| {
+                for (held, _, stated) in entries.iter() {
+                    if std::sync::Arc::ptr_eq(held, copy) { layout = *stated; }
+                }
+            });
+        }
+        Some(layout)
+    }
+
     fn layouts_submitted(&self) {
         if !self.has_dirty(DIRTY_ENTRIES) {
             return;
@@ -22030,7 +22065,7 @@ impl Host {
 
 /// The swap chain formats a presented texture can be copied into: its own
 /// family's.
-fn swap_format(format: DXGI_FORMAT) -> Option<DXGI_FORMAT> {
+pub(crate) fn swap_format(format: DXGI_FORMAT) -> Option<DXGI_FORMAT> {
     Some(match format.0 {
         27..=32 => DXGI_FORMAT_R8G8B8A8_UNORM,
         87 | 90 | 91 => DXGI_FORMAT_B8G8R8A8_UNORM,
@@ -22789,8 +22824,9 @@ impl Meter {
         evidence_sample(interval_frames, interval_draws, dropped_count, indirect_count, gpu_percent);
         crate::overlay::perf::second(gpu_percent, copy_mb);
         crate::list::record_priority_line();
-        crate::sessionwatch::second(ms / 1000.0, fps, gpu_percent, interval_draws);
+        crate::sessionwatch::second(elapsed.as_secs_f64(), fps, gpu, draws);
         crate::descriptor::fill_line();
+        crate::placedrt::second();
         crate::hostmem::second();
         crate::heaps::second();
         crate::heapfeed::line(frames);
@@ -23298,6 +23334,12 @@ impl Host {
                 .flatten();
             // This presenter always submits the list below before another
             // present can use the panel. Frame generation can still cancel.
+            if crate::renodx::active() {
+                to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                if crate::renodx::record(list, &back, format, [width, height]) {
+                    state = D3D12_RESOURCE_STATE_COPY_DEST;
+                }
+            }
             let overlay = if crate::overlay::shown() {
                 if state != D3D12_RESOURCE_STATE_RENDER_TARGET {
                     to(&mut state, D3D12_RESOURCE_STATE_RENDER_TARGET);

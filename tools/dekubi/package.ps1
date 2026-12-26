@@ -45,6 +45,10 @@ try {
         $name = $source.Name -replace '\.hlsl$','.dxil'
         Copy-Item -LiteralPath (Join-Path $shaders $name) -Destination $pack.FullName
     }
+    $hdr = New-Item -ItemType Directory (Join-Path $pack.FullName 'hdr')
+    foreach ($hash in '6c948c6e56430fb7','7c649c422f6208e4') {
+        Copy-Item -LiteralPath (Join-Path $shaders "hdr\$hash.pixel.dxil") -Destination $hdr.FullName
+    }
     $sidecar = Join-Path $shaders 'nvidia-od\191ecaed66eea3b1.compute.dxil'
     if (Test-Path $sidecar) { Copy-Item $sidecar (New-Item -ItemType Directory (Join-Path $pack.FullName 'nvidia-od')).FullName }
     Copy-Item (Join-Path $root 'CREDITS.md') $dir
@@ -68,6 +72,26 @@ try {
         Copy-Item (Join-Path $d3d 'microsoft-d3d12-license.txt') $runtime.FullName
     } else { Write-Warning "D3D12\D3D12Core.dll not found at ${d3d}: Windows' own D3D12 runtime will be used." }
 
+    # Signed FidelityFX 2.4 runtime and MIT notice from Dekubi X v0.2.18.
+    $fsr = Join-Path $proj 'releases\runtime-inputs\fsr'
+    $pins = @{
+        'amd_fidelityfx_framegeneration_dx12.dll' = 'e6843252f58b0341a0d80f6a20bc0d840643ee95bc48c22cac08745344577bb6'
+        'amd_fidelityfx_loader_dx12.dll' = 'e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb'
+        'amd_fidelityfx_upscaler_dx12.dll' = 'aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace'
+        'LICENSE.txt' = '30ff9c2bbc8c30557785e9c4858eb445374ced643eaa6f7c9f49ef64a90ae689'
+    }
+    $runtimeDir = New-Item -ItemType Directory (Join-Path $dir 'fsr')
+    foreach ($name in $pins.Keys) {
+        $file = Join-Path $fsr $name
+        if ((Get-FileHash $file).Hash -ne $pins[$name]) { throw "Unexpected FidelityFX input $name" }
+        if ($name.EndsWith('.dll')) {
+            $signature = Get-AuthenticodeSignature $file
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Advanced Micro Devices') {
+                throw "Invalid AMD signature on $name"
+            }
+        }
+        Copy-Item -LiteralPath $file -Destination $runtimeDir.FullName
+    }
     # Intel XeSS frame generation (not in the repository).
     $xess = Join-Path $proj 'xess\libxess_fg.dll'
     if (Test-Path $xess) {

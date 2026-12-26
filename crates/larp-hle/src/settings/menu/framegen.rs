@@ -112,7 +112,7 @@ fn generator(live: &Live, c: Choice) -> Report {
 
 /// The session has the generator. Every one of them also needs the upscaler.
 fn loaded(live: &Live, c: Choice) -> Report {
-    if live.upscaling {
+    if live.upscaling || c.saved == Some(Backend::Anr) {
         let mut report = limit(live, c);
         if c.rate >= 2 && c.saved.is_none() && live.auto == Some(Backend::Fsr)
             && let Err(why @ (Blocked::Startup | Blocked::NeedsUnlock | Blocked::NotInstalled)) = live.of(Backend::Dlss)
@@ -166,6 +166,7 @@ fn limit(live: &Live, c: Choice) -> Report {
         return Report::default();
     }
     let why = match (backend, live.dlss_stack) {
+        (Backend::Anr | Backend::Mvfg, _) => format!("{} supports up to {most}x.", backend.name()),
         (Backend::Fsr, _) => format!("FSR supports up to {most}x."),
         (Backend::Xess, _) => format!("XeSS supports up to {most}x on this GPU."),
         (Backend::Dlss, DlssStack::Native) if most == 2 => {
@@ -238,7 +239,7 @@ mod tests {
     const FOUR: Cap = Cap { most: 4, known: true };
 
     fn session(dlss: Result<Cap, Blocked>, fsr: Result<Cap, Blocked>, xess: Result<Cap, Blocked>) -> Live {
-        let generators = [dlss, fsr, xess];
+        let generators = [dlss, fsr, xess, Err(Blocked::NoUpscaler), Err(Blocked::NoUpscaler)];
         let auto = [Backend::Xess, Backend::Dlss, Backend::Fsr].into_iter()
             .find(|&b| generators[b as usize].is_ok());
         Live { generators, auto, upscaling: true, ..Live::default() }

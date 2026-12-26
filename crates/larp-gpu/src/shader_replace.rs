@@ -478,6 +478,7 @@ fn file(hash: &str, stage: &str) -> Option<&'static File> {
 pub fn open() -> Result<(), String> {
     FOLDER.get_or_init(|| {
         let dir = folder()?;
+        tracing::info!(path = %dir.display(), "shader replacements: selected folder");
         read(&dir, bundled_dir(&dir))
     }).as_ref().map(|_| ()).map_err(Clone::clone)
 }
@@ -698,10 +699,17 @@ fn read(dir: &Path, bundled: bool) -> Result<Replacements, String> {
         paths.into_iter().partition(|p| p.extension().is_some_and(|e| e == "tsrvs"));
     let (tuav_decls, paths): (Vec<PathBuf>, Vec<PathBuf>) =
         paths.into_iter().partition(|p| p.extension().is_some_and(|e| e == "tuavs"));
-    let (interfaces, paths): (Vec<PathBuf>, Vec<PathBuf>) =
+    let (interfaces, mut paths): (Vec<PathBuf>, Vec<PathBuf>) =
         paths.into_iter().partition(|p| p.extension().is_some_and(|e| e == "interface"));
     let mut legacy = Vec::new();
+    if crate::tonemap::wanted() {
+        for hash in ["6c948c6e56430fb7", "7c649c422f6208e4"] {
+            paths.push(dir.join("hdr").join(format!("{hash}.pixel.dxil")));
+        }
+    }
     for path in paths {
+        // Previous builds left optional HDR programs in the main folder.
+        if path.to_string_lossy().ends_with(".hdr.dxil") { continue; }
         match load_file(&path, bundled) {
             Ok((key, file)) => {
                 if key.1 == "compute" && legacy_tile_dxil(&file.bytes) {
@@ -1337,6 +1345,24 @@ fn bindings(c: &Container) -> Result<Vec<Binding>, String> {
         .collect()
 }
 
+fn layer_constants_binding(b: &Binding) -> bool {
+    b.kind == 2 && b.space == crate::tonemap::LAYER_CONSTANTS_SPACE
+}
+
+/// The programs whose replacement in use binds the layer's constants, by hash.
+static LAYER: std::sync::Mutex<Vec<ReplacementHash>> = std::sync::Mutex::new(Vec::new());
+
+/// Whether the replacement in use for program `hash` binds the layer's
+/// constants (`crate::tonemap`): its pipelines get the root parameter.
+pub fn layer_constants(hash: &str) -> bool {
+    ReplacementHash::parse(hash).is_some_and(|hash| {
+        LAYER
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(&hash)
+    })
+}
+
 /// Whether the host's root signature declares register `register` of
 /// binding `b`'s kind for a stage translated as `host`
 /// (`pipeline::host::HostPipeline::new`): user data as root constants at
@@ -1345,6 +1371,9 @@ fn bindings(c: &Container) -> Result<Vec<Binding>, String> {
 /// at `s<n> space0`. A structure binds only at a host structure's slot
 /// (`t<SLOT_RTAS + k>`), and nothing else does.
 fn declared(host: &HostShader, b: &Binding, register: u32) -> bool {
+    if layer_constants_binding(b) {
+        return register == crate::tonemap::LAYER_CONSTANTS_REGISTER;
+    }
     let root = |slots: &[u8]| b.space == ROOT_CBV_SPACE && u8::try_from(register).is_ok_and(|r| slots.contains(&r));
     let table = |entries: &[(u8, u8, u32, u8)]| {
         b.space == larp_shader::emit::PROMOTED_TABLE_SRV_SPACE
@@ -1608,6 +1637,14 @@ pub fn apply(hash: &str, stage: &str, host: &mut HostShader) -> Option<&'static 
     // (nor are the translation's meetings its)
     host.lds_meetings = [0; 2];
     REPLACED.fetch_add(1, Relaxed);
+    let layer = file.bindings.iter().any(layer_constants_binding);
+    if layer {
+        let mut list = LAYER.lock().unwrap_or_else(|e| e.into_inner());
+        let hash = ReplacementHash::parse(hash).expect("entry validated the replacement hash");
+        if !list.contains(&hash) {
+            list.push(hash);
+        }
+    }
     if file.heap {
         let hash = ReplacementHash::parse(hash).expect("file validated the replacement hash");
         let mut heap = HEAP.lock().unwrap_or_else(|e| e.into_inner());

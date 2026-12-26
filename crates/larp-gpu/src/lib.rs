@@ -35,6 +35,7 @@ mod refill;
 mod sparse;
 pub mod cardmem;
 mod hostmem;
+mod placedrt;
 mod poolheap;
 mod ownedslab;
 mod directslab;
@@ -157,6 +158,7 @@ pub mod tonemap;
 pub mod dekubi_temporal;
 mod anr_fg;
 mod mvfg;
+mod hudless;
 mod stall;
 pub use stall::{disk_read, notices_from, settings_applied};
 #[cfg(feature = "diagnostics")]

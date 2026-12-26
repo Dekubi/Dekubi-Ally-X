@@ -70,6 +70,7 @@ pub const OWN: u32 = 0;
 pub const DLSS: u32 = 1;
 pub const FSR: u32 = 2;
 pub const XESS: u32 = 3;
+    pub const DEKUBI_TEMPORAL: u32 = 4;
 /// Asked for: the default ([`ask_upscaler`]).
 const DEFAULT: u32 = u32::MAX;
 
@@ -85,7 +86,7 @@ const NOT_TAKEN: u64 = u64::MAX;
 const UPSCALER_SHIFT: u32 = 32;
 
 /// Why DLSS, FSR and XeSS, by their number less one, cannot answer in this run.
-static MISSING: [OnceLock<String>; 3] = [const { OnceLock::new() }; 3];
+static MISSING: [OnceLock<String>; 4] = [const { OnceLock::new() }; 4];
 
 /// The title's request for its frame reset (`g_frame_reset_request`, a
 /// byte), as an address; 0 where the reset is not hooked, and what is asked
@@ -108,6 +109,7 @@ fn ready(upscaler: u32) -> bool {
         DLSS => NGX.get().is_some(),
         FSR => crate::fsr::ready(),
         XESS => crate::xess::ready(),
+    DEKUBI_TEMPORAL => crate::dekubi_temporal::ready(),
         _ => true,
     }
 }
@@ -117,6 +119,7 @@ fn name(upscaler: u32) -> &'static str {
         DLSS => "DLSS",
         FSR => "FSR",
         XESS => "XeSS",
+    DEKUBI_TEMPORAL => "Dekubi temporal",
         _ => "the title's own",
     }
 }
@@ -291,7 +294,7 @@ pub fn ask_upscaler(which: Option<u32>) {
         SAID.call_once(|| tracing::warn!("raw reflections are on: another upscaler can be chosen once they are not"));
         return;
     }
-    let which = which.filter(|w| matches!(*w, OWN | DLSS | FSR | XESS)).unwrap_or(DEFAULT);
+    let which = which.filter(|w| matches!(*w, OWN | DLSS | FSR | XESS | DEKUBI_TEMPORAL)).unwrap_or(DEFAULT);
     ASKED_UPSCALER.store(which, Relaxed);
 }
 
@@ -353,7 +356,7 @@ pub fn status() -> String {
     }
     let mut said = Vec::new();
     let asked = ASKED_UPSCALER.load(Relaxed);
-    if matches!(asked, DLSS | FSR | XESS) && !ready(asked) {
+    if matches!(asked, DLSS | FSR | XESS | DEKUBI_TEMPORAL) && !ready(asked) {
         let why = MISSING[asked as usize - 1].get().map_or("not readied", String::as_str);
         said.push(format!("{} not there: {why}.", name(asked)));
     }
@@ -370,6 +373,7 @@ pub fn status() -> String {
             }
             DLSS => said.push("DLSS is active.".to_owned()),
             FSR => said.push(crate::fsr::version().map_or("FSR is active.".to_owned(), |v| format!("FSR {v} is active."))),
+            DEKUBI_TEMPORAL => said.push("Dekubi temporal is active.".to_owned()),
             XESS => said.push(crate::xess::version().map_or("XeSS is active.".to_owned(), |v| format!("XeSS {v} is active."))),
             _ => {}
         },
@@ -1154,6 +1158,7 @@ struct Context {
     fsr: Option<crate::fsr::Context>,
     /// Made for XeSS: the runtime's side ([`crate::xess`]).
     xess: Option<crate::xess::Context>,
+    dekubi: Option<crate::dekubi_temporal::Context>,
 }
 
 /// Since the start: features made and released, the detour's answers that
@@ -1293,16 +1298,20 @@ pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8
         OWN => [DLSS, FSR].into_iter().find(|&u| ready(u)).unwrap_or(DLSS),
         u => u,
     };
-    let (fsr, xess, code) = match upscaler {
+    let (fsr, xess, dekubi, code) = match upscaler {
+        DEKUBI_TEMPORAL => {
+            let (dekubi, code) = crate::dekubi_temporal::create(desc);
+            (None, None, Some(dekubi), code)
+        }
         FSR => {
             let (fsr, code) = crate::fsr::create(desc);
-            (Some(fsr), None, code)
+            (Some(fsr), None, None, code)
         }
         XESS => {
             let (xess, code) = crate::xess::create(desc);
-            (None, Some(xess), code)
+            (None, Some(xess), None, code)
         }
-        _ => (None, None, FFX_OK),
+        _ => (None, None, None, FFX_OK),
     };
     let ctx = Context {
         flags: read(desc, 0x10),
@@ -1314,6 +1323,7 @@ pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8
         output: Arc::default(),
         fsr,
         xess,
+        dekubi,
     };
     tracing::info!(
         upscaler = name(upscaler),
@@ -1342,7 +1352,7 @@ pub extern "system" fn destroy_context(context: *mut *mut c_void, _alloc: *const
     }
     // SAFETY: made by `create_context`; the title destroys it once.
     let ctx = unsafe { Arc::from_raw(ctx.cast::<Context>().cast_const()) };
-    if ctx.fsr.is_none() && ctx.xess.is_none() {
+    if ctx.fsr.is_none() && ctx.xess.is_none() && ctx.dekubi.is_none() {
         crate::rr::hit::release();
         crate::rrraw::clear();
     }
@@ -2495,6 +2505,9 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
     // SAFETY: made by `create_context`, alive until the title destroys it.
     let ctx = unsafe { &*shared };
     let title_list = read::<usize>(desc, 0x10) as This;
+    if let Some(dekubi) = &ctx.dekubi {
+        return crate::dekubi_temporal::dispatch(dekubi, ctx.flags, desc, title_list);
+    }
     let epoch = note_call(desc);
     if beer_in_order(ctx) && crate::list::is_front(title_list) {
         // SAFETY: the title's own share lives through this call; this is one more.
@@ -2551,7 +2564,7 @@ fn of_now(epoch: u64) -> bool {
 fn beer_in_order(ctx: &Context) -> bool {
     static ASKED: OnceLock<bool> = OnceLock::new();
     ctx.fsr.is_none()
-        && ctx.xess.is_none()
+        && ctx.xess.is_none() && ctx.dekubi.is_none()
         && crate::rrraw::state::boot_surfaces()
         && crate::rr::ready()
         && *ASKED.get_or_init(|| crate::enabled_by_default("LARP_RR_IN_ORDER"))
@@ -2615,7 +2628,7 @@ fn dispatch_recorded(ctx: &Context, desc: *const u8, title_list: This, epoch: u6
     let pre_exposure: f32 = read(desc, 0x194);
     let reset = read::<u8>(desc, 0x198) != 0;
     let dispatch_flags: u32 = read(desc, 0x1AC);
-    if dispatch_flags != 0 && ctx.fsr.is_none() && ctx.xess.is_none() {
+    if dispatch_flags != 0 && ctx.fsr.is_none() && ctx.xess.is_none() && ctx.dekubi.is_none() {
         static SAID: AtomicBool = AtomicBool::new(false);
         if !SAID.swap(true, Relaxed) {
             tracing::warn!(flags = format_args!("{dispatch_flags:#x}"), "DLSS: a dispatch has FidelityFX flags DLSS has no input for (said once)");
@@ -3609,6 +3622,7 @@ mod tests {
             output: Default::default(),
             fsr: None,
             xess: None,
+    dekubi: None,
         };
         let sr = feature_request(Console::SeriesX, None, render, output, true)
             .for_sr(ngx.preset, ngx.without_fp8);

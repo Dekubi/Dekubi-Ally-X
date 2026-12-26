@@ -4,6 +4,7 @@
 //! the user's cache directory (outside the repository).
 
 mod agility;
+mod header;
 mod dekubi;
 mod dekubi_hooks;
 mod ziplogs;
@@ -303,7 +304,7 @@ enum Unimplemented {
     Zero,
 }
 
-#[derive(Clone, Copy, ValueEnum)]
+#[derive(Clone, Copy, Debug, ValueEnum)]
 enum Console {
     SeriesX,
     SeriesS,
@@ -487,6 +488,7 @@ fn main() -> Result<()> {
         } => {
             // Mods load before the title is mapped and started, as LarpCity's do.
             if execute {
+                header::print(&format!("strict={strict} console={console:?} stream_budget={stream_budget:?} card_budget={card_budget:?} arguments={}", title_args.len()));
                 dekubi::on_execute();
                 run::remember_window(&exe);
                 mods::start_ultrawide(exe.parent());
@@ -506,6 +508,7 @@ fn main() -> Result<()> {
 fn show_config() -> Result<()> {
     let cfg = larp_core::Config::load()?;
     let game = match &cfg.game_dir {
+        Some(p) if p.is_file() => format!("{}  (file, expected a directory)", p.display()),
         Some(p) if p.exists() => format!("{}", p.display()),
         Some(p) => format!("{}  (does not exist)", p.display()),
         None => "(not set)".to_owned(),

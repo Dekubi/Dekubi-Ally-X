@@ -113,7 +113,47 @@ static InfoKey key_of(const D3D12_RESOURCE_DESC* d) {
 // The most descriptions kept; past it the cache starts again.
 static const size_t INFO_KEPT = 16384;
 
+#include <cctype>
+#include <cstdlib>
+#include <cstring>
+
+// D3D12 Tight Alignment (`D3D12_RESOURCE_FLAG_USE_TIGHT_ALIGNMENT`, Agility SDK 1.616+).
+// Defined explicitly so older SDK/MinGW headers without Agility SDK 1.616+ enums compile cleanly.
+static constexpr D3D12_RESOURCE_FLAGS LARP_TIGHT_ALIGNMENT_FLAG =
+    static_cast<D3D12_RESOURCE_FLAGS>(0x400);
+static constexpr D3D12_FEATURE LARP_FEATURE_TIGHT_ALIGNMENT =
+    static_cast<D3D12_FEATURE>(54);
+
+struct LarpTightAlignmentFeature {
+    UINT32 SupportTier;
+};
+
+static bool tight_alignment_disabled_by_env() {
+    const char* v = std::getenv("LARP_TIGHT_ALIGNMENT");
+    if (!v) return false;
+    while (*v && std::isspace(static_cast<unsigned char>(*v))) ++v;
+    const char* end = v + std::strlen(v);
+    while (end > v && std::isspace(static_cast<unsigned char>(*(end - 1)))) --end;
+    const size_t len = static_cast<size_t>(end - v);
+    if (len == 0 || len > 5) return false;
+    char lower[6] = {};
+    for (size_t i = 0; i < len; ++i) {
+        lower[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(v[i])));
+    }
+    return std::strcmp(lower, "0") == 0 || std::strcmp(lower, "off") == 0 ||
+           std::strcmp(lower, "false") == 0 || std::strcmp(lower, "no") == 0;
+}
+
+static bool probe_tight_alignment(ID3D12Device* device) {
+    if (tight_alignment_disabled_by_env()) return false;
+    LarpTightAlignmentFeature feat = {};
+    const HRESULT hr = device->CheckFeatureSupport(LARP_FEATURE_TIGHT_ALIGNMENT, &feat, sizeof(feat));
+    return SUCCEEDED(hr) && feat.SupportTier >= 1;
+}
+
+
 struct Heaps {
+    bool tight_alignment = false;
     bool cache = false;
     std::shared_mutex infoLock;
     std::unordered_map<InfoKey, D3D12_RESOURCE_ALLOCATION_INFO, InfoKeyHash> infos;
@@ -259,6 +299,7 @@ static HRESULT create(ID3D12Device* device, IDXGIAdapter* adapter, UINT64 block,
     made->allocator = nullptr;
     for (D3D12MA::Pool*& pool : made->pools) pool = nullptr;
     made->block = block;
+    made->tight_alignment = probe_tight_alignment(device);
     made->cache = (flags & LARP_D3D12MA_INFO_CACHE) != 0;
     D3D12MA::g_LarpTlsfNarrowSearch.store((flags & LARP_D3D12MA_NARROW_SEARCH) != 0, std::memory_order_relaxed);
     for (int i = 0; i < 5; ++i) made->sizes[i] = block_for_pool(block, i);
@@ -335,6 +376,30 @@ extern "C" int larp_d3d12ma_info_key_equal(const D3D12_RESOURCE_DESC* a, const D
 // A host that cannot place on 4 KiB answers with the default alignment, with a size made larger so
 // that it can align the texture itself (vkd3d-proton, where the driver wants more), or with no
 // size: each leaves `desc` as it was.
+static bool on_tight(Heaps* heaps, ID3D12Device* device, const D3D12_RESOURCE_DESC* asked, UINT64 block,
+                     D3D12_RESOURCE_DESC* desc, D3D12_RESOURCE_ALLOCATION_INFO* best) {
+    if (asked->Alignment != 0 || asked->SampleDesc.Count != 1 ||
+        asked->Dimension == D3D12_RESOURCE_DIMENSION_BUFFER ||
+        (asked->Flags & (D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET |
+                         D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL |
+                         D3D12_RESOURCE_FLAG_ALLOW_CROSS_ADAPTER)) != 0 ||
+        asked->Layout == D3D12_TEXTURE_LAYOUT_64KB_UNDEFINED_SWIZZLE ||
+        asked->Layout == D3D12_TEXTURE_LAYOUT_64KB_STANDARD_SWIZZLE)
+        return false;
+    D3D12_RESOURCE_DESC cand = *asked;
+    cand.Alignment = 0;
+    cand.Flags = static_cast<D3D12_RESOURCE_FLAGS>(cand.Flags | LARP_TIGHT_ALIGNMENT_FLAG);
+    const D3D12_RESOURCE_ALLOCATION_INFO tight = allocation_info(heaps, device, &cand);
+    if (tight.SizeInBytes != UINT64_MAX && tight.SizeInBytes > 0 && tight.SizeInBytes <= block &&
+        (tight.SizeInBytes % 4) == 0 && tight.Alignment > 0 &&
+        (tight.Alignment & (tight.Alignment - 1)) == 0 && tight.SizeInBytes < best->SizeInBytes) {
+        *desc = cand;
+        *best = tight;
+        return true;
+    }
+    return false;
+}
+
 static bool on_4k(Heaps* heaps, ID3D12Device* device, D3D12_RESOURCE_DESC* desc, D3D12_RESOURCE_ALLOCATION_INFO* whole) {
     if (whole->SizeInBytes > SMALL_MOST || desc->Alignment != 0 || desc->SampleDesc.Count != 1 ||
         desc->Layout != D3D12_TEXTURE_LAYOUT_UNKNOWN || desc->Dimension == D3D12_RESOURCE_DIMENSION_BUFFER ||
@@ -422,14 +487,17 @@ static HRESULT texture_placed(Heaps* heaps, ID3D12Device* device, const D3D12_RE
     const D3D12_RESOURCE_ALLOCATION_INFO whole = allocation_info(heaps, device, &desc);
     if (whole.SizeInBytes == UINT64_MAX) return E_INVALIDARG;
     D3D12_RESOURCE_ALLOCATION_INFO info = whole;
-    if (on_4k(heaps, device, &desc, &info)) {
+    const bool small_page = on_4k(heaps, device, &desc, &info);
+    const bool tight = heaps->tight_alignment &&
+        on_tight(heaps, device, asked, heaps->block, &desc, &info);
+    if (small_page || tight) {
         *bytes = info.SizeInBytes;
         if (SUCCEEDED(place(heaps, device, &desc, &info, true, state, grow, texture, how))) {
             *how += 4;
             *saved = whole.SizeInBytes - info.SizeInBytes;
             return S_OK;
         }
-        desc.Alignment = 0;
+        desc = *asked;
     }
     *bytes = whole.SizeInBytes;
     return place(heaps, device, &desc, &whole, false, state, grow, texture, how);

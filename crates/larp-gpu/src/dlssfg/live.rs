@@ -14,10 +14,12 @@ pub enum Backend {
     Dlss,
     Fsr,
     Xess,
+    Mvfg,
+    Anr,
 }
 
 impl Backend {
-    pub const ALL: [Backend; 3] = [Backend::Dlss, Backend::Fsr, Backend::Xess];
+    pub const ALL: [Backend; 5] = [Backend::Dlss, Backend::Fsr, Backend::Xess, Backend::Mvfg, Backend::Anr];
 
     /// From the setting's number (`frame_generator`).
     pub fn from_setting(value: f64) -> Option<Backend> {
@@ -33,6 +35,8 @@ impl Backend {
             Backend::Dlss => "DLSS",
             Backend::Fsr => "FSR",
             Backend::Xess => "XeSS",
+            Backend::Mvfg => "MVFG",
+            Backend::Anr => "ANR-FG / LSFG",
         }
     }
 }
@@ -128,7 +132,7 @@ pub enum DlssStack {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Live {
     /// By [`Backend`].
-    pub generators: [Result<Cap, Blocked>; 3],
+    pub generators: [Result<Cap, Blocked>; 5],
     /// What Auto generates with now.
     pub auto: Option<Backend>,
     pub dlss_stack: DlssStack,
@@ -142,7 +146,7 @@ pub struct Live {
 impl Default for Live {
     fn default() -> Self {
         Live {
-            generators: [Err(Blocked::NoUpscaler); 3],
+            generators: [Err(Blocked::NoUpscaler); 5],
             auto: None,
             dlss_stack: DlssStack::Native,
             running: None,
@@ -162,7 +166,7 @@ impl Live {
     }
 
     pub fn ready(&self) -> impl Iterator<Item = Backend> + '_ {
-        Backend::ALL.into_iter().filter(move |&b| self.upscaling && self.of(b).is_ok())
+        Backend::ALL.into_iter().filter(move |&b| (self.upscaling || b == Backend::Anr) && self.of(b).is_ok())
     }
 }
 
@@ -192,7 +196,7 @@ fn assess(dlss: Result<(u32, bool), Blocked>, fsr: Result<u32, Blocked>, xess: X
         Xess::Idle { installed: true } => Err(Blocked::Startup),
         Xess::Idle { installed: false } => Err(Blocked::NotInstalled),
     };
-    let generators = [dlss, fsr, xess];
+    let generators = [dlss, fsr, xess, Err(Blocked::NoUpscaler), Err(Blocked::NoUpscaler)];
     // The order of `default_generator`, after XeSS when it presents.
     let auto = [Backend::Xess, Backend::Dlss, Backend::Fsr].into_iter().find(|&b| generators[b as usize].is_ok());
     Live { generators, auto, ..Live::default() }
@@ -252,7 +256,7 @@ pub fn live() -> Live {
         Xess::Idle { installed: crate::xefg::installed() }
     };
     let known = DLSS_MOST_SETTLED.load(Relaxed) || streamline::stepped_down_max().is_some();
-    Live {
+    let mut live = Live {
         dlss_stack: if streamline::mfg_unlocker_resident() {
             DlssStack::Unlocker
         } else if streamline::dlss_fg_unlocker_active() {
@@ -263,7 +267,15 @@ pub fn live() -> Live {
         running: OBSERVED.get(),
         upscaling: crate::dlss::on(),
         ..assess(offered(Generator::Dlss).map(|most| (most, known)), offered(Generator::Fsr), xess)
+    };
+    for (backend, generator) in [(Backend::Mvfg, Generator::Mvfg), (Backend::Anr, Generator::Anr)] {
+        live.generators[backend as usize] = if live.xess_presents() {
+            Err(Blocked::XessChosen)
+        } else {
+            offered(generator).map(|_| Cap { most: 2, known: true })
+        };
     }
+    live
 }
 
 #[cfg(test)]

@@ -358,6 +358,8 @@ fn parse_vendor_choice_env(s: &Setting, text: &str) -> Option<f64> {
         "1" => Some(1.0),
         "2" => Some(2.0),
         "3" => Some(3.0),
+        "4" => Some(4.0),
+        "5" if s.target == Target::FrameGenerator => Some(5.0),
         t => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(t)).map(|c| c.value),
     }
 }
@@ -384,8 +386,6 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         },
         // One of the option's own values, by its text.
         Target::Reflex => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
-        // `frame_warp` is intentionally settings-only (`env: None`).
-        Target::FrameWarp => None,
         // Degrees, using the exact same parse + clamp policy as `larp_gpu::framewarp`.
         Target::FrameWarpReach => larp_gpu::framewarp::parse_reach_env(&text).map(f64::from),
         // The same, or the variable's numbers: 0 none, 1 or 2 one picture
@@ -410,6 +410,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         Target::TextureSharpness => larp_gpu::parse_texture_sharpness(&text).map(f64::from),
         Target::WindowFilter => larp_gpu::planes::parse_window_filter(&text).map(f64::from),
         Target::RayReconstruction
+        | Target::FrameWarp
         | Target::DynamicVram
         | Target::AntiLag2
         | Target::ScreenEffect(_)
@@ -431,7 +432,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             }
             _ => None,
         },
-        // `perf_alerts` is settings.ini only, like `frame_warp`: no
+        // `perf_alerts` is settings.ini only: no
         // launch variable, nothing in the shader cache's key.
         Target::FirstPersonFov
         | Target::NeuralRendering
@@ -474,6 +475,34 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             "overlay_opacity" => parse_panel_scale_env(&text, 40, 100),
             _ => parse_panel_scale_env(&text, 75, 200),
         },
+        Target::HdrTonemap { field: 0 } => {
+            let t = text.trim().to_ascii_lowercase();
+            if t == "off" {
+                Some(-1.0)
+            } else {
+                larp_gpu::tonemap::tone_mapper_of(&t)
+                    .map(f64::from)
+                    .or_else(|| t.parse::<f64>().ok().filter(|v| (-1.0..=4.0).contains(v)))
+            }
+        }
+        // The peak: `display` or nits.
+        Target::HdrTonemap { field: 1 } => match text.trim() {
+            t if t.eq_ignore_ascii_case("display") || t == "0" => Some(0.0),
+            t => t
+                .parse::<f64>()
+                .ok()
+                .filter(|v| (200.0..=4000.0).contains(v)),
+        },
+        Target::HdrTonemap { field: 2 } => text
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|v| (80.0..=500.0).contains(v)),
+        Target::HdrTonemap { .. } => text
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite() && (0.0..=4.0).contains(v)),
         Target::HdrPaperWhite => larp_gpu::hdr::parse_paper_white(&text).map(f64::from),
         Target::ColorFilter => parse_color_filter_env(&text),
     };
@@ -561,6 +590,7 @@ fn ours(def: &Setting, value: Option<f64>) {
         }
         // Borderless fullscreen by default unless windowed is chosen.
         Target::DisplayMode => larp_gpu::ask_display_mode(value.is_none_or(|v| v >= 0.5)),
+        Target::HdrTonemap { field } => larp_gpu::tonemap::ask(field, value),
         Target::Hdr => larp_gpu::hdr::ask_hdr(value.is_some_and(|v| v >= 0.5)),
         Target::HdrPaperWhite => larp_gpu::hdr::ask_paper_white(value.map(|v| v as f32)),
         Target::CrowdDensity => crate::population::set_crowd(value.map(|v| v as f32)),
@@ -624,6 +654,7 @@ fn ours_status(def: &Setting) -> String {
         Target::WindowFilter => larp_gpu::planes::window_filter_status(),
         Target::AntiLag2 => larp_gpu::antilag::status_text(),
         Target::DisplayMode => larp_gpu::display_mode_status(),
+        Target::HdrTonemap { .. } => larp_gpu::tonemap::status(),
         Target::Hdr | Target::HdrPaperWhite => larp_gpu::hdr::status(),
         Target::CrowdDensity => crate::population::crowd_status(),
         Target::TrafficDensity => crate::population::traffic_status(),
@@ -1200,7 +1231,8 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::ScreenEffect(_)
             | Target::DisplayMode
             | Target::Hdr
-            | Target::HdrPaperWhite
+            | Target::HdrTonemap { .. }
+        | Target::HdrPaperWhite
             | Target::DrawScale
             | Target::CrowdDensity
             | Target::TrafficDensity
@@ -1266,7 +1298,8 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::ScreenEffect(_)
             | Target::DisplayMode
             | Target::Hdr
-            | Target::HdrPaperWhite
+            | Target::HdrTonemap { .. }
+        | Target::HdrPaperWhite
             | Target::DrawScale
             | Target::CrowdDensity
             | Target::TrafficDensity

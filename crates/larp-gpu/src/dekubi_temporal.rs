@@ -1,4 +1,4 @@
-//! Dekubi temporal upscaler (`crate::dlss::DEKUBI_TEMPORAL`, choice 6):
+//! Dekubi temporal upscaler (`crate::dlss::DEKUBI_TEMPORAL`, choice 4):
 //! pure Rust + HLSL compute temporal super-resolution and spectral sharpening.
 //! Runs on any D3D12 GPU with zero external vendor DLLs.
 //!
@@ -636,7 +636,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                 tracing::warn!("upscaler (Dekubi temporal): dispatch skipped (missing resource or history)");
             }
         }
-        crate::cardzones::own(list, crate::cardzones::AFTER_UPSCALER);
+        crate::cardzones::own(list, "the title's work behind its upscaler dispatch");
     });
     code
 }

@@ -573,6 +573,7 @@ pub(crate) struct Stage {
     pub(crate) shader: Arc<Shader>,
     /// The root parameter of its user data, and its size in dwords.
     pub(crate) user_data: Option<(u32, u32)>,
+    pub(crate) layer_constants: Option<u32>,
     /// Root parameters of its root views: (title root parameter, ours).
     pub(crate) root_cbvs: Vec<(u8, u32)>,
     /// Promoted static table CBVs: (table root parameter, table entry index, ours).
@@ -1771,6 +1772,7 @@ impl HostPipeline {
                 fallback && !quad && !stage_lean && shader.translated().is_some_and(|t| t.replaced);
             let mut stage = Stage {
                 shader: shader.clone(),
+                layer_constants: hdr_parameter(&shader.hash, visibility, &mut params),
                 user_data: None,
                 root_cbvs: Vec::new(),
                 promoted_cbvs: Vec::new(),
@@ -3065,6 +3067,7 @@ pub(super) mod tests {
         Stage {
             shader,
             user_data: Some((0, 8)),
+            layer_constants: None,
             root_cbvs: vec![(1, 1)],
             promoted_cbvs: vec![(2, 0, 2)],
             root_srvs: vec![
@@ -4051,4 +4054,49 @@ pub(super) mod tests {
         };
         assert_ne!(k1, k14);
     }
+}
+
+/// Optional HDR grade, bound only when a replacement actually declares this CBV.
+fn hdr_parameter(hash: &str, visibility: D3D12_SHADER_VISIBILITY, params: &mut Vec<D3D12_ROOT_PARAMETER1>) -> Option<u32> {
+    reserve_hdr_constants(crate::shader_replace::layer_constants(hash), visibility, params)
+}
+
+fn reserve_hdr_constants(active: bool, visibility: D3D12_SHADER_VISIBILITY, params: &mut Vec<D3D12_ROOT_PARAMETER1>) -> Option<u32> {
+    if !active {
+        return None;
+    }
+    let index = params.len() as u32;
+    params.push(D3D12_ROOT_PARAMETER1 {
+        ParameterType: D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
+        Anonymous: D3D12_ROOT_PARAMETER1_0 {
+            Constants: D3D12_ROOT_CONSTANTS {
+                ShaderRegister: crate::tonemap::LAYER_CONSTANTS_REGISTER,
+                RegisterSpace: crate::tonemap::LAYER_CONSTANTS_SPACE,
+                Num32BitValues: crate::tonemap::LAYER_CONSTANTS_DWORDS,
+            },
+        },
+        ShaderVisibility: visibility,
+    });
+    Some(index)
+}
+
+#[test]
+fn stock_stages_do_not_reserve_hdr_parameters() {
+    let mut params = Vec::new();
+    assert_eq!(hdr_parameter("0000000000000000", D3D12_SHADER_VISIBILITY_PIXEL, &mut params), None);
+    assert!(params.is_empty());
+}
+
+#[test]
+fn hdr_root_matches_the_pre_hud_pixel_programs() {
+    let mut params = Vec::new();
+    let pixel = D3D12_SHADER_VISIBILITY_PIXEL;
+    assert_eq!(reserve_hdr_constants(true, pixel, &mut params), Some(0));
+    assert_eq!(root_param_dwords(&params), 16);
+    let param = &params[0];
+    assert_eq!(param.ShaderVisibility, pixel);
+    assert_eq!(param.ParameterType, D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS);
+    // SAFETY: the parameter type above selects the Constants member.
+    let constants = unsafe { param.Anonymous.Constants };
+    assert_eq!((constants.ShaderRegister, constants.RegisterSpace, constants.Num32BitValues), (13, 50, 16));
 }

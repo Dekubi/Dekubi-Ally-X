@@ -193,12 +193,18 @@ fn pipeline_keys() {
     // because HostPipeline::new intentionally routes only the two NVIDIA
     // sun-tile compute shaders to lean=true without altering fn build or any
     // other pipeline's root signature or blob key.
+    // Preserve the stock fingerprint with exactly one opt-in extension.
+    // No default stage may allocate a slot for the HDR grading constants.
+    let extra = "                layer_constants: hdr_parameter(&shader.hash, visibility, &mut params),\n";
+    let build = section(HOST, "fn build(", "let make = |desc:").replace("\r\n", "\n");
+    assert_eq!(build.matches(extra).count(), 1);
+    let stock_build = build.replacen(extra, "", 1);
     pin(
         "root signature and blob inputs",
         [
             section(HOST, "const RECTANGLES:", "pub(crate) struct Stage"),
             section(HOST, "pub(crate) fn table_srv_range_flags(", "\n}"),
-            section(HOST, "fn build(", "let make = |desc:"),
+            &stock_build,
             section(HOST, "fn code_bytes", "\n#[cfg(test)]"),
         ],
         "37ea12c865c11c3535d3e68d55b3ded42f715a1019eb735f65eace25d4f304be",
@@ -333,6 +339,12 @@ fn shipped_replacements() {
             ext.to_ascii_lowercase().as_str(),
             "dxil" | "views" | "interface" | "cbvs" | "srvs" | "tsrvs" | "tuavs"
         ) {
+            continue;
+        }
+        if let Some(program) = name.strip_prefix("hdr/") {
+            assert!(matches!(program, "6c948c6e56430fb7.pixel.dxil" | "7c649c422f6208e4.pixel.dxil"));
+            let bytes = fs::read(&path).unwrap();
+            assert!(bytes.starts_with(b"DXBC") && bytes.windows(4).any(|v| v == b"DXIL"));
             continue;
         }
         // apps/larp builds retired shaders too. Only the packager excludes them.

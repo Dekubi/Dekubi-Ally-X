@@ -16,7 +16,8 @@
 use std::ffi::{CStr, c_char, c_void};
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use windows_sys::Win32::Globalization::{CP_ACP, MultiByteToWideChar};
 use windows_sys::Win32::Storage::FileSystem::GetLogicalDrives;
@@ -39,27 +40,50 @@ pub(crate) use host;
 
 /// Mounted drives: upper-case letter and host root (UTF-16, no trailing
 /// separator except at a drive root, no NUL).
-static DRIVES: Mutex<Vec<(u16, Vec<u16>)>> = Mutex::new(Vec::new());
+static DRIVES: RwLock<[Option<Vec<u16>>; 26]> = RwLock::new([const { None }; 26]);
+/// Bitmask of mounted drive letters (`1 << (letter - b'A')`), checked without
+/// locking so non-virtual host paths (`C:\...`) take zero locks and zero
+/// ANSI-to-UTF-16 conversions.
+static MOUNTED_MASK: AtomicU32 = AtomicU32::new(0);
 
-fn drives() -> MutexGuard<'static, Vec<(u16, Vec<u16>)>> {
-    DRIVES.lock().unwrap_or_else(|e| e.into_inner())
+fn drives_read() -> RwLockReadGuard<'static, [Option<Vec<u16>>; 26]> {
+    DRIVES.read().unwrap_or_else(|e| e.into_inner())
+}
+
+fn drives_write() -> RwLockWriteGuard<'static, [Option<Vec<u16>>; 26]> {
+    DRIVES.write().unwrap_or_else(|e| e.into_inner())
+}
+
+#[inline]
+fn drive_index(letter: u8) -> Option<usize> {
+    letter
+        .is_ascii_alphabetic()
+        .then(|| usize::from(letter.to_ascii_uppercase() - b'A'))
+}
+
+#[inline]
+fn is_mounted(index: usize) -> bool {
+    MOUNTED_MASK.load(Ordering::Acquire) & (1u32 << index) != 0
 }
 
 /// Gives the host folder `root` a drive letter (the same one if it already
 /// has one): the highest letter neither the host nor another mount uses.
 pub fn mount(root: &Path) -> Option<char> {
     let wide = root_wide(root);
-    let mut drives = drives();
-    if let Some(&(letter, _)) = drives.iter().find(|(_, r)| *r == wide) {
-        return char::from_u32(letter.into());
+    let mut drives = drives_write();
+    if let Some(idx) = drives.iter().position(|r| r.as_ref() == Some(&wide)) {
+        return Some((b'A' + idx as u8) as char);
     }
     // SAFETY: no arguments.
     let host = unsafe { GetLogicalDrives() };
     let letter = (b'D'..=b'Z').rev().find(|&l| {
-        host >> (l - b'A') & 1 == 0 && !drives.iter().any(|(m, _)| *m == u16::from(l))
+        let idx = usize::from(l - b'A');
+        host >> idx & 1 == 0 && drives[idx].is_none()
     })?;
+    let idx = usize::from(letter - b'A');
     tracing::debug!(drive = %char::from(letter), root = %root.display(), "virtual drive: mounted");
-    drives.push((letter.into(), wide));
+    drives[idx] = Some(wide);
+    MOUNTED_MASK.fetch_or(1u32 << idx, Ordering::Release);
     Some(letter.into())
 }
 
@@ -77,9 +101,9 @@ pub fn mount_at(letter: char, root: &Path) {
     // SAFETY: no arguments.
     let hides_host_drive = unsafe { GetLogicalDrives() } >> index & 1 != 0;
     tracing::debug!(drive = %letter, root = %root.display(), hides_host_drive, "virtual drive: mounted");
-    let mut drives = drives();
-    drives.retain(|(l, _)| u32::from(*l) != u32::from(letter));
-    drives.push((letter as u16, root_wide(root)));
+    let mut drives = drives_write();
+    drives[index as usize] = Some(root_wide(root));
+    MOUNTED_MASK.fetch_or(1u32 << index, Ordering::Release);
 }
 
 /// `root` as UTF-16, absolute, without trailing separators (a drive root
@@ -148,10 +172,12 @@ pub(crate) fn translate(path: &[u16]) -> Option<Vec<u16>> {
     if colon != u16::from(b':') {
         return None;
     }
-    let letter = u8::try_from(letter).ok().filter(u8::is_ascii_alphabetic)?;
-    let letter = u16::from(letter.to_ascii_uppercase());
-    let drives = drives();
-    let (_, root) = drives.iter().find(|(l, _)| *l == letter)?;
+    let index = drive_index(u8::try_from(letter).ok()?)?;
+    if !is_mounted(index) {
+        return None;
+    }
+    let drives = drives_read();
+    let root = drives[index].as_deref()?;
     Some(mounted_path(prefix, root, &rest[2..]))
 }
 

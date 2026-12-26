@@ -242,12 +242,14 @@ const IO_BUFFER: usize = 1024 * 1024;
 /// A missing file has no entries. Propagate other errors so a subsequent
 /// save retries the scan before truncating either file.
 fn index_file(path: &Path, tag: &[u8; 8], key: fn(&[u8]) -> Option<String>) -> io::Result<(HashSet<String>, u64)> {
-    let file = match std::fs::File::open(path) {
-        Ok(file) => file,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok((HashSet::new(), 0)),
-        Err(e) => return Err(e),
-    };
-    index_records(BufReader::with_capacity(IO_BUFFER, file), tag, key)
+    // The catalog mapping lives only through the scan. Drop it before any
+    // repair of the torn tail or append to the same file.
+    let catalog = super::catalog::Catalog::open(path, |bytes| bytes.len() as u64)?;
+    if catalog.is_missing() || catalog.full_len() == 0 {
+        return Ok((HashSet::new(), 0));
+    }
+    tracing::debug!(bytes = catalog.len(), mapped = catalog.mapped(), "pipeline catalog index");
+    index_records(catalog.bytes(), tag, key)
 }
 
 /// The save index leaves the record buffer in place for the next read.

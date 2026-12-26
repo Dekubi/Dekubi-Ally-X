@@ -510,6 +510,15 @@ options! {
     }
     BRIGHTNESS("Brightness and HDR") {
         "gamma" => row("Gamma", "Higher values look darker.").slider().when(|v| v("hdr") == 0.0),
+        "hdr_tonemap" => row("HDR tone mapper", "Pre-HUD HDR grading. Enable a tone mapper at launch.").when(|v| v("hdr") > 0.0),
+        "hdr_peak_nits" => row("HDR tone mapper peak", "Pre-HUD HDR grading. Enable a tone mapper at launch.").when(|v| v("hdr") > 0.0),
+        "hdr_game_nits" => row("HDR scene paper white", "Pre-HUD HDR grading. Enable a tone mapper at launch.").when(|v| v("hdr") > 0.0),
+        "hdr_black_floor" => row("HDR black floor", "Pre-HUD HDR grading. Enable a tone mapper at launch.").when(|v| v("hdr") > 0.0),
+        "hdr_highlights" => row("HDR highlights", "Pre-HUD HDR grading. Enable a tone mapper at launch.").when(|v| v("hdr") > 0.0),
+        "hdr_shadows" => row("HDR shadows", "Pre-HUD HDR grading. Enable a tone mapper at launch.").when(|v| v("hdr") > 0.0),
+        "hdr_contrast" => row("HDR contrast", "Pre-HUD HDR grading. Enable a tone mapper at launch.").when(|v| v("hdr") > 0.0),
+        "hdr_saturation" => row("HDR saturation", "Pre-HUD HDR grading. Enable a tone mapper at launch.").when(|v| v("hdr") > 0.0),
+        "hdr_vignette" => row("HDR vignette", "Pre-HUD HDR grading. Enable a tone mapper at launch.").when(|v| v("hdr") > 0.0),
         "hdr" => row("HDR", "Turn on HDR in the Windows display settings first."),
         "hdr_peak_brightness" => row("Peak brightness",
             "Set this to your display's maximum brightness. Too high can turn highlights plain white.")
@@ -751,6 +760,9 @@ pub(super) fn choice(key: &str, text: &'static str) -> Cow<'static, str> {
         (_, "dlss") => "DLSS",
         (_, "fsr") => "FSR",
         (_, "xess") => "XeSS",
+        (_, "dekubi-temporal") => "Dekubi temporal",
+        (_, "mvfg") => "MVFG",
+        (_, "anr") => "ANR-FG / LSFG",
         (_, "rcas") => "RCAS",
         (_, "cas") => "CAS",
         (_, "nis") => "NIS",

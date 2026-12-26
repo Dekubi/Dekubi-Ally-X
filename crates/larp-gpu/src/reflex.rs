@@ -1577,6 +1577,7 @@ fn pace_now(api: &Api) -> (Option<u64>, bool) {
 /// The title's update thread is about to run a game tick: the driver's
 /// sleep, then the simulation of a new frame begins.
 pub fn tick_begin() {
+    record_tick_start(0);
     let Some(api) = api() else { return };
     let (activation, sleeps) = match api {
         Backend::Streamline => (frames().tick_activation(), sl_sleep_now()),
@@ -1604,6 +1605,7 @@ pub fn tick_begin() {
         SLEPT_US.fetch_add(slept, Relaxed);
         LONGEST_US.fetch_max(slept, Relaxed);
     }
+    record_tick_start(frame);
     frames().tick_begun(activation, frame, &mut |frame, kind| mark(api, frame, kind));
 }
 
@@ -1664,6 +1666,7 @@ pub(crate) fn present_call_begin(frame: u64) {
 }
 
 pub(crate) fn present_call_end(frame: u64) {
+    record_present_done(frame);
     if frame != 0 && let Some(api) = api() {
         frames().present_call_end(frame, &mut |frame, kind| mark(api, frame, kind));
     }
@@ -3164,4 +3167,59 @@ mod tests {
             }
         }
     }
+}
+
+static LATENCY_EPOCH: OnceLock<Instant> = OnceLock::new();
+static TICK_RING_FRAME: [AtomicU64; 16] = [const { AtomicU64::new(0) }; 16];
+static TICK_RING_US: [AtomicU64; 16] = [const { AtomicU64::new(0) }; 16];
+static LAST_TICK_US: AtomicU64 = AtomicU64::new(0);
+static LATENCY_US: AtomicU32 = AtomicU32::new(0);
+
+#[inline]
+fn now_us() -> u64 {
+    LATENCY_EPOCH
+        .get_or_init(Instant::now)
+        .elapsed()
+        .as_micros() as u64
+}
+
+fn record_tick_start(frame: u64) {
+    let t = now_us();
+    LAST_TICK_US.store(t, Relaxed);
+    if frame != 0 {
+        let slot = (frame as usize) & 15;
+        TICK_RING_US[slot].store(t, Relaxed);
+        TICK_RING_FRAME[slot].store(frame, Relaxed);
+    }
+}
+
+fn record_present_done(frame: u64) {
+    let now = now_us();
+    let started = if frame != 0 {
+        let slot = (frame as usize) & 15;
+        if TICK_RING_FRAME[slot].load(Relaxed) == frame {
+            TICK_RING_US[slot].load(Relaxed)
+        } else {
+            LAST_TICK_US.load(Relaxed)
+        }
+    } else {
+        LAST_TICK_US.load(Relaxed)
+    };
+    if started == 0 || now <= started {
+        return;
+    }
+    let sample = (now - started).min(500_000) as u32;
+    let prev = LATENCY_US.load(Relaxed);
+    let next = if prev == 0 {
+        sample
+    } else {
+        ((u64::from(prev) * 7 + u64::from(sample)) / 8) as u32
+    };
+    LATENCY_US.store(next, Relaxed);
+}
+
+/// Smoothed simulation-to-present PC latency in milliseconds, for the performance overlay.
+pub(crate) fn latency_ms() -> Option<f32> {
+    let us = LATENCY_US.load(Relaxed);
+    (us > 0).then(|| us as f32 / 1000.0)
 }

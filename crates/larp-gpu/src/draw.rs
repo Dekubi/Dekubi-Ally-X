@@ -9496,7 +9496,13 @@ impl State {
                 }
             }
             // The instance arrays of the top levels bound to the structure views (`crate::rt`).
-            let mut arrays = [None; larp_shader::emit::sites::RTAS_VIEWS as usize];
+            if let Some(param) = stage.layer_constants {
+            let values = crate::tonemap::constants();
+            crate::tonemap::DRAWS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            // SAFETY: hdr_parameter reserved exactly the sixteen grading constants.
+            unsafe { self.sent.constants(list, compute, param, &values) };
+        }
+        let mut arrays = [None; larp_shader::emit::sites::RTAS_VIEWS as usize];
             for (views, srv) in [(&stage.root_cbvs, false), (&stage.root_srvs, true)] {
                 for &(slot, param) in views {
                     if srv && slot == larp_shader::emit::SLOT_MEMORY {
@@ -15482,6 +15488,22 @@ impl State {
         out
     }
 
+    fn before_shown_target(&self, list: &HostList, triangle: bool) {
+        if self.depth != 0 {
+            return;
+        }
+        let &[target] = self.targets.as_slice() else {
+            return;
+        };
+        let Some(p) = crate::pipeline::host_pipeline(self.pipeline as This) else {
+            return;
+        };
+        if p.compute || p.mesh {
+            return;
+        }
+        crate::hudless::before_target_draw(list, target as This, p, triangle);
+    }
+
     pub(crate) fn draw(
         &mut self,
         list: &HostList,
@@ -15495,6 +15517,9 @@ impl State {
         }
         #[cfg(feature = "diagnostics")]
         self.trace("draw", vertices, first);
+        if crate::hudless::wanted() {
+            self.before_shown_target(list, vertices == 3 && instances == 1);
+        }
         let prepared = self.prepare_for(list, false);
         let ready = prepared.is_some();
         // Zero-GS rectangle pipelines expand counts `3 -> 6` directly into a
@@ -15683,6 +15708,9 @@ impl State {
         let draw = resolve_indexed(self.topology, || {
             Self::direct_pipeline(self.pipeline as This, false).map(|p| (p, p.rects))
         });
+        if crate::hudless::wanted() {
+            self.before_shown_target(list, false);
+        }
         let prepared = match draw {
             IndexedDraw::Unavailable => None,
             IndexedDraw::Unsupported => {

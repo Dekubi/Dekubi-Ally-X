@@ -56,6 +56,13 @@ fn main() {
 /// release script looks for that exact text in the executable it packages,
 /// so it cannot ship an executable left over from an earlier build.
 fn build_id() {
+    println!("cargo:rerun-if-env-changed=DEKUBI_SOURCE_COMMIT");
+    println!("cargo:rustc-env=LARP_BUILD={}", env!("CARGO_PKG_VERSION"));
+    if let Ok(commit) = std::env::var("DEKUBI_SOURCE_COMMIT")
+        && (8..=40).contains(&commit.len()) && commit.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        println!("cargo:rustc-env=LARP_COMMIT_BUILT={commit}");
+    }
     println!("cargo:rerun-if-env-changed=DEKUBI_BUILD_ID");
     let id = std::env::var("DEKUBI_BUILD_ID").ok().filter(|v| !v.is_empty());
     println!("cargo:rustc-env=DEKUBI_BUILD_ID={}", id.as_deref().unwrap_or("dev"));
@@ -153,6 +160,8 @@ fn stage_replacements(out: &Path, built: &[PathBuf]) {
         true
     };
     if stage(&dir, built) {
+        let hdr = ["6c948c6e56430fb7", "7c649c422f6208e4"].map(|hash| out.join("hdr").join(format!("{hash}.pixel.dxil")));
+        stage(&dir.join("hdr"), &hdr);
         let sidecar = out.join("nvidia-od").join("191ecaed66eea3b1.compute.dxil");
         if sidecar.is_file() {
             stage(&dir.join("nvidia-od"), &[sidecar]);
@@ -257,5 +266,23 @@ fn replacements() {
     }
     compile_pending(jobs, &mut failed);
     assert!(failed.is_empty(), "replacement shaders:\n{}", failed.join("\n"));
+    build_hdr(&shaders, &out);
     stage_replacements(&out, &built);
+}
+
+fn build_hdr(shaders: &Path, out: &Path) {
+    let dest = out.join("hdr");
+    std::fs::create_dir_all(&dest).expect("create HDR program folder");
+    for hash in ["6c948c6e56430fb7", "7c649c422f6208e4"] {
+        let src = shaders.join("replace-hdr").join(format!("{hash}.pixel.hdr.hlsl"));
+        println!("cargo:rerun-if-changed={}", src.display());
+        let target = dest.join(format!("{hash}.pixel.dxil"));
+        let part = target.with_extension("dxil.part");
+        let result = Command::new(dxc())
+            .args(["-nologo", "-T", "ps_6_6", "-E", "main", "-HV", "2021", "-O3", "-Qstrip_reflect", "-I"])
+            .arg(shaders.join("replace")).arg(src).arg("-Fo").arg(&part)
+            .output().expect("compile HDR tone mapper");
+        assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+        std::fs::rename(part, target).expect("install HDR shader");
+    }
 }

@@ -25,6 +25,36 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 use std::cell::UnsafeCell;
+/// Whether the CPU convolution reverb is enabled. Read once so the audio
+/// command path does not query the process environment for every block.
+fn reverb_enabled_value(value: Option<&str>) -> bool {
+    !value.is_some_and(|v| {
+        matches!(
+            v.trim().to_ascii_lowercase().as_str(),
+            "0" | "off" | "false" | "no"
+        )
+    })
+}
+
+fn reverb_enabled() -> bool {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        let enabled = reverb_enabled_value(std::env::var("LARP_DSP_REVERB").ok().as_deref());
+        if !enabled {
+            tracing::info!("audio DSP: CPU convolution reverb disabled; passing dry input through");
+        }
+        enabled
+    })
+}
+
+/// Dry bypass for a convolution stream, preserving the DSP command's gain ramp.
+fn dry_passthrough(input: &[f32], output: &mut [f32], gains: [f32; 2]) {
+    let gain_step = (gains[1] - gains[0]) / (conv::BLOCK as f32);
+    for i in 0..conv::BLOCK {
+        output[i] = input[i] * (gains[0] + gain_step * i as f32);
+    }
+}
+
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering, fence};
 use std::sync::{Condvar, Mutex, OnceLock};
@@ -1054,7 +1084,11 @@ fn run(job: Job) {
                 // SAFETY: output holds one block and input is a private copy.
                 let out_slice = unsafe { std::slice::from_raw_parts_mut(output, conv::BLOCK) };
                 let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    c.process(in_arr, gains, out_slice);
+                    if reverb_enabled() {
+                        c.process(in_arr, gains, out_slice);
+                    } else {
+                        dry_passthrough(in_arr, out_slice, gains);
+                    }
                 }));
                 if ran.is_err() {
                     tracing::error!("audio DSP: convolution panicked; outputting silence and disabling stream reverb");

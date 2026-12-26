@@ -5,7 +5,7 @@
 //!
 //! It edits `dekubi-settings.txt` (`play::settings_file`; the choices are turned into the
 //! title's `LARP_*` environment by `play::launch_env`); lines it does not own are kept. Play
-//! saves, precompiles if asked (the title run once with `LARP_PRELOAD=1`, its output shown as
+//! saves, precompiles if asked (the offline prepare-shaders command, its output shown as
 //! progress), then starts `larp run <title> --execute` and closes. The F10 menu in the game
 //! keeps its own settings; a `LARP_*` variable the launcher sets wins over it, as any does.
 
@@ -1390,7 +1390,7 @@ fn start_game(hwnd: HWND, game: &Path) {
     }
 }
 
-/// The preload run of the title (`LARP_PRELOAD=1`) as a child process; its lines (stdout and
+/// The offline pipeline preparation run as a child process; its lines (stdout and
 /// stderr together) come back as `WM_LINE` messages, its end as `WM_DONE`.
 fn start_precompile(hwnd: HWND, ui: &Ui, game: &Path, saved: &str, play_after: bool) -> Result<()> {
     let mut command = title_command(game, saved, true)?;

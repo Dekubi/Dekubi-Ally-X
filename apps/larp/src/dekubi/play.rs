@@ -359,7 +359,9 @@ pub fn launch_env(text: &str, preload: bool) -> Vec<(&'static str, Option<String
         "dekubi-performance" => (some("dekubi-temporal"), some("performance")),
         mode => (None, some(mode)),
     };
-    env.push(("LARP_UPSCALER", upscaler));
+    let rr = upscaler.as_deref() == Some("dlss-rr");
+    env.push(("LARP_RR", rr.then(|| "on".to_owned())));
+    env.push(("LARP_UPSCALER", if rr { some("dlss") } else { upscaler }));
     env.push(("LARP_UPSCALER_SCALE", scale));
     let wf = value(6);
     env.push(("DEKUBI_WINDOW_FILTER", (wf != "bilinear").then(|| wf.to_owned())));
@@ -375,7 +377,7 @@ pub fn launch_env(text: &str, preload: bool) -> Vec<(&'static str, Option<String
     env.extend(frame_gen_env(value(4), value(3).parse().unwrap_or(0)));
     // Dynamic FPS, smooth pacing, dynamic VRAM, record priority, and HDR / RenoDX.
     env.push(("DEKUBI_DYNAMIC_FPS", flag(c.dynamic_fps)));
-    env.push(("LARP_EVEN_PACING", flag(c.even_pacing)));
+    env.push(("LARP_FRAME_PACING", some(if c.even_pacing { "on" } else { "off" })));
     // On without the variable; F10 changes it live.
     env.push(("LARP_RAIN_FIX", (!c.rain_fix).then(|| "0".to_owned())));
     env.push(("LARP_DYNAMIC_VRAM", flag(c.dynamic_vram)));
@@ -616,7 +618,8 @@ DEKUBI_MENU_HDR=renodx-sdr
         assert_eq!(get(&e, "LARP_HDR").as_deref(), Some("1"));
         assert_eq!(get(&e, "DEKUBI_RENODX"), None);
         let e = env("DEKUBI_MENU_DLSS=rr-performance");
-        assert_eq!(get(&e, "LARP_UPSCALER").as_deref(), Some("dlss-rr"));
+        assert_eq!(get(&e, "LARP_UPSCALER").as_deref(), Some("dlss"));
+        assert_eq!(get(&e, "LARP_RR").as_deref(), Some("on"));
         assert_eq!(get(&e, "LARP_UPSCALER_SCALE").as_deref(), Some("performance"));
         let e = env("DEKUBI_MENU_HDR=hdr10");
         assert_eq!(get(&e, "DEKUBI_RENODX"), None);

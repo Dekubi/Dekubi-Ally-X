@@ -2897,6 +2897,16 @@ fn host_texture(
                 }
             }
         }
+        if crate::placedrt::enabled() && crate::placedrt::eligible(&plain) {
+            let clear = clear_value.as_ref().map(|v| std::ptr::from_ref(v).cast());
+            if let Some(p) = crate::placedrt::make(host, device, &plain, &desc1, state, clear, casts) {
+                // The texture retains this heap via SetPrivateDataInterface.
+                crate::hostmem::heap(crate::hostmem::Pool::Textures, &p.heap);
+                crate::residency::heap_priority(&host.device, &p.heap, true);
+                pooled.set(true);
+                return Ok(Some(p.texture));
+            }
+        }
         let _zone = larp_tracy::zone!("host texture: CreateCommittedResource3");
         // SAFETY: a description of the host's layout, a clear value of the
         // same (format, then color or depth and stencil), the formats as

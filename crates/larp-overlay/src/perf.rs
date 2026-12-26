@@ -18,6 +18,7 @@ pub struct PerfView {
     /// The title's own frames a second, over the last second.
     pub fps: Option<f32>,
     pub frame_ms: Option<f32>,
+    pub latency_ms: Option<f32>,
     /// The last frames' times in milliseconds, oldest first.
     pub frames_ms: Vec<f32>,
     /// What reaches the screen while frame generation runs.
@@ -229,6 +230,7 @@ mod tests {
             version: long.clone(),
             fps: Some(f32::MAX),
             frame_ms: Some(f32::INFINITY),
+            latency_ms: Some(500.0),
             frame_generation: Some(FrameGeneration { backend: long.clone(), ratio: 4.0, fps: 9999.0 }),
             render: Some(([u32::MAX; 2], [u32::MAX; 2])),
             lows: Some(Lows { one_percent_ms: 0.0, tenth_percent_ms: f32::NAN, longest_ms: f32::MAX }),

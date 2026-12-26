@@ -2831,6 +2831,7 @@ static FUNCTIONS: Table<24> = {
 mod blobs;
 pub(crate) mod evidence;
 pub use evidence::{evidence_device, evidence_prepare, install_evidence};
+mod catalog;
 mod created;
 pub(crate) mod host;
 pub(crate) mod samplers;

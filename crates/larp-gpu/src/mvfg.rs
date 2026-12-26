@@ -328,7 +328,7 @@ pub(crate) fn make_resource(
     .map_err(|e| format!("{what} could not be made ({e})"))?;
     let made = made.ok_or_else(|| format!("{what} could not be made"))?;
     crate::hostmem::committed(crate::hostmem::Pool::FrameGen, &heap, &made);
-    crate::residency::set_resource(&host.device, &made, crate::residency::Priority::Critical);
+    crate::residency::committed_target(&host.device, &made);
     Ok(made)
 }
 

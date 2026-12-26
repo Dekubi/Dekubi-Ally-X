@@ -800,7 +800,7 @@ pub(crate) extern "system" fn wait(
         let reserve = if kind == FLIP && limit >= interval {
             cadence::GATE_ARMED.store(false, Ordering::Relaxed);
             let fsr = generating && (crate::dlssfg::fsr_wanted()
-                || crate::dlssfg::running() == Some(crate::dlssfg::Generator::Fsr));
+                || crate::dlssfg::running().is_some_and(|g| g != crate::dlssfg::Generator::Dlss));
             let direct = gate_enabled && hold_ns == 0 && !fsr;
             timer.cadence.begin(now, interval, direct, crate::dlssfg::generated_each())
                 // While occluded keep the whole wait at the flip. Still

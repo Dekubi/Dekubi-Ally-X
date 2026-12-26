@@ -199,6 +199,7 @@ pub fn run(
         inner: &resolver,
         dlls: &dlls,
     };
+    let with_dlls = larp_hle::modules::bink::SkipMovies { inner: &with_dlls };
     let show = |name: &str, report: BindReport| {
         println!(
             "bound          {name}: {} hle, {} host, {} title, {} missing",
@@ -534,6 +535,7 @@ fn dlss(hash: &str, image: &larp_loader::LoadedImage) -> Result<bool> {
         (dlss::DLSS, "DLSS", dlss::prepare()),
         (dlss::FSR, "FSR", larp_hle::fsr::prepare()),
         (dlss::XESS, "XeSS", larp_hle::xess::prepare()),
+        (dlss::DEKUBI_TEMPORAL, "Dekubi temporal", larp_gpu::dekubi_temporal::prepare()),
     ] {
         match prepared {
             Ok(line) => {
@@ -682,7 +684,8 @@ impl LateDlls {
                         "title dll      {name} at {:#x} (loaded by the title)",
                         dll.base()
                     );
-                    show(name, dll.bind_imports(&resolver, self.policy)?);
+                    let resolver = larp_hle::modules::bink::SkipMovies { inner: &resolver };
+                show(name, dll.bind_imports(&resolver, self.policy)?);
                     set_image_path(dll.base(), &self.title_dir.join(name));
                 }
                 // Visible before their `DllMain`s run, which may load more.

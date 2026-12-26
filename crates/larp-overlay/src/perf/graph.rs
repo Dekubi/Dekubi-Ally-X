@@ -91,6 +91,9 @@ fn caption(c: &mut Canvas, t: &Theme, r: Rect, view: &PerfView) {
     let label = if view.frame_generation.is_some() { "Real frame time" } else { "Frame time" };
     let start = left(c, r.x + PAD, y, label, LABEL, t.muted);
     let mut end = r.right() - PAD;
+    if view.full.is_some() && let Some(ms) = view.latency_ms {
+        end = right(c, end, y, &format!("PC latency {ms:.1} ms"), LABEL, t.muted) - 12.0;
+    }
     if view.full.is_none() {
         if let Some(lows) = view.lows {
             let x = right(c, end, y, &low(lows.one_percent_ms), VALUE, t.fg);
