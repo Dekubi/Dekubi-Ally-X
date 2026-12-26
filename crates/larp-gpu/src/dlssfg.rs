@@ -551,8 +551,7 @@ pub fn prepare() -> Vec<String> {
         });
     }
     let ((generator, start), asked) = (wanted(), asked());
-    if (selected((generator, start)) == Some(Generator::Anr)
-        || (asked == 0 && ASKED_GENERATOR.load(Relaxed) == 0 && crate::anr_fg::config().is_some()))
+    if (selected((generator, start)) == Some(Generator::Anr) || seed_optical_flow())
         && let Some(host) = crate::host::host()
     {
         crate::anr_fg::prepared(&host.device);
@@ -2104,6 +2103,10 @@ fn switch(
     wanted
 }
 
+fn seed_optical_flow() -> bool {
+    asked() == 0 && ASKED_GENERATOR.load(Relaxed) == 0 && crate::anr_fg::config().is_some()
+}
+
 fn prepared_target(target: (Generator, u32), ready: impl FnOnce() -> bool) -> (Generator, u32) {
     if selected(target) == Some(Generator::Anr) && !ready() {
         (Generator::Anr, 0)
@@ -2140,7 +2143,7 @@ pub(crate) fn present(
     }
     static SEED: std::sync::Once = std::sync::Once::new();
     SEED.call_once(|| {
-        if asked() == 0 && ASKED_GENERATOR.load(Relaxed) == 0 && crate::anr_fg::config().is_some() {
+        if seed_optical_flow() {
             ask_generator(Some(5));
             ask(1);
         }

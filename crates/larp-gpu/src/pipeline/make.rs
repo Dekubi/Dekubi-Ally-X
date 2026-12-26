@@ -1929,26 +1929,42 @@ fn mark_prediction(p: &Pending, lazy: bool, cuts: bool, sibling: bool, count: &A
 // Restrict predictions to observed stage combinations on zero-target bases.
 // Other states keep their normal draw history and compilation policy.
 fn traversal_shadow(p: &Pending) -> bool {
-    if p.base.is_some() || !p.graphics.as_ref().is_some_and(|g| g.targets.NumRenderTargets == 0) {
+    if p.base.is_some()
+        || !p
+            .graphics
+            .as_ref()
+            .is_some_and(|g| g.targets.NumRenderTargets == 0)
+    {
         return false;
     }
     match p.shaders.as_slice() {
         [a] if a.stage == "mesh" => matches!(
             a.hash.as_str(),
-            "9b330a4c15bc3e97" | "5e0541f501b3a036" | "f607be37ee4fba77"
-                | "f2d1a68dd8578797" | "8ded0d53f8c51e1f" | "db875f50a166bd91"
+            "9b330a4c15bc3e97"
+                | "5e0541f501b3a036"
+                | "f607be37ee4fba77"
+                | "f2d1a68dd8578797"
+                | "8ded0d53f8c51e1f"
+                | "db875f50a166bd91"
         ),
-        [a, b] if b.stage == "pixel" => matches!(
-            (a.stage, a.hash.as_str(), b.hash.as_str()),
-            ("mesh", "3f780389b33ca91f", "a8eb1a0cbb89ea6c")
-                | ("mesh", "b4bbedc85902060e", "54aeb3fb4b49dab2")
-                | ("mesh", "9e542b2cc2e993cf", "99ea8e0d2ae067fc")
-                | ("mesh", "446ac9d6b8615280", "7b1d07974922601b")
-                | ("vertex", "b33a788ba3adc9bf", "0fc6cbeb2f7104f6")
-                | ("vertex", "0cb180e8e0a447f0", "4a35fea1d37ae3f3")
-                | ("vertex", "f4c8f6469ba0327d", "32dafebdbfabac96")
-                | ("vertex", "221ceb385ecf49e4", "285bc1521b85c013")
-        ),
+        [first, second] if first.stage == "pixel" || second.stage == "pixel" => {
+            let (a, b) = if first.stage == "pixel" {
+                (second, first)
+            } else {
+                (first, second)
+            };
+            matches!(
+                (a.stage, a.hash.as_str(), b.hash.as_str()),
+                ("mesh", "3f780389b33ca91f", "a8eb1a0cbb89ea6c")
+                    | ("mesh", "b4bbedc85902060e", "54aeb3fb4b49dab2")
+                    | ("mesh", "9e542b2cc2e993cf", "99ea8e0d2ae067fc")
+                    | ("mesh", "446ac9d6b8615280", "7b1d07974922601b")
+                    | ("vertex", "b33a788ba3adc9bf", "0fc6cbeb2f7104f6")
+                    | ("vertex", "0cb180e8e0a447f0", "4a35fea1d37ae3f3")
+                    | ("vertex", "f4c8f6469ba0327d", "32dafebdbfabac96")
+                    | ("vertex", "221ceb385ecf49e4", "285bc1521b85c013")
+            )
+        }
         _ => false,
     }
 }
@@ -1962,11 +1978,20 @@ fn predict_traversal(p: &Pending, count: &AtomicUsize) {
     }
     // Use the prediction tier so the worker rechecks physical memory,
     // commit and the card's streaming reserve just before making the PSO.
-    if count.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
-        (n < TRAVERSAL_LIMIT).then_some(n + 1)
-    }).is_ok() && p.preload_tier.compare_exchange(
-        TIER_NO_DEPTH_SHADOW, TIER_PREDICTED, Ordering::Relaxed, Ordering::Relaxed,
-    ).is_err() {
+    if count
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+            (n < TRAVERSAL_LIMIT).then_some(n + 1)
+        })
+        .is_ok()
+        && p.preload_tier
+            .compare_exchange(
+                TIER_NO_DEPTH_SHADOW,
+                TIER_PREDICTED,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            )
+            .is_err()
+    {
         count.fetch_sub(1, Ordering::Relaxed);
     }
 }
@@ -2006,7 +2031,10 @@ pub(crate) fn created(p: Pending) -> Arc<Pending> {
     } else if plan.cuts {
         mark_prediction(&p, lazy, true, false, &CUTS);
     }
-    if lazy && p.preload_tier() == TIER_NO_DEPTH_SHADOW && preload_no_depth_mode() == PreloadNoDepthMode::Auto {
+    if lazy
+        && p.preload_tier() == TIER_NO_DEPTH_SHADOW
+        && preload_no_depth_mode() == PreloadNoDepthMode::Auto
+    {
         predict_traversal(&p, &TRAVERSAL);
     }
     if preload_on_creation(lazy, p.computes(), p.preload_tier()) {
@@ -5316,7 +5344,10 @@ mod tests {
             let mut state = GraphicsState::default();
             state.targets.NumRenderTargets = targets;
             Pending::new(
-                vec![test_shader("mesh", "3f780389b33ca91f"), test_shader("pixel", pixel)],
+                vec![
+                    test_shader("mesh", "3f780389b33ca91f"),
+                    test_shader("pixel", pixel),
+                ],
                 Some(Arc::new(state)),
             )
         };
@@ -5324,6 +5355,9 @@ mod tests {
         let pixel = "a8eb1a0cbb89ea6c";
         assert!(!traversal_shadow(&shadow(pixel, 1)));
         assert!(!traversal_shadow(&shadow("other", 0)));
+        let mut reversed = shadow(pixel, 0);
+        reversed.shaders.reverse();
+        assert!(traversal_shadow(&reversed));
         let p = Arc::new(shadow(pixel, 0));
         predict_traversal(&p, &count);
         predict_traversal(&p, &count);

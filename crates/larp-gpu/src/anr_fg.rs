@@ -198,6 +198,8 @@ static SHARED: OnceLock<Result<Shared, String>> = OnceLock::new();
 pub(crate) fn prepared(device: &ID3D12Device) -> bool {
     static START: std::sync::Once = std::sync::Once::new();
     START.call_once(|| {
+        // host() is process-static. Hold an owned device reference and
+        // never borrow a swap chain, list or other presenter-owned object.
         let device = device.clone();
         let spawned = std::thread::Builder::new()
             .name("larp-optical-flow".into())
@@ -214,7 +216,11 @@ pub(crate) fn prepared(device: &ID3D12Device) -> bool {
 }
 
 fn shared() -> Result<&'static Shared, String> {
-    SHARED.get().ok_or("optical flow is still preparing")?.as_ref().map_err(Clone::clone)
+    SHARED
+        .get()
+        .ok_or("optical flow is still preparing")?
+        .as_ref()
+        .map_err(Clone::clone)
 }
 
 impl Shared {

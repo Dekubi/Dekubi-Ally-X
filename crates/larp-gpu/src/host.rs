@@ -22552,13 +22552,22 @@ impl Meter {
             steps.sort_unstable();
             // Opt-in exact distributions for aggregating multiple windows.
             // Keep the default report and sampling boundary unchanged.
-            static STATS: OnceLock<bool> = OnceLock::new();
-            if *STATS.get_or_init(|| std::env::var_os("DEKUBI_FRAME_STATS").is_some_and(|v| v == "1")) {
+            if crate::capture::folder().is_some() {
                 #[cfg(not(feature = "diagnostics"))]
                 let [presents, generated, dropped, undelivered] = crate::dlssfg::pacer_totals();
                 #[cfg(not(feature = "diagnostics"))]
-                tracing::info!(presents, generated, dropped, undelivered, "layer pacer cumulative");
-                tracing::info!(intervals_us = ?times, "title frame distribution");
+                tracing::info!(
+                    presents,
+                    generated,
+                    dropped,
+                    undelivered,
+                    "layer pacer cumulative"
+                );
+                if times.len() <= 1024 {
+                    for chunk in times.chunks(256) {
+                        tracing::info!(intervals_us = ?chunk, "title frame distribution");
+                    }
+                }
             }
             let at = |sorted: &[u32], share: f64| {
                 f64::from(sorted[((sorted.len() - 1) as f64 * share).round() as usize]) / 1e3

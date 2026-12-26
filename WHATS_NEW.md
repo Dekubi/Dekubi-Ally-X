@@ -1,5 +1,12 @@
 # What's New
 
+## 0.2.22
+
+- ANR-FG and LSFG prepare their optical-flow pipeline on a worker. While it starts, the game continues presenting real frames. The launcher and in-game selection stay unchanged.
+- Startup gives priority to previously used shadow pipelines that stalled world entry or driving. Automatic lazy loading can prepare up to 32 additional matching pipelines when RAM and graphics memory allow.
+- Dekubi Temporal releases obsolete history when output size changes and resets after missing inputs. Frame generation uses inline storage for common depth and motion transitions.
+- Local frame captures include title frame intervals and release-build presentation counters for the layer's own pacer. Vendor-managed frame generation needs separate measurement.
+
 ## 0.2.21
 
 - Open **Dekubi X.exe** for the full launcher. Windows falls back to the native dialog if it cannot start **larp-launcher.exe**. Run `"Dekubi X.exe" launcher` to open the native dialog directly.

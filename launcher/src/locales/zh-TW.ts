@@ -729,7 +729,7 @@ export default {
   "The next runs record light crash details for a report. You can turn this off in Settings → Advanced.": "接下來的幾次執行會記錄簡要當機資訊，方便回報問題。可在「設定 → 進階」中關閉。",
   "Save extra details in launcher.log after a GPU crash. May reduce performance.": "GPU 當機時將更多資訊儲存至 launcher.log。可能會降低效能。",
   "This build needs an x86-64-v3 CPU. Unavailable features: {0}.": "此版本需要支援 x86-64-v3 的處理器。無法使用的功能：{0}。",
-  "Missing shader-replace folder next to Dekubi X.exe. Extract the full Dekubi-Larp-0.2.21-portable.zip archive (including shader-replace) into one folder.": "Dekubi X.exe 所在的目錄中缺少 shader-replace 資料夾。請將 Dekubi-Larp-0.2.21-portable.zip 的所有內容（包括 shader-replace）解壓縮到同一個資料夾。",
+  "Missing shader-replace folder next to Dekubi X.exe. Extract the full Dekubi-Larp-0.2.22-portable.zip archive (including shader-replace) into one folder.": "Dekubi X.exe 所在的目錄中缺少 shader-replace 資料夾。請將 Dekubi-Larp-0.2.22-portable.zip 的所有內容（包括 shader-replace）解壓縮到同一個資料夾。",
   "Another launcher operation is in progress": "啟動器正在執行其他操作",
   "Stop the current operation before importing saves.": "請先停止目前的操作，再匯入存檔。",
   "Choose a save folder separate from the current Dekubi X saves.": "請選擇與目前 Dekubi X 存檔資料夾相互獨立的存檔資料夾。",

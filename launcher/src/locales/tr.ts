@@ -730,7 +730,7 @@ export default {
   "This build needs an x86-64-v3 CPU. Unavailable features: {0}.": "Bu sürüm için x86-64-v3 işlemci gerekir. Kullanılamayan özellikler: {0}.",
   "The cache folder does not exist yet. Prepare shaders first.": "Önbellek klasörü henüz yok. Önce gölgelendiricileri hazırlayın.",
   "The driver's shader heap is raised for Dekubi X.exe (fewer 0x887A0005 device resets).": "Sürücü, Dekubi X.exe için shader belleğini artırdı. Böylece 0x887A0005 hatası nedeniyle aygıtın sıfırlanma sıklığı azalır.",
-  "Missing shader-replace folder next to Dekubi X.exe. Extract the full Dekubi-Larp-0.2.21-portable.zip archive (including shader-replace) into one folder.": "Dekubi X.exe ile aynı dizinde shader-replace klasörü eksik. Dekubi-Larp-0.2.21-portable.zip arşivinin tamamını shader-replace klasörüyle birlikte tek bir klasöre çıkarın.",
+  "Missing shader-replace folder next to Dekubi X.exe. Extract the full Dekubi-Larp-0.2.22-portable.zip archive (including shader-replace) into one folder.": "Dekubi X.exe ile aynı dizinde shader-replace klasörü eksik. Dekubi-Larp-0.2.22-portable.zip arşivinin tamamını shader-replace klasörüyle birlikte tek bir klasöre çıkarın.",
   "Downloading official archive": "Resmî arşiv indiriliyor",
   "Verifying SHA-256 checksum…": "SHA-256 sağlama toplamı doğrulanıyor…",
   "Verifying archive files": "Arşivdeki dosyalar doğrulanıyor",

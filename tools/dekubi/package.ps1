@@ -4,7 +4,7 @@
 # Run: powershell -ExecutionPolicy Bypass -File tools\dekubi\package.ps1 [-Version 0.2.1] [-SkipBuild]
 # Never commit what it writes (binaries, DLLs, zips).
 param(
-    [string]$Version = '0.2.21',
+    [string]$Version = '0.2.22',
     [switch]$SkipBuild
 )
 $ErrorActionPreference = 'Stop'

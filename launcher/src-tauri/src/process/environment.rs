@@ -298,7 +298,7 @@ fn build_for_adapter(
         );
         #[cfg(windows)]
         anyhow::bail!(
-            "Missing 'shader-replace' folder next to Dekubi X.exe ({}). Extract the full Dekubi-Larp-0.2.21-portable.zip archive (including the shader-replace folder) into one folder, not just the .exe files.",
+            "Missing 'shader-replace' folder next to Dekubi X.exe ({}). Extract the full Dekubi-Larp-0.2.22-portable.zip archive (including the shader-replace folder) into one folder, not just the .exe files.",
             root.join("shader-replace").display()
         );
     };

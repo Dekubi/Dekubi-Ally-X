@@ -604,7 +604,12 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                 list.hold(Box::new((prev_tex, next_tex)));
                 ran_ok = true;
             }
-        } else if let Some(hist) = ctx.history.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        } else if let Some(hist) = ctx
+            .history
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_mut()
+        {
             // Motion vectors on the next dispatch describe the missing frame.
             hist.valid = false;
         }
@@ -652,7 +657,13 @@ mod tests {
     #[test]
     fn history_needs_both_textures_and_stops_at_first_failure() {
         let mut attempts = 0;
-        assert_eq!(history_pair(|| { attempts += 1; None::<u8> }), None);
+        assert_eq!(
+            history_pair(|| {
+                attempts += 1;
+                None::<u8>
+            }),
+            None
+        );
         assert_eq!(attempts, 1);
         let mut textures = [1].into_iter();
         assert_eq!(history_pair(|| textures.next()), None);

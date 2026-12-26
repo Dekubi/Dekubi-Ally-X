@@ -62,7 +62,7 @@ pub(crate) fn capabilities(base: &Path, c: &Config) -> Capabilities {
     let root = c.paths.larp_exe.parent().map(Path::to_owned);
     let facts = Capabilities {
         update_mode: "verified",
-        archive: "Dekubi-Larp-0.2.21-portable.zip",
+        archive: "Dekubi-Larp-0.2.22-portable.zip",
         profile: true,
         agility: true,
         shortcut: true,

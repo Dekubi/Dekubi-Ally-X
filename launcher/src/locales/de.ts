@@ -730,7 +730,7 @@ export default {
   "This build needs an x86-64-v3 CPU. Unavailable features: {0}.": "Diese Version benötigt eine x86-64-v3-CPU. Nicht verfügbare Funktionen: {0}.",
   "The cache folder does not exist yet. Prepare shaders first.": "Der Cache-Ordner existiert noch nicht. Bereite zuerst die Shader vor.",
   "The driver's shader heap is raised for Dekubi X.exe (fewer 0x887A0005 device resets).": "Der Treiber reserviert für Dekubi X.exe mehr Shader-Speicher. Dadurch kommt es seltener zu GPU-Resets mit dem Fehler 0x887A0005.",
-  "Missing shader-replace folder next to Dekubi X.exe. Extract the full Dekubi-Larp-0.2.21-portable.zip archive (including shader-replace) into one folder.": "Im Ordner von Dekubi X.exe fehlt der Ordner shader-replace. Entpacke das gesamte Archiv Dekubi-Larp-0.2.21-portable.zip einschließlich shader-replace in einen einzigen Ordner.",
+  "Missing shader-replace folder next to Dekubi X.exe. Extract the full Dekubi-Larp-0.2.22-portable.zip archive (including shader-replace) into one folder.": "Im Ordner von Dekubi X.exe fehlt der Ordner shader-replace. Entpacke das gesamte Archiv Dekubi-Larp-0.2.22-portable.zip einschließlich shader-replace in einen einzigen Ordner.",
   "Downloading official archive": "Offizielles Archiv wird heruntergeladen",
   "Verifying SHA-256 checksum…": "SHA-256-Prüfsumme wird geprüft…",
   "Verifying archive files": "Dateien im Archiv werden geprüft",
