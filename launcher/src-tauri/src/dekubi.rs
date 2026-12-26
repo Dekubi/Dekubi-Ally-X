@@ -110,16 +110,20 @@ pub(crate) fn apply(child: &mut std::process::Command) -> Result<()> {
 
 #[cfg(any(windows, test))]
 fn apply_from(child: &mut std::process::Command, dir: &Path) -> Result<()> {
-    let settings = options(dir)?;
-    if !settings.dll.is_empty() {
+    let dll = kv::read_value(&read(&dir.join("dekubi-settings.txt"))?, DLL).unwrap_or_default();
+    // Optional online settings must never prevent offline play.
+    let nick = read(&dir.join("online.cfg"))
+        .ok()
+        .and_then(|s| kv::read_value(&s, "nick"));
+    if !dll.is_empty() {
         ensure!(
-            settings.dll_found,
+            valid_dll(Path::new(&dll)),
             "F5 DLL missing. Choose another DLL or clear it in Mods."
         );
-        child.env(DLL, settings.dll);
+        child.env(DLL, dll);
     }
-    if !settings.nick.is_empty() {
-        child.env("DEKUBI_ONLINE_NICK", settings.nick);
+    if let Some(nick) = nick.filter(|n| !n.is_empty()) {
+        child.env("DEKUBI_ONLINE_NICK", nick);
     }
     Ok(())
 }
@@ -150,5 +154,8 @@ mod tests {
             Some(std::ffi::OsStr::new("Pilot"))
         );
         assert!(save(dir, DLL, "").unwrap().dll.is_empty());
+        std::fs::write(&config, [0xff, 0xfe]).unwrap();
+        assert!(options(dir).is_err());
+        apply_from(&mut std::process::Command::new("fixture"), dir).unwrap();
     }
 }

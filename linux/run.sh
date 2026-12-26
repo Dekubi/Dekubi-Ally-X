@@ -112,6 +112,7 @@ fi
 extra_paths=()
 for key in LARP_FSR_PATH LARP_DLSS_PATH LARP_DLSS_INT8_DIR LARP_STREAMLINE_DIR LARP_XESS_PATH LARP_SDL_PATH LARP_MODS_DIR LARP_MNK_BINDINGS LARP_MFG_UNLOCKER LARP_LOG_FILE; do
     value=${!key:-}
+    [[ $key != LARP_MFG_UNLOCKER || $value != 0 ]] || continue
     [[ -n $value ]] || continue
     [[ $value != *$'\n'* && $value != *$'\r'* ]] || die "Invalid path for $key"
     case $value in

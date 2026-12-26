@@ -335,11 +335,19 @@ fn main() -> Result<()> {
         && let Some(dir) = dekubi::update::install_dir()
     {
         dekubi::update::clean_after_update(&dir);
-        if std::process::Command::new(dir.join("larp-launcher.exe"))
+        if let Ok(mut launcher) = std::process::Command::new(dir.join("larp-launcher.exe"))
             .current_dir(&dir)
             .spawn()
-            .is_ok()
         {
+            // A failed loader can still return a process handle. A second
+            // instance handing off to an existing launcher exits successfully.
+            for _ in 0..20 {
+                match launcher.try_wait() {
+                    Ok(Some(status)) if !status.success() => return dekubi::launcher::run(),
+                    Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
+                    _ => break,
+                }
+            }
             return Ok(());
         }
     }

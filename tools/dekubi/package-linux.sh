@@ -31,6 +31,8 @@ with zipfile.ZipFile(archive) as src:
             info.mode, info.size = mode, len(data)
             dst.addfile(info, io.BytesIO(data))
         for name in src.namelist():
+            if name.endswith("/"):
+                continue
             rel = pathlib.PurePosixPath(name).relative_to(f"Dekubi X {version}")
             if ".." in rel.parts:
                 raise ValueError(name)
@@ -42,7 +44,8 @@ with zipfile.ZipFile(archive) as src:
         add("START-HERE.txt", b"Run ./larp-launcher on Linux with WebKitGTK 4.1. Use bash linux/setup.sh --check to check Proton or Wine. See linux/setup.sh --help for the optional compiler.\n")
 with out.open("rb") as f:
     digest = hashlib.file_digest(f, "sha256").hexdigest()
-with sums.open("a", newline="\r\n") as f:
-    f.write(f"{digest} {out.stat().st_size} {out.name}\n")
+lines = [line for line in sums.read_text().splitlines() if not line.endswith(" " + out.name)]
+lines.append(f"{digest} {out.stat().st_size} {out.name}")
+sums.write_text("\n".join(lines) + "\n", newline="\r\n")
 print(digest, out)
 PY

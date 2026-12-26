@@ -281,6 +281,9 @@ pub fn start_helper(install: &std::path::Path, staged: &std::path::Path) -> Resu
     std::fs::copy(exe, &helper).map_err(|e| format!("copying the updater: {e}"))?;
     std::process::Command::new(&helper)
         .current_dir(&dir)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
         .arg("apply-update")
         .arg(install)
         .arg(staged)
@@ -289,10 +292,41 @@ pub fn start_helper(install: &std::path::Path, staged: &std::path::Path) -> Resu
         .map_err(|e| format!("starting the updater: {e}"))
 }
 
+#[cfg(windows)]
+fn wait_for_launcher() -> Result<(), String> {
+    use windows_sys::Win32::{
+        Foundation::{CloseHandle, ERROR_INVALID_PARAMETER, WAIT_OBJECT_0},
+        System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
+    };
+    let Ok(pid) = std::env::var("DEKUBI_UPDATING_PID") else {
+        return Ok(());
+    };
+    let pid: u32 = pid.parse().map_err(|_| "Invalid launcher process ID")?;
+    // SAFETY: synchronization only. This process owns and closes the returned handle.
+    unsafe {
+        let process = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+        if process.is_null() {
+            let e = std::io::Error::last_os_error();
+            return if e.raw_os_error() == Some(ERROR_INVALID_PARAMETER as i32) {
+                Ok(()) // Already exited.
+            } else {
+                Err(e.to_string())
+            };
+        }
+        let result = WaitForSingleObject(process, 30_000);
+        CloseHandle(process);
+        if result != WAIT_OBJECT_0 {
+            return Err("Launcher did not exit. No files changed.".into());
+        }
+    }
+    Ok(())
+}
+
 /// The helper's work (`apply-update`): renames `install` aside, moves `staged` in, copies
 /// the user files over and starts the new launcher; on any failure the old folder goes back.
 #[cfg(windows)]
 pub fn apply(install: &std::path::Path, staged: &std::path::Path) -> Result<(), String> {
+    wait_for_launcher()?;
     let old = sibling(install, &format!("old-{}", env!("CARGO_PKG_VERSION")))?;
     let _ = std::fs::remove_dir_all(&old);
     // The launcher is exiting; its files stay locked a moment, a running game's longer.
@@ -330,6 +364,7 @@ pub fn apply(install: &std::path::Path, staged: &std::path::Path) -> Result<(), 
     std::fs::write(install.join(SWAP_OK), b"").map_err(|e| e.to_string())?;
     std::process::Command::new(install.join("Dekubi X.exe"))
         .current_dir(install)
+        .env_remove("DEKUBI_UPDATING_PID")
         .env(JUST_UPDATED, "1")
         .spawn()
         .map(drop)
