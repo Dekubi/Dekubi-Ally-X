@@ -252,21 +252,41 @@ impl Shared {
         let started = std::time::Instant::now();
         let source = format!("#define MODE {}\n{SOURCE}", mode.define());
         let cache_path = shader_cache_path(mode, &source);
-        let (code, cached) = match cache_path.as_deref().and_then(read_cached_bytecode) {
+        let read_start = std::time::Instant::now();
+        let hit = cache_path.as_deref().and_then(read_cached_bytecode);
+        let read_us = read_start.elapsed().as_micros() as u64;
+        let mut compile_us = 0;
+        let mut write_us = 0;
+        let mut compile = || {
+            let start = std::time::Instant::now();
+            let bytes = crate::host::compile(
+                &source,
+                windows::core::s!("main"),
+                windows::core::s!("cs_5_1"),
+            )
+            .map_err(|e| format!("its shader did not compile ({e})"))?;
+            compile_us = start.elapsed().as_micros() as u64;
+            Ok::<_, String>(bytes)
+        };
+        let mut write = |bytes: &[u8]| {
+            if let Some(path) = cache_path.as_deref() {
+                let start = std::time::Instant::now();
+                write_cached_bytecode(path, bytes);
+                write_us = start.elapsed().as_micros() as u64;
+            }
+        };
+        let (code, cached) = match hit {
             Some(bytes) => (bytes, true),
             None => {
-                let compiled = crate::host::compile(
-                    &source,
-                    windows::core::s!("main"),
-                    windows::core::s!("cs_5_1"),
-                )
-                .map_err(|e| format!("its shader did not compile ({e})"))?;
-                if let Some(path) = cache_path.as_deref() {
-                    write_cached_bytecode(path, &compiled);
-                }
+                let compiled = compile()?;
+                write(&compiled);
                 (compiled, false)
             }
         };
+        let root_start = std::time::Instant::now();
+        let mut pso_us = 0;
+        let mut pso_attempts = 0;
+        let (root_us, heap_us);
         // SAFETY: the description points at the live parameters, ranges and sampler; the blob's bytes and the shader
         // code are used before they are dropped; plain heap creation and queries.
         let (root, pso, views, cached) = unsafe {
@@ -281,15 +301,21 @@ impl Shared {
             let root: ID3D12RootSignature = device
                 .CreateRootSignature(0, bytes)
                 .map_err(|e| format!("its root signature ({e})"))?;
-            let make_pso = |bytecode: &[u8]| -> windows::core::Result<ID3D12PipelineState> {
-                device.CreateComputePipelineState(&D3D12_COMPUTE_PIPELINE_STATE_DESC {
+            root_us = root_start.elapsed().as_micros() as u64;
+            // Include both calls if the driver rejects the cached DXBC.
+            let mut make_pso = |bytecode: &[u8]| -> windows::core::Result<ID3D12PipelineState> {
+                let start = std::time::Instant::now();
+                let result = device.CreateComputePipelineState(&D3D12_COMPUTE_PIPELINE_STATE_DESC {
                     pRootSignature: std::mem::transmute_copy(&root),
                     CS: D3D12_SHADER_BYTECODE {
                         pShaderBytecode: bytecode.as_ptr().cast(),
                         BytecodeLength: bytecode.len(),
                     },
                     ..Default::default()
-                })
+                });
+                pso_us += start.elapsed().as_micros() as u64;
+                pso_attempts += 1;
+                result
             };
             let (pso, used_cache) = match make_pso(&code) {
                 Ok(pso) => (pso, cached),
@@ -297,21 +323,15 @@ impl Shared {
                     if let Some(path) = cache_path.as_deref() {
                         let _ = std::fs::remove_file(path);
                     }
-                    let recompiled = crate::host::compile(
-                        &source,
-                        windows::core::s!("main"),
-                        windows::core::s!("cs_5_1"),
-                    )
-                    .map_err(|e| format!("its shader did not compile ({e})"))?;
+                    let recompiled = compile()?;
                     let pso = make_pso(&recompiled)
                         .map_err(|e| format!("its pipeline ({e})"))?;
-                    if let Some(path) = cache_path.as_deref() {
-                        write_cached_bytecode(path, &recompiled);
-                    }
+                    write(&recompiled);
                     (pso, false)
                 }
                 Err(e) => return Err(format!("its pipeline ({e})")),
             };
+            let heap_start = std::time::Instant::now();
             let views: ID3D12DescriptorHeap = device
                 .CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
                     Type: kind,
@@ -320,13 +340,21 @@ impl Shared {
                     NodeMask: 0,
                 })
                 .map_err(|e| format!("its heap ({e})"))?;
+            heap_us = heap_start.elapsed().as_micros() as u64;
             (root, pso, views, used_cache)
         };
         tracing::info!(
             ms = started.elapsed().as_millis() as u64,
             mode = mode.label(),
             cached,
-            "optical-flow frame generation: shader compiled"
+            dxbc_read_us = read_us,
+            compile_us,
+            dxbc_write_us = write_us,
+            root_us,
+            pso_us,
+            pso_attempts,
+            heap_us,
+            "optical-flow frame generation: pipeline ready"
         );
         // SAFETY: plain queries of a live heap and device.
         unsafe {
