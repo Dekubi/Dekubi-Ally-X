@@ -269,7 +269,7 @@ impl Shared {
         };
         // SAFETY: the description points at the live parameters, ranges and sampler; the blob's bytes and the shader
         // code are used before they are dropped; plain heap creation and queries.
-        let (root, pso, views) = unsafe {
+        let (root, pso, views, cached) = unsafe {
             let mut blob: Option<windows::Win32::Graphics::Direct3D::ID3DBlob> = None;
             D3D12SerializeRootSignature(&desc, D3D_ROOT_SIGNATURE_VERSION_1, &mut blob, None)
                 .map_err(|e| format!("its root signature ({e})"))?;
@@ -281,16 +281,37 @@ impl Shared {
             let root: ID3D12RootSignature = device
                 .CreateRootSignature(0, bytes)
                 .map_err(|e| format!("its root signature ({e})"))?;
-            let pso: ID3D12PipelineState = device
-                .CreateComputePipelineState(&D3D12_COMPUTE_PIPELINE_STATE_DESC {
+            let make_pso = |bytecode: &[u8]| -> windows::core::Result<ID3D12PipelineState> {
+                device.CreateComputePipelineState(&D3D12_COMPUTE_PIPELINE_STATE_DESC {
                     pRootSignature: std::mem::transmute_copy(&root),
                     CS: D3D12_SHADER_BYTECODE {
-                        pShaderBytecode: code.as_ptr().cast(),
-                        BytecodeLength: code.len(),
+                        pShaderBytecode: bytecode.as_ptr().cast(),
+                        BytecodeLength: bytecode.len(),
                     },
                     ..Default::default()
                 })
-                .map_err(|e| format!("its pipeline ({e})"))?;
+            };
+            let (pso, used_cache) = match make_pso(&code) {
+                Ok(pso) => (pso, cached),
+                Err(_) if cached => {
+                    if let Some(path) = cache_path.as_deref() {
+                        let _ = std::fs::remove_file(path);
+                    }
+                    let recompiled = crate::host::compile(
+                        &source,
+                        windows::core::s!("main"),
+                        windows::core::s!("cs_5_1"),
+                    )
+                    .map_err(|e| format!("its shader did not compile ({e})"))?;
+                    let pso = make_pso(&recompiled)
+                        .map_err(|e| format!("its pipeline ({e})"))?;
+                    if let Some(path) = cache_path.as_deref() {
+                        write_cached_bytecode(path, &recompiled);
+                    }
+                    (pso, false)
+                }
+                Err(e) => return Err(format!("its pipeline ({e})")),
+            };
             let views: ID3D12DescriptorHeap = device
                 .CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
                     Type: kind,
@@ -299,7 +320,7 @@ impl Shared {
                     NodeMask: 0,
                 })
                 .map_err(|e| format!("its heap ({e})"))?;
-            (root, pso, views)
+            (root, pso, views, used_cache)
         };
         tracing::info!(
             ms = started.elapsed().as_millis() as u64,
@@ -580,10 +601,18 @@ mod tests {
         let path = dir.join("anr_fg_test.dxbc");
         let _ = std::fs::remove_dir_all(&dir);
 
-        let fake_dxbc = b"DXBC\x00\x01\x02\x03fake-shader-bytecode";
-        write_cached_bytecode(&path, fake_dxbc);
+        let mut fake_dxbc = vec![0u8; 40];
+        fake_dxbc[0..4].copy_from_slice(b"DXBC");
+        let len = fake_dxbc.len() as u32;
+        fake_dxbc[24..28].copy_from_slice(&len.to_le_bytes());
+        write_cached_bytecode(&path, &fake_dxbc);
         assert_eq!(read_cached_bytecode(&path).as_deref(), Some(fake_dxbc.as_slice()));
 
+        // Truncated DXBC header length mismatch is rejected.
+        std::fs::write(&path, &fake_dxbc[..36]).unwrap();
+        assert_eq!(read_cached_bytecode(&path), None);
+
+        // Wrong magic is rejected.
         std::fs::write(&path, b"NOPE\x00\x01\x02\x03").unwrap();
         assert_eq!(read_cached_bytecode(&path), None);
 
@@ -600,7 +629,10 @@ fn shader_cache_path(mode: Mode, source: &str) -> Option<std::path::PathBuf> {
                 .filter(|v| !v.is_empty())
                 .map(|d| std::path::PathBuf::from(d).join("larp").join("cache"))
         })?;
-    let hash = blake3::hash(source.as_bytes()).to_hex();
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"anr_fg:cs_5_1:main:v1\n");
+    hasher.update(source.as_bytes());
+    let hash = hasher.finalize().to_hex();
     let tag = match mode {
         Mode::Anr => "anr",
         Mode::Lsfg => "lsfg",
@@ -610,9 +642,11 @@ fn shader_cache_path(mode: Mode, source: &str) -> Option<std::path::PathBuf> {
 
 fn read_cached_bytecode(path: &std::path::Path) -> Option<Vec<u8>> {
     let bytes = std::fs::read(path).ok()?;
-    (bytes.len() >= 32 || (bytes.len() >= 8 && bytes.starts_with(b"DXBC")))
-        .then_some(bytes)
-        .filter(|b| b.starts_with(b"DXBC"))
+    if bytes.len() < 32 || !bytes.starts_with(b"DXBC") {
+        return None;
+    }
+    let declared = u32::from_le_bytes(bytes[24..28].try_into().ok()?) as usize;
+    (declared == bytes.len()).then_some(bytes)
 }
 
 fn write_cached_bytecode(path: &std::path::Path, bytes: &[u8]) {

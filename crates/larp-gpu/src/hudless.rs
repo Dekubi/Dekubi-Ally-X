@@ -377,6 +377,7 @@ pub(crate) fn presented(shown: &ID3D12Resource) -> Option<InFlight> {
         lock(&HUD_IN_FLIGHT).push(c.texture.as_raw() as usize);
         InFlight(c.texture)
     });
+    drop(submitted);
     if in_flight.is_some() {
         HUD_COUNTS[HUD_TAGGED].fetch_add(1, Ordering::Relaxed);
     } else if wanted() {
