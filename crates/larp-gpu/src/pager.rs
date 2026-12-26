@@ -769,8 +769,10 @@ fn lower_categories() {
     if requested == 0 && physical != 0 && physical < (10 << 30) && !nvidia_wine && process != 0 {
         asked = (process.min(physical) / 3) & !0xFFFF;
         if physical <= (8 << 30) { asked = asked.min(2500 << 20); }
-        if stream_budget_dynamic() { DYNAMIC_BASE.store(asked, Relaxed); }
     }
+    // An asked target follows the card too: another program can take the
+    // memory it was chosen for.
+    let follows = physical != 0 && stream_budget_dynamic();
     if asked == 0 {
         return;
     }
@@ -782,8 +784,11 @@ fn lower_categories() {
             tracing::warn!(
                 asked_mb = asked >> 20,
                 title_mb = own >> 20,
-                "streamed memory: --stream-budget exceeds the native pool, leaving category budgets unchanged"
+                "streamed memory: --stream-budget exceeds the native pool, category budgets are lowered only when the card's memory runs short"
             );
+            if follows {
+                follow_from_native(t, own);
+            }
         } else {
             tracing::info!(
                 asked_mb = asked >> 20,
@@ -800,6 +805,9 @@ fn lower_categories() {
         slot.store(native, Relaxed);
     }
     DYNAMIC_CURRENT.store(asked, Relaxed);
+    if follows && (requested != 0 || physical < (10 << 30)) && !nvidia_wine {
+        DYNAMIC_BASE.store(asked, Relaxed);
+    }
     let mb = |i: usize| categories.iter().map(|c| format!("{:.1}", c[i] as f64 / 1048576.0)).collect::<Vec<_>>().join(", ");
     tracing::info!(
         "streamed memory: the native total pool stays {} MB; category target {} MB ({}), category budgets from {} MB to {} MB",
@@ -811,9 +819,22 @@ fn lower_categories() {
     );
 }
 
+/// "No limit": the categories keep the title's own budgets, and follow the
+/// card down only once its memory in use passes the limit of [`elastic_tick`].
+fn follow_from_native(t: &Title, own: u64) {
+    for (i, slot) in NATIVE_CATEGORIES.iter().enumerate() {
+        // SAFETY: init is paused; the title's ten budgets, read only.
+        slot.store(unsafe { ((t.categories + i * 8) as *const u64).read_volatile() }, Relaxed);
+    }
+    DYNAMIC_CURRENT.store(own, Relaxed);
+    DYNAMIC_BASE.store(own, Relaxed);
+}
+
 /// Category protection adapted from larp-more-better v0.6.3 (GPL-3.0-or-later)
 /// on 2026-12-18. Keep small categories and this much of larger ones.
-const CATEGORY_FLOOR: u64 = 16 << 20;
+/// 32 MiB: lowered, the map's and the interface's gained some 20 MB and
+/// starved what they stream (larp-amd 730235c, issue 376).
+const CATEGORY_FLOOR: u64 = 32 << 20;
 
 /// Lowers category targets without restricting the admission of required loads.
 /// Returns each category's old and new budget, or None for no reduction.
@@ -2678,7 +2699,7 @@ pub(crate) fn elastic_tick(card: u64, room: u64, target: u64, refused: u64, syst
         return (None, false);
     }
     let dynamic = DYNAMIC_BASE.load(Relaxed);
-    if dynamic > 0 && dynamic < base {
+    if dynamic > 0 && dynamic <= base {
         let ceiling = base.min(dynamic + DYN_RAISE_MAX);
         let limit = target.min(system.saturating_sub(DYN_GUARD));
         let low = crate::heaps::low_ram();

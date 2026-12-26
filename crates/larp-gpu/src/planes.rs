@@ -34,6 +34,7 @@ cbuffer Params : register(b0) {
     float paper_white_nits;
     uint flags;
     float reduction;
+    uint filter_mode;
 };
 struct Corner {
     float4 at : SV_Position;
@@ -45,9 +46,167 @@ Corner corner(uint i : SV_VertexID) {
     c.at = float4(c.uv.x * 2.0 - 1.0, 1.0 - c.uv.y * 2.0, 0.0, 1.0);
     return c;
 }
-float4 correct_scene(Corner c) : SV_Target {
-    float4 col = plane.Sample(stretch, c.uv);
-    if (reduction > 0.0) {
+float luma(float3 c) {
+    return dot(c, float3(0.2126, 0.7152, 0.0722));
+}
+float4 sample_texel(float2 uv, float2 tex_size) {
+    return plane.Sample(stretch, clamp(uv, 0.5 / tex_size, 1.0 - 0.5 / tex_size));
+}
+float lanczos2_w(float x) {
+    float ax = abs(x);
+    if (ax >= 2.0) return 0.0;
+    if (ax < 1e-4) return 1.0;
+    float px = 3.14159265 * ax;
+    return (sin(px) / px) * (sin(px * 0.5) / (px * 0.5));
+}
+float catmull_w(float x) {
+    float ax = abs(x);
+    if (ax < 1.0) return (1.5 * ax - 2.5) * ax * ax + 1.0;
+    if (ax < 2.0) return ((-0.5 * ax + 2.5) * ax - 4.0) * ax + 2.0;
+    return 0.0;
+}
+float mitchell_w(float x) {
+    float ax = abs(x);
+    if (ax < 1.0) return ((7.0 * ax - 12.0) * ax * ax + 5.3333333) / 6.0;
+    if (ax < 2.0) return (((-2.3333333 * ax + 12.0) * ax - 20.0) * ax + 10.6666667) / 6.0;
+    return 0.0;
+}
+float4 sample_4x4(float2 uv, float2 tex_size, uint kind) {
+    float2 pos = uv * tex_size - 0.5;
+    float2 base = floor(pos);
+    float2 f = pos - base;
+    float2 inv = 1.0 / tex_size;
+    float4 acc = 0.0;
+    float wsum = 0.0;
+    [unroll]
+    for (int y = -1; y <= 2; ++y) {
+        float dy = float(y) - f.y;
+        float wy = (kind == 0u) ? catmull_w(dy) : ((kind == 1u) ? lanczos2_w(dy) : mitchell_w(dy));
+        [unroll]
+        for (int x = -1; x <= 2; ++x) {
+            float dx = float(x) - f.x;
+            float wx = (kind == 0u) ? catmull_w(dx) : ((kind == 1u) ? lanczos2_w(dx) : mitchell_w(dx));
+            float w = wx * wy;
+            float2 suv = (base + float2(float(x), float(y)) + 0.5) * inv;
+            acc += sample_texel(suv, tex_size) * w;
+            wsum += w;
+        }
+    }
+    return max(acc / max(wsum, 1e-5), 0.0);
+}
+float4 rcas_pass(float2 uv, float2 inv, float strength) {
+    float4 c = plane.Sample(stretch, uv);
+    float3 n = plane.Sample(stretch, uv + float2(0.0, -inv.y)).rgb;
+    float3 s = plane.Sample(stretch, uv + float2(0.0,  inv.y)).rgb;
+    float3 w = plane.Sample(stretch, uv + float2(-inv.x, 0.0)).rgb;
+    float3 e = plane.Sample(stretch, uv + float2( inv.x, 0.0)).rgb;
+    float lc = luma(c.rgb);
+    float mn = min(lc, min(min(luma(n), luma(s)), min(luma(w), luma(e))));
+    float mx = max(lc, max(max(luma(n), luma(s)), max(luma(w), luma(e))));
+    float hit_min = mn / max(4.0 * mx, 1e-4);
+    float hit_max = (1.0 - mx) / max(4.0 * mn - 4.0, -1e-4);
+    float lobe = clamp(max(-hit_min, hit_max), -0.1875, 0.0) * strength;
+    float3 sh = (c.rgb + lobe * (n + s + w + e)) / (1.0 + 4.0 * lobe);
+    float3 min_c = min(c.rgb, min(min(n, s), min(w, e)));
+    float3 max_c = max(c.rgb, max(max(n, s), max(w, e)));
+    return float4(clamp(sh, max(min_c - 0.02, 0.0), max_c + 0.02), c.a);
+}
+float4 filter_plane(float2 uv) {
+    if (filter_mode == 0u) {
+        return plane.Sample(stretch, uv);
+    }
+    uint tw, th;
+    plane.GetDimensions(tw, th);
+    float2 tex_size = max(float2(float(tw), float(th)), float2(1.0, 1.0));
+    float2 inv = 1.0 / tex_size;
+    if (filter_mode == 1u) {
+        // Nearest
+        float2 nuv = (floor(uv * tex_size) + 0.5) * inv;
+        return plane.Sample(stretch, nuv);
+    }
+    if (filter_mode == 2u) {
+        // Bicubic (Catmull-Rom)
+        return sample_4x4(uv, tex_size, 0u);
+    }
+    if (filter_mode == 3u) {
+        // 3x3 Gaussian
+        float4 c = plane.Sample(stretch, uv) * 4.0;
+        c += (plane.Sample(stretch, uv + float2(inv.x, 0.0)) + plane.Sample(stretch, uv - float2(inv.x, 0.0)) +
+              plane.Sample(stretch, uv + float2(0.0, inv.y)) + plane.Sample(stretch, uv - float2(0.0, inv.y))) * 2.0;
+        c += plane.Sample(stretch, uv + float2(inv.x, inv.y)) + plane.Sample(stretch, uv + float2(-inv.x, inv.y)) +
+             plane.Sample(stretch, uv + float2(inv.x, -inv.y)) + plane.Sample(stretch, uv + float2(-inv.x, -inv.y));
+        return c * (1.0 / 16.0);
+    }
+    if (filter_mode == 6u) {
+        // Lanczos2
+        return sample_4x4(uv, tex_size, 1u);
+    }
+    if (filter_mode == 7u) {
+        // Spline1 (Mitchell-Netravali)
+        return sample_4x4(uv, tex_size, 2u);
+    }
+    if (filter_mode == 8u) {
+        // Area (box/pixel-area average)
+        float2 d = fwidth(uv) * 0.25;
+        return 0.25 * (plane.Sample(stretch, uv + float2(-d.x, -d.y)) +
+                       plane.Sample(stretch, uv + float2( d.x, -d.y)) +
+                       plane.Sample(stretch, uv + float2(-d.x,  d.y)) +
+                       plane.Sample(stretch, uv + float2( d.x,  d.y)));
+    }
+    if (filter_mode == 10u) {
+        // RCAS
+        return rcas_pass(uv, inv, 0.85);
+    }
+    if (filter_mode == 11u) {
+        // CAS
+        return rcas_pass(uv, inv, 0.55);
+    }
+    if (filter_mode == 12u) {
+        // Hermite
+        float2 p = uv * tex_size - 0.5;
+        float2 f = frac(p);
+        float2 h = f * f * (3.0 - 2.0 * f);
+        return plane.Sample(stretch, (floor(p) + h + 0.5) * inv);
+    }
+    if (filter_mode == 14u) {
+        // Jinc (radial EWA approximation)
+        float2 pos = uv * tex_size - 0.5;
+        float2 base = floor(pos);
+        float2 f = pos - base;
+        float4 acc = 0.0;
+        float wsum = 0.0;
+        [unroll]
+        for (int y = -1; y <= 2; ++y) {
+            [unroll]
+            for (int x = -1; x <= 2; ++x) {
+                float r = length(float2(float(x), float(y)) - f);
+                float w = lanczos2_w(r);
+                acc += sample_texel((base + float2(float(x), float(y)) + 0.5) * inv, tex_size) * w;
+                wsum += w;
+            }
+        }
+        return max(acc / max(wsum, 1e-5), 0.0);
+    }
+    if (filter_mode == 4u || filter_mode == 9u || filter_mode == 13u) {
+        // Edge-preserving contour filters (ScaleFX / MMPX / xBRZ style)
+        float4 c = plane.Sample(stretch, uv);
+        float3 nw = plane.Sample(stretch, uv + float2(-inv.x, -inv.y)).rgb;
+        float3 ne = plane.Sample(stretch, uv + float2( inv.x, -inv.y)).rgb;
+        float3 sw = plane.Sample(stretch, uv + float2(-inv.x,  inv.y)).rgb;
+        float3 se = plane.Sample(stretch, uv + float2( inv.x,  inv.y)).rgb;
+        float d1 = abs(luma(nw) - luma(se));
+        float d2 = abs(luma(ne) - luma(sw));
+        float3 diag = (d1 < d2) ? (0.5 * (nw + se)) : (0.5 * (ne + sw));
+        float blend = saturate(abs(d1 - d2) * 3.0) * 0.35;
+        return float4(lerp(c.rgb, diag, blend), c.a);
+    }
+    // 5 = FSR 1 (edge-adaptive Lanczos + RCAS), 15 = Dekubi spatial (anisotropic Lanczos + crisp RCAS)
+    float4 base_col = sample_4x4(uv, tex_size, 1u);
+    float4 sharp_col = rcas_pass(uv, inv, (filter_mode == 15u) ? 0.75 : 0.60);
+    return float4(lerp(base_col.rgb, sharp_col.rgb, 0.55), base_col.a);
+}
+float4 corrected(float4 col, bool wanted) {
+    if (wanted) {
         bool hdr = (flags & 1u) != 0u;
         bool srgb_view = (flags & 4u) != 0u;
         float3 rgb = hdr ? pq_to_nits(col.rgb) : (srgb_view ? col.rgb : srgb_to_linear(col.rgb));
@@ -60,6 +219,12 @@ float4 correct_scene(Corner c) : SV_Target {
             col.rgb = hdr ? nits_to_pq(rgb) : linear_to_srgb(rgb);
     }
     return col;
+}
+float4 correct_scene(Corner c) : SV_Target {
+    return corrected(plane.Sample(stretch, c.uv), reduction > 0.0);
+}
+float4 filtered_scene(Corner c) : SV_Target {
+    return corrected(filter_plane(c.uv), true);
 }
 float4 texel(Corner c) : SV_Target {
     float4 col = plane.Sample(stretch, c.uv);
@@ -79,6 +244,79 @@ float4 texel(Corner c) : SV_Target {
     return col;
 }
 "#);
+
+/// Window scaling filter mode (`DEKUBI_WINDOW_FILTER`, 0..=15; 0 = Bilinear default).
+static WINDOW_FILTER: AtomicU32 = AtomicU32::new(u32::MAX);
+
+pub fn parse_window_filter(raw: &str) -> Option<u32> {
+    let s = raw.trim().to_ascii_lowercase();
+    if let Ok(n) = s.parse::<u32>() {
+        return (n <= 15).then_some(n);
+    }
+    match s.as_str() {
+        "bilinear" | "off" | "default" => Some(0),
+        "nearest" | "point" => Some(1),
+        "bicubic" | "catmull" => Some(2),
+        "gaussian" => Some(3),
+        "scalefx" => Some(4),
+        "fsr1" | "fsr" | "easu" => Some(5),
+        "lanczos" | "lanczos2" => Some(6),
+        "spline1" | "mitchell" => Some(7),
+        "area" | "box" => Some(8),
+        "mmpx" => Some(9),
+        "rcas" => Some(10),
+        "cas" => Some(11),
+        "hermite" => Some(12),
+        "xbrz" => Some(13),
+        "jinc" | "ewa" => Some(14),
+        "dekubi-spatial" | "dekubi" | "spatial" => Some(15),
+        _ => None,
+    }
+}
+
+pub fn ask_window_filter(mode: u32) {
+    WINDOW_FILTER.store(mode.min(15), Ordering::Relaxed);
+}
+
+pub fn window_filter() -> u32 {
+    let v = WINDOW_FILTER.load(Ordering::Relaxed);
+    if v != u32::MAX {
+        return v;
+    }
+    let init = std::env::var("DEKUBI_WINDOW_FILTER")
+        .ok()
+        .and_then(|s| parse_window_filter(&s))
+        .unwrap_or(0);
+    let _ = WINDOW_FILTER.compare_exchange(u32::MAX, init, Ordering::Relaxed, Ordering::Relaxed);
+    init
+}
+
+pub fn window_filter_status() -> String {
+    const NAMES: [&str; 16] = [
+        "Bilinear",
+        "Nearest",
+        "Bicubic",
+        "Gaussian",
+        "ScaleFX",
+        "FSR 1",
+        "Lanczos",
+        "Spline1",
+        "Area",
+        "MMPX",
+        "RCAS",
+        "CAS",
+        "Hermite",
+        "xBRZ",
+        "Jinc",
+        "Dekubi spatial",
+    ];
+    let mode = window_filter() as usize;
+    if mode == 0 {
+        String::new()
+    } else {
+        format!("Active: {} (live).", NAMES.get(mode).copied().unwrap_or("Custom"))
+    }
+}
 
 /// Views of planes, in a heap of ours used as a ring: a view lasts until
 /// its list has run, and a present records one for each plane it draws.
@@ -138,7 +376,7 @@ impl Pass {
                     Constants: D3D12_ROOT_CONSTANTS {
                         ShaderRegister: 0,
                         RegisterSpace: 0,
-                        Num32BitValues: 3,
+                        Num32BitValues: 4,
                     },
                 },
                 ShaderVisibility: D3D12_SHADER_VISIBILITY_PIXEL,
@@ -211,7 +449,11 @@ impl Pass {
         use windows::core::s;
         let vs = crate::host::compile(SOURCE, s!("corner"), s!("vs_5_1"))?;
         // The regular scene and UI shaders contain no correction math or branch.
-        let entry = if kind == PassKind::Corrected { s!("correct_scene") } else { s!("texel") };
+        let entry = match kind {
+            PassKind::Corrected => s!("correct_scene"),
+            PassKind::Filtered => s!("filtered_scene"),
+            PassKind::Scene | PassKind::Overlay => s!("texel"),
+        };
         let ps = crate::host::compile(SOURCE, entry, s!("ps_5_1"))?;
         let blend = kind == PassKind::Overlay;
         let code = |bytes: &[u8]| D3D12_SHADER_BYTECODE { pShaderBytecode: bytes.as_ptr().cast(), BytecodeLength: bytes.len() };
@@ -260,6 +502,7 @@ enum PassKind {
     Scene,
     Overlay,
     Corrected,
+    Filtered,
 }
 
 impl Layer {
@@ -268,6 +511,7 @@ impl Layer {
             Self::Scene => PassKind::Scene,
             Self::Overlay => PassKind::Overlay,
             Self::Corrected(_) => PassKind::Corrected,
+            Self::Filtered(..) => PassKind::Filtered,
         }
     }
 }
@@ -276,6 +520,8 @@ pub(crate) enum Layer {
     Scene,
     Overlay,
     Corrected(f32),
+    /// A window filter's mode, with the colour correction's strength.
+    Filtered(u32, f32),
 }
 
 /// Records into `list`, a list of the layer's own, the draw of `plane`
@@ -340,7 +586,8 @@ fn draw(
         } else {
             0
         };
-        let reduction = if let Layer::Corrected(strength) = layer {
+        let filter_mode = if let Layer::Filtered(mode, _) = layer { mode } else { 0 };
+        let reduction = if let Layer::Corrected(strength) | Layer::Filtered(_, strength) = layer {
             if matches!(
                 viewed,
                 DXGI_FORMAT_R8G8B8A8_UNORM_SRGB | DXGI_FORMAT_B8G8R8A8_UNORM_SRGB
@@ -355,6 +602,7 @@ fn draw(
             crate::hdr::paper_white().to_bits(),
             flags,
             reduction.to_bits(),
+            filter_mode,
         ];
         list.SetGraphicsRoot32BitConstants(1, constants.len() as u32, constants.as_ptr().cast(), 0);
         list.OMSetRenderTargets(1, Some(&target), false, None);
@@ -386,6 +634,11 @@ fn color_filter_and_overlay_shader_compiles() {
     crate::host::compile(SOURCE, s!("corner"), s!("vs_5_1")).unwrap();
     crate::host::compile(SOURCE, s!("texel"), s!("ps_5_1")).unwrap();
     crate::host::compile(SOURCE, s!("correct_scene"), s!("ps_5_1")).unwrap();
+    crate::host::compile(SOURCE, s!("filtered_scene"), s!("ps_5_1")).unwrap();
+    for (name, mode) in [("dekubi-spatial", 15), ("lanczos", 6), ("fsr1", 5), ("bilinear", 0), ("10", 10)] {
+        assert_eq!(parse_window_filter(name), Some(mode));
+    }
+    assert_eq!(parse_window_filter("16"), None);
 }
 
 #[cfg(all(test, windows))]

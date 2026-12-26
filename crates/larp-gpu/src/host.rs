@@ -3328,6 +3328,30 @@ pub(crate) fn private_bytes() -> u64 {
     c.PagefileUsage as u64
 }
 
+/// System-wide commit total and limit in bytes (ported from larpcity/larp).
+pub(crate) fn system_commit() -> Option<(u64, u64)> {
+    use windows_sys::Win32::System::ProcessStatus::{
+        K32GetPerformanceInfo, PERFORMANCE_INFORMATION,
+    };
+    let size = size_of::<PERFORMANCE_INFORMATION>() as u32;
+    let mut info = PERFORMANCE_INFORMATION {
+        cb: size,
+        ..Default::default()
+    };
+    // SAFETY: the buffer and its size describe a writable PERFORMANCE_INFORMATION.
+    if unsafe { K32GetPerformanceInfo(&mut info, size) } == 0
+        || info.PageSize == 0
+        || info.CommitLimit == 0
+    {
+        return None;
+    }
+    let page = info.PageSize as u64;
+    Some((
+        (info.CommitTotal as u64).saturating_mul(page),
+        (info.CommitLimit as u64).saturating_mul(page),
+    ))
+}
+
 /// The process's private memory that is in the PC's physical memory (the
 /// performance panel's RAM row). The private bytes are not that on
 /// Windows: they count every page committed, touched or not, and whatever
@@ -22764,6 +22788,9 @@ impl Meter {
         let gpu_percent = card_clock_line(frames, ms);
         evidence_sample(interval_frames, interval_draws, dropped_count, indirect_count, gpu_percent);
         crate::overlay::perf::second(gpu_percent, copy_mb);
+        crate::list::record_priority_line();
+        crate::sessionwatch::second(ms / 1000.0, fps, gpu_percent, interval_draws);
+        crate::descriptor::fill_line();
         crate::hostmem::second();
         crate::heaps::second();
         crate::heapfeed::line(frames);

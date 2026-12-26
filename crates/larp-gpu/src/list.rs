@@ -1186,6 +1186,7 @@ extern "system" fn reset(this: This, allocator: This, pipeline: This) -> HRESULT
     }
     crate::dlssfg::discard_recording(this);
     larp_tracy::title_thread_name("title: records lists");
+    recording_priority();
     let _zone = larp_tracy::zone!("list: reset");
     // Every submission of the list has run (submissions are waited for).
     // The parts of a recording that was cut and never submitted go with it
@@ -1336,6 +1337,108 @@ fn seal_tail(this: This) -> bool {
 fn close_left_open(this: This) -> bool {
     let host = locked_recording(this).host.clone();
     host.is_some_and(|host| host.close_left_open())
+}
+
+/// Raises title recording threads to `THREAD_PRIORITY_ABOVE_NORMAL` when
+/// `LARP_OPT_RECORD_PRIORITY` is `1`/`on` or in the active `ab` phase
+/// (beats background/driver threads without starving the main game thread on 6-8 cores).
+fn recording_priority() {
+    let mode = crate::perf_flags::opt_record_priority();
+    if mode == 0 {
+        return;
+    }
+    let want = record_priority_wanted(
+        mode,
+        RECORD_PRIORITY_PHASE.load(std::sync::atomic::Ordering::Relaxed),
+    );
+    #[cfg(not(windows))]
+    let _ = want;
+    #[cfg(windows)]
+    {
+        use std::cell::Cell;
+        use windows::Win32::System::Threading::{
+            GetCurrentThread, GetCurrentThreadId, GetThreadPriority, SetThreadPriority,
+            THREAD_PRIORITY, THREAD_PRIORITY_ABOVE_NORMAL,
+        };
+        const UNSEEN: i32 = i32::MIN;
+        const LEFT: i32 = i32::MAX;
+        thread_local! {
+            static RAISED_FROM: Cell<i32> = const { Cell::new(UNSEEN) };
+            static NAMED: Cell<bool> = const { Cell::new(false) };
+        }
+        RAISED_FROM.with(|from| {
+            let was = from.get();
+            if was == LEFT || (!want && was == UNSEEN) {
+                return;
+            }
+            // SAFETY: pseudo-handle of the current thread.
+            unsafe {
+                let thread = GetCurrentThread();
+                if want && was == UNSEEN {
+                    let now = GetThreadPriority(thread);
+                    let raised = now < THREAD_PRIORITY_ABOVE_NORMAL.0
+                        && SetThreadPriority(thread, THREAD_PRIORITY_ABOVE_NORMAL).is_ok();
+                    from.set(if raised { now } else { LEFT });
+                    if !NAMED.with(|n| n.replace(true)) {
+                        tracing::info!(
+                            thread = GetCurrentThreadId(),
+                            priority = now,
+                            "recording threads: a thread that records the title's lists {}",
+                            if raised {
+                                "raised to HIGHEST"
+                            } else {
+                                "left as it is"
+                            },
+                        );
+                    }
+                } else if !want
+                    && was != UNSEEN
+                    && SetThreadPriority(thread, THREAD_PRIORITY(was)).is_ok()
+                {
+                    from.set(UNSEEN);
+                }
+            }
+        });
+    }
+}
+
+static RECORD_PRIORITY_PHASE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(true);
+
+fn record_priority_wanted(mode: u8, phase: bool) -> bool {
+    match mode {
+        0 => false,
+        1 => true,
+        _ => phase,
+    }
+}
+
+/// Flips the `LARP_OPT_RECORD_PRIORITY=ab` phase at each frame-rate log line.
+pub(crate) fn record_priority_line() {
+    if crate::perf_flags::record_priority_if_read() != 2 {
+        return;
+    }
+    let was = RECORD_PRIORITY_PHASE.fetch_xor(true, std::sync::atomic::Ordering::Relaxed);
+    tracing::info!(
+        "recording threads (LARP_OPT_RECORD_PRIORITY=ab): {} over the frames of the line above, {} from now",
+        if was { "raised" } else { "as the title made them" },
+        if was { "as the title made them" } else { "raised" },
+    );
+}
+
+#[cfg(test)]
+mod record_priority_tests {
+    use super::record_priority_wanted;
+
+    #[test]
+    fn record_priority_wanted_modes() {
+        assert!(!record_priority_wanted(0, false));
+        assert!(!record_priority_wanted(0, true));
+        assert!(record_priority_wanted(1, false));
+        assert!(record_priority_wanted(1, true));
+        assert!(!record_priority_wanted(2, false));
+        assert!(record_priority_wanted(2, true));
+    }
 }
 
 /// A resource barrier as titles pass it: type, flags, then a resource and

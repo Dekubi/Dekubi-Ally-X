@@ -148,7 +148,15 @@ mod pickwatch;
 mod texlevels;
 mod texture;
 mod titleviews;
-mod planes;
+pub mod planes;
+pub mod antilag;
+mod cpusample;
+mod sessionwatch;
+mod renodx;
+pub mod tonemap;
+pub mod dekubi_temporal;
+mod anr_fg;
+mod mvfg;
 mod stall;
 pub use stall::{disk_read, notices_from, settings_applied};
 #[cfg(feature = "diagnostics")]

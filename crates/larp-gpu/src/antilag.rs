@@ -134,6 +134,16 @@ pub fn status() -> Option<(bool, u64)> {
         .load(Relaxed)
         .then(|| (GIVEN.load(Relaxed) == MODE_ON, PACED.load(Relaxed)))
 }
+
+/// The settings row's line: empty while it is off or has not run yet.
+pub fn status_text() -> String {
+    match (WANTED.load(Relaxed), API.get()) {
+        (true, Some(Err(why))) => format!("Unavailable: {why}."),
+        (true, Some(Ok(_))) if GIVEN.load(Relaxed) == MODE_OFF => "Off while frame generation runs.".into(),
+        (true, Some(Ok(_))) => "Active.".into(),
+        _ => String::new(),
+    }
+}
 const NONE: u32 = u32::MAX;
 /// Serializes the driver's calls (the SDK's are not to overlap).
 static GIVING: Mutex<()> = Mutex::new(());
@@ -157,15 +167,12 @@ fn wanted() -> bool {
 /// takes its generation gate by, so Anti-Lag yields exactly while a
 /// generated frame is pacing the queue.
 ///
-/// - larp's own NGX/FSR path: a count was taken at a present
-///   (`generated_each() != 0`);
-/// - Streamline's DLSS-G: it owns the frame generation and a count is asked
-///   for (`slfg::live() && dlssfg::asked_count() != 0`), since that backend
-///   generates at each present without a count of ours.
+/// a count was taken at a present, XeSS presents, or Streamline's DLSS-G
+/// holds a reserve for the frames it makes.
 fn fg_enabled() -> bool {
     crate::dlssfg::generated_each() != 0
         || crate::xefg::presents()
-        || (crate::slfg::live() && crate::dlssfg::asked_count() != 0)
+        || crate::dlssfg::reserved_generated_each() != 0
 }
 
 /// The driver's interface, or why there is none; looked for at the first

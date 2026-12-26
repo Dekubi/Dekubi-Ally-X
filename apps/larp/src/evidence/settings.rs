@@ -57,7 +57,10 @@ fn override_value(s: &Setting, text: &str) -> Option<f64> {
             num()
         }
         Target::TextureSharpness => larp_gpu::parse_texture_sharpness(t).map(f64::from),
+        Target::WindowFilter => larp_gpu::planes::parse_window_filter(t).map(f64::from),
         Target::RayReconstruction
+        | Target::DynamicVram
+        | Target::AntiLag2
         | Target::ScreenEffect(_)
         | Target::Hdr
         | Target::FramePacing

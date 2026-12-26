@@ -424,6 +424,8 @@ options! {
             .when(|v| v("frame_generation") > 0.0),
         "reflex" => row("NVIDIA Reflex",
             "Makes the game react faster to your input. Boost also keeps the GPU clock high, which uses more power."),
+        "antilag2" => row("AMD Anti-Lag 2",
+            "Makes the game react faster to your input on AMD cards. Off while frame generation runs."),
         "frame_warp" => row("Reflex Frame Warp",
             "Experimental. Shifts each frame to your latest aim. Needs an RTX GPU and an upscaler. Works with DLSS \
              frame generation or with frame generation off."),
@@ -434,6 +436,8 @@ options! {
         "texture_detail" => row("Texture quality",
             "Lower this first if you run out of VRAM. Each step down halves the resolution of streamed textures.")
             .reverse(),
+        "dynamic_vram" => row("Dynamic VRAM",
+            "Lowers texture quality for a while when video memory is nearly full. Your own texture quality always wins."),
         "texture_sharpness" => row("Texture sharpness",
             "Sharp keeps fine texture detail when upscaling. Choose Soft if metal grating or fabric shimmers. Applies \
              after a restart.")
@@ -453,6 +457,8 @@ options! {
     EFFECTS("Effects") {
         "motion_blur" => row("Motion blur", "Blurs fast movement."),
         "depth_of_field" => row("Depth of field", "Blurs whatever is outside the camera's focus, mostly in cutscenes."),
+        "window_filter" => row("Picture filter",
+            "Sharpens or softens the finished picture. RCAS, CAS, FSR 1 and Dekubi Spatial sharpen it."),
         "color_filter" => row("Colour filter",
             "Reduces the yellow cast in the picture. 0% leaves it unchanged; 100% gives the strongest correction.").slider(),
         "vignette" => row("Vignette", "Darkens the corners of the screen."),

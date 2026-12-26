@@ -1398,6 +1398,8 @@ extern "system" fn ingame_ticking(state: usize) -> usize {
     let original: extern "system" fn(usize) -> usize = unsafe { std::mem::transmute(INGAME_TICK.load(Ordering::Acquire)) };
     #[cfg(feature = "diagnostics")]
     larp_gpu::ticks::entered();
+    // Right before the tick reads the input, as AMD asks; a card has one or the other.
+    larp_gpu::antilag::tick_start();
     larp_hle::reflex::tick_begin();
     #[cfg(feature = "diagnostics")]
     larp_gpu::ticks::calling();

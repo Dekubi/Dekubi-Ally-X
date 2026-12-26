@@ -881,6 +881,7 @@ pub(crate) extern "system" fn wait(
         crate::cardmem::pressure_tick(frame);
         mip_limits::frame();
         crate::stall::start();
+        crate::cpusample::start();
         crate::reflex::submit_begin();
         if !token.is_null() {
             // SAFETY: checked non-null; the title passes its token.

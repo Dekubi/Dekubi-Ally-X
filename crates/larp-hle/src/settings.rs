@@ -408,7 +408,10 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             t => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(t)).map(|c| c.value),
         },
         Target::TextureSharpness => larp_gpu::parse_texture_sharpness(&text).map(f64::from),
+        Target::WindowFilter => larp_gpu::planes::parse_window_filter(&text).map(f64::from),
         Target::RayReconstruction
+        | Target::DynamicVram
+        | Target::AntiLag2
         | Target::ScreenEffect(_)
         | Target::Hdr
         | Target::FramePacing
@@ -534,6 +537,9 @@ fn ours(def: &Setting, value: Option<f64>) {
         Target::NeuralRenderingPreset => larp_gpu::dlss::nr::ask_preset(value.map(|v| v as u32)),
         Target::FrameGenerator => larp_gpu::dlssfg::ask_generator(value.map(|v| v as u32)),
         Target::TextureDetail => larp_gpu::cardmem::ask_texture_drop(value.map(|v| v as u32)),
+        Target::DynamicVram => larp_gpu::cardmem::ask_dynamic_vram(value.map(|v| v != 0.0)),
+        Target::WindowFilter => larp_gpu::planes::ask_window_filter(value.unwrap_or(0.0) as u32),
+        Target::AntiLag2 => larp_gpu::antilag::set(value == Some(1.0)),
         // Read once, with the first sampler and with the device.
         Target::TextureSharpness => larp_gpu::ask_texture_sharpness(value.unwrap_or(0.0) as u32),
         Target::AnisotropicFiltering => larp_gpu::ask_aniso16(value != Some(0.0)),
@@ -614,6 +620,9 @@ fn ours_status(def: &Setting) -> String {
         | Target::NeuralRenderingPreset => larp_gpu::dlss::nr::status(),
         Target::FrameGenerator => larp_gpu::dlssfg::status(),
         Target::TextureDetail => larp_gpu::cardmem::texture_drop_status(),
+        Target::DynamicVram => larp_gpu::cardmem::dynamic_vram_status(),
+        Target::WindowFilter => larp_gpu::planes::window_filter_status(),
+        Target::AntiLag2 => larp_gpu::antilag::status_text(),
         Target::DisplayMode => larp_gpu::display_mode_status(),
         Target::Hdr | Target::HdrPaperWhite => larp_gpu::hdr::status(),
         Target::CrowdDensity => crate::population::crowd_status(),
@@ -1179,6 +1188,9 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::FrameGeneration
             | Target::FrameGenerator
             | Target::TextureDetail
+            | Target::DynamicVram
+            | Target::WindowFilter
+            | Target::AntiLag2
             | Target::TextureSharpness
             | Target::AnisotropicFiltering
             | Target::FullReflections
@@ -1242,6 +1254,9 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::FrameGeneration
             | Target::FrameGenerator
             | Target::TextureDetail
+            | Target::DynamicVram
+            | Target::WindowFilter
+            | Target::AntiLag2
             | Target::TextureSharpness
             | Target::AnisotropicFiltering
             | Target::FullReflections

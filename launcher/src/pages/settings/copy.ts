@@ -70,6 +70,11 @@ export const settingCopy: Record<string, SettingCopy> = {
       'Reduces input latency by keeping the CPU from queuing frames ahead of the GPU. Boost also holds GPU clocks high, at the cost of more power.',
     impact: { Latency: 3 },
   },
+  antilag2: {
+    label: 'AMD Anti-Lag 2',
+    description: 'Reduces input latency on AMD cards. Off while frame generation runs.',
+    impact: { Latency: 3 },
+  },
   frame_warp: {
     label: 'Reflex Frame Warp',
     description:
@@ -81,6 +86,11 @@ export const settingCopy: Record<string, SettingCopy> = {
     label: 'Texture quality',
     description: 'Lower this if you run out of VRAM. Each step halves texture resolution.',
     impact: { VRAM: 3 },
+  },
+  dynamic_vram: {
+    label: 'Dynamic VRAM',
+    description: 'Lowers texture quality for a while when video memory is nearly full. Your own texture quality always wins.',
+    impact: { VRAM: 2 },
   },
   texture_sharpness: {
     label: 'Texture sharpness',
@@ -174,6 +184,10 @@ export const settingCopy: Record<string, SettingCopy> = {
     label: 'Smooth frame pacing',
     description: 'Keeps frames evenly spaced when the game runs below the frame rate limit. May add a little input delay.',
     impact: { Latency: 1 },
+  },
+  window_filter: {
+    label: 'Picture filter',
+    description: 'Sharpens or softens the finished picture. RCAS, CAS, FSR 1 and Dekubi Spatial sharpen it.',
   },
   gamma: { label: 'Gamma', description: 'Adjusts mid-tone brightness in SDR. Higher values look darker.' },
   hdr: { label: 'HDR', description: 'Turn on HDR in Windows display settings first.' },

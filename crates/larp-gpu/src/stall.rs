@@ -429,7 +429,7 @@ fn stacks(why: &'static str) {
     }
     let _ = std::thread::Builder::new().name("larp-stacks".into()).spawn(move || {
         tracing::warn!("stall: {why}; every thread's stack follows (said once)");
-        dump();
+        crate::cpusample::alone(dump);
     });
 }
 

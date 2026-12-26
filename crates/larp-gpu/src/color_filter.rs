@@ -8,6 +8,7 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
 
 use crate::dlss::nr;
 use crate::host::{Host, HostList, transition};
+use crate::planes::Layer;
 use crate::resource::HostTexture;
 
 static REDUCTION: AtomicU8 = AtomicU8::new(0);
@@ -58,8 +59,10 @@ impl Filter {
         format: DXGI_FORMAT,
     ) -> Option<Arc<HostTexture>> {
         let percent = reduction_percent();
+        let filter = crate::planes::window_filter();
+        let off = percent == 0 && filter == 0;
         if self.fence.is_none() {
-            if percent == 0 {
+            if off {
                 return None;
             }
             // SAFETY: a fence for our own lists on the graphics queue.
@@ -79,7 +82,7 @@ impl Filter {
                 "colour filter: device removed while checking the submission fence"
             ));
         }
-        if percent == 0 {
+        if off {
             if finished >= self.sent {
                 *self = Self::default();
             }
@@ -117,6 +120,7 @@ impl Filter {
             },
         };
         let (work, sent) = &mut self.lists[index];
+        let strength = f32::from(percent) / 100.0;
         let target = record(
             host,
             work,
@@ -125,7 +129,7 @@ impl Filter {
             format,
             kind.view,
             &mut self.output,
-            percent,
+            if filter == 0 { Layer::Corrected(strength) } else { Layer::Filtered(filter, strength) },
         )?;
         // Like NR, read after the title's compute work and before it reuses the picture.
         if let Err(error) = host.run_own_over_picture(&work.list, fence, self.sent + 1) {
@@ -148,7 +152,7 @@ fn record(
     format: DXGI_FORMAT,
     view: DXGI_FORMAT,
     output: &mut Option<Arc<HostTexture>>,
-    percent: u8,
+    layer: Layer,
 ) -> Option<Arc<HostTexture>> {
     if output.is_none() {
         let target = match nr::texture(
@@ -192,7 +196,7 @@ fn record(
         format,
         &scene.texture,
         view,
-        crate::planes::Layer::Corrected(f32::from(percent) / 100.0),
+        layer,
     );
     // SAFETY: the list is still open and the pass leaves the target in RENDER_TARGET.
     unsafe { list.ResourceBarrier(&[transition(&target.texture, render, common)]) };

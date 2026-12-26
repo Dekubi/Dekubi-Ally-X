@@ -89,6 +89,13 @@ pub enum Target {
     /// The levels below the title's choice every streamed texture is asked
     /// for (`larp_gpu::cardmem` `ask_texture_drop`): 0 to 2.
     TextureDetail,
+    /// Whether Texture detail left at Auto drops a level or two while the card's
+    /// memory is nearly full (`larp_gpu::cardmem` `ask_dynamic_vram`): 0 off, 1 on.
+    DynamicVram,
+    /// The filter over the finished picture (`larp_gpu::planes`): 0 none, to 15.
+    WindowFilter,
+    /// AMD Anti-Lag 2 (`larp_gpu::antilag`): 0 off, 1 on.
+    AntiLag2,
     /// How much of the bias the title gives its material textures for the
     /// upscaler is used (`larp_gpu::ask_texture_sharpness`): 0 all of it
     /// (default), 1 one level softer, 2 none.
@@ -181,7 +188,8 @@ impl Target {
             Target::NeuralRenderingPreset => Some("auto"),
             Target::Sharpener => Some("rcas"),
             Target::Reflex => Some("on"),
-            Target::FrameWarp => Some("off"),
+            Target::FrameWarp | Target::DynamicVram | Target::AntiLag2 => Some("off"),
+            Target::WindowFilter => Some("bilinear"),
             Target::FrameWarpReach => Some("1.9"),
             Target::FramePacing => Some("on"),
             Target::FrameGeneration => Some("off"),
@@ -269,6 +277,9 @@ impl Target {
             | Target::FrameGeneration
             | Target::FrameGenerator
             | Target::TextureDetail
+            | Target::DynamicVram
+            | Target::WindowFilter
+            | Target::AntiLag2
             | Target::TextureSharpness
             | Target::AnisotropicFiltering
             | Target::FullReflections
@@ -1269,6 +1280,16 @@ pub const SETTINGS: &[Setting] = &[
         env: Some("LARP_REFLEX"),
     },
     Setting {
+        key: "antilag2",
+        page: Page::Picture,
+        label: "AMD Anti-Lag 2",
+        about: "The driver starts each frame as late as the card can take it, so input shows sooner. AMD cards only. Off while frame generation runs.",
+        target: Target::AntiLag2,
+        choices: &[c("off", 0.0), c("on", 1.0)],
+        when: When::Now,
+        env: Some("LARP_ANTILAG2"),
+    },
+    Setting {
         key: "frame_warp",
         page: Page::Picture,
         label: "Reflex 2 Frame Warp",
@@ -1297,6 +1318,43 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("full", 0.0), c("1 level down", 1.0), c("2 levels down", 2.0)],
         when: When::Now,
         env: Some("LARP_TEXTURE_DETAIL"),
+    },
+    Setting {
+        key: "dynamic_vram",
+        page: Page::Picture,
+        label: "Dynamic VRAM",
+        about: "While video memory is nearly full, textures drop a level or two and come back once there is room. Your own Texture detail always wins.",
+        target: Target::DynamicVram,
+        choices: &[c("off", 0.0), c("on", 1.0)],
+        when: When::Now,
+        env: Some("LARP_DYNAMIC_VRAM"),
+    },
+    Setting {
+        key: "window_filter",
+        page: Page::Picture,
+        label: "Window filter",
+        about: "Filters the finished picture before the HUD: rcas, cas, fsr1 and dekubi-spatial sharpen, gaussian softens. Bilinear leaves it as it is.",
+        target: Target::WindowFilter,
+        choices: &[
+            c("bilinear", 0.0),
+            c("nearest", 1.0),
+            c("bicubic", 2.0),
+            c("gaussian", 3.0),
+            c("scalefx", 4.0),
+            c("fsr1", 5.0),
+            c("lanczos", 6.0),
+            c("spline1", 7.0),
+            c("area", 8.0),
+            c("mmpx", 9.0),
+            c("rcas", 10.0),
+            c("cas", 11.0),
+            c("hermite", 12.0),
+            c("xbrz", 13.0),
+            c("jinc", 14.0),
+            c("dekubi-spatial", 15.0),
+        ],
+        when: When::Now,
+        env: Some("DEKUBI_WINDOW_FILTER"),
     },
     Setting {
         key: "texture_sharpness",

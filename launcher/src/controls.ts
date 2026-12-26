@@ -558,6 +558,7 @@ export const graphicsTabFields: string[] = [
   'vsync',
   'frame_rate',
   'frame_pacing',
+  'window_filter',
   'gamma',
   'perf_overlay',
   'panel_scale',
@@ -703,7 +704,7 @@ export const postfxFields: string[] = [
 ]
 
 /** World detail & population: lower to cut CPU load in the city (applied live). */
-export const worldFields: string[] = ['texture_detail', 'texture_sharpness', 'anisotropic_filtering', 'full_reflections', 'draw_scale', 'crowd_density', 'traffic_density']
+export const worldFields: string[] = ['texture_detail', 'dynamic_vram', 'texture_sharpness', 'anisotropic_filtering', 'full_reflections', 'draw_scale', 'crowd_density', 'traffic_density']
 
 export const neuralRenderingFields = [
   'neural_rendering',
@@ -731,6 +732,7 @@ export const upscalingTabFields: string[] = [
   'frame_generator',
   'useMfgUnlocker',
   'reflex',
+  'antilag2',
   'frame_warp',
   'frame_warp_reach',
 ]
@@ -860,6 +862,8 @@ export const titleSwitchOff: Partial<Record<string, string>> = {
   full_reflections: 'off',
   neural_rendering: 'off',
   frame_warp: 'off',
+  antilag2: 'off',
+  dynamic_vram: 'off',
 }
 
 export const automaticSwitchOptions: SegmentedOption[] = [

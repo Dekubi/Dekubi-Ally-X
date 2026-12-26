@@ -360,11 +360,22 @@ fn make_ready() -> Option<Ready> {
     if !off() {
         tracing::info!(mb = size >> 20, "host ray tracing: on, the triangles' positions are copied into a pool");
     }
-    let dwords = COUNTS_DWORDS;
-    let (counts, data) = host.shared_buffer(crate::hostmem::Pool::RayTracing, u64::from(dwords) * 4)?;
+    let bytes = u64::from(COUNTS_DWORDS) * 4;
+    // Only a diagnostics build reads the counts; else they stay on the card
+    // (`LARP_RT_COUNTS=0`: the PC's memory).
+    static ON_CARD: OnceLock<bool> = OnceLock::new();
+    let on_card = !cfg!(feature = "diagnostics")
+        && crate::perf_flags::env_bool(&ON_CARD, "LARP_RT_COUNTS", "ray-tracing counts buffer in card memory");
+    let (counts, _data) = if on_card {
+        (host.uav_buffer(crate::hostmem::Pool::RayTracing, bytes)?, std::ptr::null_mut())
+    } else {
+        host.shared_buffer(crate::hostmem::Pool::RayTracing, bytes)?
+    };
     crate::host::name(&counts, || "host ray tracing counts".into());
-    // SAFETY: the mapping of a buffer of that many bytes.
-    unsafe { std::ptr::write_bytes(data, 0, dwords as usize * 4) };
+    if !on_card {
+        // SAFETY: the mapping of a buffer of that many bytes.
+        unsafe { std::ptr::write_bytes(_data, 0, bytes as usize) };
+    }
     let empty = make_empty(host, &device)?;
     // SAFETY: live buffers owned by `Ready` for the process lifetime.
     let empty_gpu = unsafe { empty.GetGPUVirtualAddress() };
@@ -380,7 +391,7 @@ fn make_ready() -> Option<Ready> {
         counts,
         counts_gpu,
         #[cfg(feature = "diagnostics")]
-        counts_data: data as usize,
+        counts_data: _data as usize,
         copies,
     })
 }
