@@ -20,11 +20,9 @@ const NR_DLL: &str = "nvngx_dlssnr.dll";
 const NR_ARCHIVE_SIZE: u64 = 745_405_590;
 const NR_MAX_MEMBER: u64 = 276_162_560;
 
+// Its archive states no licence: never downloaded, only checked once the player has put it there.
 #[cfg(windows)]
-const NR_ARCHIVE: Source = Source::Archive {
-    url: "https://github.com/ShyVortex/dlss-unlocked/releases/download/NR-v0.10.11/dlss-unlocked-standalone-NR-v0.10.11.zip",
-    pin: Some("ccdaeed76f8a1cf4247909b11635b79aa23a727012a7baf867c8b4796f7488e4"),
-};
+const NR_ARCHIVE: Source = Source::Local;
 
 struct Member {
     name: &'static str,
@@ -864,7 +862,11 @@ fn install_one(
             progress(app, package, "Verifying archive files", 0, None);
             extract(file, &dir, package, missing)?
         }
-        Source::Local => anyhow::bail!("Import the licensed nvngx_latewarp.dll in Get Runtimes."),
+        Source::Local => bail!(
+            "The launcher does not download {0}. Put your own copy in {1}.",
+            package.members[0].name,
+            dir.display()
+        ),
         Source::Files { base } => {
             let mut staged = Vec::new();
             for member in package.members.iter().filter(|member| current.needs_file(member, batch.automatic)) {

@@ -10,11 +10,11 @@ fn windows_catalog_is_ordered_and_lookup_accepts_only_exact_package_ids() {
         ("dlss", "dlss", "files", "nvngx_dlss.dll"),
         ("dlss-rr", "dlss", "files", "nvngx_dlssd.dll"),
         ("dlss-latewarp", "dlss", "local", "nvngx_latewarp.dll"),
-        ("dlss-nr", "dlss", "pinned", "nvngx_dlssnr.dll"),
+        ("dlss-nr", "dlss", "local", "nvngx_dlssnr.dll"),
         (
             "dlss-nr-compat",
             "dlss-nr-compat",
-            "pinned",
+            "local",
             "nvngx_dlssnr.dll",
         ),
         (
@@ -78,7 +78,9 @@ fn windows_catalog_is_ordered_and_lookup_accepts_only_exact_package_ids() {
         assert_eq!(source, policy, "{id}");
         for member in package.members {
             assert!(valid_hash(member.sha256), "{id}/{}", member.name);
-            assert_eq!(member.in_archive.is_empty(), matches!(policy,"files"|"local"));
+            if policy != "local" {
+                assert_eq!(member.in_archive.is_empty(), policy == "files");
+            }
         }
     }
     for id in ["", "all", "SDL", "sdl ", "../sdl", "unknown"] {
@@ -105,10 +107,7 @@ fn nr_packages_are_explicit_only_and_pin_distinct_members() {
         let temp = tempfile::tempdir().unwrap();
         let (dir, _guard) = prepare_dir(temp.path(), package).unwrap();
         assert!(fs::rename(&dir, temp.path().join("moved")).is_err());
-        let error = extract(std::io::Cursor::new(b"changed"), &dir, package, None)
-            .err()
-            .unwrap();
-        assert!(error.to_string().contains("SHA-256 mismatch"));
+        assert!(matches!(package.source, Source::Local));
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
         let fixture = NamedTempFile::new_in(&dir).unwrap();
         commit(&dir, vec![(&package.members[0], fixture)], None).unwrap();

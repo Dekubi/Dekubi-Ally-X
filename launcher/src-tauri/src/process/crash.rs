@@ -178,7 +178,7 @@ pub(super) fn classify(
     let fault = primary.map_or(hex, |(code, _)| code);
     let site = primary.map_or_else(|| fault_site(&lower, hex), |(_, site)| site);
     let site = site.filter(|(name, _)| {
-        name.bytes()
+        *name == "Dekubi X.exe" || name.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
     });
     let module = site.map(|(name, _)| name);

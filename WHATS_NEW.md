@@ -6,7 +6,7 @@
 - Use **F10** for live settings, **F9** for performance and **F5** for Mods and Dekubi Online. Both settings and Mods share the emerald overlay.
 - Frame Warp tracks the camera that consumed the input. Frame IDs advance before idle skips. Texture detail defaults to Auto and explicit levels take priority over pressure adjustments.
 - The renderer includes the 0.9.2 changes to bindings, lighting, shader translation, memory management and frame generation. Send-as-prepared stays in report mode by default.
-- Optional runtimes are separate. Use Get Runtimes for downloads and verified local imports. The VIrage benchmark needs its original checked archive in benchmark-tools. Third-party mod binaries and unlicensed neural rendering DLLs are excluded.
+- Optional runtimes are separate. Get Runtimes downloads the ones their makers offer; the Frame Warp and neural rendering DLLs are only checked, not downloaded. The VIrage benchmark needs its original checked archive in benchmark-tools. Third-party mod binaries and unlicensed neural rendering DLLs are excluded.
 
 ## 0.2.19
 

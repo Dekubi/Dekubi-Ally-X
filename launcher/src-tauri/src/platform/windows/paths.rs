@@ -61,6 +61,7 @@ pub fn initial(base: &Path) -> Config {
     });
     let data_dir = from_env("LARP_DATA_DIR")
         .or_else(|| from_env("LOCALAPPDATA").filter(|_| !cfg!(test)).map(|dir| dir.join("DekubiX/data")))
+        .or_else(|| existing_subdir(&game_dir, "data"))
         .or_else(|| beside.and_then(|dir| existing_subdir(dir, "data")))
         .unwrap_or_else(|| base.join("data"));
     // A portable install keeps its cache beside the launcher (#709).
