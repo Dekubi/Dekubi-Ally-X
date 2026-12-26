@@ -614,7 +614,7 @@ pub(crate) mod inline_cs {
     fn key(container: &[u8], base: &HostShader, settings: &[u8; 32]) -> CacheKey {
         static PASS: OnceLock<blake3::Hash> = OnceLock::new();
         let mut h = blake3::Hasher::new();
-        h.update(PASS.get_or_init(super::inline_v2::legacy_pass).as_bytes());
+        h.update(PASS.get_or_init(|| super::inline_v2::legacy_pass()).as_bytes());
         h.update(emit::key::SOURCES_DIGEST.as_bytes());
         h.update(settings);
         h.update(blake3::hash(container).as_bytes());
@@ -1956,7 +1956,7 @@ impl Shader {
         let slot: &'static OnceLock<Option<Translated>> = {
             let mut map = UNPROMOTED.lock().unwrap_or_else(|e| e.into_inner());
             let key = (self.hash.clone(), self.stage, quad);
-            map.entry(key).or_insert_with(|| Box::leak(Box::new(OnceLock::new())))
+            *map.entry(key).or_insert_with(|| Box::leak(Box::new(OnceLock::new())))
         };
         if let Some(t) = slot.get() {
             return t.as_ref();

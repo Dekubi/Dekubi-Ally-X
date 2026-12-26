@@ -430,7 +430,7 @@ impl DiskIndex {
         };
         std::thread::scope(|scope| {
             for _ in 1..buckets.len().min(8) {
-                let _ = std::thread::Builder::new().spawn_scoped(scope, scan_buckets);
+                let _ = std::thread::Builder::new().spawn_scoped(scope, &scan_buckets);
             }
             scan_buckets();
         });

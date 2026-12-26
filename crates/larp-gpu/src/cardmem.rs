@@ -43,7 +43,7 @@
 //! line ([`line`]).
 
 use std::sync::{Mutex, OnceLock};
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 use crate::hostmem::Pool;
@@ -328,8 +328,64 @@ pub fn texture_drop() -> u32 {
 pub fn band_drop(band: u32) -> u32 {
     BAND_CALLS.fetch_add(1, Relaxed);
     match TEXTURE_DROP.load(Relaxed) as u32 {
-        AUTO_DETAIL => adaptive_drop(PRESSURE_LEVEL.load(Relaxed) as u32, band),
+        // The larger of the two, never their sum.
+        AUTO_DETAIL => adaptive_drop(PRESSURE_LEVEL.load(Relaxed) as u32, band).max(DYNAMIC_DROP.load(Relaxed)),
         explicit => explicit,
+    }
+}
+
+/// `LARP_DYNAMIC_VRAM=1` (off by default): with the texture detail on auto, 1 or 2 levels off every
+/// band, the nearest too, while the card's use stays at 95% of its budget or more, given back below 82%.
+static DYNAMIC_DROP: AtomicU32 = AtomicU32::new(0);
+static DYNAMIC_VRAM: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static DYNAMIC: std::sync::Mutex<Dynamic> = std::sync::Mutex::new(Dynamic { drop: 0, hot: 0, calm: 0 });
+
+#[derive(Debug, Default, Clone, Copy)]
+struct Dynamic {
+    drop: u32,
+    hot: u32,
+    calm: u32,
+}
+
+impl Dynamic {
+    /// One frame at `pct` percent of the budget: the levels to drop.
+    fn step(&mut self, pct: u64) -> u32 {
+        let target = if pct >= 98 { 2 } else { 1 };
+        self.hot = if pct >= 95 { self.hot + 1 } else { 0 };
+        self.calm = if pct < 82 { self.calm + 1 } else { 0 };
+        if self.hot >= 120 {
+            self.hot = 0;
+            self.drop = self.drop.max(target);
+        } else if self.calm >= 300 {
+            self.calm = 0;
+            self.drop = self.drop.saturating_sub(1);
+        }
+        self.drop
+    }
+}
+
+/// The player's choice of the dynamic mip drop.
+pub fn ask_dynamic_vram(on: Option<bool>) {
+    DYNAMIC_VRAM.store(on.unwrap_or(false), Relaxed);
+}
+
+/// The dynamic mip drop's line for the menu.
+pub fn dynamic_vram_status() -> String {
+    match DYNAMIC_DROP.load(Relaxed) {
+        0 => String::new(),
+        n => format!("Active: {n} level(s) down while the card's memory is full."),
+    }
+}
+
+fn dynamic_tick(f: Option<Figures>) {
+    let Ok(mut d) = DYNAMIC.try_lock() else { return };
+    if !DYNAMIC_VRAM.load(Relaxed) || TEXTURE_DROP.load(Relaxed) != u64::from(AUTO_DETAIL) {
+        *d = Dynamic::default();
+    } else if let Some(f) = f.filter(|f| f.budget != 0) {
+        d.step(f.used.saturating_mul(100) / f.budget);
+    }
+    if DYNAMIC_DROP.swap(d.drop, Relaxed) != d.drop {
+        tracing::info!(levels = d.drop, "dynamic VRAM: levels taken off every streamed texture");
     }
 }
 
@@ -577,6 +633,7 @@ pub(crate) fn pressure_tick(frame: u64) {
     }
     let sample = look();
     let card = sample.figures;
+    dynamic_tick(card);
     // Only this function accesses PRESSURE, always by try_lock. Serialize
     // the sample and elastic step so two ticks cannot consume the same event.
     let Ok(mut g) = PRESSURE.try_lock() else { return };
@@ -1404,6 +1461,19 @@ mod tests {
 
     fn run(p: &mut Pressure, s: Sample, frames: u32) -> Vec<u32> {
         (0..frames).filter_map(|_| p.step(s)).collect()
+    }
+
+    #[test]
+    fn the_dynamic_drop_waits_for_lasting_pressure_and_is_given_back() {
+        let mut d = Dynamic::default();
+        let mut run = |pct, frames| (0..frames).map(|_| d.step(pct)).last().unwrap();
+        assert_eq!(run(96, 119), 0);
+        assert_eq!(run(96, 1), 1);
+        assert_eq!(run(99, 120), 2);
+        assert_eq!(run(90, 1000), 2, "between the marks nothing changes");
+        assert_eq!(run(80, 299), 2);
+        assert_eq!(run(80, 1), 1);
+        assert_eq!(run(80, 300), 0);
     }
 
     #[test]

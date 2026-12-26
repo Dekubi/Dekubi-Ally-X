@@ -1657,7 +1657,7 @@ impl Module {
                     {
                         self.blocks[b].term = Some(Term::CondBr(r, t, f));
                     }
-                    pref.append(&mut self.blocks[b].body);
+                    pref.extend(self.blocks[b].body.drain(..));
                     self.blocks[b].body = pref;
                 }
             }
@@ -6474,7 +6474,8 @@ impl Module {
         self.int_k(V::Const(*upper)) == Some((32, slot))
             && self.int_k(V::Const(*space)) == Some((32, u64::from(ROOT_CBV_SPACE)))
             && self.int_k(V::Const(*kind)) == Some((8, 0))
-            && (crate::emit::PROMOTED_SRV_BASE..crate::emit::sites::SLOT_RTAS).contains(&slot_u8)
+            && slot_u8 >= crate::emit::PROMOTED_SRV_BASE
+            && slot_u8 < crate::emit::sites::SLOT_RTAS
     }
 
     fn is_table_entry(&self, v: V, depth: u32) -> bool {
@@ -8399,11 +8400,12 @@ impl Module {
                             ok = false;
                             break;
                         }
-                        if let V::Inst(id) = first
-                            && phi_marks[id as usize] == phi_gen {
+                        if let V::Inst(id) = first {
+                            if phi_marks[id as usize] == phi_gen {
                                 ok = false;
                                 break;
                             }
+                        }
                         phi_vals.push((p, first));
                     }
                     if !ok {
@@ -10943,7 +10945,11 @@ impl Module {
                         } else if let Some((x, y)) = single_mul(b_op) {
                             if let Some(kx) = self.f32_value(x).filter(|v| v.is_finite()) {
                                 Some((self.f32((-kx).to_bits()), y, a))
-                            } else { self.f32_value(y).filter(|v| v.is_finite()).map(|ky| (x, self.f32((-ky).to_bits()), a)) }
+                            } else if let Some(ky) = self.f32_value(y).filter(|v| v.is_finite()) {
+                                Some((x, self.f32((-ky).to_bits()), a))
+                            } else {
+                                None
+                            }
                         } else {
                             None
                         }
@@ -13321,7 +13327,9 @@ impl Module {
         }
 
         let mut pdom = vec![vec![!0u64; words]; nb + 1];
-        pdom[exit].fill(0);
+        for w in &mut pdom[exit] {
+            *w = 0;
+        }
         bit_set(&mut pdom[exit], exit);
         let mut tmp = vec![0u64; words];
         loop {

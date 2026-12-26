@@ -186,8 +186,8 @@ impl Module {
                                 dynamic_uniform,
                                 &uses,
                                 &effects,
-                            )
-                                && best.as_ref().is_none_or(|(c, _)| stats.cost > *c) {
+                            ) {
+                                if best.as_ref().is_none_or(|(c, _)| stats.cost > *c) {
                                     best = Some((
                                         stats.cost,
                                         Gate {
@@ -200,6 +200,7 @@ impl Module {
                                         },
                                     ));
                                 }
+                            }
                         }
                     }
                 }

@@ -360,7 +360,7 @@ fn append_keys(path: &Path, keys: &[String]) -> io::Result<()> {
         file.seek(SeekFrom::End(-1))?;
         let mut last = [0];
         file.read_exact(&mut last)?;
-        last != *b"\n"
+        last != [b'\n']
     };
     let mut out = BufWriter::new(file);
     if torn {

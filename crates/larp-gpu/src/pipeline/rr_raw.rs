@@ -65,7 +65,7 @@ impl RawSibling {
             return None;
         }
         let program = program_of(stage).filter(|&hash| larp_shader::emit::rr_raw(hash))?;
-        let device = crate::host::host()?.device.clone();
+        let device = crate::host::host()?.device.clone().into();
         let sibling = Self { program, device, made: KeepSlots::new() };
         sibling.make(stage, root, crate::rrraw::state::boot_keep());
         Some(Box::new(sibling))

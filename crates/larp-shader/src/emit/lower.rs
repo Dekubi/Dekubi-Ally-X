@@ -11850,7 +11850,7 @@ impl<'a> Lower<'a> {
                 }
             }
         };
-        for &load_site in self.scalar.keys() {
+        for (&load_site, _) in &self.scalar {
             let load_inst = &self.x.p.blocks[load_site.0].insts[load_site.1];
             if self.read_as_numbers(load_site, load_inst) {
                 for first in (0u8..16).step_by(4) {
@@ -12386,7 +12386,7 @@ impl<'a> Lower<'a> {
             }
         };
         // Ban any descriptor load whose dwords are read as numbers (`getDimensions`/size).
-        for &load_site in self.scalar.keys() {
+        for (&load_site, _) in &self.scalar {
             let load_inst = &self.x.p.blocks[load_site.0].insts[load_site.1];
             if self.read_as_numbers(load_site, load_inst) {
                 for first in (0u8..16).step_by(4) {
@@ -12688,7 +12688,7 @@ impl<'a> Lower<'a> {
         };
 
         // Ban any descriptor load whose dwords are read as numbers (`getDimensions`).
-        for &load_site in self.scalar.keys() {
+        for (&load_site, _) in &self.scalar {
             let load_inst = &self.x.p.blocks[load_site.0].insts[load_site.1];
             if self.read_as_numbers(load_site, load_inst) {
                 for first in (0u8..16).step_by(4) {
@@ -12712,7 +12712,7 @@ impl<'a> Lower<'a> {
                     Fields::Smem { offset, soffset, .. }
                         if matches!(soffset, Operand::Scalar { code: NULL, .. })
                             && *offset >= 0
-                            && (*offset as u32).is_multiple_of(4)
+                            && (*offset as u32) % 4 == 0
                             && self.used_kind(src).is_some_and(|u| u.kind == ResourceType::Srv) =>
                     {
                         let count = match inst.name().strip_prefix("s_buffer_load_dword") {

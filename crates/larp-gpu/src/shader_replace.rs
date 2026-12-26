@@ -1060,7 +1060,8 @@ fn srvs_of(text: &str) -> Result<(u32, Vec<(u8, u8, u32, u32)>), String> {
         let t_reg = u8::try_from(t_reg)
             .ok()
             .filter(|&r| {
-                (larp_shader::emit::PROMOTED_SRV_BASE..larp_shader::emit::PROMOTED_SRV_BASE + 16).contains(&r)
+                r >= larp_shader::emit::PROMOTED_SRV_BASE
+                    && r < larp_shader::emit::PROMOTED_SRV_BASE + 16
                     && r < larp_shader::emit::sites::SLOT_RTAS
             })
             .ok_or_else(|| bad("t_reg out of promoted SRV range"))?;
@@ -1495,7 +1496,7 @@ pub fn apply(hash: &str, stage: &str, host: &mut HostShader) -> Option<&'static 
     }
     if !with.promoted_srvs.is_empty() || !with.promoted_table_srvs.is_empty() {
         with.root_srvs.retain(|&s| {
-            !(larp_shader::emit::PROMOTED_SRV_BASE..larp_shader::emit::sites::SLOT_RTAS).contains(&s)
+            !(s >= larp_shader::emit::PROMOTED_SRV_BASE && s < larp_shader::emit::sites::SLOT_RTAS)
         });
         with.user_data.retain(|u| u.root != RootType::Other(larp_shader::emit::USER_PROMOTED_SRV_SHIFTS));
         if !with.root_srvs.contains(&larp_shader::emit::SLOT_TABLES) {
