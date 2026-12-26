@@ -274,7 +274,7 @@ impl HostPolicy {
             compiler_guard: cfg!(all(windows, target_env = "msvc", target_arch = "x86_64"))
                 && compiler_guard(amd, wine, setting("LARP_COMPILER_GUARD").as_deref()),
             pipeline_worker_cap: amd.then_some(8),
-            probe_large_heap: probe_large_heap(wine, amd, setting("LARP_UNCAPPED_VIEWS").as_deref()),
+            probe_large_heap: probe_large_heap(wine, setting("LARP_UNCAPPED_VIEWS").as_deref()),
             radeon_descriptor_holds: amd,
             cbv_stride_word: amd,
             tiles_after_copies: new_tiles_after_copies(amd, setting("LARP_TILES_AFTER_COPIES").as_deref()),
@@ -569,10 +569,10 @@ fn copy_queue_parallel(native_nvidia: bool, setting: Option<&str>) -> bool {
     }
 }
 
-// vkd3d can accept a larger heap even though replacement shaders still
-// require the portable layout (PR #204).
-fn probe_large_heap(wine: bool, amd: bool, uncapped: Option<&str>) -> bool {
-    !wine && (!amd || uncapped.is_some_and(|v| v.trim() == "1"))
+// The replacement shaders hold the portable heap's slots as constants, so a
+// larger heap (vkd3d and Intel accept one) is only tried when asked for (PR #204).
+fn probe_large_heap(wine: bool, uncapped: Option<&str>) -> bool {
+    !wine && uncapped.is_some_and(|v| v.trim() == "1")
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -736,12 +736,11 @@ mod tests {
     }
 
     #[test]
-    fn portable_layout_on_wine_and_radeon() {
-        assert!(probe_large_heap(false, false, None));
-        assert!(!probe_large_heap(false, true, None));
-        assert!(probe_large_heap(false, true, Some("1")));
-        assert!(!probe_large_heap(true, false, None));
-        assert!(!probe_large_heap(true, true, Some("1")));
+    fn portable_layout_unless_asked() {
+        assert!(!probe_large_heap(false, None));
+        assert!(probe_large_heap(false, Some("1")));
+        assert!(!probe_large_heap(true, None));
+        assert!(!probe_large_heap(true, Some("1")));
     }
 
     #[test]
@@ -992,7 +991,7 @@ mod tests {
                     p.compiler_guard,
                     amd && !wine && cfg!(all(windows, target_env = "msvc", target_arch = "x86_64"))
                 );
-                assert_eq!(p.probe_large_heap, !wine && !amd);
+                assert!(!p.probe_large_heap);
                 assert_eq!(p.tiled_alias_allowed, !wine && !amd);
                 assert_eq!(p.sampler_priming, if nv && !wine { SamplerPriming::NativeRoots } else { SamplerPriming::Disabled });
                 assert_eq!(p.adaptive_driver_cache, nv && !wine);
