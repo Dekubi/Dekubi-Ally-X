@@ -19,17 +19,45 @@ function modsLocked(): boolean {
   return profileEditBlocked()
 }
 
+type DekubiOptions = { dll: string; dllFound: boolean; nick: string; configured: boolean }
+let dekubi: DekubiOptions | undefined
+
+function dekubiPanel(): string {
+  if (state.boot.platform?.updateMode !== 'verified') return ''
+  const off = modsLocked() || !dekubi ? 'disabled' : ''
+  const dll = dekubi?.dll
+  return `<section class="mod-group dekubi-options">
+    <h3>F5 · Mods</h3>
+    <p class="mod-note">Choose a trusted DLL for the in-game F5 menu. Load it only once. This is separate from native mods.</p>
+    <bdi class="mod-path">${dll ? esc((dekubi?.dllFound ? '' : 'Missing · ') + dll) : 'DEKUBI_MOD_DLL · Default search'}</bdi>
+    <div class="mod-profile-buttons">
+      <button class="btn" data-action="mods-dll" ${off}>Choose DLL…</button>
+      <button class="btn" data-action="mods-dll-clear" ${dll ? off : 'disabled'}>Clear</button>
+    </div>
+    <h3>Dekubi Online</h3>
+    <p class="mod-note">online.cfg · ${!dekubi ? 'Unavailable' : dekubi.configured ? 'Saved locally' : 'Using defaults'}. Press F5 in game to host or join a room. Your nickname is visible to other players.</p>
+    <div class="mod-profile-buttons">
+      <label>Nickname <input id="dekubi-nick" type="text" maxlength="16" placeholder="Player" value="${esc(dekubi?.nick ?? '')}" ${off}></label>
+      <button class="btn" data-action="mods-nick" ${off}>${tx('Save')}</button>
+    </div>
+  </section>`
+}
+
 async function refreshMods(): Promise<void> {
   const id = ++state.modsRequest
   const root = state.config.paths.larpExe
   const extra = state.config.paths.modsDir
   try {
-    const [next, profiles] = await Promise.all([
+    const [next, profiles, options] = await Promise.all([
       invoke<ModList>('list_mods', { config: state.config }),
       invoke<ModProfiles>('list_mod_profiles').catch(() => null),
+      state.boot.platform?.updateMode === 'verified'
+        ? invoke<DekubiOptions>('dekubi_options').catch(error => { setNotice(error, true); return undefined })
+        : undefined,
     ])
     next.profiles = profiles
     if (id !== state.modsRequest || root !== state.config.paths.larpExe || extra !== state.config.paths.modsDir) return
+    dekubi = options
     state.mods = next
     if (state.tab === 'Mods') views.renderPane()
   } catch (error) {
@@ -159,7 +187,7 @@ const checks: ModChecks = new Map()
 let progress = ''
 
 function renderModsPage(): string {
-  return renderMods(state.mods, state.config.paths.modsDir, state.config.launch.disableNativeMods, modsLocked(), { checks, progress })
+  return dekubiPanel() + renderMods(state.mods, state.config.paths.modsDir, state.config.launch.disableNativeMods, modsLocked(), { checks, progress })
 }
 
 function repositoryDialog(path: string, source?: ModSource | null): Promise<{ repo: string | null; version: string } | undefined> {
@@ -254,6 +282,19 @@ async function runModAction(name: string, triggerBtn?: HTMLButtonElement): Promi
     case 'mods-check':
       await changeMods(checkUpdates, t('Checking…'))
       break
+    case 'mods-dll':
+    case 'mods-dll-clear':
+    case 'mods-nick': {
+      const nick = el<HTMLInputElement>('dekubi-nick')?.value ?? ''
+      await changeMods(async () => {
+        const value = name === 'mods-nick' ? nick : name === 'mods-dll-clear' ? '' :
+          await open({ multiple: false, filters: [{ name: 'DLL', extensions: ['dll'] }] })
+        if (typeof value === 'string') await invoke('save_dekubi_option', {
+          key: name === 'mods-nick' ? 'nick' : 'DEKUBI_MOD_DLL', value,
+        })
+      })
+      break
+    }
     case 'mods-refresh':
       checks.clear()
       await refreshMods()

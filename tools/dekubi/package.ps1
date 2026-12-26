@@ -4,7 +4,7 @@
 # Run: powershell -ExecutionPolicy Bypass -File tools\dekubi\package.ps1 [-Version 0.2.1] [-SkipBuild]
 # Never commit what it writes (binaries, DLLs, zips).
 param(
-    [string]$Version = '0.2.20',
+    [string]$Version = '0.2.21',
     [switch]$SkipBuild
 )
 $ErrorActionPreference = 'Stop'
@@ -147,7 +147,7 @@ try {
     } else { Write-Warning "nvngx_latewarp.dll (NVIDIA-signed) not found in Steam: Reflex 2 Frame Warp will be missing from the package." }
 
     Set-Content (Join-Path $dir 'START-HERE.txt') -Encoding ascii -Value @"
-Open larp-launcher.exe for the full settings and Get Runtimes, or Dekubi X.exe for the native launcher and verified updates.
+Open Dekubi X.exe for settings, Mods, Get Runtimes and verified updates. Use "Dekubi X.exe" launcher for the native fallback.
 Use Get Runtimes for optional SDL, NVIDIA and AMD components. Import only files you are licensed to use.
 F10 opens settings. F5 opens Mods and Dekubi Online. F9 shows performance.
 "@

@@ -1,4 +1,4 @@
-//! Dekubi's native launcher owns portable installation. This panel only reads release metadata.
+//! The paired Dekubi X core verifies and stages the selected portable release.
 use std::{cmp::Ordering,fs::File,io::Read,path::Path,time::Duration};
 use anyhow::{Context,Result,anyhow,ensure};
 use serde::{Serialize,Deserialize};
@@ -64,7 +64,7 @@ pub struct UpdateInfo {
     pub source: String,
 }
 
-#[cfg(test)]
+#[cfg(any(windows, test))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateProgress {
@@ -219,7 +219,12 @@ pub fn begin_close() -> bool {
 }
 
 #[derive(Deserialize)]
+struct Asset {
+    name: String,
+}
+#[derive(Deserialize)]
 struct Release {
+    assets: Vec<Asset>,
     tag_name:String, name:Option<String>, body:Option<String>, draft:bool,
 }
 pub fn previous_releases()->Result<Vec<UpdateInfo>> {
@@ -229,9 +234,12 @@ pub fn previous_releases()->Result<Vec<UpdateInfo>> {
     let mut bytes=Vec::new();
     client.get(RELEASE_API).send()?.error_for_status()?.take(2*1024*1024).read_to_end(&mut bytes)?;
     let releases:Vec<Release>=serde_json::from_slice(&bytes)?;
-    Ok(releases.into_iter().filter(|r| !r.draft && parse_semver(&r.tag_name).is_some()
+    Ok(releases.into_iter().filter(|r| !r.draft && r.tag_name.starts_with('v')
+        && r.assets.iter().any(|a| a.name == "SHA256SUMS.txt")
+        && r.assets.iter().any(|a| a.name == format!("Dekubi-Larp-{}-portable.zip", r.tag_name.trim_start_matches(['v','V'])))
+        && parse_semver(&r.tag_name).is_some()
         && r.tag_name.bytes().all(|c|c.is_ascii_alphanumeric() || b".-".contains(&c))).map(|r|UpdateInfo{
-        current_version:CURRENT_VERSION.into(),latest_version:r.tag_name.clone(),
+        current_version:CURRENT_VERSION.into(),latest_version:r.tag_name[1..].to_owned(),
         update_available:compare_versions(CURRENT_VERSION,&r.tag_name)==Some(Ordering::Less),
         release_url:format!("{RELEASE_PAGE}/tag/{}",r.tag_name),release_name:r.name.unwrap_or(r.tag_name),
         notes:r.body.unwrap_or_default(),asset_url:None,asset_size:None,checksums_url:None,source:"GitHub".into()
@@ -240,6 +248,32 @@ pub fn previous_releases()->Result<Vec<UpdateInfo>> {
 pub fn check()->Result<UpdateInfo>{
     previous_releases()?.into_iter().next().context("No published Dekubi X release")
 }
-pub fn install_and_restart(_app:&AppHandle,_base:&Path,_core:&Path,_version:Option<&str>)->Result<UpdateInfo>{
-    anyhow::bail!("Use Update now in Dekubi X.exe for verified portable installation.")
+#[cfg(not(windows))]
+pub fn install_and_restart(_: &AppHandle, _: &Path, _: &Path, _: Option<&str>) -> Result<UpdateInfo> {
+    anyhow::bail!("Install the Linux archive manually")
+}
+
+#[cfg(windows)]
+pub fn install_and_restart(app: &AppHandle, _: &Path, core: &Path, version: Option<&str>) -> Result<UpdateInfo> {
+    use tauri::Emitter;
+    let _gate = begin_file_transaction()?;
+    let paired = std::env::current_exe()?.with_file_name("Dekubi X.exe");
+    ensure!(core.canonicalize()? == paired.canonicalize()?
+        && installed_build_id(&paired).as_deref() == Some(env!("DEKUBI_BUILD_ID")),
+        "Select the matching Dekubi X.exe beside this launcher before updating");
+    let requested = version.context("Choose a published release")?;
+    let release = previous_releases()?.into_iter()
+        .find(|r| Some(r.latest_version.as_str()) == requested.strip_prefix('v')).context("Portable release no longer available")?;
+    let _ = app.emit("update-progress", UpdateProgress {
+        stage: "downloading".into(),
+        message: format!("Downloading and verifying {}…", release.latest_version),
+        bytes: 0, total: None,
+    });
+    let result = crate::platform::command(&paired)
+        .args(["install-portable", requested])
+        .output()?;
+    ensure!(result.status.success(), "Portable update failed: {}",
+        String::from_utf8_lossy(&result.stderr).trim());
+    app.exit(0);
+    Ok(release)
 }

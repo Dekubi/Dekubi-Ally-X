@@ -69,6 +69,23 @@ pub fn version_of(tag: &str) -> &str {
     tag.trim_start_matches(['v', 'V'])
 }
 
+/// An IPC-supplied tag becomes part of both a URL and a directory name.
+pub fn portable_tag(tag: &str) -> bool {
+    tag.len() <= 64
+        && tag.bytes().all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
+        && !tag.contains("..")
+        && !tag.ends_with('.')
+        && version(tag).is_some()
+}
+
+#[test]
+fn portable_tag_is_a_single_component() {
+    assert!(portable_tag("v0.2.21"));
+    for bad in ["v0.2.21/evil", "v0.2.21-..", "v0.2.21-:x", "v0.2.21-\\x"] {
+        assert!(!portable_tag(bad));
+    }
+}
+
 /// The portable zip the release of `tag` carries (`package.ps1`'s name).
 pub fn zip_name(tag: &str) -> String {
     format!("Dekubi-Larp-{}-portable.zip", version_of(tag))
@@ -205,6 +222,9 @@ pub fn prepare(
     install: &std::path::Path,
     say: &dyn Fn(String),
 ) -> Result<std::path::PathBuf, String> {
+    if !portable_tag(tag) {
+        return Err("Invalid portable release tag".into());
+    }
     let ver = version_of(tag);
     let zip = zip_name(tag);
     let tmp = std::env::temp_dir().join(format!("dekubi-x-update-{ver}"));
@@ -260,6 +280,7 @@ pub fn start_helper(install: &std::path::Path, staged: &std::path::Path) -> Resu
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     std::fs::copy(exe, &helper).map_err(|e| format!("copying the updater: {e}"))?;
     std::process::Command::new(&helper)
+        .current_dir(&dir)
         .arg("apply-update")
         .arg(install)
         .arg(staged)

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Ubuntu packaging after package.ps1. Pass the release larp-launcher path.
+set -euo pipefail
+repo=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
+version=$(awk -F'"' '/^version = "/ {print $2; exit}' "$repo/Cargo.toml")
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+dist="$repo/../dist/Dekubi-Larp-$version"
+native=$(realpath "$1")
+[[ -x $native && $DEKUBI_BUILD_ID =~ ^[0-9a-f]{12}-[0-9]{14}$ ]]
+readelf -h "$native" | grep -q 'X86-64'
+# Use the frozen release member list. Never collect runtime logs or settings.
+python3 - "$dist" "$native" "$repo" "$version" <<'PY'
+import hashlib, io, os, pathlib, sys, tarfile, zipfile
+dist, native, repo = map(pathlib.Path, sys.argv[1:4])
+version = sys.argv[4]
+archive = dist / f"Dekubi-Larp-{version}-portable.zip"
+out = dist / "dekubi-linux-x86_64.tar.gz"
+sums = dist / "SHA256SUMS.txt"
+expected = sums.read_text().splitlines()[0].split()
+with archive.open("rb") as f:
+    if expected != [hashlib.file_digest(f, "sha256").hexdigest(), str(archive.stat().st_size), archive.name]:
+        raise SystemExit("Windows archive checksum mismatch")
+with zipfile.ZipFile(archive) as src:
+    stamp = ("DEKUBI-BUILD-ID:" + os.environ["DEKUBI_BUILD_ID"] + ";").encode()
+    for data in (native.read_bytes(), src.read(f"Dekubi X {version}/Dekubi X.exe")):
+        if stamp not in data:
+            raise SystemExit("Build ID mismatch")
+    with tarfile.open(out, "x:gz") as dst:
+        def add(name, data, mode=0o644):
+            info = tarfile.TarInfo("Dekubi-X/" + name)
+            info.mode, info.size = mode, len(data)
+            dst.addfile(info, io.BytesIO(data))
+        for name in src.namelist():
+            rel = pathlib.PurePosixPath(name).relative_to(f"Dekubi X {version}")
+            if ".." in rel.parts:
+                raise ValueError(name)
+            if str(rel) in {"Dekubi X.exe", "LICENSE.txt", "CREDITS.md", "vcruntime140.dll", "vcruntime140_1.dll"} or rel.parts[0] in {"shader-replace", "licenses", "fsr", "xess"}:
+                add(str(rel), src.read(name))
+        add("larp-launcher", native.read_bytes(), 0o755)
+        for script in ("common.sh", "setup.sh", "run.sh"):
+            add("linux/" + script, (repo / "linux" / script).read_bytes(), 0o755)
+        add("START-HERE.txt", b"Run ./larp-launcher on Linux with WebKitGTK 4.1. Use bash linux/setup.sh --check to check Proton or Wine. See linux/setup.sh --help for the optional compiler.\n")
+with out.open("rb") as f:
+    digest = hashlib.file_digest(f, "sha256").hexdigest()
+with sums.open("a", newline="\r\n") as f:
+    f.write(f"{digest} {out.stat().st_size} {out.name}\n")
+print(digest, out)
+PY

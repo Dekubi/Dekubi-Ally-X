@@ -23,6 +23,7 @@ mod save_import;
 mod settings;
 mod shortcut;
 mod updater;
+mod dekubi;
 mod window_state;
 
 #[cfg(test)]
@@ -1116,6 +1117,8 @@ fn main() {
             list_mod_profiles,
             edit_mod_profile,
             check_mods_dir,
+            dekubi::dekubi_options,
+            dekubi::save_dekubi_option,
             toggle_mod,
             open_mods_folder,
             toggle_vise,

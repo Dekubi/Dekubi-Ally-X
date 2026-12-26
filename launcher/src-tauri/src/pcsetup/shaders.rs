@@ -249,7 +249,7 @@ pub(crate) fn check_shader_replace(config: &Config, root: &Path) -> Check {
             if crate::platform::WRAPPED {
                 "Missing shader-replace folder. Extract the complete Linux archive or select a shader folder."
             } else {
-                "Missing shader-replace folder next to Dekubi X.exe. Extract the full Dekubi-Larp-0.2.20-portable.zip archive (including shader-replace) into one folder."
+                "Missing shader-replace folder next to Dekubi X.exe. Extract the full Dekubi-Larp-0.2.21-portable.zip archive (including shader-replace) into one folder."
             },
         );
     };

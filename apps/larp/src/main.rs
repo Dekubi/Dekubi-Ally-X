@@ -102,6 +102,8 @@ enum Command {
     Launcher,
     ZipLogs,
     #[command(hide = true)]
+    InstallPortable { tag: String },
+    #[command(hide = true)]
     ApplyUpdate { install: PathBuf, staged: PathBuf },
     /// Replay a private descriptor table trace on the CPU with the title closed.
     #[cfg(feature = "replay")]
@@ -328,6 +330,19 @@ fn parse_budget_mb(value: &str) -> Result<u64, String> {
 fn main() -> Result<()> {
     #[cfg(windows)]
     tune_allocator();
+    #[cfg(windows)]
+    if std::env::args_os().len() == 1
+        && let Some(dir) = dekubi::update::install_dir()
+    {
+        dekubi::update::clean_after_update(&dir);
+        if std::process::Command::new(dir.join("larp-launcher.exe"))
+            .current_dir(&dir)
+            .spawn()
+            .is_ok()
+        {
+            return Ok(());
+        }
+    }
     dekubi::apply_data_dir_default();
     let cli = dekubi::parse_cli::<Cli>();
     larp_core::i18n::initialize(cli.lang.as_deref());
@@ -377,6 +392,15 @@ fn main() -> Result<()> {
     match cli.command.unwrap_or(Command::Launcher) {
         Command::Launcher => dekubi::launcher::run(),
         Command::ZipLogs => ziplogs::run(),
+        Command::InstallPortable { tag } => {
+            use dekubi::update;
+            anyhow::ensure!(update::portable_tag(&tag), "Invalid release tag");
+            let install = update::install_dir().ok_or_else(|| anyhow::anyhow!("Portable installs only"))?;
+            let staged = update::prepare(&tag, &install, &|msg| println!("{msg}"))
+                .map_err(anyhow::Error::msg)?;
+            anyhow::ensure!(staged.join("larp-launcher.exe").is_file(), "Missing portable launcher");
+            update::start_helper(&install, &staged).map_err(anyhow::Error::msg)
+        }
         Command::ApplyUpdate { install, staged } => dekubi::update::apply_and_report(&install, &staged),
         #[cfg(feature = "replay")]
         Command::ReplayTables { capture, out, iterations, workers } => {

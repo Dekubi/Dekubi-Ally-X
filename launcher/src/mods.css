@@ -1,3 +1,5 @@
+.dekubi-options { margin-bottom: 22px; overflow-wrap: anywhere; }
+.dekubi-options input { color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 6px; padding: 8px; }
 .mods-page {
   display: grid;
   gap: 22px;

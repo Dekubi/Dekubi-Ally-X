@@ -4,3 +4,6 @@ crates/larp-shader/src/**/*.rs text eol=lf
 crates/larp-gpu/src/shader_cache.rs text eol=lf
 crates/larp-formats/src/bcpack/bcpack.rs text eol=lf
 shaders/replace/** text eol=lf
+
+linux/*.sh text eol=lf
+tools/dekubi/package-linux.sh text eol=lf

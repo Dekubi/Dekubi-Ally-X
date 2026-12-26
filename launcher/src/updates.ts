@@ -201,7 +201,7 @@ function showUpdate(): void {
   next.onclick = event => {
     if (!dialog.open || event.detail > 1 || info.latestVersion !== state.updateInfo?.latestVersion) return
     dialog.close()
-    void installUpdate()
+    void installUpdate('v' + info.latestVersion)
   }
   document.querySelector('#app')!.append(dialog)
   dialog.showModal()

@@ -725,7 +725,7 @@ export default {
   "The next runs record light crash details for a report. You can turn this off in Settings → Advanced.": "Les prochains lancements enregistrent des détails de plantage légers pour un rapport. Vous pouvez désactiver cela dans Paramètres → Avancé.",
   "Save extra details in launcher.log after a GPU crash. May reduce performance.": "Enregistre plus de détails dans launcher.log en cas de plantage du GPU. Peut réduire les performances.",
   "This build needs an x86-64-v3 CPU. Unavailable features: {0}.": "Cette version nécessite un processeur x86-64-v3. Fonctions indisponibles : {0}.",
-  "Missing shader-replace folder next to Dekubi X.exe. Extract the full Dekubi-Larp-0.2.20-portable.zip archive (including shader-replace) into one folder.": "Le dossier shader-replace est introuvable à côté de Dekubi X.exe. Extrayez toute l’archive Dekubi-Larp-0.2.20-portable.zip, y compris shader-replace, dans un seul dossier.",
+  "Missing shader-replace folder next to Dekubi X.exe. Extract the full Dekubi-Larp-0.2.21-portable.zip archive (including shader-replace) into one folder.": "Le dossier shader-replace est introuvable à côté de Dekubi X.exe. Extrayez toute l’archive Dekubi-Larp-0.2.21-portable.zip, y compris shader-replace, dans un seul dossier.",
   "Another launcher operation is in progress": "Une autre opération est en cours dans le lanceur",
   "Stop the current operation before importing saves.": "Arrêtez l’opération en cours avant d’importer des sauvegardes.",
   "Choose a save folder separate from the current Dekubi X saves.": "Choisissez un dossier de sauvegardes distinct de celui qu’utilise actuellement Dekubi X.",

@@ -730,6 +730,9 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
   }
   if (name.startsWith('profile-')) return runProfileAction(name)
   switch (name) {
+    case 'mods-dll':
+    case 'mods-dll-clear':
+    case 'mods-nick':
     case 'mods-refresh':
     case 'mods-link':
     case 'mods-check':

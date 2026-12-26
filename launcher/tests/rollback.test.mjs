@@ -278,7 +278,8 @@ test('forward review guards double clicks, held keys, concurrent work and repeat
   await tick()
   assert.equal(s.requests.length, 1)
   assert.equal(s.requests[0].command, 'install_update')
-  assert.equal(s.requests[0].args.version, null)
+  // A newer release appearing during verification must never replace the approved one.
+  assert.equal(s.requests[0].args.version, 'v' + s.updateInfo.latestVersion)
   s.requests[0].resolve({})
 })
 

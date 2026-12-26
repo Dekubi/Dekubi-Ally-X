@@ -895,7 +895,7 @@ function requiredMessages() {
     "Disabled in Windows settings. The current state could not be checked.",
     "Check pending. Recheck when the installation is no longer in use.",
     "The driver's shader heap is raised for Dekubi X.exe (fewer 0x887A0005 device resets).",
-    "Missing shader-replace folder next to Dekubi X.exe. Extract the full Dekubi-Larp-0.2.20-portable.zip archive (including shader-replace) into one folder.",
+    "Missing shader-replace folder next to Dekubi X.exe. Extract the full Dekubi-Larp-0.2.21-portable.zip archive (including shader-replace) into one folder.",
     "Downloading official archive",
     "Verifying archive files",
     "Installing verified files",
@@ -1479,7 +1479,7 @@ test('Play: the missing shader-replace launch error is localized and keeps its p
   assert.ok(literal, 'The launch environment no longer sends this message')
   const path = 'F:\\Games (SSD)\\Dekubi X\\shader-replace'
   const message = literal.replace('{}', path)
-  const key = 'Missing shader-replace folder next to Dekubi X.exe. Extract the full Dekubi-Larp-0.2.20-portable.zip archive (including shader-replace) into one folder.'
+  const key = 'Missing shader-replace folder next to Dekubi X.exe. Extract the full Dekubi-Larp-0.2.21-portable.zip archive (including shader-replace) into one folder.'
   await setLanguage('en', null)
   assert.equal(backendText(message), message)
   for (const code of languages) {
@@ -1500,7 +1500,7 @@ test('Play: the first shader scan line is not shown as raw tool output', async (
 })
 
 test('Updater: a failed download is not shown as a download in progress', async () => {
-  const contexts = ['Downloading SHA256SUMS.txt', 'Downloading Dekubi-Larp-0.2.20-portable.zip']
+  const contexts = ['Downloading SHA256SUMS.txt', 'Downloading Dekubi-Larp-0.2.21-portable.zip']
   const cause = 'error sending request for url (https://example.invalid/file)'
   for (const code of languages) {
     await setLanguage(code, null)
@@ -1539,7 +1539,10 @@ test('key capture records the virtual key of punctuation on any layout', () => {
 
 // Keep localization coverage for existing updater messages. Windows uses Dekubi's native installer.
 test('portable updates link to the Dekubi releases and use the native updater', () => {
-  assert.match(read('../src-tauri/src/platform/mod.rs'), /update_mode: "manual"/)
+  assert.match(read('../src-tauri/src/platform/mod.rs'), /update_mode: "verified"/)
+  assert.match(read('../src-tauri/src/platform/linux/mod.rs'), /update_mode = "manual"/)
+  assert.match(read('../src/main.ts'), /updateMode === 'automatic'/)
+  assert.match(read('../src/updates.ts'), /installUpdate\('v' \+ info.latestVersion\)/)
   assert.match(read('../src-tauri/src/main.rs'), /"releases", "https:\/\/github.com\/Dekubi\/Dekubi-Ally-X\/releases"/)
   assert.match(read('../src/updates.ts'), /data-link="releases"/)
 })

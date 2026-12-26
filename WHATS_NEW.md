@@ -1,5 +1,13 @@
 # What's New
 
+## 0.2.21
+
+- Open **Dekubi X.exe** for the full launcher. Windows falls back to the native dialog if it cannot start **larp-launcher.exe**. Run `"Dekubi X.exe" launcher` to open the native dialog directly.
+- Check for updates from the launcher. Windows verifies the selected GitHub archive against its published SHA-256 and size before unpacking it. No update runs at startup.
+- In **Mods**, select a trusted F5 DLL separately from native mods. Save your Dekubi Online nickname in `%LOCALAPPDATA%\DekubiX\online.cfg` (or your custom `DEKUBI_HOME`). Press **F5** in game to host or join. No connection starts when you save.
+- ANR-FG reuses compiled bytecode after the first run and recompiles damaged cache entries. F9 now shows temporal input and output sizes. Temporal scaling applies mip bias, and HUDless frames stay reserved until GPU work retires.
+- The Linux package uses a native launcher and the Windows core through Proton or Wine. Its scripts are adapted from VODKA 0.9.2, including XiRIseven and LarpCity's work. Run `bash linux/setup.sh --check` to check local prerequisites.
+
 ## 0.2.20
 
 - Open **larp-launcher.exe** for graphics profiles, shader preparation, runtime installation, controller setup and diagnostics. **Dekubi X.exe** keeps the native launcher and its verified update flow.

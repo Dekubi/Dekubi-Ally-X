@@ -99,7 +99,7 @@ export interface LinuxOptions {
 }
 
 export interface PlatformFacts {
-  updateMode: 'automatic' | 'manual'
+  updateMode: 'automatic' | 'manual' | 'verified'
   archive: string
   profile: boolean
   agility: boolean

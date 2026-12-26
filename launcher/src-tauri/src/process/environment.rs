@@ -186,7 +186,7 @@ pub(super) fn build(
     write: bool,
     display: Option<(u32, u32)>,
 ) -> Result<Command> {
-    build_for_adapter(
+    let command = build_for_adapter(
         ctx,
         config,
         root,
@@ -200,7 +200,14 @@ pub(super) fn build(
                 (hw.vendor_id == Some(0x10de)).then_some(hw.arch)
             },
         },
-    )
+    )?;
+    #[cfg(windows)]
+    if kind == Kind::Play {
+        let mut child = command;
+        crate::dekubi::apply(&mut child)?;
+        return Ok(child);
+    }
+    Ok(command)
 }
 
 struct LaunchAdapter<'a> {
@@ -291,7 +298,7 @@ fn build_for_adapter(
         );
         #[cfg(windows)]
         anyhow::bail!(
-            "Missing 'shader-replace' folder next to Dekubi X.exe ({}). Extract the full Dekubi-Larp-0.2.20-portable.zip archive (including the shader-replace folder) into one folder, not just the .exe files.",
+            "Missing 'shader-replace' folder next to Dekubi X.exe ({}). Extract the full Dekubi-Larp-0.2.21-portable.zip archive (including the shader-replace folder) into one folder, not just the .exe files.",
             root.join("shader-replace").display()
         );
     };
