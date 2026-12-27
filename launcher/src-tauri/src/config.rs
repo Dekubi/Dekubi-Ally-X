@@ -115,6 +115,7 @@ pub struct LaunchOptions {
     pub async_compute: bool,
     pub steadier_sound: bool,
     pub weather_fix: bool,
+    pub varied_weather: String,
     /// Restore missing rainfall during free roam.
     pub rain_fix: bool,
     pub gpu_crash_diagnostics: bool,
@@ -220,6 +221,7 @@ impl Default for LaunchOptions {
             async_compute: true,
             steadier_sound: false,
             weather_fix: false,
+            varied_weather: "off".into(),
             rain_fix: true,
             gpu_crash_diagnostics: false,
             gpu_crash_auto: true,

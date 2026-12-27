@@ -98,6 +98,8 @@ pub(super) const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_VSYNC",
     "LARP_ASYNC_COMPUTE",
     "LARP_WEATHER_FIX",
+    "LARP_WEATHER",
+    "LARP_WEATHER_VARIANCE",
     "LARP_RAIN_FIX",
     "LARP_DS_TRIGGERS",
     "LARP_DS_HAPTICS",
@@ -550,7 +552,10 @@ fn build_for_adapter(
             ctx.inherited(key).is_some() || (cfg!(windows) && std::env::var_os(key).is_some())
         });
     }
-    if launch.weather_fix {
+    if kind == Kind::Play && matches!(launch.varied_weather.as_str(), "low" | "medium" | "high" | "extreme") {
+        child.env("LARP_WEATHER", "varied");
+        child.env("LARP_WEATHER_VARIANCE", &launch.varied_weather);
+    } else if launch.weather_fix {
         child.env("LARP_WEATHER_FIX", "1");
     }
     if kind == Kind::Play {

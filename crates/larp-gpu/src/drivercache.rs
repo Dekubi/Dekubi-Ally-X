@@ -1334,6 +1334,23 @@ fn resident(base: usize, len: usize) -> u64 {
     pages * PAGE as u64
 }
 
+// Moonshot incremental trim mode reuses Dekubi's existing mapped-file
+// checks and worker. Never create a competing trimmer for the same pages.
+fn incremental() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LARP_RAM_TRIM").is_ok_and(|v| {
+        matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes")
+    }))
+}
+
+fn trim_step(incremental: bool, compiling: u64, left: usize) -> Option<usize> {
+    match (incremental, compiling) {
+        (true, 1..) => None,
+        (true, _) => Some(left.min(4 << 20)),
+        _ => Some(left.min(PIECE)),
+    }
+}
+
 /// Takes `[base, base + len)` out of the working set, [`PIECE`] bytes at a
 /// time with 2 ms between, each piece only while the range is still that
 /// view. Returns the pieces skipped (must be 0). `piece` runs before each.
@@ -1346,7 +1363,12 @@ fn take_out(view: &CacheView, piece: impl Fn()) -> u64 {
     let mut skipped = 0;
     while at < end {
         piece();
-        let n = PIECE.min(end - at);
+        let mode = incremental();
+        let compiling = if mode { crate::pipeline::host_counts()[2] } else { 0 };
+        let Some(n) = trim_step(mode, compiling, end - at) else {
+            skipped += (end - at).div_ceil(PIECE) as u64;
+            break;
+        };
         if !still_view(view, at, at + n - 1)
             || mapped_path(at).as_deref() != Some(view.path.as_str())
         {
@@ -2121,6 +2143,14 @@ mod tests {
             path: String::new(),
         };
         assert_eq!(take_out(&view, || {}), 2);
+    }
+
+    #[test]
+    fn incremental_trim_never_starts_a_slice_during_compilation() {
+        assert_eq!(trim_step(true, 1, PIECE), None);
+        assert_eq!(trim_step(true, 0, PIECE), Some(4 << 20));
+        assert_eq!(trim_step(true, 0, PAGE), Some(PAGE));
+        assert_eq!(trim_step(false, 1, PIECE * 2), Some(PIECE));
     }
 
     #[test]

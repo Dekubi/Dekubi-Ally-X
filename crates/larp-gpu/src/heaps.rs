@@ -910,6 +910,31 @@ fn put_back(kind: Kind, heap: usize, at: u64, len: u64) {
     }
 }
 
+/// D3D12 refused a new allocation. Detach only fully empty heaps that
+/// can be replaced, keeping slot indices stable for all live allocations.
+pub(crate) fn give_back_spares() -> u64 {
+    let mut bytes = 0u64;
+    let now = crate::host::now_ms();
+    for kind in CARD_KINDS.into_iter().chain(PC_KINDS) {
+        let Ok(mut pool) = POOLS[kind as usize].try_lock() else { continue };
+        if !pool.growth.allowed(now) {
+            continue;
+        }
+        let mut spare = Vec::new();
+        for slot in &mut pool.heaps {
+            if let Some(heap) = slot.take_if(|h| h.empty()) {
+                bytes = bytes.saturating_add(heap.size);
+                spare.push(heap);
+            }
+        }
+        drop(pool);
+        for heap in spare {
+            release(kind, Some(heap));
+        }
+    }
+    bytes
+}
+
 fn release(kind: Kind, released: Option<Heap>) {
     if let Some(h) = released {
         crate::hostmem::heap_of_pieces_gone(kind.place(), h.size);

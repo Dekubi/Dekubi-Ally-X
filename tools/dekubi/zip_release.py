@@ -3,6 +3,7 @@
 import fnmatch
 import hashlib
 import os
+import re
 import sys
 import zipfile
 
@@ -12,6 +13,10 @@ v = sys.argv[1]
 dist = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "dist", f"Dekubi-Larp-{v}")
 if sys.argv[2:] == ["candidate"]:
     dist = os.path.join(dist, "candidate")
+elif len(sys.argv) == 3 and re.fullmatch(r"candidate-[0-9a-f]{12}-[0-9]{14}", sys.argv[2]):
+    if sys.argv[2] != "candidate-" + os.environ.get("DEKUBI_BUILD_ID", ""):
+        raise SystemExit("Build ID mismatch")
+    dist = os.path.join(dist, sys.argv[2])
 elif sys.argv[2:] not in ([], ["release"]):
     raise SystemExit("Invalid release channel")
 top = f"Dekubi X {v}"

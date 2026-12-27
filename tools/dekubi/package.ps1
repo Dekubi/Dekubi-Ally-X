@@ -6,14 +6,21 @@
 param(
     [string]$Version = '0.2.22',
     [switch]$SkipBuild,
-    [switch]$Candidate
+    [switch]$Candidate,
+    [switch]$BuildCandidate
 )
 $ErrorActionPreference = 'Stop'
 if ($Version -match '^\d+\.0(\.0)?$') { throw "Version $Version looks like N.0 / N.0.0; use a real release number." }
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $proj = Split-Path $root -Parent
 $dist = Join-Path $proj "dist\Dekubi-Larp-$Version"
-if ($Candidate) { $dist = Join-Path $dist 'candidate' }
+if ($BuildCandidate) {
+    if ($Candidate -or $env:DEKUBI_BUILD_ID -cnotmatch '^[0-9a-f]{12}-[0-9]{14}\z' -or !$env:DEKUBI_BUILD_ID) {
+        throw 'BuildCandidate requires a build ID and cannot be combined with Candidate'
+    }
+    $dist = Join-Path $dist "candidate-$env:DEKUBI_BUILD_ID"
+    if (Test-Path -LiteralPath $dist) { throw "Candidate output exists: $dist" }
+} elseif ($Candidate) { $dist = Join-Path $dist 'candidate' }
 $dir = Join-Path $dist "Dekubi X $Version"
 $zip = Join-Path $dist "Dekubi-Larp-$Version-portable.zip"
 
@@ -155,7 +162,7 @@ Open Dekubi X.exe for settings, Mods, Get Runtimes and verified updates. Use "De
 Use Get Runtimes for optional SDL, NVIDIA and AMD components. Import only files you are licensed to use.
 F10 opens settings. F5 opens Mods and Dekubi Online. F9 shows performance.
 "@
-    $channel = if ($Candidate) { 'candidate' } else { 'release' }
+    $channel = if ($BuildCandidate) { "candidate-$env:DEKUBI_BUILD_ID" } elseif ($Candidate) { 'candidate' } else { 'release' }
     python -I (Join-Path $PSScriptRoot 'zip_release.py') $Version $channel
     if ($LASTEXITCODE -ne 0) { throw "Archive failed" }
     Write-Host "Folder: $dir"

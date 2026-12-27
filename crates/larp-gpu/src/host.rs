@@ -24311,17 +24311,14 @@ impl Host {
             ..Default::default()
         };
         let mut buffer: Option<ID3D12Resource> = None;
-        // SAFETY: plain creation of a device-local buffer.
-        let made = unsafe {
-            self.device.CreateCommittedResource(
-                &heap,
-                D3D12_HEAP_FLAG_NONE,
-                &desc,
-                D3D12_RESOURCE_STATE_COMMON,
-                None,
-                &mut buffer,
-            )
-        };
+        let made = crate::cardmem::commit::retry_d3d12_oom("card buffer", size, || {
+            // SAFETY: plain creation of a device-local buffer.
+            unsafe {
+                self.device.CreateCommittedResource(
+                    &heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COMMON, None, &mut buffer,
+                )
+            }
+        });
         match made {
             Ok(()) => buffer.inspect(|b| {
                 crate::hostmem::committed(pool, &heap, b);
@@ -24440,7 +24437,10 @@ impl Host {
         };
         let mut heap: Option<ID3D12Heap> = None;
         // SAFETY: plain creation.
-        let made = unsafe { self.device.CreateHeap(&desc, &mut heap) };
+        let made = crate::cardmem::commit::retry_d3d12_oom("card heap", desc.SizeInBytes, || {
+            // SAFETY: the descriptor and out parameter remain valid for both attempts.
+            unsafe { self.device.CreateHeap(&desc, &mut heap) }
+        });
         let heap = match made.ok().and(heap) {
             Some(heap) => heap,
             None => {
@@ -24483,7 +24483,10 @@ impl Host {
         };
         let mut heap: Option<ID3D12Heap> = None;
         // SAFETY: plain creation.
-        let made = unsafe { self.device.CreateHeap(&desc, &mut heap) };
+        let made = crate::cardmem::commit::retry_d3d12_oom("card heap", desc.SizeInBytes, || {
+            // SAFETY: the descriptor and out parameter remain valid for both attempts.
+            unsafe { self.device.CreateHeap(&desc, &mut heap) }
+        });
         let Some(heap) = made.ok().and(heap) else {
             tracing::warn!(size, "host buffers: no heap in card memory the CPU maps for an unordered-access buffer");
             return None;

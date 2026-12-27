@@ -4,6 +4,17 @@ Dekubi X (Dekubi-Ally-X) is maintained by [Dekubi](https://github.com/Dekubi). M
 open-source projects and people below. Each project's license still applies.
 Projects without a link are no longer available on GitHub (checked 2026-12-10).
 
+## 0.2.22 source credits
+
+The driver timing probe, allocation recovery logic, idle PSO loader, GPU buffer creation guard and background preparation worker are adapted from
+[Larp More Better 0.9.0 Moonshot](https://github.com/larp-more-better/larp-more-better)
+and its contributors, based on CuddlyBlanket’s larp-frontier (GPL-3.0-or-later).
+The texture archive and pack readers include NightHammer1000’s work from skuza-oss/vodka PR #4240 via Moonshot.
+Water disturber ordering is adapted from @Phantom #217 via Moonshot, including its loader helpers. Monitor numbering and incremental driver-cache trimming follow Moonshot.
+D16_S8 bias scaling comes from Beer via Larp More Better 0.8.1.
+Varied weather is from Beer 0.13.0 by Foxhound and its vendored GPL-3.0-or-later source via Moonshot. The seasonal fix by sov87 remains separately selectable.
+Dekubi retains the VODKA buffer table and restricts speculative work to registered buffers.
+
 ## 0.2.20 source credits
 
 The engine, launcher, F9 and F10 integration incorporates VODKA 0.9.2 by skuza and contributors (GPL-3.0-or-later), including VI-Ultrawide by outcome. See the source notices and the credits below. Archivo is distributed under the SIL Open Font License. The distribution includes notices for libopus, libdeflate, D3D12 Memory Allocator and NVIDIA Image Scaling.

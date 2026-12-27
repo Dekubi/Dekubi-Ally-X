@@ -10,7 +10,8 @@
 //! at runtime from the title's own loaded in-memory `SetEntry` / `CycleEntry` /
 //! `DayPattern` tables — no title data tables or asset strings are embedded.
 //!
-//! Opt-in: the fixes are installed only when `LARP_WEATHER_FIX=1` and this
+//! Moonshot off/fix/varied selection takes priority over LARP_WEATHER_FIX.
+//! Without a selection, fixes require `LARP_WEATHER_FIX=1` and this
 //! build has a weather hook table (`larp_game::hooks::Hooks::weather`). They
 //! are not installed, and no state of theirs is armed, otherwise.
 
@@ -1100,9 +1101,69 @@ fn parse_enabled(value: Option<&str>) -> bool {
     value.is_some_and(|v| v.trim() == "1")
 }
 
-fn env_enabled() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| parse_enabled(std::env::var("LARP_WEATHER_FIX").ok().as_deref()))
+/// The weather choice (`LARP_WEATHER`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Choice {
+    /// The game's own weather, untouched.
+    Off,
+    /// The dynamic weather and season fixes of this module.
+    Fix,
+    /// The built-in varied weather (`larp_weather`).
+    Varied,
+}
+
+/// The choice `LARP_WEATHER` (`weather`) makes, any case: `off` (or `0`,
+/// `false`, `no`), `fix` or `varied` decide on their own. Unset or empty, and
+/// the older `on` / `1` / `true` / `yes`, leave it to `LARP_WEATHER_FIX`
+/// (`fix`) as before: [`parse_enabled`] picks `fix`, else `off`. Any other
+/// value is read as `on`, with the reason.
+fn choice(weather: Option<&str>, fix: Option<&str>) -> (Choice, Option<String>) {
+    let legacy = || if parse_enabled(fix) { Choice::Fix } else { Choice::Off };
+    let Some(w) = weather.map(str::trim).filter(|w| !w.is_empty()) else {
+        return (legacy(), None);
+    };
+    match w.to_ascii_lowercase().as_str() {
+        "off" | "0" | "false" | "no" => (Choice::Off, None),
+        "fix" => (Choice::Fix, None),
+        "varied" => (Choice::Varied, None),
+        "on" | "1" | "true" | "yes" => (legacy(), None),
+        _ => (legacy(), Some(format!("LARP_WEATHER={w} is not off, fix or varied: read as on"))),
+    }
+}
+
+/// `LARP_WEATHER_VARIANCE`: `low`, `medium`, `high` (unset: the default) or
+/// `extreme`. Anything else is `high`, with the reason.
+fn variance(value: Option<&str>) -> (larp_weather::Variance, Option<String>) {
+    let Some(v) = value.map(str::trim).filter(|v| !v.is_empty()) else {
+        return (larp_weather::Variance::High, None);
+    };
+    match larp_weather::Variance::parse(v) {
+        Some(x) => (x, None),
+        None => (
+            larp_weather::Variance::High,
+            Some(format!("LARP_WEATHER_VARIANCE={v} is not low, medium, high or extreme: high")),
+        ),
+    }
+}
+
+fn install_varied(base: usize) {
+    let env = |k: &str| std::env::var(k).ok();
+    let (variance, why) = variance(env("LARP_WEATHER_VARIANCE").as_deref());
+    if let Some(why) = why {
+        tracing::warn!("weather: {why}");
+    }
+    let settings = larp_weather::Settings {
+        variance,
+        #[cfg(feature = "diagnostics")]
+        dev: larp_weather::Dev::parse(env("LARP_WEATHER_DEV").as_deref(), env("LARP_WEATHER_FORCE").as_deref()),
+        ..larp_weather::Settings::default()
+    };
+    // SAFETY: the runner supplies its mapped image before starting title
+    // threads. The caller verified the image hash and excluded other modes.
+    match unsafe { larp_weather::start(base, settings) } {
+        Ok(()) => tracing::info!("weather: varied weather on, variance {}", variance.name()),
+        Err(e) => tracing::warn!("weather: varied weather left off: {}; the game's own weather", e.0),
+    }
 }
 
 /// Atomically places the 1 byte patch + 10 detours; if ANY site fails to patch
@@ -1160,14 +1221,23 @@ unsafe fn restore_code_bytes(target: usize, orig: &[u8]) {
 /// if this build has a weather hook table (`larp_game::hooks::Hooks::weather`).
 /// Call before the title runs.
 pub fn install(blake3_hex: &str, base: usize) {
-    if !env_enabled() {
-        tracing::debug!("weather: not installed (LARP_WEATHER_FIX=1 installs the fixes)");
+    let (chosen, why) = choice(std::env::var("LARP_WEATHER").ok().as_deref(),
+        std::env::var("LARP_WEATHER_FIX").ok().as_deref());
+    if let Some(reason) = why {
+        tracing::warn!("weather: {reason}");
+    }
+    if chosen == Choice::Off {
         return;
     }
     let Some(w) = larp_game::hooks::hooks(blake3_hex).and_then(|h| h.weather) else {
         tracing::debug!("weather: no hook table for this build");
         return;
     };
+
+    if chosen == Choice::Varied {
+        install_varied(base);
+        return;
+    }
 
     // Nothing is placed unless every one of the eleven sites is this build's
     // shape. A partial install leaves the title half-patched, and the fixes
@@ -1360,5 +1430,22 @@ mod tests {
         for orig in &origs {
             assert_eq!(orig.load(Ordering::Acquire), 0, "all trampoline pointers must be cleared on rollback");
         }
+    }
+}
+
+#[cfg(test)]
+mod moonshot_weather_tests {
+    use super::*;
+
+    #[test]
+    fn explicit_choice_is_exclusive_and_unset_preserves_dekubi_defaults() {
+        assert_eq!(choice(None, None).0, Choice::Off);
+        assert_eq!(choice(None, Some("1")).0, Choice::Fix);
+        assert_eq!(choice(Some("varied"), Some("1")).0, Choice::Varied);
+        assert_eq!(choice(Some("off"), Some("1")).0, Choice::Off);
+        assert_eq!(choice(Some("fix"), Some("0")).0, Choice::Fix);
+        assert_eq!(choice(Some("unknown"), None).0, Choice::Off);
+        assert_eq!(variance(Some(" Extreme ")).0, larp_weather::Variance::Extreme);
+        assert!(variance(Some("unknown")).1.is_some());
     }
 }

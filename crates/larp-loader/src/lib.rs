@@ -58,7 +58,7 @@ pub use parachute_guard::enable_parachute_guard;
 pub use script_guard::{enable_script_guard, script_guard_notice};
 pub use script_report::report_script_faults;
 pub use after::call_after;
-pub use detour::{DetourError, call_site, call_stub, detour, jump_site, near_data, patch, replace};
+pub use detour::{DetourError, call_site, call_stub, detour, jmp_site, jump_site, near_data, patch, replace};
 pub use prepare::{PrepareError, PreparedImage, prepare};
 pub use relocate::{MoveError, Moved, function_ends, move_data};
 pub use replay::{MAX_ADDED, detour_found, replay_bytes, replay_dirty, replay_for, replay_install, replayed};
@@ -67,7 +67,7 @@ pub use resolve::{ImportResolver, Provenance, Resolution};
 pub use stacks::{dump_stacks, dump_stacks_on_schedule};
 pub use threads::disable_thread_calls;
 pub use thunks::UnimplementedPolicy;
-pub use tls::{redirect_code, same_code, title_tls_index};
+pub use tls::{redirect_code, same_code, title_tls_block, title_tls_index};
 #[cfg(feature = "diagnostics")]
 pub use tls_watch::{TlsWatchCounts, tls_watch_counts};
 pub use windows::{

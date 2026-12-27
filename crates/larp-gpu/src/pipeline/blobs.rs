@@ -486,6 +486,57 @@ pub(crate) fn take_last_name() -> Option<String> {
     LAST_NAME.with(|name| name.borrow_mut().take())
 }
 
+// Moonshot idle hydration, scoped to a single manifest entry. Never use
+// an unrelated blob or let a miss fall through to an uncached driver call.
+struct IdleBlob {
+    name: String,
+    bytes: Arc<[u8]>,
+    idle: fn() -> bool,
+}
+
+thread_local! {
+    static IDLE: std::cell::RefCell<Option<IdleBlob>> = const { std::cell::RefCell::new(None) };
+}
+
+struct IdleScope;
+
+impl Drop for IdleScope {
+    fn drop(&mut self) {
+        IDLE.with_borrow_mut(|slot| *slot = None);
+        WARMING.set((false, false));
+    }
+}
+
+pub(super) fn cached_only<T>(
+    name: &str, budget: &mut usize, idle: fn() -> bool, make: impl FnOnce() -> Option<T>,
+) -> Option<T> {
+    if parse_hex::<16>(name).is_none() || !idle() || *budget == 0 { return None; }
+    // Keep a single file handle from the length check through validation.
+    // Charge even a rejected payload. A corrupt cache cannot defeat the
+    // pass budget, and an oversized blob stays on the normal demand path.
+    use std::io::Read;
+    let began = Instant::now();
+    let mut file = std::fs::File::open(path_of(entries()?, name)).ok()?;
+    let len = usize::try_from(file.metadata().ok()?.len()).ok()?;
+    if len <= HEADER || len > (32 << 20) { return None; }
+    *budget = budget.checked_sub(len)?;
+    let mut raw = vec![0; len];
+    file.read_exact(&mut raw).ok()?;
+    let bytes = Arc::<[u8]>::from(validated_payload(&raw)?);
+    drop(raw);
+    COUNTS.read.add(began.elapsed());
+    if began.elapsed() >= Duration::from_millis(50) {
+        tracing::warn!(key = name, read_validate_ms = began.elapsed().as_secs_f64() * 1e3,
+            "pipeline blobs: idle read exceeded the pass time limit");
+        return None;
+    }
+    if !idle() { return None; }
+    let _scope = IdleScope;
+    WARMING.set((false, false));
+    IDLE.with_borrow_mut(|slot| *slot = Some(IdleBlob { name: name.to_owned(), bytes, idle }));
+    make()
+}
+
 /// The folder this run's blobs are kept in, if a cache folder is configured.
 pub(crate) fn entries_dir() -> Option<&'static Path> {
     entries()
@@ -578,7 +629,12 @@ fn read(name: &str) -> Found {
         Ok(bytes) => validated_payload(&bytes)
             .map_or(Found::Damaged, |payload| Found::Blob(Arc::from(payload), BlobSource::Disk)),
     };
-    COUNTS.read.add(began.elapsed());
+    let elapsed = began.elapsed();
+    COUNTS.read.add(elapsed);
+    if elapsed >= Duration::from_millis(100) {
+        tracing::warn!(key = name, read_validate_ms = elapsed.as_secs_f64() * 1e3,
+            "pipeline blobs: slow cache read and validation");
+    }
     found
 }
 
@@ -630,6 +686,66 @@ impl Timed {
 
 /// The kinds of pipeline [`pipeline`] is given.
 const KINDS: [&str; 3] = ["compute", "graphics", "mesh"];
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct DriverProbe {
+    page_faults: u64,
+    user_cpu_100ns: u64,
+}
+
+impl DriverProbe {
+    fn now() -> Option<Self> {
+        use windows_sys::Win32::Foundation::FILETIME;
+        use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetCurrentThread, GetThreadTimes};
+        let mut counters = PROCESS_MEMORY_COUNTERS { cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32, ..Default::default() };
+        // SAFETY: the current process handle and full output structure are valid.
+        if unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) } == 0 {
+            return None;
+        }
+        let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+        let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
+        // SAFETY: the current thread handle and distinct FILETIME outputs are valid.
+        if unsafe { GetThreadTimes(GetCurrentThread(), &mut created, &mut exited, &mut kernel, &mut user) } == 0 {
+            return None;
+        }
+        Some(Self {
+            page_faults: u64::from(counters.PageFaultCount),
+            user_cpu_100ns: (u64::from(user.dwHighDateTime) << 32) | u64::from(user.dwLowDateTime),
+        })
+    }
+
+    fn since(self, before: Self) -> (u64, f64) {
+        let faults = self.page_faults.saturating_sub(before.page_faults);
+        let user_ms = self.user_cpu_100ns.saturating_sub(before.user_cpu_100ns) as f64 / 1e4;
+        (faults, user_ms)
+    }
+}
+
+// Adapted from Moonshot. Separate cache lookup/validation from the actual
+// CreatePipelineState call. CPU time is thread-local, faults are process-wide.
+fn timed_create<T>(
+    name: &str, kind: &str, source: &str, bytes: usize, create: impl FnOnce() -> T,
+) -> T {
+    static PROBE: OnceLock<bool> = OnceLock::new();
+    let probe = if *PROBE.get_or_init(|| std::env::var_os("LARP_PSO_DRIVER_PROBE").is_some_and(|v| v == "1")) {
+        DriverProbe::now()
+    } else {
+        None
+    };
+    let start = Instant::now();
+    let result = create();
+    let driver = start.elapsed();
+    if driver >= Duration::from_millis(100) {
+        let delta = probe.and_then(|before| DriverProbe::now().map(|after| after.since(before)));
+        tracing::warn!(key = name, kind, source, blob_bytes = bytes,
+            driver_ms = driver.as_secs_f64() * 1e3,
+            process_faults = ?delta.map(|d| d.0), thread_user_ms = ?delta.map(|d| d.1),
+            shaders = %label_now(), "pipeline blobs: slow driver creation");
+    }
+    result
+}
+
 
 struct Counts {
     /// Pipelines whose entry was not on disk, was damaged, or was refused
@@ -753,6 +869,19 @@ pub(super) fn pipeline(
     kind: &str,
     create: impl Fn(Attempt<'_>) -> windows::core::Result<ID3D12PipelineState>,
 ) -> windows::core::Result<ID3D12PipelineState> {
+    if let Some(payload) = IDLE.with_borrow(|slot| {
+        slot.as_ref().map(|b| (b.name == name && (b.idle)()).then(|| b.bytes.clone()))
+    }) {
+        if let Some(bytes) = payload
+            && let Ok(made) = timed_create(name, kind, "idle", bytes.len(), || {
+                create(Attempt { name, cached: Some(&bytes) })
+            })
+        {
+            return Ok(made);
+        }
+        WARMING.set((false, true));
+        return Err(windows::core::Error::from(windows::Win32::Foundation::E_ABORT));
+    }
     if pass_over_if_on_disk(kind, name) {
         return Err(windows::core::Error::from(windows::Win32::Foundation::E_ABORT));
     }
@@ -763,7 +892,10 @@ pub(super) fn pipeline(
             let created = Instant::now();
             let made = {
                 let _call = call("load", name);
-                create(Attempt { name, cached: Some(&blob) })
+                let storage = match source { BlobSource::Disk => "disk", BlobSource::Queued => "queued" };
+                timed_create(name, KINDS[kind], storage, blob.len(), || {
+                    create(Attempt { name, cached: Some(&blob) })
+                })
             };
             match made {
                 Ok(pso) => {
@@ -815,7 +947,7 @@ pub(super) fn pipeline(
     let created = Instant::now();
     let pso = {
         let _call = call("make", name);
-        create(Attempt { name, cached: None })?
+        timed_create(name, KINDS[kind], "uncached", 0, || create(Attempt { name, cached: None }))?
     };
     COUNTS.without[kind].add(created.elapsed());
     MADE.fetch_add(1, Relaxed);
@@ -1383,6 +1515,14 @@ pub(crate) fn report() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn driver_probe_separates_thread_time_and_process_faults() {
+        let start = DriverProbe { page_faults: 15, user_cpu_100ns: 40_000 };
+        let end = DriverProbe { page_faults: 24, user_cpu_100ns: 52_500 };
+        assert_eq!(end.since(start), (9, 1.25));
+        assert_eq!(start.since(end), (0, 0.0));
+    }
 
     #[test]
     fn queued_loads_are_not_disk_loads() {

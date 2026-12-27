@@ -1334,7 +1334,10 @@ fn try_layout(
         };
         let mut heap: Option<ID3D12Heap> = None;
         // SAFETY: plain creation.
-        let made = unsafe { host.device.CreateHeap(&desc, &mut heap) };
+        let made = crate::cardmem::commit::retry_d3d12_oom("alias pool heap", desc.SizeInBytes, || {
+            // SAFETY: the descriptor and out parameter remain valid for both attempts.
+            unsafe { host.device.CreateHeap(&desc, &mut heap) }
+        });
         let Some(heap) = made.as_ref().ok().and(heap) else {
             tracing::warn!(
                 error = ?made.err(),

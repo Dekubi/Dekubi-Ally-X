@@ -6275,6 +6275,17 @@ pub(crate) fn found(address: u64, len: u64) -> Option<Found> {
 /// Like [`found`], preserving a transient refusal of the first upload.
 #[track_caller]
 pub(crate) fn try_found(address: u64, len: u64) -> Result<Option<Found>, UploadUnavailable> {
+    let ahead = crate::bufahead::fetch_begin();
+    let result = try_found_inner(address, len);
+    if ahead.is_some() {
+        let id = result.as_ref().ok().and_then(Option::as_ref).map_or(0, |s| Arc::as_ptr(s) as usize);
+        crate::bufahead::fetch_end(ahead, address, len, id);
+    }
+    result
+}
+
+#[track_caller]
+fn try_found_inner(address: u64, len: u64) -> Result<Option<Found>, UploadUnavailable> {
     let Some(end) = address.checked_add(len.max(1)) else { return Ok(None) };
     // A piece's address (`crate::pieces`): its buffer's host copy object.
     if crate::pieces::holds(address, len) {
@@ -6723,6 +6734,20 @@ pub(crate) mod first_upload_tests;
 /// drop takes back (`impl Drop for Shadow`).
 #[track_caller]
 fn lookup(address: u64, len: u64, end: u64) -> Result<Option<Arc<Shadow>>, UploadUnavailable> {
+    lookup_inner(address, len, end, false)
+}
+
+/// Speculative work may only use registered buffers. Never create a loose
+/// window from a stale descriptor, and leave piece resolution to the draw.
+pub(crate) fn find_ahead(address: u64, len: u64) -> Option<Arc<Shadow>> {
+    let end = address.checked_add(len)?;
+    if address < 65536 || len == 0 || crate::pieces::holds(address, len) {
+        return None;
+    }
+    lookup_inner(address, len, end, true).ok().flatten()
+}
+
+fn lookup_inner(address: u64, len: u64, end: u64, ahead: bool) -> Result<Option<Arc<Shadow>>, UploadUnavailable> {
     // Upload memory made for a copy's first upload ([`first_sends`]),
     // carried to the next try. Declared before the table's guards: what is
     // left of it is dropped after they are let go.
@@ -6734,7 +6759,10 @@ fn lookup(address: u64, len: u64, end: u64) -> Result<Option<Arc<Shadow>>, Uploa
         let (key, seen, plan) = {
             let map = buffers();
             let Some((key, entry, from)) = holding_entry(&map, address, end) else {
-                return Ok(missed(map, address, end, len));
+                return if ahead { Ok(None) } else { Ok(missed(map, address, end, len)) };
+            };
+            if ahead && (entry.taken || entry.end - key.0 > len || key.0 != address) {
+                return Ok(None);
             };
             if let Some(shadow) = &entry.shadow {
                 // The fed heap, which is no buffer object's: its copy stands
@@ -6790,7 +6818,24 @@ fn lookup(address: u64, len: u64, end: u64) -> Result<Option<Arc<Shadow>>, Uploa
             (key, Seen::of(entry), plan)
         };
         let bytes = seen.end - key.0;
-        // Made with no lock held.
+        // Moonshot one-maker. Wait outside the buffer table lock and repeat
+        // lookup after another maker finishes, including on allocation failure.
+        // Heap-fed ranges already share their own allocation.
+        let _maker = if matches!(plan, Plan::Fed(..)) {
+            None
+        } else {
+            let object = seen.object.as_ref().map_or(0, |o| Arc::as_ptr(o) as usize);
+            match crate::copyslab::turn(key.0, seen.end, object, seen.in_class) {
+                crate::copyslab::Turn::Make(guard) => guard,
+                crate::copyslab::Turn::Waited => continue 'ask,
+            }
+        };
+        if ahead {
+            if matches!(plan, Plan::Fed(..)) {
+                return Ok(None);
+            }
+            crate::bufahead::creating();
+        }
         let needs_card = matches!(plan, Plan::Uploaded(_) | Plan::Owned);
         let candidate = match plan {
             Plan::Uploaded(object) => Shadow::uploaded_copy(object).map(Arc::new),

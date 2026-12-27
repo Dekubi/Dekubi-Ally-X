@@ -40,6 +40,7 @@ use crate::list::{WorkerSlot, pack_owner, unpack_owner};
 use super::{Shader, headroom};
 use super::host::{GraphicsState, HostPipeline};
 
+mod hydrate;
 mod prebind;
 
 /// Startup preload priority tiers for graphics pipelines kept resident in RAM.
@@ -3449,6 +3450,7 @@ struct PipelineOwnerGuard<'a> {
     token: u64,
     requested: bool,
     bulk: bool,
+    idle_pass: bool,
     current_bulk: &'a mut Option<bool>,
 }
 
@@ -3459,7 +3461,7 @@ impl<'a> PipelineOwnerGuard<'a> {
     ) -> Self {
         let token = pack_owner(index, slot.begin_recording());
         p.owner.store(token, Ordering::Release);
-        Self { p, slot, token, requested, bulk, current_bulk }
+        Self { p, slot, token, requested, bulk, current_bulk, idle_pass: false }
     }
 
     fn prepare(&mut self) {
@@ -3502,6 +3504,7 @@ impl Drop for PipelineOwnerGuard<'_> {
 
 fn next<'a>(
     worker: usize, plan: &WorkerPlan, warm_extra: bool, current_bulk: &'a mut Option<bool>,
+    mut hydration: Option<&mut hydrate::Pass>,
 ) -> Option<PipelineOwnerGuard<'a>> {
     let drawn_floor = drawn_preload_floor();
     let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
@@ -3554,6 +3557,25 @@ fn next<'a>(
             // immediately donate priority, even before the first make call.
             let slot = &PIPELINE_WORKER_SLOTS.get().unwrap()[worker];
             return Some(PipelineOwnerGuard::begin(p, slot, worker, requested, bulk, current_bulk));
+        }
+        if let Some(pass) = hydration.as_deref_mut()
+            && let Some(delay) = pass.delay()
+        {
+            if !bulk && matches!(work, Work::Any) && delay.is_zero() {
+                drop(queue);
+                let candidate = pass.candidate();
+                queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(p) = candidate && hydrate::Pass::claim(&mut queue, &p) {
+                    let slot = &PIPELINE_WORKER_SLOTS.get().unwrap()[worker];
+                    let mut job = PipelineOwnerGuard::begin(p, slot, worker, false, false, current_bulk);
+                    job.idle_pass = true;
+                    return Some(job);
+                }
+                continue;
+            }
+            let delay = if delay.is_zero() { Duration::from_millis(500) } else { delay };
+            queue = work.signal().wait_timeout(queue, delay).unwrap_or_else(|e| e.into_inner()).0;
+            continue;
         }
         queue = work.signal().wait(queue).unwrap_or_else(|e| e.into_inner());
     }
@@ -4342,6 +4364,8 @@ fn spawn_worker(
             // title thread's do not (`super::blobs::queue`).
             super::blobs::waits_for_room();
             let _registration = PIPELINE_WORKER_SLOTS.get().unwrap()[i].register_current_thread();
+            let mut hydration = (i == 1 && !warm_extra && in_world_worker_cap() >= 2)
+                .then(hydrate::Pass::new).flatten();
             let mut current_bulk = None;
             sync_worker_priority(bulk_building(), &mut current_bulk);
             loop {
@@ -4356,12 +4380,16 @@ fn spawn_worker(
                     sync_driver_compiler_priority(false);
                 }
                 let asked = Instant::now();
-                let Some(mut job) = next(i, &plan, warm_extra, &mut current_bulk) else {
+                let Some(mut job) = next(i, &plan, warm_extra, &mut current_bulk, hydration.as_mut()) else {
                     WORKERS.fetch_sub(1, Ordering::Relaxed);
                     return;
                 };
                 job.prepare();
-                worker_makes(&job.p, asked, |p| p.make(prebind_on_worker));
+                if job.idle_pass {
+                    hydration.as_mut().expect("idle pass owns claim").make(&job.p);
+                } else {
+                    worker_makes(&job.p, asked, |p| p.make(prebind_on_worker));
+                }
             }
         });
     spawned

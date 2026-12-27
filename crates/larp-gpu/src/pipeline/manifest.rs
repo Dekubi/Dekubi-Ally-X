@@ -281,6 +281,21 @@ const RUNTIME_ONLY: &[&str] = &[
     "LARP_HIDE_PIPELINE_BANNER",
     "LARP_GAME_LANGUAGE",
     "LARP_WEATHER",
+    "LARP_WEATHER_VARIANCE",
+    "LARP_WEATHER_DEV",
+    "LARP_WEATHER_FORCE",
+    "LARP_WATER_DISTURBER_ORDER",
+    "LARP_MONITOR",
+    "LARP_RAM_TRIM",
+    "LARP_PSO_IDLE_HYDRATE",
+    "LARP_PSO_DRIVER_PROBE",
+    "LARP_COMMIT_GIVE_BACK",
+    "LARP_BUFFER_AHEAD",
+    "LARP_BUFFER_AHEAD_LEAD_MS",
+    "LARP_BUFFER_AHEAD_FRAME_MB",
+    "LARP_BUFFER_AHEAD_FRAME_N",
+    "LARP_BUFFER_AHEAD_IDLE_MB",
+    "LARP_ONE_MAKER",
     "LARP_WEATHER_FIX",
     "LARP_RAIN_FIX",
     // A CPU patch of the title's letterbox height: no shader or pipeline changes.
@@ -1735,6 +1750,31 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn moonshot_scheduling_preserves_cache_identity_but_depth_bias_changes_it() {
+        let names = [
+            "LARP_WEATHER_VARIANCE",
+            "LARP_WEATHER_DEV",
+            "LARP_WEATHER_FORCE",
+            "LARP_WATER_DISTURBER_ORDER",
+            "LARP_MONITOR",
+            "LARP_RAM_TRIM",
+            "LARP_PSO_IDLE_HYDRATE",
+            "LARP_PSO_DRIVER_PROBE",
+            "LARP_COMMIT_GIVE_BACK",
+            "LARP_BUFFER_AHEAD",
+            "LARP_BUFFER_AHEAD_LEAD_MS",
+            "LARP_BUFFER_AHEAD_FRAME_MB",
+            "LARP_BUFFER_AHEAD_FRAME_N",
+            "LARP_BUFFER_AHEAD_IDLE_MB",
+            "LARP_ONE_MAKER",
+            "LARP_D16_BIAS",
+        ];
+        let env = blob_env(names.into_iter().map(|key| (OsString::from(key), OsString::from("0"))));
+        assert_eq!(env.len(), 1);
+        assert_eq!(env[0].0.as_slice(), b"LARP_D16_BIAS");
     }
 
     #[test]

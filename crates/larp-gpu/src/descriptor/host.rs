@@ -2927,6 +2927,7 @@ impl HostHeap {
     ) -> (Mirrored, Option<u32>, bool) {
         let _zone = larp_tracy::zone_fine!("views: mirror a title slot");
         let for_draw = matches!(by, By::Draw | By::HeapPass);
+        let _drawing = if for_draw { crate::bufahead::drawing() } else { None };
         // Diagnostics: the title slots device calls write (they must lie
         // below the host's own regions).
         #[cfg(feature = "diagnostics")]
@@ -3227,6 +3228,11 @@ impl HostHeap {
                 }
             }
             let later = !for_draw && (view.is_buffer() || waiting.is_some());
+            if later && view.is_buffer() && crate::bufahead::on()
+                && let Some((address, len)) = ahead_range(&view)
+            {
+                crate::bufahead::written(address, len);
+            }
             let sampler_slot = self.sampler_made.get(index as usize);
             if let Some(slot) = sampler_slot {
                 slot.store(0, std::sync::atomic::Ordering::Relaxed);
@@ -3678,6 +3684,22 @@ pub(crate) fn buffer_range(view: &View) -> Option<(u64, u64)> {
         base + buffer.FirstElement * element,
         u64::from(buffer.NumElements) * element,
     ))
+}
+
+fn ahead_range(view: &View) -> Option<(u64, u64)> {
+    let (address, len) = match view {
+        &View::Constant(address, size) => (address, u64::from(size)),
+        View::Shader(r, Some(_)) | View::Unordered(r, _, Some(_)) => {
+            let r = *r as crate::object::This;
+            if crate::resource::host_resource(r).is_some() {
+                return None;
+            }
+            crate::resource::buffer_bytes(r).map(|(data, len)| (data as u64, len))?
+        }
+        View::Placed(_, resource, _) if resource[0] == 1 => buffer_extent(view)?,
+        _ => return None,
+    };
+    (!crate::heapfeed::holds(address, len)).then_some((address, len))
 }
 
 /// The title memory the host slot of buffer view `view` is made on

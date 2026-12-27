@@ -138,6 +138,8 @@ pub mod shader_replace;
 pub mod sharpen;
 mod memory;
 mod ram;
+mod bufahead;
+mod copyslab;
 mod shadow;
 mod safecopy;
 mod staging;

@@ -65,6 +65,7 @@ export interface LaunchOptions {
   asyncCompute: boolean
   steadierSound: boolean
   weatherFix: boolean
+  variedWeather: string
   rainFix: boolean
   gpuCrashDiagnostics: boolean
   gpuCrashAuto: boolean

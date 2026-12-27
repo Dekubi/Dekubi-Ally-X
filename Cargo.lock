@@ -287,6 +287,7 @@ dependencies = [
  "larp-shader",
  "larp-tracy",
  "larp-ultrawide",
+ "larp-weather",
  "memchr",
  "mimalloc",
  "tracing",
@@ -450,6 +451,16 @@ dependencies = [
 [[package]]
 name = "larp-ultrawide"
 version = "0.2.22"
+
+[[package]]
+name = "larp-weather"
+version = "0.2.22"
+dependencies = [
+ "cc",
+ "larp-loader",
+ "tracing",
+ "windows-sys",
+]
 
 [[package]]
 name = "lazy_static"

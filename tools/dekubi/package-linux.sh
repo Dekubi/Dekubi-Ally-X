@@ -5,7 +5,12 @@ repo=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
 version=$(awk -F'"' '/^version = "/ {print $2; exit}' "$repo/Cargo.toml")
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 dist="$repo/../dist/Dekubi-Larp-$version"
-if [[ ${DEKUBI_CANDIDATE:-0} == 1 ]]; then dist="$dist/candidate"; fi
+case "${DEKUBI_CANDIDATE:-0}" in
+    0) ;;
+    1) dist="$dist/candidate" ;;
+    build) [[ $DEKUBI_BUILD_ID =~ ^[0-9a-f]{12}-[0-9]{14}$ ]] && dist="$dist/candidate-$DEKUBI_BUILD_ID" || exit 1 ;;
+    *) echo "Unknown candidate mode" >&2; exit 1 ;;
+esac
 native=$(realpath "$1")
 [[ -x $native && $DEKUBI_BUILD_ID =~ ^[0-9a-f]{12}-[0-9]{14}$ ]]
 readelf -h "$native" | grep -q 'X86-64'

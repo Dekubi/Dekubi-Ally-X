@@ -102,6 +102,23 @@ fn action(config: &Config, root: &Path, kind: Kind, translate: bool) -> Command 
 }
 
 #[test]
+fn varied_weather_is_exclusive_and_invalid_values_keep_the_seasonal_setting() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let mut config = fixture(root);
+    config.launch.weather_fix = true;
+    for value in ["off", "low", "medium", "high", "extreme", "unsupported"] {
+        config.launch.varied_weather = value.into();
+        let child = action(&config, root, Kind::Play, false);
+        let get = |key: &str| child.get_envs().find(|(k, _)| *k == key).and_then(|(_, v)| v?.to_str());
+        let varied = !matches!(value, "off" | "unsupported");
+        assert_eq!(get("LARP_WEATHER"), varied.then_some("varied"));
+        assert_eq!(get("LARP_WEATHER_VARIANCE"), varied.then_some(value));
+        assert_eq!(get("LARP_WEATHER_FIX"), (!varied).then_some("1"));
+    }
+}
+
+#[test]
 fn default_play_command() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();

@@ -23,6 +23,8 @@ developer or publisher.
 
 ---
 
+GPU buffer preparation includes code from Larp More Better 0.9.0 Moonshot (GPL-3.0-or-later). See [Credits](CREDITS.md).
+
 ## Documentation Hub
 
 | Guide | What It Covers |

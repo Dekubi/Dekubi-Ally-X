@@ -504,10 +504,27 @@ pub fn remember_in(path: PathBuf) {
 }
 
 /// `LARP_DISPLAY`, read once.
+/// Moonshot numbers monitors primary first and then by GDI device name.
+/// Resolve once to a device name so later hot-plug events cannot renumber it.
+fn monitor_choice(value: &str, mut all: Vec<Display>) -> Choice {
+    let value = value.trim();
+    if let Ok(index) = value.parse::<usize>() {
+        all.sort_by_cached_key(|d| (!d.primary, d.device.to_ascii_lowercase()));
+        return index.checked_sub(1).and_then(|i| all.get(i))
+            .map_or(Choice::Primary, |d| Choice::Display(d.device.clone()));
+    }
+    Choice::parse(value).unwrap_or(Choice::Primary)
+}
+
 fn asked() -> &'static Choice {
     static ASKED: OnceLock<Choice> = OnceLock::new();
     ASKED.get_or_init(|| {
         let value = std::env::var_os("LARP_DISPLAY").unwrap_or_default();
+        if value.is_empty() && let Ok(alias) = std::env::var("LARP_MONITOR")
+            && !alias.trim().is_empty()
+        {
+            return monitor_choice(&alias, displays());
+        }
         let value = value.to_string_lossy();
         Choice::parse(&value).unwrap_or_else(|| {
             if !value.trim().is_empty() {
@@ -647,6 +664,18 @@ mod tests {
     fn place(saved: &State, all: &[Display], size: (i32, i32)) -> Option<(i32, i32, i32, i32)> {
         let display = gamedisplay::pick(&Choice::Last, Some(&saved.display), all)?;
         super::place(display, Some(saved), size)
+    }
+
+    #[test]
+    fn moonshot_monitor_numbers_are_primary_first_and_one_based() {
+        let mut all = three();
+        all.reverse();
+        assert_eq!(monitor_choice("1", all.clone()), Choice::Display(display(MAIN, 0, 1, 1).device));
+        let second = all.iter().filter(|d| !d.primary).min_by_key(|d| d.device.to_ascii_lowercase()).unwrap();
+        assert_eq!(monitor_choice("2", all.clone()), Choice::Display(second.device.clone()));
+        assert_eq!(monitor_choice(&second.device, all.clone()), Choice::Display(second.device.clone()));
+        assert_eq!(monitor_choice("0", all.clone()), Choice::Primary);
+        assert_eq!(monitor_choice("4", all), Choice::Primary);
     }
 
     #[test]
