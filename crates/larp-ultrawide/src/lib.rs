@@ -14,7 +14,7 @@ mod patches;
 mod sys;
 mod window;
 
-pub use patches::enable_ui_plane;
+pub use patches::{enable_ui_plane, hud_installed};
 use std::path::PathBuf;
 
 use sys::{SetEnvironmentVariableW, wide};
@@ -72,6 +72,34 @@ pub fn start_at(
     custom: Option<(u32, u32)>,
     screen: impl FnOnce() -> Option<(u32, u32)>,
 ) -> Started {
+    start_with_hud(dir, game_dir, custom, None, screen)
+}
+
+/// A single uniform scale must represent the requested canvas. The current
+/// map stubs cannot describe a 16:9 canvas inside a wider projection.
+#[derive(Clone, Copy, Debug)]
+pub struct HostedHud {
+    output: (u32, u32),
+    scale: f64,
+}
+
+pub fn hosted_hud(output: (u32, u32), stage: (u32, u32)) -> Option<HostedHud> {
+    if [output.0, output.1, stage.0, stage.1].iter().any(|n| !(1..=16384).contains(n)) {
+        return None;
+    }
+    let scale = patches::ui_scale(output.0, output.1) * f64::from(output.1) / f64::from(stage.1);
+    let o = options::Options { res: Some(output), hosted: true, hud_scale: Some(scale), ..Default::default() };
+    (patches::ui_size(&o) == Some(stage) && patches::hud_k(&o).is_some() && patches::host_covers(&o))
+        .then_some(HostedHud { output, scale })
+}
+
+pub fn start_with_hud(
+    dir: PathBuf,
+    game_dir: Option<PathBuf>,
+    custom: Option<(u32, u32)>,
+    hud: Option<HostedHud>,
+    screen: impl FnOnce() -> Option<(u32, u32)>,
+) -> Started {
     let _ = std::fs::create_dir_all(&dir);
     let _ = sys::DIR.set(dir.clone());
     if let Some(game) = game_dir
@@ -79,7 +107,10 @@ pub fn start_at(
     {
         set_env("VICTORY_GAME_DIR", &game.to_string_lossy());
     }
-    let o = resolve_options(custom, || options::options(screen()));
+    let mut o = resolve_options(custom, || options::options(screen()));
+    if let Some(hud) = hud.filter(|h| Some(h.output) == custom) {
+        o.hud_scale = Some(hud.scale);
+    }
     let ui = patches::ui_size(&o);
     if o.disable_upscaling != options::DisableUpscaling::Off {
         set_env("VICTORY_RENDER_SCALE", "1");
@@ -131,6 +162,19 @@ pub fn ui_size(res: (u32, u32)) -> (u32, u32) {
 #[cfg(test)]
 mod tests {
     use super::{options, patches, resolve_options};
+
+    #[test]
+    fn hosted_virtual_hud_requires_a_uniform_budgeted_canvas() {
+        use super::hosted_hud;
+        let wide = (3440, 1440);
+        assert!(hosted_hud(wide, (5160, 2160)).is_some());
+        assert!(hosted_hud(wide, (3840, 2160)).is_none());
+        assert!(hosted_hud(wide, (10320, 4320)).is_none());
+        assert!(hosted_hud((1920, 1080), (3072, 1728)).is_some());
+        assert!(hosted_hud((3840, 2160), (3840, 2160)).is_none());
+        assert!(hosted_hud((0, 1080), (3840, 2160)).is_none());
+        assert!(hosted_hud(wide, (5160, 0)).is_none());
+    }
 
     #[test]
     fn toggle_path_is_hosted_while_preserving_ini_options() {

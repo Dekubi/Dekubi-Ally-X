@@ -523,6 +523,7 @@ options! {
             .when(|v| v("neural_rendering") > 0.0),
     }
     SCREEN("Screen") {
+        "experimental_virtual_hud" => row("Virtual HUD", "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout."),
         "hud_placement" => row("Radar placement", "Experimental. Move the radar toward the left edge on wide screens. Requires the standard 4K UI plane."),
         "hud_scale" => row("Radar size", "Experimental. Resize the radar from its lower left corner. Requires the standard 4K UI plane."),
         "display_mode" => row("Display mode", "Alt+Enter switches between them while you play."),

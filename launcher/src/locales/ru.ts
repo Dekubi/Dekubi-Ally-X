@@ -71,6 +71,8 @@ export default {
   "Experimental. Resize the radar from its lower left corner. Requires the standard 4K UI plane.": "Экспериментально. Изменяет размер радара, сохраняя положение левого нижнего угла. Требуется стандартный слой интерфейса 4K.",
   "Centered": "По центру",
   "Screen edges": "По краям экрана",
+  "Virtual HUD": "Виртуальный HUD",
+  "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "Экспериментально. При перезапуске применяет размер радара ко всему интерфейсу и карте паузы. Выберите разрешение, а на широком экране — «По краям экрана». При неподдерживаемом размере сохраняется обычная раскладка.",
   "Shown frame-rate limit": "Лимит показанных кадров",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "Ограничивает кадры на экране, включая сгенерированные. «Авто» держится чуть ниже частоты экрана.",
   "Background frame-rate limit": "Лимит кадров в фоне",

@@ -70,6 +70,8 @@ export default {
   "Experimental. Resize the radar from its lower left corner. Requires the standard 4K UI plane.": "Experimental. Redimensiona o radar fixando o canto inferior esquerdo. Requer a camada padrão da interface em 4K.",
   "Centered": "Centralizado",
   "Screen edges": "Bordas da tela",
+  "Virtual HUD": "HUD virtual",
+  "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "Experimental. Ao reiniciar, aplica o tamanho do radar a todo o HUD e ao mapa de pausa. Escolha uma resolução e, em telas largas, Bordas da tela. Tamanhos incompatíveis mantêm o layout normal.",
   "Shown frame-rate limit": "Limite de quadros exibidos",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "Limita os quadros na tela, incluindo os gerados. Automático fica logo abaixo da taxa de atualização da tela.",
   "Background frame-rate limit": "Limite em segundo plano",

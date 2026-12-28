@@ -70,6 +70,8 @@ export default {
   "Experimental. Resize the radar from its lower left corner. Requires the standard 4K UI plane.": "Deneysel. Sol alt köşeyi sabit tutarak radarın boyutunu değiştirir. Standart 4K arayüz katmanı gerektirir.",
   "Centered": "Ortada",
   "Screen edges": "Ekran kenarlarında",
+  "Virtual HUD": "Sanal HUD",
+  "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "Deneysel. Yeniden başlatıldığında radar boyutunu tüm HUD’a ve duraklatma haritasına uygular. Çözünürlük seçin ve geniş ekranlarda Ekran kenarlarında ayarını kullanın. Desteklenmeyen boyutlarda normal düzen korunur.",
   "Shown frame-rate limit": "Gösterilen kare sınırı",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "Üretilenler dahil ekrandaki kareleri sınırlar. Otomatik, ekranın yenileme hızının hemen altında kalır.",
   "Background frame-rate limit": "Arka plan kare sınırı",

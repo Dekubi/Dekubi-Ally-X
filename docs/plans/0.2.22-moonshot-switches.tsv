@@ -124,7 +124,7 @@ LARP_E3_UNIFORM_VIEWID	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translat
 LARP_ENDED_VIEW_SWEEP	crates/larp-gpu/src/host.rs	verified equivalent	descriptor.rs ended_in, used by the heap pass in draw.rs
 LARP_ENFORCE_PIPELINE	apps/larp/src/startup_settings.rs	not adopted	options of upstream own overlay, advisor or launcher; one emerald overlay is kept here (CLAUDE.md)
 LARP_EVICT_PIECES	crates/larp-gpu/src/pieces.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
-LARP_EXPERIMENTAL_VIRTUAL_HUD	crates/larp-gpu/src/hud_layout.rs	unfinished	not ported and not shown equivalent; needs its own comparison
+LARP_EXPERIMENTAL_VIRTUAL_HUD	crates/larp-gpu/src/hud_layout.rs	adapted	Retail b99f876b only. apps/larp/src/mods.rs and run.rs route explicitly selected, uniform, budgeted startup canvases to the existing VI-Ultrawide HUD and pause-map path. No second hook set. Legacy hud_virtual.rs remains uncompiled. Live reallocation and centered nonuniform projection are not ported. Runtime verification pending.
 LARP_F16_SSA	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_F1_FAST_SCAN	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_FAST_BIND	crates/larp-gpu/src/draw.rs	superseded	draw.rs LARP_PROMOTED_STAGE_CACHE and LARP_STAGED_MEMO: stages replayed one by one, not only the whole bind

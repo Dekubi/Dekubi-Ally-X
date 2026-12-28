@@ -72,6 +72,8 @@ export default {
   "Experimental. Resize the radar from its lower left corner. Requires the standard 4K UI plane.": "實驗功能。固定左下角並調整雷達大小。需要標準 4K 介面圖層。",
   "Centered": "置中",
   "Screen edges": "螢幕邊緣",
+  "Virtual HUD": "虛擬 HUD",
+  "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "實驗功能。重新啟動後將雷達大小套用至整個 HUD 和暫停地圖。請選擇解析度，寬螢幕還需選擇「螢幕邊緣」。不支援的尺寸會保留一般配置。",
   "Shown frame-rate limit": "顯示影格率上限",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "限制螢幕上的影格數，包括產生的影格。自動會略低於螢幕更新率。",
   "Background frame-rate limit": "背景影格率上限",

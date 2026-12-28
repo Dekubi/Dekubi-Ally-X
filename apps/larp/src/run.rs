@@ -69,6 +69,11 @@ pub fn remember_window(exe: &Path) {
     if let Ok(cfg) = larp_core::Config::load()
         && let Some(file) = window_file(&cfg.data_dir, dir)
     {
+        if std::env::var_os("LARP_RESOLUTION").is_some()
+            && larp_hle::settings::defer_virtual_hud(&file.with_file_name("settings.ini"))
+        {
+            crate::mods::defer_virtual_hud();
+        }
         larp_gpu::windowplace::remember_in(file);
     }
 }
@@ -132,6 +137,9 @@ pub fn run(
     let title = load_title(title_dir, || known);
     let ini = cfg.data_dir.join(format!("{:08X}/settings.ini", title.id));
     larp_hle::settings::read_startup(&ini);
+    if execute {
+        crate::mods::finish_virtual_hud(exe.parent(), &hash);
+    }
     let images = cfg.cache_subdir("images")?;
     let shaders = cfg.cache_subdir("shaders")?;
     larp_hle::modules::d3d12x::use_shader_cache(shaders.clone());

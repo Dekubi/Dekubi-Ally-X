@@ -13,17 +13,7 @@ pub fn set_canvas(output: (u32, u32), plane: Option<(u32, u32)>) {
 
 static EDGES: AtomicBool = AtomicBool::new(false);
 static SCALE: AtomicU32 = AtomicU32::new(1.0f32.to_bits());
-static LIVE: AtomicBool = AtomicBool::new(false);
 static ACTIVE_STAGE: AtomicU64 = AtomicU64::new(0);
-
-pub fn enable_live(stage: (u32, u32)) {
-    set_active_virtual_size(stage);
-    LIVE.store(true, Ordering::Release);
-}
-
-pub fn live() -> bool {
-    LIVE.load(Ordering::Acquire)
-}
 
 pub fn set_active_virtual_size(stage: (u32, u32)) {
     ACTIVE_STAGE.store(
@@ -55,7 +45,7 @@ pub fn ask_scale(value: f64) {
 pub fn virtual_hud() -> bool {
     static VIRTUAL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *VIRTUAL.get_or_init(|| {
-        let value = std::env::var("LARP_EXPERIMENTAL_VIRTUAL_HUD").ok();
+        let value = crate::startup::var("LARP_EXPERIMENTAL_VIRTUAL_HUD").ok();
         virtual_hud_said(value.as_deref())
     })
 }

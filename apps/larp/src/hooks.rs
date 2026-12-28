@@ -583,8 +583,12 @@ fn backbuffer_budget(
     target: Option<crate::mods::UltrawideTarget>,
 ) {
     let sites = c.backbuffer_budget;
+    let virtual_stage = crate::mods::virtual_stage();
     let early = budget_now(larp_hle::settings::output_size())
-        .map(|(w, h)| ((w, h), patch_backbuffer_budget(&sites, base, w, h, None)));
+        .map(|(w, h)| {
+            let ui = virtual_budget((w, h), None, virtual_stage);
+            ((w, h), patch_backbuffer_budget(&sites, base, w, h, ui))
+        });
     // The first settings apply settles any pending resolution. Patch each
     // site once and only certify the actual output for Series S DLAA.
     larp_hle::settings::on_output(move |w, h| {
@@ -593,8 +597,9 @@ fn backbuffer_budget(
         crate::evidence::startup_output(w, h);
         let ready = match early {
             Some((size, patched)) => patched && size == (w, h),
-            None => patch_backbuffer_budget(&sites, base, w, h, ui),
+            None => patch_backbuffer_budget(&sites, base, w, h, virtual_budget((w, h), ui, virtual_stage)),
         };
+        crate::mods::confirm_virtual_hud((w, h), ready && valid_output && enlarged);
         if enlarged && ready {
             larp_hle::dlss::render_pools_ready(w, h);
         }
@@ -634,6 +639,19 @@ fn backbuffer_target(
         Some(target) if settle() => (target.output, Some(target.ui)),
         _ => (title, None),
     }
+}
+
+// The virtual stage changes HUD coordinates. A failed or smaller stage
+// still needs room for the stock plane used by the fallback projection.
+fn virtual_budget(
+    output: (u32, u32),
+    approved: Option<(u32, u32)>,
+    stage: Option<(u32, u32)>,
+) -> Option<(u32, u32)> {
+    let Some((w, h)) = stage else { return approved };
+    let (stock_w, stock_h) = larp_game::settings::ui_plane(output.0, output.1);
+    let (actual_w, actual_h) = approved.unwrap_or_default();
+    Some((w.max(stock_w).max(actual_w), h.max(stock_h).max(actual_h)))
 }
 
 fn backbuffer_budget_for(w: u32, h: u32, ui: Option<(u32, u32)>) -> Option<u32> {
@@ -3896,6 +3914,15 @@ mod range_allocator_tests {
 #[cfg(test)]
 mod backbuffer_budget_tests {
     use super::{backbuffer_budget_for, backbuffer_target, budget_now};
+
+    #[test]
+    fn virtual_budget_also_covers_the_fallback_ui() {
+        let output = (1920, 1080);
+        assert_eq!(super::virtual_budget(output, None, None), None);
+        assert_eq!(super::virtual_budget(output, None, Some((3072, 1728))), Some((3840, 2160)));
+        assert_eq!(super::virtual_budget(output, None, Some((5120, 2880))), Some((5120, 2880)));
+        assert_eq!(super::virtual_budget(output, Some((5120, 2880)), Some((3072, 1728))), Some((5120, 2880)));
+    }
     use crate::mods::UltrawideTarget;
 
     #[test]

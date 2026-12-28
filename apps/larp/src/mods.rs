@@ -183,8 +183,59 @@ fn resolution_path(requested: Option<(u32, u32)>, toggled: bool) -> ResolutionPa
 /// heap, page pool and back-buffer sizing to the runtime. An automatic size is
 /// that of the display the game opens on (`run::remember_window` before this).
 pub fn start_ultrawide(game_dir: Option<&Path>) {
+    let direct = std::env::var("LARP_EXPERIMENTAL_VIRTUAL_HUD").is_ok_and(|s| s.trim() == "1");
+    if requested_resolution().is_some() && (direct || DEFERRED_HUD.get().is_some()) {
+        defer_virtual_hud();
+        return;
+    }
+    start_display(game_dir, None);
+}
+
+static DEFERRED_HUD: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+static VIRTUAL_STAGE: std::sync::OnceLock<(u32, u32)> = std::sync::OnceLock::new();
+
+pub fn defer_virtual_hud() {
+    let _ = DEFERRED_HUD.set(());
+}
+
+/// Use the existing VI-Ultrawide HUD and pause-map adjustments together.
+/// Never install a second set of hooks or change a running UI allocation.
+pub fn finish_virtual_hud(game_dir: Option<&Path>, hash: &str) {
+    if DEFERRED_HUD.get().is_none() {
+        return;
+    }
+    const RETAIL: &str = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
+    let plane = std::env::var("LARP_UW_MAP").is_ok_and(|v| v.trim().eq_ignore_ascii_case("plane"));
+    let stage = requested_resolution()
+        .filter(|_| hash == RETAIL && !plane && larp_gpu::hud_layout::virtual_hud())
+        .and_then(larp_gpu::hud_layout::selected_virtual_size);
+    start_display(game_dir, stage);
+    if VIRTUAL_STAGE.get().is_none() {
+        tracing::warn!("virtual HUD unavailable for this build, layout or UI budget; kept normal display policy");
+    }
+}
+
+pub fn virtual_stage() -> Option<(u32, u32)> {
+    VIRTUAL_STAGE.get().copied()
+}
+
+pub fn confirm_virtual_hud(output: (u32, u32), budget_ready: bool) {
+    if let Some(&stage) = VIRTUAL_STAGE.get() {
+        if budget_ready && larp_ultrawide::hud_installed() && ultrawide_target().is_some_and(|t| t.output == output && t.ui == stage) {
+            larp_gpu::hud_layout::set_active_virtual_size(stage);
+            tracing::info!(?stage, ?output, "virtual HUD patches installed; restart to change the layout");
+        } else {
+            tracing::warn!("virtual HUD patch set unconfirmed; no live layout switch");
+        }
+    }
+}
+
+fn start_display(game_dir: Option<&Path>, stage: Option<(u32, u32)>) {
     let toggled = std::env::var("LARP_ULTRAWIDE").is_ok_and(|v| v.trim() == "1");
+    let hud = requested_resolution().zip(stage)
+        .and_then(|(size, stage)| larp_ultrawide::hosted_hud(size, stage));
     let custom = match resolution_path(requested_resolution(), toggled) {
+        ResolutionPath::Title if hud.is_some() => requested_resolution(),
         ResolutionPath::Title => return,
         ResolutionPath::Hosted(size) => Some(size),
         ResolutionPath::Ini => None,
@@ -192,12 +243,15 @@ pub fn start_ultrawide(game_dir: Option<&Path>) {
     let Some(dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join("ultrawide"))) else {
         return;
     };
-    let started = larp_ultrawide::start_at(dir, game_dir.map(Path::to_path_buf), custom, || {
+    let started = larp_ultrawide::start_with_hud(dir, game_dir.map(Path::to_path_buf), custom, hud, || {
         larp_gpu::windowplace::target().map(|t| t.size)
     });
     if started.patching
         && let Some(output) = started.res
     {
+        if let Some(stage) = stage.filter(|_| hud.is_some() && started.ui == stage) {
+            let _ = VIRTUAL_STAGE.set(stage);
+        }
         let _ = ULTRAWIDE_TARGET.set(UltrawideTarget {
             output,
             ui: started.ui.unwrap_or(output),

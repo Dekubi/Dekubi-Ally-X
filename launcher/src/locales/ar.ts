@@ -70,6 +70,8 @@ export default {
   "Experimental. Resize the radar from its lower left corner. Requires the standard 4K UI plane.": "تجريبي. يغيّر حجم الرادار مع تثبيت الزاوية السفلية اليسرى. يتطلب طبقة الواجهة القياسية بدقة 4K.",
   "Centered": "في الوسط",
   "Screen edges": "حواف الشاشة",
+  "Virtual HUD": "واجهة افتراضية",
+  "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "تجريبي. يطبّق حجم الرادار على الواجهة كلها وخريطة الإيقاف المؤقت بعد إعادة التشغيل. اختر دقة محددة وحواف الشاشة للشاشات العريضة. تحتفظ الأحجام غير المدعومة بالتخطيط العادي.",
   "Shown frame-rate limit": "حد الإطارات المعروضة",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "يحد من الإطارات على الشاشة، بما فيها المُولَّدة. يبقى الخيار التلقائي أقل قليلاً من معدل تحديث الشاشة.",
   "Background frame-rate limit": "حد الإطارات في الخلفية",

@@ -72,6 +72,8 @@ export default {
   "Experimental. Resize the radar from its lower left corner. Requires the standard 4K UI plane.": "Expérimental. Redimensionne le radar en gardant le coin inférieur gauche fixe. Nécessite le calque d’interface 4K standard.",
   "Centered": "Centré",
   "Screen edges": "Bords de l’écran",
+  "Virtual HUD": "ATH virtuel",
+  "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "Expérimental. Au redémarrage, applique la taille du radar à tout l’ATH et à la carte de pause. Choisissez une résolution et, sur écran large, Bords de l’écran. Les tailles non prises en charge conservent la disposition normale.",
   "Shown frame-rate limit": "Limite d'images affichées",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "Limite les images à l'écran, images générées comprises. Auto reste juste sous la fréquence de l'écran.",
   "Background frame-rate limit": "Limite en arrière-plan",

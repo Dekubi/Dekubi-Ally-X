@@ -71,6 +71,8 @@ export default {
   "Experimental. Resize the radar from its lower left corner. Requires the standard 4K UI plane.": "Thử nghiệm. Đổi kích thước ra-đa và giữ cố định góc dưới bên trái. Cần lớp giao diện 4K tiêu chuẩn.",
   "Centered": "Căn giữa",
   "Screen edges": "Cạnh màn hình",
+  "Virtual HUD": "HUD ảo",
+  "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "Thử nghiệm. Khi khởi động lại, áp dụng kích thước ra-đa cho toàn bộ HUD và bản đồ tạm dừng. Chọn độ phân giải và chọn Cạnh màn hình nếu dùng màn hình rộng. Kích thước không hỗ trợ sẽ giữ bố cục thường.",
   "Shown frame-rate limit": "Giới hạn khung hình hiển thị",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "Giới hạn khung hình trên màn hình, kể cả khung hình được tạo. Tự động giữ ngay dưới tần số quét của màn hình.",
   "Background frame-rate limit": "Giới hạn khi chạy nền",

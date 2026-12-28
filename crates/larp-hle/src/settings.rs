@@ -199,6 +199,10 @@ impl Opt {
             When::Now | When::Reset if self.held().is_some() => {
                 When::Start("raw reflections keep DLSS and Ray Reconstruction on while they run")
             }
+            When::Now if matches!(self.def.target, Target::HudScale | Target::HudPlacement)
+                && larp_gpu::hud_layout::active_virtual_size().is_some() => {
+                When::Start("the virtual HUD and pause map use a shared layout fixed at launch")
+            }
             When::Now if self.waits_for_xess() => When::Start("XeSS frame generation is chosen at startup"),
             w => w,
         }
@@ -925,11 +929,30 @@ fn configure_startup(opts: &[Opt]) {
     larp_loader::set_patch_waits(larp_gpu::startup::var("LARP_PATCH_WAITS").is_ok_and(|v| v.trim() == "1"));
 }
 
+/// This early read only defers a requested display patch until the image
+/// hash and the full startup choices are known. Never enable a patch here.
+pub fn defer_virtual_hud(path: &Path) -> bool {
+    if let Some(value) = std::env::var_os("LARP_EXPERIMENTAL_VIRTUAL_HUD") {
+        return value.to_str().is_some_and(|v| v.trim() == "1");
+    }
+    let Some(def) = SETTINGS.iter().find(|d| d.key == "experimental_virtual_hud") else { return false };
+    let text = read_ini(path).ok().flatten().unwrap_or_default();
+    let file = file::File::parse(&text);
+    file.entries().filter(|e| e.key == def.key).filter_map(|e| parse(def, e.value))
+        .last().flatten().is_some_and(|i| def.startup_word(i) == "1")
+}
+
 /// Read restart options before any cache or device can latch its defaults.
 /// The normal load still owns file creation, menu state and live settings.
 pub fn read_startup(path: &Path) {
     let text = read_ini(path).ok().flatten().unwrap_or_default();
-    configure_startup(&options(path, &file::File::parse(&text)));
+    let opts = options(path, &file::File::parse(&text));
+    configure_startup(&opts);
+    if larp_gpu::hud_layout::virtual_hud() {
+        for opt in opts.iter().filter(|o| matches!(o.def.target, Target::HudScale | Target::HudPlacement)) {
+            ours(opt.def, opt.written());
+        }
+    }
 }
 
 /// Offline preparation needs the options that change shaders or pipelines as
