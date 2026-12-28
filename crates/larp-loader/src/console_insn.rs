@@ -141,6 +141,10 @@ impl Op {
     }
 }
 
+/// What [`patch_wait`] puts over a `monitorx` (a 3-byte `nop`) and a `mwaitx` (`pause`, `nop`).
+const MONITORX_DONE: [u8; 3] = [0x0f, 0x1f, 0x00];
+const MWAITX_DONE: [u8; 3] = [0xf3, 0x90, 0x90];
+
 /// What the bytes at an address are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Decoded {
@@ -227,6 +231,7 @@ fn classify(bytes: &[u8], ip: u64) -> Decoded {
         {
             Some(Op::Replaced)
         }
+        _ if bytes.starts_with(&MONITORX_DONE) || bytes.starts_with(&MWAITX_DONE) => Some(Op::Replaced),
         _ => None,
     };
     Decoded { op, next, short }
@@ -603,8 +608,13 @@ unsafe fn apply(ctx: &mut CONTEXT, op: Op, next: u64) -> bool {
             let Some(r) = gpr(ctx, reg) else { return false };
             *r = u64::from(processor);
         }
-        Op::Monitorx => {}
-        Op::Mwaitx => std::hint::spin_loop(),
+        // SAFETY: the instruction's bytes, which the processor fetched.
+        Op::Monitorx => unsafe { patch_wait(ctx.Rip, next, MONITORX_DONE) },
+        Op::Mwaitx => {
+            // SAFETY: as above.
+            unsafe { patch_wait(ctx.Rip, next, MWAITX_DONE) };
+            std::hint::spin_loop();
+        }
         Op::Clwb { plain } => {
             let len = next.saturating_sub(ctx.Rip) as usize;
             // SAFETY: the instruction's bytes, which the processor fetched.
@@ -807,6 +817,24 @@ fn next_page_readable(rip: u64) -> bool {
     readable
 }
 
+/// `LARP_PATCH_WAITS=1` (off here, on in Larp More Better 0.9.0 where the processor lacks them): a `monitorx` or
+/// `mwaitx` that faulted is replaced by what its emulation does, so that it does not fault again. The title's waits
+/// then turn faster than they do through an exception each.
+///
+/// # Safety
+/// The bytes from `at` to `next` are that instruction, in code of the process.
+#[cfg(windows)]
+unsafe fn patch_wait(at: u64, next: u64, new: [u8; 3]) {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    // A prefixed one is longer, and left to the emulation.
+    if next.wrapping_sub(at) == 3
+        && *ON.get_or_init(|| std::env::var("LARP_PATCH_WAITS").is_ok_and(|v| v.trim() == "1"))
+    {
+        // SAFETY: the caller's promise.
+        unsafe { overwrite(at, new) };
+    }
+}
+
 /// Puts a short jump to the next instruction over the first two bytes of
 /// the `len`-byte instruction at `at`, so that a `clwb` there does not fault
 /// again. Another thread may be running the same code, so the two bytes
@@ -821,31 +849,41 @@ fn next_page_readable(rip: u64) -> bool {
 /// `len` bytes at `at` are code of the process.
 #[cfg(windows)]
 unsafe fn jump_over(at: u64, len: usize) -> bool {
-    let word = at & !7;
-    let shift = 8 * (at - word);
     // `EB rel8`: the displacement counts from the jump's end.
     let Some(Ok(displacement)) = len.checked_sub(2).map(i8::try_from) else {
         return false;
     };
-    if shift > 48 {
+    // SAFETY: forwarded from the caller.
+    unsafe { overwrite(at, [0xeb, displacement as u8]) }
+}
+
+/// Puts `new` over the code at `at` in one atomic store, as [`jump_over`] says; false where it cannot be.
+///
+/// # Safety
+/// `N` (at most 8) bytes at `at` are code of the process, and one instruction's or its first.
+#[cfg(windows)]
+unsafe fn overwrite<const N: usize>(at: u64, new: [u8; N]) -> bool {
+    let word = at & !7;
+    let shift = 8 * (at - word);
+    if (at - word) as usize + N > 8 {
         return false;
     }
     if REPLACING.swap(true, std::sync::atomic::Ordering::Acquire) {
         return false;
     }
-    let jump = (0xeb | u64::from(displacement as u8) << 8) << shift;
-    let mask = 0xffff << shift;
+    let bits = new.iter().rev().fold(0u64, |bits, &b| bits << 8 | u64::from(b)) << shift;
+    let mask = u64::MAX >> (64 - 8 * N) << shift;
     let mut old = 0;
     // SAFETY: an aligned word of code, made writable while it changes and
     // given its protection back; the store is atomic, so a thread running
-    // the code sees the old instruction or the jump.
+    // the code sees the old instruction or the new bytes.
     let replaced = unsafe {
         let writable = VirtualProtect(word as *const _, 8, PAGE_EXECUTE_READWRITE, &mut old) != 0;
         if writable {
             let cell = AtomicU64::from_ptr(word as *mut u64);
-            let _ = cell.fetch_update(Relaxed, Relaxed, |v| Some((v & !mask) | jump));
+            let _ = cell.fetch_update(Relaxed, Relaxed, |v| Some((v & !mask) | bits));
             VirtualProtect(word as *const _, 8, old, &mut old);
-            FlushInstructionCache(GetCurrentProcess(), at as *const _, 2);
+            FlushInstructionCache(GetCurrentProcess(), at as *const _, N);
         }
         writable
     };
@@ -1428,5 +1466,27 @@ mod clzero_patch_tests {
             }
         }
         unsafe { VirtualFree(page as _, 0, MEM_RELEASE) };
+    }
+}
+
+#[cfg(all(test, windows))]
+mod wait_patch_tests {
+    use super::*;
+
+    #[test]
+    fn a_replaced_wait_is_known_and_only_its_bytes_change() {
+        assert_eq!(classify(&[0x0f, 0x01, 0xfb, 0x90], 0).op, Some(Op::Mwaitx));
+        assert_eq!(classify(&[0xf3, 0x90, 0x90, 0x90], 0).op, Some(Op::Replaced));
+        assert_eq!(classify(&[0x0f, 0x1f, 0x00, 0x90], 0).op, Some(Op::Replaced));
+        assert_eq!(classify(&[0x90, 0x90, 0x90, 0x90], 0).op, None);
+        let mut words = [u64::from_le_bytes([1, 2, 3, 4, 5, 6, 7, 8]); 2];
+        let at = words.as_mut_ptr() as u64;
+        // SAFETY: bytes of this test's own; they need no execute right to be written.
+        unsafe {
+            assert!(overwrite(at + 5, MWAITX_DONE));
+            assert!(!overwrite(at + 6, MWAITX_DONE), "across two words");
+        }
+        let words = words.map(u64::to_le_bytes);
+        assert_eq!(words, [[1, 2, 3, 4, 5, 0xf3, 0x90, 0x90], [1, 2, 3, 4, 5, 6, 7, 8]]);
     }
 }

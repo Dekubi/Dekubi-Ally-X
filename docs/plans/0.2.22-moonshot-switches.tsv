@@ -9,14 +9,14 @@ LARP_ALLOW_LOW_NV_HEAP	apps/larp/src/nvprofile.rs	open
 LARP_ALLOW_TREE_TESSELLATION	crates/larp-hle/src/settings.rs	open	
 LARP_AMD_LEAVE_OUT	crates/larp-gpu/src/pipeline/make.rs	open	
 LARP_ANIM_LPT_PRIO	crates/larp-recomp/src/tupdate.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
-LARP_APU_AHEAD	crates/larp-hle/src/modules/apu.rs	open	
+LARP_APU_AHEAD	crates/larp-hle/src/modules/apu.rs	verified equivalent	LARP_AUDIO_ASYNC: Opus and convolutions on dedicated threads (apu.rs, dsp.rs)
 LARP_ASYNC_BLAS	crates/larp-gpu/src/rt/async_blas.rs	open	
-LARP_ASYNC_DSP	crates/larp-hle/src/modules/dsp.rs	open	
+LARP_ASYNC_DSP	crates/larp-hle/src/modules/dsp.rs	verified equivalent	LARP_AUDIO_ASYNC: Opus and convolutions on dedicated threads (apu.rs, dsp.rs)
 LARP_ASYNC_GAMESAVE	crates/larp-hle/src/modules/xgamesave.rs	verified equivalent	xgamesave.rs and xgamesave/order.rs: async submit, drain_saves
 LARP_ASYNC_LEND	apps/larp/src/native/async_lend.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_ASYNC_METER	crates/larp-gpu/src/perf_flags.rs	open	
 LARP_ASYNC_NARROW_UNTOLD	crates/larp-gpu/src/perf_flags.rs	inapplicable: baked build only	Upstream marks every hosted list open, so only pc_bindless gains
-LARP_ASYNC_OPUS	crates/larp-hle/src/modules/apu.rs	open	
+LARP_ASYNC_OPUS	crates/larp-hle/src/modules/apu.rs	verified equivalent	LARP_AUDIO_ASYNC: Opus and convolutions on dedicated threads (apu.rs, dsp.rs)
 LARP_AUDIO_MIXER_DEMOTE	crates/larp-hle/src/modules/audio/scheduling.rs	superseded	placement.rs LARP_AUDIO_MMCSS, LARP_AUDIO_CORES
 LARP_AUDIO_PRIO	crates/larp-hle/src/modules/audio/scheduling.rs	superseded	placement.rs LARP_AUDIO_MMCSS, LARP_AUDIO_CORES
 LARP_AUDIO_RING_8	apps/larp/src/mods.rs	open	
@@ -68,7 +68,7 @@ LARP_CS_PROMO_CAP	crates/larp-gpu/src/shader_cache.rs	open
 LARP_CS_S23_SINGLE_BANK	apps/larp-shader-baker/src/profile.rs	open	
 LARP_CS_SINGLE_ROOT	apps/larp-shader-baker/src/profile.rs	open	
 LARP_CS_SPACE4_MIN_INSTS	crates/larp-shader-abi/src/emit/roots.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
-LARP_CT_PRIO	crates/larp-hle/src/modules/placement.rs	open	
+LARP_CT_PRIO	crates/larp-hle/src/modules/placement.rs	superseded	LARP_TITLE_PRIORITY_MAX, LARP_RECORD_PRIORITY, LARP_MAIN_PRIO and LARP_SUBRENDER_BOOST_PRIORITY set the same threads
 LARP_CVV	crates/larp-game/src/settings.rs	open	
 LARP_D3D_BG_WORK	crates/larp-gpu/src/host.rs	verified equivalent	LARP_D3D12_BG_MODE in host.rs, with LARP_D3D_BG_IDLE
 LARP_DARK_TITLE	crates/larp-hle/src/modules/theme.rs	open	
@@ -103,7 +103,7 @@ LARP_DLSS_RR_SCALE	crates/larp-game/src/settings.rs	open
 LARP_DOF	crates/larp-gpu/src/dof.rs	open	
 LARP_DRAW_BORROW_FED	crates/larp-gpu/src/draw.rs	open	
 LARP_DRAW_BYTE_VIEWS_CACHE	crates/larp-gpu/src/draw.rs	open	
-LARP_DSP_AHEAD	crates/larp-hle/src/modules/dsp.rs	open	
+LARP_DSP_AHEAD	crates/larp-hle/src/modules/dsp.rs	verified equivalent	LARP_AUDIO_ASYNC: Opus and convolutions on dedicated threads (apu.rs, dsp.rs)
 LARP_DSP_FAST	crates/larp-hle/src/modules/dsp.rs	verified equivalent	modules/dsp.rs Convolver: silent blocks and partitions skipped, always on
 LARP_DSP_SILENCE_SKIP	crates/larp-hle/src/modules/dsp.rs	verified equivalent	modules/dsp.rs Convolver: silent blocks and partitions skipped, always on
 LARP_DSTORAGE_FAST_EMPTY_PROBE	crates/larp-hle/src/modules/dstorage.rs	superseded	modules/dstorage.rs scheduler
@@ -128,7 +128,6 @@ LARP_E3_UNIFORM_VIEWID	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translat
 LARP_ENDED_VIEW_SWEEP	crates/larp-gpu/src/host.rs	verified equivalent	descriptor.rs ended_in, used by the heap pass in draw.rs
 LARP_ENFORCE_PIPELINE	apps/larp/src/startup_settings.rs	open	
 LARP_EVICT_PIECES	crates/larp-gpu/src/pieces.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
-LARP_EXIT_GAME	crates/larp-hle/src/native_pause/exitgame.rs	open	
 LARP_EXPERIMENTAL_VIRTUAL_HUD	crates/larp-gpu/src/hud_layout.rs	open	
 LARP_EXPOSURE	crates/larp-game/src/settings.rs	open	
 LARP_F11_SCREENSHOT	crates/larp-gpu/src/hdrshot.rs	open	
@@ -177,7 +176,7 @@ LARP_GI_STABLE_PROBES	crates/larp-shader/src/emit/by_hash/gi_probes.rs	open
 LARP_GI_STEADY	crates/larp-gpu/src/shader_replace.rs	open	
 LARP_GPU_UNTILE_BG	crates/larp-gpu/src/untile_sw4kb.rs	open	
 LARP_GPU_UNTILE_SW4KB	crates/larp-gpu/src/untile_sw4kb.rs	open	
-LARP_GUEST_LARGE_PAGES	crates/larp-core/src/large_pages.rs	open	
+LARP_GUEST_LARGE_PAGES	crates/larp-core/src/large_pages.rs	not adopted	Large pages lock RAM and need a user right; against the 16 GB goal. The alignment and watch options serve them only
 LARP_GUEST_SHADER_MMAP	crates/larp-gpu/src/pipeline/created.rs	open	
 LARP_HAIR_SHADOWS	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_HDR_BLOWOUT_RESTORATION	crates/larp-game/src/settings.rs	blocked	Read only by newer replacement shaders; replacement_inputs pins shaders/replace
@@ -225,7 +224,7 @@ LARP_IN_PLAY_WORKERS	crates/larp-gpu/src/pipeline/make.rs	verified equivalent	LA
 LARP_JOBPOOL_LOG	apps/larp/src/jobpool.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_JOBPOOL_SCALE	apps/larp/src/baked_v2.rs	open	
 LARP_JOB_FUTEX	apps/larp/src/hooks.rs	not adopted	Rejected by upstream itself: docs/merge-instructions.md section 3 (measured slower or unsafe)
-LARP_JOB_PRIO	crates/larp-hle/src/modules/placement.rs	open	
+LARP_JOB_PRIO	crates/larp-hle/src/modules/placement.rs	superseded	LARP_TITLE_PRIORITY_MAX, LARP_RECORD_PRIORITY, LARP_MAIN_PRIO and LARP_SUBRENDER_BOOST_PRIORITY set the same threads
 LARP_KEEP_DRAWN_PIPELINES	crates/larp-gpu/src/pipeline/make.rs	superseded	LARP_KEEP_GRAPHICS_PIPELINES with LARP_KEEP_MIN_FREE_MB (make.rs extra_retention), off by default here
 LARP_KEEP_GAME_TAA	crates/larp-hle/src/settings.rs	open	
 LARP_KEEP_LASTING_PIPELINES	crates/larp-gpu/src/pipeline/make.rs	superseded	LARP_KEEP_GRAPHICS_PIPELINES with LARP_KEEP_MIN_FREE_MB (make.rs extra_retention), off by default here
@@ -290,7 +289,7 @@ LARP_NATIVE_FENCE_WAIT	crates/larp-gpu/src/perf_flags.rs	open
 LARP_NATIVE_KBM_PASSTHROUGH	crates/larp-hle/src/modules/gameinput/mouse.rs	partly equivalent	LARP_MNK=0 and the launcher's TrueKeys detection; other native input mods are not detected
 LARP_NATIVE_MESH_PRODUCER	crates/larp-recomp/src/mesh_producer.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_NATIVE_MESH_STATIC_SINGLE	crates/larp-recomp/src/mesh_producer/native.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
-LARP_NATIVE_OPUS	crates/larp-hle/src/modules/apu.rs	open	
+LARP_NATIVE_OPUS	crates/larp-hle/src/modules/apu.rs	verified equivalent	LARP_OPUS: libopus 1.5.2, pure on request (apu.rs)
 LARP_NATIVE_OUTPUT	crates/larp-hle/src/settings.rs	open	
 LARP_NATIVE_SIZE	crates/larp-hle/src/settings.rs	open	
 LARP_NOT_A_SWITCH	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
@@ -331,7 +330,6 @@ LARP_PANEL_OPACITY	apps/larp/src/startup_settings.rs	open
 LARP_PANEL_SMALL_DETAIL	apps/larp/src/startup_settings.rs	open	
 LARP_PARITY_PHASE	apps/larp/src/native/subrender.rs	open	
 LARP_PASS_STATS	crates/larp-shader/src/emit/bitcode/pass.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
-LARP_PATCH_WAITS	crates/larp-loader/src/console_insn.rs	open	
 LARP_PC_BINDLESS	crates/larp-gpu/src/descriptor/host/identity/rig.rs	inapplicable: baked build only	pc_bindless / M6 contract or no caller in upstream
 LARP_PC_DSTORAGE	apps/larp/src/direct.rs	inapplicable: baked build only	pc_bindless / M6 contract or no caller in upstream
 LARP_PC_DSTORAGE_BUFFERED	crates/larp-gpu/src/pc_dstorage.rs	inapplicable: baked build only	pc_bindless / M6 contract or no caller in upstream
@@ -707,9 +705,8 @@ LARP_XMA_NO_ENDPOINT_SKIP	crates/larp-hle/src/modules/audio.rs	inapplicable: no 
 LARP_XMA_PRIORITY	crates/larp-hle/src/modules/audio.rs	verified equivalent	audio.rs, two workers, LARP_AUDIO_PRIORITY
 LARP_XMA_STARVE_MS	crates/larp-hle/src/modules/audio.rs	verified equivalent	LARP_XMA_HOLD_MS
 LARP_XMA_WORKERS	crates/larp-hle/src/modules/audio.rs	verified equivalent	audio.rs, two workers, LARP_AUDIO_PRIORITY
-LARP_XMEM_ALIGN_2M	crates/larp-hle/src/modules/xmem.rs	open	
-LARP_XMEM_LAZY_COMMIT	crates/larp-hle/src/modules/xmem.rs	open	
+LARP_XMEM_ALIGN_2M	crates/larp-hle/src/modules/xmem.rs	not adopted	Large pages lock RAM and need a user right; against the 16 GB goal. The alignment and watch options serve them only
 LARP_XMEM_LP_ARENAS	crates/larp-gpu/src/regions.rs	open	
 LARP_XMEM_LP_CENSUS_DETAIL	crates/larp-gpu/src/regions.rs	open	
-LARP_XMEM_SCOPED_WATCH	crates/larp-hle/src/modules/xmem.rs	open	
+LARP_XMEM_SCOPED_WATCH	crates/larp-hle/src/modules/xmem.rs	not adopted	Large pages lock RAM and need a user right; against the 16 GB goal. The alignment and watch options serve them only
 LARP_ZERO_GS_RECT	crates/larp-gpu/src/pipeline/host.rs	not adopted	Rejected by upstream itself: docs/merge-instructions.md section 3 (measured slower or unsafe)

@@ -980,10 +980,16 @@ pub extern "system" fn XMemAllocatePhysicalPages(
         larp_gpu::runs_under_wine()
             && larp_core::switch::word("LARP_WINE_RESERVED_PAGES", &["0", "1"]) != Some("0")
     });
-    let reserved = pool || *WINE_RESERVED;
+    // `LARP_XMEM_LAZY_COMMIT=1` (off here, on in Larp More Better 0.9.0):
+    // pages are charged to the commit limit when they are mapped, not when
+    // the title takes them. A lack of it then shows at the mapping.
+    static LAZY: LazyLock<bool> =
+        LazyLock::new(|| std::env::var("LARP_XMEM_LAZY_COMMIT").is_ok_and(|v| v.trim() == "1"));
+    let lazy = !pool && !*WINE_RESERVED && *LAZY;
+    let reserved = pool || *WINE_RESERVED || lazy;
     let mut handle = make(if reserved { SEC_RESERVE } else { SEC_COMMIT });
     let mut pending = None;
-    let whole = if pool || handle.is_null() {
+    let whole = if pool || lazy || handle.is_null() {
         false
     } else if reserved {
         commit_reserved_section(handle, size, &mut pending)
