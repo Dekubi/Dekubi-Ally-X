@@ -1,0 +1,94 @@
+path or switch	disposition	evidence
+apps/larp/src/advisor.rs	reattached	main.rs calls advisor::check; RAM check only, shader heap is larp-gpu nvprofile.rs
+apps/larp/src/host_name.rs	reattached	main.rs holds host_name::apply while mods load
+apps/larp/src/hud_virtual.rs	unfinished	experimental virtual HUD, off by default in 0.2.19; no live counterpart
+apps/larp/src/nvprofile.rs	superseded	crates/larp-gpu/src/nvprofile.rs, applied from host.rs
+apps/larp/src/subrender/lpt.rs	superseded	apps/larp/src/subrender.rs reads LARP_SUBRENDER_LPT; the MIN_DRAWS knob is gone
+crates/larp-formats/src/bcpack/tests.rs	test only	tests of a module that has changed; not attached
+crates/larp-gpu/src/background.rs	superseded	host.rs parse_bg_mode (LARP_D3D12_BG_MODE), same as VODKA; the driver default is kept unless asked, where 0.2.19 switched the work off by default
+crates/larp-gpu/src/copyheaps.rs	superseded	small device-local buffers are packed by ownedslab.rs and card_pool.rs; memory use not compared
+crates/larp-gpu/src/descriptor/host/stripes.rs	unfinished	lock striping switch, original 64 locks by default; no live counterpart
+crates/larp-gpu/src/descriptor/read_tests.rs	test only	tests of a module that has changed; not attached
+crates/larp-gpu/src/dof.rs	unfinished	LARP_DOF switch; no live counterpart found
+crates/larp-gpu/src/frame/gate.rs	superseded	frame/cadence.rs GATE_ARMED, LARP_PRESENT_GATE
+crates/larp-gpu/src/gbuffer.rs	superseded	rr/gbuffer.rs, identical to VODKA
+crates/larp-gpu/src/host/neutral.rs	superseded	descriptor/host.rs neutral_for
+crates/larp-gpu/src/hud_layout.rs	unfinished	experimental radar placement and size (LARP_HUD_PLACEMENT, LARP_HUD_SCALE); no live counterpart
+crates/larp-gpu/src/latewarp.rs	superseded	framewarp.rs; the invert, scale and predict knobs are gone
+crates/larp-gpu/src/latewarp/margin.rs	superseded	framewarp/margin.rs is declared by framewarp.rs
+crates/larp-gpu/src/latewarp/predict.rs	superseded	framewarp.rs; prediction was a separate switch and is not compared
+crates/larp-gpu/src/mfg.rs	superseded	streamline.rs and dekubi/play.rs read LARP_MFG_UNLOCKER; not compared case by case
+crates/larp-gpu/src/nvapi.rs	unfinished	LARP_CVV, off by default (NVIDIA CPU-visible VRAM for RTX 20); no live counterpart
+crates/larp-gpu/src/output_mode.rs	unfinished	independent UI plane size; whether dlss.rs native_output covers it was not checked
+crates/larp-gpu/src/overlay/font.rs	superseded	the single overlay is larp-overlay and host/panel.rs
+crates/larp-gpu/src/overlay/painted.rs	superseded	the single overlay is larp-overlay and host/panel.rs
+crates/larp-gpu/src/overlay/painted/canvas.rs	superseded	the single overlay is larp-overlay and host/panel.rs
+crates/larp-gpu/src/overlay/painted/paint.rs	superseded	the single overlay is larp-overlay and host/panel.rs
+crates/larp-gpu/src/overlay/painted/small.rs	superseded	the single overlay is larp-overlay and host/panel.rs
+crates/larp-gpu/src/overlay/panels.rs	superseded	the single overlay is larp-overlay and host/panel.rs
+crates/larp-gpu/src/overlay/theme.rs	superseded	the single overlay is larp-overlay and host/panel.rs
+crates/larp-gpu/src/pipeline/blobs/hardware_test.rs	test only	tests of a module that has changed; not attached
+crates/larp-gpu/src/pipeline/blobs/tests.rs	test only	tests of a module that has changed; not attached
+crates/larp-gpu/src/pipeline/created/retry_tests.rs	test only	tests of a module that has changed; not attached
+crates/larp-gpu/src/pipeline/created/tests.rs	test only	tests of a module that has changed; not attached
+crates/larp-gpu/src/pipeline/host/tests.rs	test only	tests of a module that has changed; not attached
+crates/larp-gpu/src/pipeline/known.rs	unfinished	one log line for 29 programs known not to translate; affects the log only
+crates/larp-gpu/src/rrdecode.rs	superseded	rr.rs decodes the guides
+crates/larp-gpu/src/slfg.rs	superseded	streamline.rs and dlssfg.rs; LARP_FG_BACKEND is no longer read
+crates/larp-gpu/src/slfg/abi.rs	superseded	streamline.rs holds its own ABI types
+crates/larp-hle/src/mapmouse.rs	superseded	modules/gameinput/menumouse.rs: drag pans, wheel zooms, click sets a waypoint; its invert and speed knobs are gone
+crates/larp-hle/src/modules/dsp/convolution.rs	superseded	modules/dsp.rs; speed not compared
+crates/larp-hle/src/modules/dsp/fft.rs	superseded	modules/dsp.rs; speed not compared
+crates/larp-hle/src/modules/dstorage/destinations.rs	unfinished	index of queued read destinations (shorter scheduler lock); no live counterpart found
+crates/larp-hle/src/modules/dstorage/submit_bench.rs	test only	never declared, in 0.2.19 either
+crates/larp-hle/src/modules/gameinput/mouse.rs	superseded	mnk.rs controls file: sensitivity, aim, invert, walk, driving, auto-center. Mouse flight, LMB melee, puzzle drag range and wheel invert have no counterpart: unfinished
+crates/larp-hle/src/mousehook.rs	superseded	mouselook.rs
+crates/larp-hle/src/settings/extra.rs	superseded	settings/menu/catalog.rs; panel colour, corner, opacity and picture stretch have no counterpart: unfinished
+crates/larp-hle/src/settings/look.rs	superseded	settings/menu.rs draws the F10 menu
+crates/larp-hle/src/settings/share.rs	unfinished	export and import of the F10 settings as one .ini; no live counterpart
+crates/larp-loader/src/fault_notes.rs	not adopted	never declared, in 0.2.19 either; log only
+crates/larp-loader/src/ps5_rumble.rs	superseded	larp-hle modules/gameinput/ps5_rumble.rs, identical to VODKA
+LARP_ADS_SENS	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_AGILITY	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_ALLOW_NO_RT	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_BYTE_VIEWS	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_COPY_MEMO	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_CVV	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_DESCRIPTOR_STRIPES	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_DITTOSR_PATH	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_DXC_JOBS	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_FAST_HEAP_TABLES	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_FG_BACKEND	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_FG_PACE_MADE	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_FLIGHT_MOUSE	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_HUD_PLACEMENT	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_HUD_SCALE	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_KEEP_DRAWN_PIPELINES	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_KEEP_WORLD_LOAD	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_KEYBOARD_DRIVING	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_LMB_MELEE	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_MAP_MOUSE	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_MFG_UNLOCKER_DLL	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_MOUSE_CAMERA	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_MOUSE_INVERT_Y	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_MOUSE_SENS	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_NVIDIA_SHADOW_REPLACE	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_OPT_COPY_BATCH	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_OPT_LIST_REUSE	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_PIPELINE_BLOBS	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_PIPELINE_BLOBS_MEMORY_MB	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_QUAD_PREWARM	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_REFLEX_SLEEP	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_RESIDENCY_PRIORITY	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_STACKS_AT_KILL	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_STICK_DRAG_RANGE	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_STREAMLINE_LOG	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_STREAMLINE_VERIFY	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_STRETCH	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_TITLE_MEMORY	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_TRAINER	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_VEHICLE_AUTO_CENTER	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_WALK_KEY	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_WALK_SCALE	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_WARM_MANIFEST	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_WHEEL_SCROLL_INVERT	documented, not read by live code	row removed from docs/environment-variables.md
