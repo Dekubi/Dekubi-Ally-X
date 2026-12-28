@@ -1,4 +1,9 @@
 export default {
+  "Varied weather": "Değişken hava",
+  "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "1.0.2.1 sürümünde havanın değişme sıklığını ayarlar ve dinamik hava düzeltmesinin yerini alır. Kasırga görevinde ikisini de kapatın.",
+  "Sun shadow sharpness (%)": "Güneş gölgelerinin keskinliği (%)",
+  "Higher values sharpen sun shadows. 100 restores the original softness.": "Yüksek değerler gölgeleri keskinleştirir. 100, özgün yumuşaklığı geri getirir.",
+  "Extreme": "Aşırı",
   "Select shader-replace from a clean extraction of this release": "Bu sürümün yeni çıkarılmış kopyasından shader-replace klasörünü seçin",
   "Verified the restored shader pack.": "Geri yüklenen gölgelendirici paketi doğrulandı.",
   "Repair missing shaders": "Eksik gölgelendiricileri geri yükle",

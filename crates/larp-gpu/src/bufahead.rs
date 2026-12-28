@@ -141,7 +141,7 @@ struct Ahead {
 static AHEAD: Mutex<Option<HashMap<usize, Ahead>>> = Mutex::new(None);
 static IDLE_BYTES: AtomicU64 = AtomicU64::new(0);
 
-static QUEUE: Mutex<VecDeque<(u64, u64)>> = Mutex::new(VecDeque::new());
+static QUEUE: Mutex<VecDeque<(u64, u64, u64, Instant)>> = Mutex::new(VecDeque::new());
 static WAKE: Condvar = Condvar::new();
 
 thread_local! {
@@ -202,22 +202,29 @@ pub(crate) fn written(address: u64, len: u64) {
     if mode() != 2 {
         return;
     }
+    let Some(registration) = crate::shadow::ahead_registration(address, len) else {
+        set_state(address, now, State::Skipped);
+        return;
+    };
     start_worker();
     let mut q = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
     if q.len() >= MOST_QUEUED {
+        drop(q);
+        set_state(address, now, State::Skipped);
         add(C::QueueDrops, 1);
         return;
     }
-    q.push_back((address, len));
+    q.push_back((address, len, registration, now));
     drop(q);
     WAKE.notify_one();
 }
 
-fn set_state(address: u64, state: State) {
+fn set_state(address: u64, queued: Instant, state: State) {
     if let Some(n) = NOTED
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .get_mut(&address)
+        .filter(|note| note.first == queued)
     {
         n.state = state;
     }
@@ -248,7 +255,7 @@ fn worker() {
     let mut frame = 0u64;
     let (mut frame_bytes, mut frame_count) = (0u64, 0u64);
     loop {
-        let (address, len) = {
+        let (address, len, registration, queued) = {
             let mut q = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
             loop {
                 if let Some(item) = q.pop_front() {
@@ -264,26 +271,36 @@ fn worker() {
         if now_frame != frame {
             (frame, frame_bytes, frame_count) = (now_frame, 0, 0);
         }
+        if queued.elapsed() >= Duration::from_millis(REHAND_MS) {
+            set_state(address, queued, State::Skipped);
+            continue;
+        }
         age(now_frame);
         if frame_bytes.saturating_add(len) > frame_mb() << 20 || frame_count >= frame_n() {
             add(C::SkipFrame, 1);
-            set_state(address, State::Skipped);
+            set_state(address, queued, State::Skipped);
             continue;
         }
         if IDLE_BYTES.load(Relaxed).saturating_add(len) > idle_mb() << 20 {
             add(C::SkipIdle, 1);
-            set_state(address, State::Skipped);
+            set_state(address, queued, State::Skipped);
             continue;
         }
-        set_state(address, State::Making);
+        set_state(address, queued, State::Making);
         let began = Instant::now();
         CREATED.set(false);
-        let copy = crate::shadow::find_ahead(address, len);
+        let copy = crate::shadow::find_ahead(address, len, registration);
         let made = CREATED.get();
         let ns = began.elapsed().as_nanos() as u64;
+        if made {
+            // Failed allocations consume budget too. Otherwise a pressure
+            // burst can issue the entire backlog in a single frame.
+            frame_bytes = frame_bytes.saturating_add(len);
+            frame_count += 1;
+        }
         let Some(copy) = copy else {
             add(C::NoCopy, 1);
-            set_state(address, State::NoCopy);
+            set_state(address, queued, State::NoCopy);
             continue;
         };
         let id = Arc::as_ptr(&copy) as usize;
@@ -292,8 +309,7 @@ fn worker() {
             add(C::MadeBytes, len);
             add(C::MadeNs, ns);
             MADE_LONGEST.fetch_max(ns, Relaxed);
-            frame_bytes = frame_bytes.saturating_add(len);
-            frame_count += 1;
+
             IDLE_BYTES.fetch_add(len, Relaxed);
             if let Some(previous) = AHEAD
                 .lock()
@@ -310,11 +326,11 @@ fn worker() {
             {
                 IDLE_BYTES.fetch_sub(previous.bytes, Relaxed);
             }
-            set_state(address, State::Made(id));
+            set_state(address, queued, State::Made(id));
         } else {
             add(C::FoundMade, 1);
             add(C::FoundNs, ns);
-            set_state(address, State::Found(id));
+            set_state(address, queued, State::Found(id));
         }
     }
 }

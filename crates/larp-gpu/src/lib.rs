@@ -104,6 +104,7 @@ mod formatviews;
 mod hairtables;
 mod halves;
 mod host;
+mod local_shadow;
 mod indirect;
 pub mod list;
 #[cfg(feature = "diagnostics")]

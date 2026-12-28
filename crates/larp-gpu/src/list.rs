@@ -2460,11 +2460,17 @@ extern "system" fn clear_dsv(
         format!("depth flags {flags:#x} to {depth} stencil {stencil}, {count} rectangles")
     });
     const DEPTH_WRITE: u32 = 0x10;
-    uses(list, record.resource, DEPTH_WRITE);
-    if crate::resource::depth_and_unordered(record.resource) {
-        crate::resource::DEPTH_UNORDERED[2].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    }
-    let dsv = host.dsv(texture, record.depth_desc().as_ref());
+    let view = record.depth_desc();
+    let dsv = list.local_shadow.clear(
+        list, &host.device, record.resource as usize, texture, view.as_ref(),
+        flags == 1 && depth == 1.0 && stencil == 0 && rects.is_none(),
+    ).unwrap_or_else(|| {
+        uses(list, record.resource, DEPTH_WRITE);
+        if crate::resource::depth_and_unordered(record.resource) {
+            crate::resource::DEPTH_UNORDERED[2].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        host.dsv(texture, view.as_ref())
+    });
     list.note_gpu_work();
     list.bump_indirect_epoch();
     // SAFETY: an open list, a fresh view of a live texture.

@@ -299,6 +299,10 @@ export const settingCopy: Record<string, SettingCopy> = {
     description: 'Try this if the weather stops changing. Turn it off for the hurricane mission or the mission may stop progressing.',
     tag: 'Beta',
   },
+  sun_shadow_sharpness: {
+    label: 'Sun shadow sharpness (%)',
+    description: 'Higher values sharpen sun shadows. 100 restores the original softness.',
+  },
   rain_fix: {
     label: 'Rain fix override (F10)',
     description: 'The in-game F10 override is active. Reset it to use Rain fix above.',

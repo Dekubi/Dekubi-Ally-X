@@ -801,6 +801,8 @@ pub(crate) struct State {
     /// Bound render target and depth resources, for their host states.
     targets: Vec<usize>,
     depth: usize,
+    depth_native: usize,
+    private_depth_bound: bool,
     /// The bound targets as one number, for the zones of the card's time
     /// (`crate::cardzones::mark`): another set, another zone.
     targets_key: u64,
@@ -7114,6 +7116,8 @@ impl State {
             index,
             targets,
             depth,
+            depth_native,
+            private_depth_bound,
             targets_key,
             depth_state,
             targets_noted,
@@ -7231,6 +7235,8 @@ impl State {
         *index = IndexView::default();
         targets.reuse();
         *depth = 0;
+        *depth_native = 0;
+        *private_depth_bound = false;
         *targets_key = 0;
         *depth_state = 0;
         *targets_noted = None;
@@ -7391,6 +7397,8 @@ impl State {
             index,
             targets,
             depth,
+            depth_native,
+            private_depth_bound,
             targets_key,
             depth_state,
             targets_noted,
@@ -7529,6 +7537,8 @@ impl State {
         *index = IndexView::default();
         targets.reuse();
         *depth = 0;
+        *depth_native = 0;
+        *private_depth_bound = false;
         *targets_key = 0;
         *depth_state = 0;
         *targets_noted = None;
@@ -8079,11 +8089,14 @@ impl State {
             rtvs.push(host.rtv(rtvs.len() as u32, Some(texture), desc.as_ref()));
         }
         self.depth = 0;
+        self.depth_native = 0;
+        self.private_depth_bound = false;
         self.depth_state = DEPTH_WRITE;
         let mut gb_depth_fmt = 0u32;
         let dsv = self.depth_view.and_then(|record| {
             let texture = crate::resource::host_resource(record.resource)?;
             self.depth = record.resource as usize;
+            self.depth_native = texture.as_raw() as usize;
             let dd = record.depth_desc();
             gb_depth_fmt = dd.as_ref().map_or(0, |d| d.Format.0 as u32);
             self.depth_state = depth_state(texture, dd.as_ref());
@@ -8557,7 +8570,9 @@ impl State {
             my_counter_shard().failed(path, PrepFailure::Geometry);
             return false;
         }
-        self.targets_used(list);
+        if !self.local_shadow_draw(list, p) {
+            self.targets_used(list);
+        }
         #[cfg(feature = "diagnostics")]
         {
             use std::hash::{Hash, Hasher};
@@ -8661,6 +8676,27 @@ impl State {
             self.input_copies.push((true, shadow, v.address, u64::from(v.size)));
             self.input_index = Some(index_key);
         }
+        true
+    }
+
+    fn local_shadow_draw(&mut self, list: &HostList, p: &HostPipeline) -> bool {
+        if self.depth == 0 || self.depth_state != DEPTH_WRITE || !self.target_handles.is_empty() {
+            return false;
+        }
+        if self.private_depth_bound {
+            return true;
+        }
+        let stages = || match p.stages.as_slice() {
+            [mesh, pixel] => Some((mesh.shader.hash.as_str(), pixel.shader.hash.as_str())),
+            _ => None,
+        };
+        let Some(handle) = list.local_shadow.drawn((self.depth, self.depth_native), stages) else {
+            return false;
+        };
+        // SAFETY: this list owns a stable DSV from clear through retirement.
+        // The title may have set its targets before the auxiliary clear.
+        unsafe { list.list.OMSetRenderTargets(0, None, false, Some(&raw const handle)) };
+        self.private_depth_bound = true;
         true
     }
 

@@ -144,6 +144,8 @@ pub enum Target {
     PanelKey(&'static str),
     /// Live override of the launcher rain fix. Default follows LARP_RAIN_FIX.
     RainFix,
+    /// Moonshot live sun angular diameter control.
+    SunShadowSharpness,
     /// When the performance advisor shows alerts or its limiter bar
     /// (`larp_gpu::overlay::advisor::Mode`): 0 off, 1 auto (problems only,
     /// default), 2 always.
@@ -240,6 +242,7 @@ impl Target {
             Target::HdrTonemap { .. } => Some("hdr-larp's reference"),
             Target::Hdr => Some("off"),
             Target::HdrPaperWhite => Some("150"),
+            Target::SunShadowSharpness => Some("100"),
             Target::RainFix => Some("launcher"),
             Target::PanelKey(default) => Some(default),
             Target::PerfAlerts => Some("auto"),
@@ -299,6 +302,7 @@ impl Target {
             | Target::TrafficDensity
             | Target::ColorFilter
             | Target::PanelScale
+            | Target::SunShadowSharpness
             | Target::RainFix
             | Target::PanelKey(_)
             | Target::PerfAlerts
@@ -717,7 +721,8 @@ impl Setting {
     /// this PC's own, and older launchers refuse a profile with a key they do
     /// not know.
     pub const fn in_profiles(&self) -> bool {
-        !matches!(self.page, Page::Controller)
+        // 0.9.1 rejects profiles containing unknown keys.
+        !matches!(self.page, Page::Controller) && !matches!(self.target, Target::SunShadowSharpness)
     }
 
     /// Whether the option is given at the launch alone, by its environment
@@ -1756,6 +1761,17 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("1", 1.0), c("2", 2.0), c("3", 3.0), c("4", 4.0)],
         when: When::Reset,
         env: None,
+    },
+    Setting {
+        key: "sun_shadow_sharpness",
+        page: Page::Picture,
+        label: "Sun shadow sharpness (%)",
+        about: "Higher values sharpen sun shadows. 100 restores the original softness.",
+        target: Target::SunShadowSharpness,
+        choices: &[c("100", 1.0), c("150", 1.5), c("200", 2.0), c("300", 3.0), c("400", 4.0),
+            c("500", 5.0), c("700", 7.0), c("1000", 10.0), c("2000", 20.0)],
+        when: When::Now,
+        env: Some("LARP_SUN_SHADOW_SHARPNESS"),
     },
     Setting {
         key: "rain_fix",

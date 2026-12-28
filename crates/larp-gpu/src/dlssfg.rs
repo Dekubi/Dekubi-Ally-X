@@ -387,6 +387,62 @@ pub(crate) fn asked() -> u32 {
     ASKED.load(Relaxed)
 }
 
+// Adapted from Moonshot. Keep the hardware and backend limits in
+// most_now, then reserve enough of the output rate for real frames.
+fn rate(raw: &str) -> Option<u32> {
+    raw.trim().parse::<u32>().ok().filter(|n| (20..=9999).contains(n))
+}
+
+fn limit_generated(generated: u32, cap: u32, min: u32) -> u32 {
+    if cap == 0 || min == 0 {
+        return generated;
+    }
+    generated.min((cap / min).saturating_sub(1))
+}
+
+fn minimum_rate() -> u32 {
+    static MIN: OnceLock<u32> = OnceLock::new();
+    *MIN.get_or_init(|| std::env::var("LARP_FG_MIN_FPS").ok().as_deref().and_then(rate).unwrap_or(0))
+}
+
+fn output_ceiling(display: u32, target: Option<u32>) -> u32 {
+    match (display, target) {
+        (0, Some(request)) => request,
+        (hz, Some(request)) => hz.min(request),
+        (hz, None) => hz,
+    }
+}
+
+static OUTPUT_CEILING: AtomicU32 = AtomicU32::new(0);
+
+pub(crate) fn update_output_rate(hwnd: usize) {
+    if minimum_rate() == 0 || hwnd == 0 || asked() == 0 { return; }
+    static TARGET: OnceLock<Option<u32>> = OnceLock::new();
+    let target = *TARGET.get_or_init(|| std::env::var("LARP_FG_TARGET").ok().as_deref().and_then(rate));
+    let monitor_hz = crate::outputrate::exact_refresh(hwnd)
+        .filter(|r| r.den != 0)
+        .map_or(0, |r| (u64::from(r.num) + u64::from(r.den) / 2).div_euclid(u64::from(r.den)) as u32);
+    let cap = output_ceiling(monitor_hz, target);
+    if OUTPUT_CEILING.swap(cap, Relaxed) != cap {
+        tracing::info!(monitor_hz, cap, minimum = minimum_rate(), "frame generation: real frame rate policy");
+    }
+}
+
+#[test]
+fn moonshot_minimum_fps_limits_only_the_supported_multiplier() {
+    assert_eq!(rate("19"), None);
+    assert_eq!(rate("auto"), None);
+    assert_eq!(rate(" 60 "), Some(60));
+    assert_eq!(output_ceiling(120, Some(144)), 120);
+    assert_eq!(output_ceiling(0, Some(90)), 90);
+    assert_eq!(output_ceiling(60, None), 60);
+    assert_eq!(limit_generated(5, 120, 40), 2);
+    assert_eq!(limit_generated(1, 60, 40), 0);
+    assert_eq!(limit_generated(1, 144, 20), 1);
+    assert_eq!(limit_generated(5, 0, 40), 5);
+    assert_eq!(limit_generated(5, 60, 0), 5);
+}
+
 /// The generator asked for, and the count asked for within what it offers.
 /// For XeSS, 0 (FSR's, which turns the layer's generation off): that is
 /// Intel's swap chain (`crate::xefg`), taken at startup, and the layer's
@@ -399,7 +455,10 @@ fn wanted() -> (Generator, u32) {
     }
     let generator = chosen();
     match OFFERED[generator.index()].get() {
-        Some(Ok(most)) if can(generator) => (generator, asked().min(most_now(generator, *most))),
+        Some(Ok(most)) if can(generator) => {
+            let count = asked().min(most_now(generator, *most));
+            (generator, limit_generated(count, OUTPUT_CEILING.load(Relaxed), minimum_rate()))
+        }
         _ => (generator, 0),
     }
 }
@@ -2414,6 +2473,12 @@ pub(crate) fn present(
         }
     });
     // What the list names, until it has run.
+    if let Some(Provider::Mvfg(context)) = feature.as_ref().map(|f| &f.context) {
+        let replaced = context.take_replaced();
+        if !replaced.is_empty() {
+            p.retire(Box::new(replaced));
+        }
+    }
     p.retire(Box::new((pictures.clone(), inputs.map(|i| i.copies.clone()), feature.clone(), hudless)));
     // NR can release its output on the very next present. Its own fence
     // covers evaluation, while this list has a later, independent fence.

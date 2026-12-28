@@ -1,5 +1,10 @@
 // English keys are also the fallback strings used by the launcher.
 export default {
+  "Varied weather": "Переменчивая погода",
+  "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "Меняет частоту смены погоды в версии 1.0.2.1 и заменяет исправление динамической погоды. Отключите обе настройки на время задания с ураганом.",
+  "Sun shadow sharpness (%)": "Чёткость солнечных теней (%)",
+  "Higher values sharpen sun shadows. 100 restores the original softness.": "Чем выше значение, тем чётче тени. Значение 100 возвращает исходную мягкость.",
+  "Extreme": "Экстремально",
   "Select shader-replace from a clean extraction of this release": "Выберите shader-replace из заново распакованной копии этой версии",
   "Verified the restored shader pack.": "Восстановленный набор шейдеров проверен.",
   "Repair missing shaders": "Восстановить недостающие шейдеры",

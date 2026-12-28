@@ -89,7 +89,7 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
                     "sync_interval",
                 ],
             ),
-            ("look.section.image", &["gamma", "exposure", "rain_fix"]),
+            ("look.section.image", &["gamma", "exposure", "sun_shadow_sharpness", "rain_fix"]),
             ("look.section.language", &["language"]),
             ("look.section.output", &["+stretch"]),
             (

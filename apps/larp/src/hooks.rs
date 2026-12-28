@@ -3177,7 +3177,7 @@ fn letterbox_supported(hash: &str, image_size: usize) -> bool {
 /// Found by DriveLab (codefloe.com/eswrg1243124srg/DriveLab, MIT,
 /// `src/helpers/test_letterbox_code.py`), for game build 1.0.2.1.
 pub fn letterbox(hash: &str, base: usize, image_size: usize) {
-    if !std::env::var("LARP_NO_LETTERBOX").is_ok_and(|v| v.trim() == "1") {
+    if !crate::letterbox::requested() {
         return;
     }
     if !letterbox_supported(hash, image_size) {

@@ -463,6 +463,52 @@ impl Raw {
     }
 }
 
+// SDL retry policy adapted from Larp More Better Moonshot. Native HID
+// selection remains with prefer_hid, before device enumeration.
+const REOPEN_FIRST: Duration = Duration::from_millis(500);
+const REOPEN_MAX: Duration = Duration::from_secs(8);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Retry {
+    failures: u32,
+    at: Instant,
+}
+
+#[derive(Default)]
+struct Refused(Vec<(u32, Retry)>);
+
+impl Refused {
+    fn forget_unlisted(&mut self, listed: &[u32]) {
+        self.0.retain(|(id, _)| listed.contains(id));
+    }
+
+    fn waiting(&self, id: u32, now: Instant) -> bool {
+        self.0
+            .iter()
+            .any(|(refused, retry)| *refused == id && now < retry.at)
+    }
+
+    fn failed(&mut self, id: u32, now: Instant) -> u32 {
+        let failures = match self.0.iter().find(|(refused, _)| *refused == id) {
+            Some((_, retry)) => retry.failures.saturating_add(1),
+            _ => 1,
+        };
+        self.opened(id);
+        self.0.push((id, Retry { failures, at: now + reopen_wait(failures) }));
+        failures
+    }
+
+    fn opened(&mut self, id: u32) {
+        self.0.retain(|(refused, _)| *refused != id);
+    }
+}
+
+fn reopen_wait(failures: u32) -> Duration {
+    REOPEN_FIRST
+        .saturating_mul(1 << failures.saturating_sub(1).min(16))
+        .min(REOPEN_MAX)
+}
+
 /// What the thread keeps across ticks.
 struct Thread<'a> {
     api: Api,
@@ -471,8 +517,7 @@ struct Thread<'a> {
     /// Per slot, the changes of its state seen, a pad coming counting as
     /// one: it only rises, whichever pad is in the slot.
     changes: [u32; PADS],
-    /// Pads SDL did not open, not tried again while it lists them.
-    refused: Vec<u32>,
+    refused: Refused,
     /// SDL refused a rumble (said once).
     rumble_refused: bool,
 }
@@ -496,7 +541,7 @@ fn run(ready: SyncSender<Result<String, String>>, shared: &Shared) {
         shared,
         pads: [const { None }; PADS],
         changes: [0; PADS],
-        refused: Vec::new(),
+        refused: Refused::default(),
         rumble_refused: false,
     };
     // The first poll sees the pads there are.
@@ -540,9 +585,10 @@ impl Thread<'_> {
             self.pads[slot] = None;
             lock(&self.shared.pads)[slot] = None;
         }
-        self.refused.retain(|id| listed.contains(id));
+        self.refused.forget_unlisted(&listed);
+        let now = Instant::now();
         for id in listed {
-            if self.refused.contains(&id) || self.pads.iter().flatten().any(|p| p.id == id) {
+            if self.refused.waiting(id, now) || self.pads.iter().flatten().any(|p| p.id == id) {
                 continue;
             }
             let Some(slot) = self.pads.iter().position(Option::is_none) else {
@@ -551,14 +597,19 @@ impl Thread<'_> {
             // SAFETY: an id SDL listed.
             let gamepad = unsafe { (self.api.open_gamepad)(id) };
             if gamepad.is_null() {
-                tracing::warn!(
-                    id,
-                    "host pads: SDL did not open a pad, it is left out: {}",
-                    self.api.error()
-                );
-                self.refused.push(id);
+                let failures = self.refused.failed(id, now);
+                if failures == 1 {
+                    tracing::warn!(
+                        id,
+                        "host pads: SDL did not open a pad, trying again: {}",
+                        self.api.error()
+                    );
+                } else {
+                    tracing::debug!(id, failures, "host pads: SDL still does not open a pad: {}", self.api.error());
+                }
                 continue;
             }
+            self.refused.opened(id);
             // SAFETY: an open gamepad; its name or null.
             let name = unsafe { text((self.api.get_gamepad_name)(gamepad)) };
             let is_playstation = is_playstation_name(&name);
@@ -678,6 +729,34 @@ fn pump() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_pad_sdl_failed_to_open_is_tried_again_after_a_growing_wait() {
+        let start = Instant::now();
+        let mut refused = Refused::default();
+        assert!(!refused.waiting(7, start));
+        assert_eq!(refused.failed(7, start), 1);
+        assert!(refused.waiting(7, start));
+        assert!(refused.waiting(7, start + REOPEN_FIRST - Duration::from_millis(1)));
+        assert!(!refused.waiting(7, start + REOPEN_FIRST));
+        let later = start + REOPEN_FIRST;
+        assert_eq!(refused.failed(7, later), 2);
+        assert!(refused.waiting(7, later + REOPEN_FIRST));
+        assert!(!refused.waiting(7, later + REOPEN_FIRST * 2));
+        refused.opened(7);
+        assert!(!refused.waiting(7, later));
+        assert_eq!(refused.failed(7, later), 1);
+    }
+
+    #[test]
+    fn the_reopen_wait_doubles_up_to_its_cap() {
+        let waits: Vec<_> = (1..=7).map(reopen_wait).collect();
+        assert_eq!(
+            waits,
+            [500, 1000, 2000, 4000, 8000, 8000, 8000].map(Duration::from_millis)
+        );
+        assert_eq!(reopen_wait(u32::MAX), REOPEN_MAX);
+    }
+
     use super::*;
 
     #[test]

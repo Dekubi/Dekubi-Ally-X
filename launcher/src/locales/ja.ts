@@ -1,6 +1,11 @@
 // Full Japanese (ja) launcher translations for Dekubi X.
 // English source text is the fallback and the lookup key. Keep numbered placeholders ({0}, {1}, ...) intact.
 export default {
+  "Varied weather": "天候の変化",
+  "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "バージョン 1.0.2.1 で天候の変化頻度を調整します。有効時は動的天候の修正に優先します。ハリケーンのミッションでは両方をオフにしてください。",
+  "Sun shadow sharpness (%)": "日光による影の鮮明さ (%)",
+  "Higher values sharpen sun shadows. 100 restores the original softness.": "値を上げると影が鮮明になります。100 で元の柔らかさに戻ります。",
+  "Extreme": "極端",
   "Select shader-replace from a clean extraction of this release": "このバージョンを新しく展開したフォルダーから shader-replace を選択",
   "Verified the restored shader pack.": "復元したシェーダーパックを検証しました。",
   "Repair missing shaders": "不足しているシェーダーを復元",

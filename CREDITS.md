@@ -12,6 +12,11 @@ and its contributors, based on CuddlyBlanket’s larp-frontier (GPL-3.0-or-later
 The texture archive and pack readers include NightHammer1000’s work from skuza-oss/vodka PR #4240 via Moonshot.
 Water disturber ordering is adapted from @Phantom #217 via Moonshot, including its loader helpers. Monitor numbering and incremental driver-cache trimming follow Moonshot.
 D16_S8 bias scaling comes from Beer via Larp More Better 0.8.1.
+Local shadow map isolation comes from skuza-oss/vodka #3392 (vodka-legacy aaa04468) via Moonshot.
+Hair tile shadows, sun shadow sharpness, double-precision frustum corners, idle mip trimming and frame generation limits are adapted from Moonshot.
+The existing DriveLab cinematic bar patch now accepts Moonshot's aspect and alias controls.
+SDL controller retry, mip retry after refused growth and MVFG depth history and shader optimizations come from Larp More Better 0.9.0 Moonshot.
+The MVFG shader retains the original ps5-mvfg attribution. Complete-texture protection follows VODKA #4020.
 Varied weather is from Beer 0.13.0 by Foxhound and its vendored GPL-3.0-or-later source via Moonshot. The seasonal fix by sov87 remains separately selectable.
 Dekubi retains the VODKA buffer table and restricts speculative work to registered buffers.
 

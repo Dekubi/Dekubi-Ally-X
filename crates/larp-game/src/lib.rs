@@ -2,6 +2,7 @@
 //! identities, and the hooks we place in its code (located by per-build
 //! offsets or byte-pattern signatures).
 
+pub mod frustum;
 pub mod hooks;
 pub mod manifest;
 pub mod mips;

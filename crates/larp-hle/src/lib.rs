@@ -27,6 +27,7 @@ pub mod native_actions;
 pub mod population;
 mod registry;
 pub mod rainrange;
+pub mod sunreach;
 pub mod water_order;
 pub mod runtime;
 pub mod settings;

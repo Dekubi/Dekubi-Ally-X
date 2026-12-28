@@ -1411,7 +1411,8 @@ mod tests {
     /// the launcher write them.
     fn controller_section() -> String {
         let mut text = "[controller]\n; mine\n".to_owned();
-        for def in settings::SETTINGS.iter().filter(|def| !def.in_profiles()) {
+        for def in settings::SETTINGS.iter().filter(|def| def.key.starts_with("controller_")) {
+            assert!(!def.in_profiles(), "{}", def.key);
             let default = def.target.layer_default();
             let choice = def.choices.iter().find(|c| Some(c.text) != default).unwrap();
             text.push_str(&format!("{} = {}\n", def.key, choice.text));
@@ -1428,9 +1429,10 @@ mod tests {
         config.paths.data_dir = base.join("data");
         let ini = settings::path(&config.paths.data_dir);
         let controller = controller_section();
-        settings::atomic_write(&ini, format!("[picture]\nframe_rate = 60\n\n{controller}").as_bytes()).unwrap();
+        settings::atomic_write(&ini, format!("[picture]\nframe_rate = 60\nsun_shadow_sharpness = 200\n\n{controller}").as_bytes()).unwrap();
         let kept = || {
             let text = fs::read_to_string(&ini).unwrap();
+            assert!(text.lines().any(|line| line.trim() == "sun_shadow_sharpness = 200"));
             let start = text.find("[controller]").unwrap();
             text[start..].trim_end().to_owned()
         };

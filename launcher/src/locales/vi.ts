@@ -1,5 +1,10 @@
 // Bản dịch tiếng Việt của @anlegame cho trình khởi chạy Dekubi X.
 export default {
+  "Varied weather": "Thời tiết đa dạng",
+  "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "Thay đổi tần suất chuyển thời tiết trong bản 1.0.2.1 và thay thế bản sửa thời tiết động. Tắt cả hai trong nhiệm vụ bão.",
+  "Sun shadow sharpness (%)": "Độ sắc nét của bóng nắng (%)",
+  "Higher values sharpen sun shadows. 100 restores the original softness.": "Giá trị cao hơn làm bóng sắc nét hơn. Đặt 100 để khôi phục độ mềm ban đầu.",
+  "Extreme": "Cực cao",
   "Select shader-replace from a clean extraction of this release": "Chọn shader-replace từ bản giải nén mới của phiên bản này",
   "Verified the restored shader pack.": "Đã xác minh gói shader vừa khôi phục.",
   "Repair missing shaders": "Khôi phục shader bị thiếu",

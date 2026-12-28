@@ -225,6 +225,7 @@ thread_local! {
 }
 
 pub(crate) struct Host {
+    local_shadow: std::sync::Arc<crate::local_shadow::Pool>,
     pub(crate) device: ID3D12Device,
     _sampler_pipelines: Vec<(ID3D12RootSignature, ID3D12PipelineState)>,
     /// The host queues, by `crate::queues::GRAPHICS` and `COMPUTE`.
@@ -4745,6 +4746,7 @@ fn create(
             crate::pipeline::samplers::prime(&device);
         }
         Ok(Host {
+            local_shadow: crate::local_shadow::Pool::new(),
             device,
             _sampler_pipelines: sampler_pipelines,
             queues: [queue, compute],
@@ -5326,6 +5328,7 @@ mod recording_tests {
 /// A host command list, recorded from allocators of the threads that open
 /// it (`crate::allocators`).
 pub(crate) struct HostList {
+    pub(crate) local_shadow: crate::local_shadow::OnList,
     pub(crate) list: ID3D12GraphicsCommandList,
     /// The same list as `ID3D12GraphicsCommandList7`, for its `Barrier`
     /// (`crate::barriers`): cast once when the list is made.
@@ -13754,6 +13757,7 @@ impl Host {
             let list7 = list.cast::<ID3D12GraphicsCommandList7>()?;
             let cached = crate::pipeline::hot_flags_cache();
             Ok(HostList {
+                local_shadow: crate::local_shadow::OnList::new(&self.local_shadow),
                 list,
                 list7,
                 compute: is_compute,
@@ -17666,6 +17670,7 @@ impl Host {
             let send_title_list = !released && folded.is_none() && (own || list.has_gpu_work());
             if let Some(batches) = folded {
                 list.layouts_submitted();
+                list.local_shadow.submitted();
                 crate::hudless::submitted(list.take_hudless());
                 queue_barriers(&mut prelude, batches);
             }
@@ -17698,6 +17703,7 @@ impl Host {
                 // Its title barriers run, in this order: the layouts they
                 // leave are the textures' from here.
                 list.layouts_submitted();
+                list.local_shadow.submitted();
                 crate::hudless::submitted(list.take_hudless());
                 lists.push(Some((*list.list).clone()));
                 carried::sent(list.segments());
@@ -19063,6 +19069,7 @@ impl HostList {
     fn clear(&self) {
         self._alive.used();
         self.id.store(fresh_id(), Ordering::Relaxed);
+        self.local_shadow.reset();
         self.gpu_work.store(GPU_EMPTY, Ordering::Relaxed);
         self.segments.store(0, Ordering::Relaxed);
         self.writing.store(false, Ordering::Relaxed);
@@ -23182,6 +23189,7 @@ impl Host {
                 return None;
             }
         }
+        crate::dlssfg::update_output_rate(p.hwnd.0 as usize);
         if (p.width, p.height, p.format) != (width, height, format) {
             gate = None;
             // Presents sent ahead hold back buffers until they have run.

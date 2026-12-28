@@ -1,5 +1,10 @@
 // Simplified Chinese launcher translations — originally contributed by @megumiss (PR #137).
 export default {
+  "Varied weather": "多变天气",
+  "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "调整 1.0.2.1 版中天气变化的频率。开启后会取代动态天气修复。执行飓风任务时请关闭两项设置。",
+  "Sun shadow sharpness (%)": "日照阴影锐度 (%)",
+  "Higher values sharpen sun shadows. 100 restores the original softness.": "数值越高，阴影越清晰。设为 100 可恢复原本的柔和度。",
+  "Extreme": "极高",
   "Select shader-replace from a clean extraction of this release": "从此版本新解压的副本中选择 shader-replace",
   "Verified the restored shader pack.": "已验证恢复的着色器包。",
   "Repair missing shaders": "恢复缺失的着色器",

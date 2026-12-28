@@ -466,6 +466,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         | Target::StickCurve(_)
         | Target::Controller(_)
         | Target::PerfAlerts => None,
+        Target::SunShadowSharpness => crate::sunreach::parse_sharpness(&text),
         Target::DrawScale => parse_scale_env(&text, 0.20, 1.50),
         Target::CrowdDensity | Target::TrafficDensity => parse_scale_env(&text, 0.0, 1.50),
         Target::PerfOverlay => larp_gpu::overlay::perf::Size::from_env(&text).map(|s| s as u32 as f64),
@@ -612,6 +613,7 @@ fn ours(def: &Setting, value: Option<f64>) {
         Target::CrowdDensity => crate::population::set_crowd(value.map(|v| v as f32)),
         Target::TrafficDensity => crate::population::set_traffic(value.map(|v| v as f32)),
         Target::ColorFilter => larp_gpu::color_filter::ask(value),
+        Target::SunShadowSharpness => crate::sunreach::ask(value),
         Target::RainFix => RAIN_FIX.store(value.map_or(0, |v| if v == 0.0 { 1 } else { 2 }), Ordering::Relaxed),
         Target::PanelKey(_) | Target::PanelScale => panels::apply(def, value),
         Target::StickSensitivity(stick) => sticks::set_sensitivity(stick, value.unwrap_or(1.0)),
@@ -646,6 +648,7 @@ fn ours_status(def: &Setting) -> String {
         Target::RainFix if !RAIN_HOOK.load(Ordering::Relaxed) => {
             "Rain Fix unavailable. Requires the weather hook for build 1.0.2.1.".into()
         }
+        Target::SunShadowSharpness => crate::sunreach::status(),
         Target::RainFix => String::new(),
         Target::Reflex => larp_gpu::reflex::status(),
         Target::FrameWarp | Target::FrameWarpReach => larp_gpu::framewarp::status(),
@@ -1268,6 +1271,7 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::PanelScale
             | Target::PerfOverlay
             | Target::PanelKey(_)
+            | Target::SunShadowSharpness
             | Target::RainFix
             | Target::StickSensitivity(_)
             | Target::StickCurve(_)
@@ -1335,6 +1339,7 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::PanelScale
             | Target::PerfOverlay
             | Target::PanelKey(_)
+            | Target::SunShadowSharpness
             | Target::RainFix
             | Target::StickSensitivity(_)
             | Target::StickCurve(_)

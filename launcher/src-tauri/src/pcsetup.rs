@@ -189,7 +189,9 @@ fn bundled_fingerprint(dir: &Path) -> Result<String> {
 /// Every file of this release's pack with its exact contents, variant included.
 fn bundled_pack_complete(dir: &Path, expected: &str) -> bool {
     // The game loads extra files too, and the digest does not cover them.
-    bundled_fingerprint(dir).is_ok_and(|hash| hash == expected) && only_bundled_members(dir)
+    unlinked_metadata(dir).is_some_and(|m| m.is_dir())
+        && only_bundled_members(dir)
+        && bundled_fingerprint(dir).is_ok_and(|hash| hash == expected)
 }
 
 // The v0.7.1 updater copied the new DXIL but skipped these declarations.
@@ -471,10 +473,13 @@ fn shader_pack_issue(
 }
 
 fn bundled_shader_issue(config: &Config, dir: &Path, launcher_build: &str) -> Option<Check> {
-    let fingerprint = bundled_fingerprint(dir).and_then(|hash| {
-        anyhow::ensure!(only_bundled_members(dir), "Unexpected or linked files in shader-replace");
-        Ok(hash)
-    });
+    // Validate the directory before opening files, including the parent
+    // directories of variants. A linked member must never be hashed.
+    let fingerprint = if unlinked_metadata(dir).is_some_and(|m| m.is_dir()) && only_bundled_members(dir) {
+        bundled_fingerprint(dir)
+    } else {
+        Err(anyhow::anyhow!("Unexpected or linked files in shader-replace"))
+    };
     if matches!(&fingerprint, Ok(hash) if hash != SHADER_PACK_SHA256) {
         let changed = mismatches(dir);
         if !changed.is_empty() {
@@ -504,6 +509,32 @@ fn old_custom_shaders(config: &Config, root: &Path, launcher_build: &str) -> Opt
     (!matches!(SelectedRuntime::of(runtime, launcher_build), SelectedRuntime::Unpaired(Some(_)))).then_some(check)
 }
 
+// A copied debug marker must not suppress validation of a stamped release.
+// Keep the development exemption only for an actual build staging directory.
+fn build_staging(dir: &Path, launcher: &str, core: Option<&str>) -> bool {
+    (launcher == "dev" || core.is_none() || core == Some("dev"))
+        && unlinked_metadata(&dir.join(".dekubi-build")).is_some_and(|m| m.is_dir())
+}
+
+#[test]
+fn debug_marker_never_exempts_a_release_pair() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path();
+    let marker = dir.join(".dekubi-build");
+    fs::create_dir(&marker).unwrap();
+    assert!(build_staging(dir, "dev", None));
+    assert!(!build_staging(dir, "release", Some("release")));
+    assert!(!build_staging(dir, "release", Some("older")));
+    fs::remove_dir(&marker).unwrap();
+    fs::write(&marker, b"not a staging directory").unwrap();
+    assert!(!build_staging(dir, "release", None));
+}
+
+fn skip_development_pack(config: &Config, dir: &Path, launcher: &str) -> bool {
+    dir.join(".dekubi-build").is_dir()
+        && build_staging(dir, launcher, crate::updater::installed_build_id(&config.paths.larp_exe).as_deref())
+}
+
 /// Read-only preflight for Play and Prepare Shaders. Health also checks
 /// integrity on dev launchers, but never pairs them by release stamp.
 pub(crate) fn shader_pack_warning(config: &Config, root: &Path, launcher_build: &str) -> Option<String> {
@@ -514,7 +545,7 @@ pub(crate) fn shader_pack_warning(config: &Config, root: &Path, launcher_build: 
     if launcher_build == "dev"
         || (!config.paths.shader_replace.as_os_str().is_empty() && config.paths.shader_replace != dir)
         || !dir.is_dir()
-        || dir.join(".dekubi-build").exists()
+        || skip_development_pack(config, &dir, launcher_build)
     {
         return None;
     }
@@ -536,7 +567,7 @@ pub(crate) fn check_shader_replace(config: &Config, root: &Path) -> Check {
     }
     let repair = restore_promoted_sidecars(config, &dir);
     let mut check = shaders::check_shader_replace(config, root);
-    if !dir.is_dir() || check.fix.is_some() || dir.join(".dekubi-build").exists() {
+    if !dir.is_dir() || check.fix.is_some() || skip_development_pack(config, &dir, launcher_build) {
         return check;
     }
     if check.status != Status::Ok {

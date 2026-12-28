@@ -466,6 +466,8 @@ options! {
         "dark_edges" => row("Dark screen edges",
             "Darkens the borders of the picture. If the edges look blocky with this off, turn it back on."),
         "heat_haze" => row("Heat haze", "Shimmer above hot roads and engines."),
+        "sun_shadow_sharpness" => row("Sun shadow sharpness (%)",
+            "Higher values sharpen sun shadows. 100 restores the original softness."),
         "rain_fix" => row("Rain fix",
             "Brings back missing rain in free roam. Missions and cutscenes keep their own rain."),
     }

@@ -2537,6 +2537,16 @@ fn advance_until(
         let Some(c) = r.changes.pop_front() else { break };
         complete(store, handle, r, c, &mut show);
     }
+    // Moonshot: after a refused 2D change the next read must include the
+    // missing levels. Cover early allocation and detile exits as well as
+    // incomplete copies. An open successor still owns the requested base.
+    // Volumes have a separate full-chain recovery rule in level_delta.
+    if r.changes.is_empty()
+        && r.key[0] == D3D12_RESOURCE_DIMENSION_TEXTURE2D.0 as u32
+        && let Some((base, ..)) = &r.shown
+    {
+        r.target = *base;
+    }
     None
 }
 
@@ -2732,6 +2742,7 @@ struct Stored {
     /// kept, at `since` in [`Store::kept`], of `bytes`.
     users: u32,
     since: u64,
+    idle_since_ms: u64,
     bytes: u64,
     /// With [`kept_check`]: its pieces' hashes.
     hashes: Option<Arc<Hashes>>,
@@ -2744,6 +2755,7 @@ struct Store {
     by_name: HashMap<Name, Stored>,
     /// The kept side, least recently kept first: by when, the name.
     kept: BTreeMap<u64, Name>,
+    last_idle_sweep_ms: u64,
     tick: u64,
     kept_bytes: u64,
     /// Bytes dropped that the system may count still: submissions started
@@ -2772,7 +2784,41 @@ fn dropped_mips_share_only_matching_retirement_points() {
     }
 }
 
+// Moonshot calm trim, opt-in here to preserve the VODKA cache retention
+// policy until measured on small cards. Zero and invalid values disable it.
+fn kept_idle_ms() -> Option<u64> {
+    static MS: OnceLock<Option<u64>> = OnceLock::new();
+    *MS.get_or_init(|| std::env::var("LARP_KEPT_MIP_TTL_S").ok()?
+        .trim().parse::<u64>().ok()?.checked_mul(1000).filter(|&ms| ms > 0))
+}
+
 impl Store {
+    fn sweep_idle(&mut self, frame: u64, now: u64, ttl: u64) {
+        if self.kept.is_empty() || now.saturating_sub(self.last_idle_sweep_ms) < 1000 {
+            return;
+        }
+        self.last_idle_sweep_ms = now;
+        let mut left = 8u64 << 20;
+        let mut picks = Vec::new();
+        // Kept order follows the last release. Taking a texture removes
+        // it from this queue and a later release resets its idle clock.
+        for (&tick, &name) in &self.kept {
+            let Some(s) = self.by_name.get(&name) else { continue };
+            if now.saturating_sub(s.idle_since_ms) < ttl { break; }
+            if s.users == 0 && s.since == tick && s.bytes != 0 && s.bytes <= left
+                && Arc::strong_count(&s.hosted) == 1
+            {
+                picks.push((tick, name));
+                left -= s.bytes;
+                if left == 0 { break; }
+            }
+        }
+        for (tick, name) in picks {
+            self.kept.remove(&tick);
+            self.drop_named(frame, name);
+        }
+    }
+
     // trim only needs the total bytes for each retirement point.
     fn note_drop(&mut self, started: u64, frame: u64, bytes: u64) {
         if let Some((last, at, total)) = self.going.back_mut()
@@ -2831,7 +2877,7 @@ impl Store {
             self.kept_bytes = self.kept_bytes.saturating_sub(s.bytes);
             add(SUPERSEDED, 1);
         }
-        self.by_name.insert(name, Stored { hosted: hosted.clone(), key, users: 1, since: 0, bytes: 0, hashes });
+        self.by_name.insert(name, Stored { hosted: hosted.clone(), key, users: 1, since: 0, idle_since_ms: 0, bytes: 0, hashes });
         true
     }
 
@@ -2850,6 +2896,9 @@ impl Store {
         };
         self.tick += 1;
         (s.since, s.bytes) = (self.tick, bytes);
+        if kept_idle_ms().is_some() {
+            s.idle_since_ms = crate::host::now_ms();
+        }
         self.kept.insert(self.tick, name);
         self.kept_bytes += bytes;
         add(KEPT_ENTERED, 1);
@@ -3050,6 +3099,9 @@ fn try_trim(mips: &RwLock<Option<Mips>>, last: &AtomicU64, frame: u64) -> bool {
     }
     if let Some(m) = guard.as_mut() {
         m.store.trim();
+        if let Some(ttl) = kept_idle_ms() {
+            m.store.sweep_idle(frame, crate::host::now_ms(), ttl);
+        }
         if std::ptr::eq(mips, &MIPS) {
             sync_kept_bytes(m);
         }
@@ -5267,11 +5319,29 @@ mod kept_limit_tests {
             key: [0; 14],
             users: 0,
             since: tick,
+            idle_since_ms: 0,
             bytes,
             hashes: None,
         });
         store.kept.insert(tick, name);
         store.kept_bytes += bytes;
+    }
+
+    #[test]
+    fn idle_sweep_preserves_held_and_recent_mips_and_limits_bytes_per_second() {
+        let mut store = super::Store::default();
+        for i in 1..=5 { keep(&mut store, i, 4 << 20); }
+        let held = store.by_name[&store.kept[&1]].hosted.clone();
+        store.by_name.get_mut(&store.kept[&5]).unwrap().idle_since_ms = 45_000;
+        store.sweep_idle(10, 45_000, 45_000);
+        assert_eq!(store.kept_bytes, 12 << 20);
+        assert_eq!(store.kept.keys().copied().collect::<Vec<_>>(), [1, 4, 5]);
+        drop(held);
+        store.sweep_idle(11, 45_999, 45_000);
+        assert_eq!(store.kept_bytes, 12 << 20);
+        store.sweep_idle(12, 46_000, 45_000);
+        assert_eq!(store.kept_bytes, 4 << 20);
+        assert!(store.kept.contains_key(&5));
     }
 
     #[test]

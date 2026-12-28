@@ -4480,6 +4480,9 @@ impl Shadow {
 }
 
 struct Entry<S = Arc<Shadow>> {
+    // Identical addresses and resource handles can be recycled while a
+    // worker is outside the table lock.
+    registration: u64,
     end: u64,
     shadow: Option<S>,
     /// A buffer of the write-combined heap the GPU owns (`crate::wcheap`):
@@ -4741,7 +4744,7 @@ fn insert(resource: usize, start: u64, len: u64, class: Registered) {
         insert_entry(
             &mut map,
             (start, resource),
-            Entry { end, shadow: None, taken, upload, object },
+            Entry { registration: OPENED.load(Ordering::Relaxed), end, shadow: None, taken, upload, object },
             &mut told,
             &mut stale,
         );
@@ -6682,6 +6685,7 @@ enum Plan {
 /// What [`lookup`] read of a table entry when it decided its [`Plan`]:
 /// the copy made is stored only in an entry that is still so.
 struct Seen {
+    registration: u64,
     end: u64,
     taken: bool,
     object: Option<Arc<crate::bufobj::Object>>,
@@ -6691,6 +6695,7 @@ struct Seen {
 impl Seen {
     fn of(entry: &Entry) -> Seen {
         Seen {
+            registration: entry.registration,
             end: entry.end,
             taken: entry.taken,
             object: entry.object.clone(),
@@ -6699,7 +6704,8 @@ impl Seen {
     }
 
     fn holds(&self, entry: &Entry) -> bool {
-        entry.end == self.end
+        entry.registration == self.registration
+            && entry.end == self.end
             && entry.taken == self.taken
             && match (&entry.object, &self.object) {
                 (None, None) => true,
@@ -6734,20 +6740,40 @@ pub(crate) mod first_upload_tests;
 /// drop takes back (`impl Drop for Shadow`).
 #[track_caller]
 fn lookup(address: u64, len: u64, end: u64) -> Result<Option<Arc<Shadow>>, UploadUnavailable> {
-    lookup_inner(address, len, end, false)
+    lookup_inner(address, len, end, None)
+}
+
+/// Capture identity without blocking a descriptor writer or holding a
+/// reference to title memory across the worker queue.
+pub(crate) fn ahead_registration(address: u64, len: u64) -> Option<u64> {
+    let end = address.checked_add(len)?;
+    let map = BUFFERS.try_read().ok()?;
+    let (key, entry, _) = holding_entry(&map, address, end)?;
+    (key.0 == address && entry.end == end && !entry.taken && entry.shadow.is_none())
+        .then_some(entry.registration)
+}
+
+#[test]
+fn recycled_buffer_handle_invalidates_an_unpublished_copy() {
+    let mut entry = Entry { registration: 1, end: 0x20000, taken: false, upload: false, object: None, shadow: None };
+    let seen = Seen::of(&entry);
+    assert!(seen.holds(&entry));
+    entry.registration += 1;
+    assert!(!seen.holds(&entry));
 }
 
 /// Speculative work may only use registered buffers. Never create a loose
 /// window from a stale descriptor, and leave piece resolution to the draw.
-pub(crate) fn find_ahead(address: u64, len: u64) -> Option<Arc<Shadow>> {
+pub(crate) fn find_ahead(address: u64, len: u64, registration: u64) -> Option<Arc<Shadow>> {
     let end = address.checked_add(len)?;
     if address < 65536 || len == 0 || crate::pieces::holds(address, len) {
         return None;
     }
-    lookup_inner(address, len, end, true).ok().flatten()
+    lookup_inner(address, len, end, Some(registration)).ok().flatten()
 }
 
-fn lookup_inner(address: u64, len: u64, end: u64, ahead: bool) -> Result<Option<Arc<Shadow>>, UploadUnavailable> {
+fn lookup_inner(address: u64, len: u64, end: u64, registration: Option<u64>) -> Result<Option<Arc<Shadow>>, UploadUnavailable> {
+    let ahead = registration.is_some();
     // Upload memory made for a copy's first upload ([`first_sends`]),
     // carried to the next try. Declared before the table's guards: what is
     // left of it is dropped after they are let go.
@@ -6761,7 +6787,9 @@ fn lookup_inner(address: u64, len: u64, end: u64, ahead: bool) -> Result<Option<
             let Some((key, entry, from)) = holding_entry(&map, address, end) else {
                 return if ahead { Ok(None) } else { Ok(missed(map, address, end, len)) };
             };
-            if ahead && (entry.taken || entry.end - key.0 > len || key.0 != address) {
+            if let Some(id) = registration
+                && (entry.registration != id || entry.taken || entry.end != end || key.0 != address)
+            {
                 return Ok(None);
             };
             if let Some(shadow) = &entry.shadow {
@@ -8925,6 +8953,7 @@ mod taken_memory_tests {
     fn holding_entry_matches_holding_span_across_nested_buffers() {
         let mut map = BTreeMap::<(u64, usize), Entry<u32>>::new();
         let entry = |end: u64, id: u32| Entry {
+            registration: u64::from(id),
             end,
             shadow: Some(id),
             taken: false,

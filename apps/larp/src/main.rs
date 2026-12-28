@@ -26,6 +26,10 @@ mod shader;
 mod subrender;
 mod shader_manifest;
 mod translate;
+mod frustum;
+mod hair;
+mod letterbox;
+mod sunshadow;
 mod weather;
 
 use std::path::PathBuf;

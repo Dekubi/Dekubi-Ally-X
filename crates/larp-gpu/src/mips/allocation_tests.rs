@@ -211,6 +211,7 @@ fn full_read_can_bridge_a_failed_growth_only_after_every_piece_lands() {
         panic!("failed growth")
     });
     assert_base(&store, &r, &old, &hashes);
+    assert_eq!(r.target, 0, "open recovery still owns the requested base");
     assert_eq!(read_levels(&r, &r.changes[0], &shape, 1, bytes), delta);
     assert_eq!(read_levels(&r, &r.changes[0], &shape, 0, bytes - 1), delta);
     r.range.shifted = true;
@@ -520,6 +521,25 @@ fn extra_detiled_levels_never_substitute_for_the_requested_level() {
         panic!("published only the retained levels")
     });
     assert!(Arc::ptr_eq(&r.shown.unwrap().2, &old));
+}
+
+#[test]
+fn refused_growth_retries_from_the_visible_base_after_the_fifo_drains() {
+    for mut r in [texture_2d(), texture_array()] {
+        let mut store = Store::default();
+        let (old, hashes) = show_base(&mut store, &mut r);
+        fresh(&mut r, (1, BASE.first));
+        if r.range.desc[7] & 0xffff == 1 {
+            fail_allocation(&mut store, &mut r);
+        } else {
+            // fresh supplies just slice zero, so the array cannot be published.
+            advance_with(&mut store, HANDLE, &mut r, |_, _, _, _, _, _| panic!("partial array"));
+        }
+        assert_base(&store, &r, &old, &hashes);
+        assert_eq!(level_delta(&r, 1), (1, BASE.first));
+        assert_eq!(level_delta(&r, 0), (0, BASE.first));
+        assert_eq!(level_delta(&r, BASE.first), (BASE.first, BASE.first));
+    }
 }
 
 #[test]

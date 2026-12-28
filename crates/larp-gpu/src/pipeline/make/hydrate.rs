@@ -94,20 +94,22 @@ impl Pass {
                     .cloned()
                     .collect()
             };
-            entries.sort_unstable_by(|p, q| {
-                let priority = |p: &Pending| {
-                    (
-                        p.preload_tier() != TIER_NONE,
-                        p.shaders.iter().any(|s| s.stage == "mesh"),
-                    )
-                };
-                priority(p)
-                    .cmp(&priority(q))
-                    .then_with(|| p.key.cmp(&q.key))
-            });
-            if entries.len() > MAX_ATTEMPTS {
-                entries.drain(..entries.len() - MAX_ATTEMPTS);
+            // A pipeline can be promoted concurrently. Snapshot its priority
+            // once so comparison order remains consistent during selection.
+            let mut ranked: Vec<_> = entries.drain(..).map(|p| {
+                let rank = (p.preload_tier() != TIER_NONE, p.shaders.iter().any(|s| s.stage == "mesh"));
+                (rank, p)
+            }).collect();
+            let compare = |(a, p): &((bool, bool), Arc<Pending>), (b, q): &((bool, bool), Arc<Pending>)| {
+                a.cmp(b).then_with(|| p.key.cmp(&q.key))
+            };
+            if ranked.len() > MAX_ATTEMPTS {
+                let first = ranked.len() - MAX_ATTEMPTS;
+                ranked.select_nth_unstable_by(first, compare);
+                ranked.drain(..first);
             }
+            ranked.sort_unstable_by(compare);
+            entries.extend(ranked.into_iter().map(|(_, p)| p));
             tracing::info!(
                 candidates = entries.len(),
                 "pipelines: idle cached graphics pass"

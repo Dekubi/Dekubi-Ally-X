@@ -1,6 +1,11 @@
 // Full Korean (ko) launcher translations for Dekubi X.
 // English source text is the fallback and the lookup key. Keep numbered placeholders ({0}, {1}, ...) intact.
 export default {
+  "Varied weather": "다양한 날씨",
+  "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "1.0.2.1 버전에서 날씨 변화 빈도를 조절하며 동적 날씨 수정 대신 적용됩니다. 허리케인 임무에서는 두 기능을 모두 끄세요.",
+  "Sun shadow sharpness (%)": "햇빛 그림자 선명도 (%)",
+  "Higher values sharpen sun shadows. 100 restores the original softness.": "값을 높이면 그림자가 선명해집니다. 100으로 설정하면 원래의 부드러움으로 돌아갑니다.",
+  "Extreme": "극한",
   "Select shader-replace from a clean extraction of this release": "이 버전을 새로 압축 해제한 폴더에서 shader-replace 선택",
   "Verified the restored shader pack.": "복원된 셰이더 팩을 확인했습니다.",
   "Repair missing shaders": "누락된 셰이더 복원",

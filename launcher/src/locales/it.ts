@@ -1,4 +1,9 @@
 export default {
+  "Varied weather": "Meteo variabile",
+  "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "Cambia la frequenza dei cambiamenti meteo nella versione 1.0.2.1 e sostituisce la correzione del meteo dinamico. Disattiva entrambe le opzioni per la missione dell’uragano.",
+  "Sun shadow sharpness (%)": "Nitidezza delle ombre solari (%)",
+  "Higher values sharpen sun shadows. 100 restores the original softness.": "Valori alti rendono le ombre più nitide. 100 ripristina la morbidezza originale.",
+  "Extreme": "Estremo",
   "Select shader-replace from a clean extraction of this release": "Seleziona shader-replace da una copia appena estratta di questa versione",
   "Verified the restored shader pack.": "Pacchetto shader ripristinato e verificato.",
   "Repair missing shaders": "Ripristina shader mancanti",

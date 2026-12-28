@@ -1,6 +1,11 @@
 // Traduction française du lanceur Dekubi X.
 // La clé est le texte anglais source ; utilisez les mêmes arguments numérotés ({0}, {1}…) dans la traduction.
 export default {
+  "Varied weather": "Météo variée",
+  "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "Modifie la fréquence des changements météo dans la version 1.0.2.1 et remplace le correctif météo dynamique. Désactivez les deux pour la mission de l’ouragan.",
+  "Sun shadow sharpness (%)": "Netteté des ombres du soleil (%)",
+  "Higher values sharpen sun shadows. 100 restores the original softness.": "Augmentez la valeur pour des ombres plus nettes. La valeur 100 rétablit la douceur d’origine.",
+  "Extreme": "Extrême",
   "Select shader-replace from a clean extraction of this release": "Sélectionnez shader-replace dans une copie de cette version fraîchement extraite",
   "Verified the restored shader pack.": "Pack de shaders restauré et vérifié.",
   "Repair missing shaders": "Restaurer les shaders manquants",
