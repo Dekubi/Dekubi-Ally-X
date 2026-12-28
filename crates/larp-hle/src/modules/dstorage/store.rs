@@ -1834,6 +1834,11 @@ impl Wanted<'_> {
             store.over_cap.fetch_add(1, Relaxed);
             return None;
         }
+        if !self.key.plain_zlib()
+            && !super::ghost::admits(|| fnv(&self.key.0), len, store.bcpack_bytes.load(Relaxed), store.bcpack_cap)
+        {
+            return None;
+        }
         Some(store)
     }
 

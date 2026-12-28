@@ -36,12 +36,14 @@ use windows_sys::Win32::System::Threading::{
     THREAD_PRIORITY_ABOVE_NORMAL, THREAD_PRIORITY_BELOW_NORMAL, THREAD_PRIORITY_NORMAL,
 };
 
+mod ghost;
 mod inflate_cache;
 mod notice;
 mod scratch;
 pub mod score;
 mod shield;
 mod stats;
+mod status_wait;
 mod store;
 
 use scratch::Scratch;
@@ -184,7 +186,10 @@ extern "system" fn create_status_array(
         "dstorage: status array"
     );
     let array = Instance::create(
-        Object::new("dstorage status array", &STATUS_VTABLE),
+        Object::new(
+            "dstorage status array",
+            if status_wait::enabled() { &WAITING_STATUS_VTABLE } else { &STATUS_VTABLE },
+        ),
         StatusArray::new(capacity as usize, scheduling().barrier_prio),
     );
     put(out, array)
@@ -505,6 +510,23 @@ extern "system" fn status_result(this: Array, index: u32) -> HRESULT {
 extern "system" fn is_complete(this: Array, index: u32) -> bool {
     status_result(this, index) != E_PENDING
 }
+
+#[unsafe(naked)]
+extern "system" fn is_complete_waiting(_: Array, _: u32) -> bool {
+    core::arch::naked_asm!("mov r8, [rsp]", "jmp {from}", from = sym is_complete_from)
+}
+
+extern "system" fn is_complete_from(this: Array, index: u32, caller: usize) -> bool {
+    status_wait::poll(caller, || is_complete(this, index))
+}
+
+static WAITING_STATUS_VTABLE: Methods<5> = Methods([
+    missing::<0> as *const (),
+    add_ref_instance::<StatusArray> as *const (),
+    release::<StatusArray> as *const (),
+    is_complete_waiting as *const (),
+    status_result as *const (),
+]);
 
 static STATUS_VTABLE: Methods<5> = Methods([
     missing::<0> as *const (),
@@ -1621,6 +1643,7 @@ impl Lane {
                 slot.publish(status.generation, status.done_us, result, poll_clock_us);
             }
             status.entry().store(result, Ordering::Release);
+            status_wait::written();
             if lane_id == 16 && let Some(at) = status.submitted_at {
                 sync_us = Some(at.elapsed().as_micros() as u64);
             }

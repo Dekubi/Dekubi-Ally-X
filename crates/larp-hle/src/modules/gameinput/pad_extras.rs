@@ -8,6 +8,7 @@
 //!   right trigger alone, and never on a pad seen to report a part press.
 
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::{DOWN, LEFT_STICK, PadState, RIGHT_STICK, UP, X};
 
@@ -34,7 +35,14 @@ fn full(pad: &PadState) -> bool {
 /// Whether the pad holds the first-person chord. Not with a full trigger:
 /// those clicks change the trigger's pressure.
 pub(super) fn first_person_held(pad: &PadState) -> bool {
-    holds(first_person_chord(), pad)
+    holds(first_person_chord(), pad) && ARMED.load(Ordering::Relaxed)
+}
+
+/// In play, and the chord was not carried in from a menu.
+static ARMED: AtomicBool = AtomicBool::new(false);
+
+fn armed(was: bool, idle: bool, held: bool) -> bool {
+    !idle && (was || !held)
 }
 
 fn holds(chord: u32, pad: &PadState) -> bool {
@@ -75,7 +83,9 @@ impl PadExtras {
         if chord == 0 && mode == Mode::Off {
             return pad;
         }
-        self.step(pad, chord, mode, idle())
+        let idle = idle();
+        ARMED.store(armed(ARMED.load(Ordering::Relaxed), idle, holds(chord, &pad)), Ordering::Relaxed);
+        self.step(pad, chord, mode, idle)
     }
 
     fn step(&mut self, mut pad: PadState, chord: u32, mode: Mode, idle: bool) -> PadState {
@@ -149,6 +159,14 @@ mod tests {
         assert_eq!(step(0, false), 0);
         assert_eq!(step(X, false), X);
         assert_eq!(step(SQUARE_DOWN, true), SQUARE_DOWN, "menus see every button");
+    }
+
+    #[test]
+    fn a_chord_held_since_a_menu_does_nothing_until_it_is_pressed_again() {
+        assert!(!armed(true, true, true));
+        assert!(!armed(false, false, true));
+        assert!(armed(false, false, false));
+        assert!(armed(true, false, true));
     }
 
     #[test]

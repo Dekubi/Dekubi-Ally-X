@@ -34,6 +34,8 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
 
 use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_DECOMMIT, VirtualAlloc, VirtualFree};
 
+mod kept;
+
 /// The host's page.
 const PAGE: usize = 4096;
 
@@ -54,6 +56,8 @@ struct Allocation {
 /// fault handler can commit those pages later, so every live range must
 /// protect its shared pages from a neighbour's free.
 static LIVE: Mutex<BTreeMap<usize, Allocation>> = Mutex::new(BTreeMap::new());
+/// Free pages left committed. Only taken with [`LIVE`] held.
+static KEPT: Mutex<kept::Kept> = Mutex::new(kept::Kept::new());
 /// Bytes committed now and at most, pages committed by the handler, and
 /// commits the host refused; then, since [`figures`] last took them, the
 /// commits of [`allocated`], nanoseconds in them, the decommits of
@@ -155,6 +159,9 @@ pub fn allocated(allocator: usize, at: usize, len: usize) {
     let len = len.max(1);
     let mut live = live();
     let result = allocated_with(&mut live, &COUNTS, at, len, |from, size| {
+        if kept::budget() != 0 {
+            KEPT.lock().unwrap_or_else(|e| e.into_inner()).take(from, from + size);
+        }
         // SAFETY: pages of the heap's reservation; committing a committed page
         // leaves it as it is.
         let done = unsafe {
@@ -188,7 +195,14 @@ pub fn freeing(allocator: usize, at: usize) {
         // SAFETY: whole pages of the heap's reservation that no live
         // allocation reaches; the allocator has not freed the range yet,
         // so none is handed it meanwhile.
-        unsafe { VirtualFree(from as *mut _, size, MEM_DECOMMIT) };
+        let decommit = |from: usize, size: usize| unsafe {
+            VirtualFree(from as *mut _, size, MEM_DECOMMIT);
+        };
+        match kept::budget() {
+            0 => decommit(from, size),
+            // An allocation takes its pages out before it has them.
+            budget => KEPT.lock().unwrap_or_else(|e| e.into_inner()).keep(from, from + size, budget, decommit),
+        }
     });
 }
 

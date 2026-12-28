@@ -106,6 +106,22 @@ const BUFFER: u32 = 1;
 /// The most upload bytes that wait for a submission; past it an event's
 /// bytes are read and detiled at the drain instead.
 const BOUND: u64 = 256 << 20;
+
+/// `LARP_TEX_UPLOAD_BOUND_MB` (64 to 1024) in [`BOUND`]'s place. Upstream
+/// takes 128 for cards under 10 GiB or hosts of up to 16 GiB.
+fn upload_bound() -> u64 {
+    static BYTES: OnceLock<u64> = OnceLock::new();
+    *BYTES.get_or_init(|| parse_bound(std::env::var("LARP_TEX_UPLOAD_BOUND_MB").ok().as_deref()))
+}
+
+fn parse_bound(value: Option<&str>) -> u64 {
+    value.and_then(|v| v.trim().parse::<u64>().ok()).map_or(BOUND, |mb| mb.clamp(64, 1024) << 20)
+}
+
+#[test]
+fn the_upload_bound_is_the_default_unless_asked_and_kept_in_range() {
+    assert_eq!([None, Some("x"), Some("128"), Some("1"), Some("9999")].map(parse_bound), [BOUND, BOUND, 128 << 20, 64 << 20, 1 << 30]);
+}
 /// Upload memory is cut from buffers of this size; a request over
 /// [`OWN_UPLOAD`] gets a buffer of its own.
 const ARENA: u64 = 32 << 20;
@@ -2136,7 +2152,7 @@ fn make_upload(want: Want) -> Option<Made> {
 impl Queue {
     // upload_then rechecks this under QUEUE after every arena wait.
     fn may_upload(&self, late: &Late, by_drain: bool, len: u64) -> bool {
-        (by_drain || self.bytes == 0 || self.bytes.saturating_add(len) <= BOUND)
+        (by_drain || self.bytes == 0 || self.bytes.saturating_add(len) <= upload_bound())
             && matches!(*late.state(), Bytes::Reading)
     }
 
