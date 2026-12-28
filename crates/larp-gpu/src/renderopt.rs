@@ -14,8 +14,11 @@ pub(crate) fn release_held() -> bool {
     *ENABLED.get_or_init(|| enabled("LARP_OPT_RELEASE_HELD"))
 }
 
+#[path = "descriptor/host/stripes.rs"]
+mod stripes;
+
 // Streaming bursts can touch several thousand descriptors in one drain.
-// Allocate the padded locks directly on the heap (256 KiB at most).
+// Allocate padded locks directly on the heap (256 KiB by default).
 const STRIPES: usize = 4096;
 
 #[inline]
@@ -31,8 +34,20 @@ fn stripe_at(index: u32, len: usize) -> usize {
 struct Stripe(Mutex<()>);
 
 pub(crate) struct Striped {
+    mapping: Option<stripes::Stripes>,
     locks: Box<[Stripe]>,
     keys: Box<[AtomicU64]>,
+}
+
+impl Striped {
+    #[inline]
+    fn stripe(&self, index: u32) -> &Mutex<()> {
+        let at = match &self.mapping {
+            Some(map) => map.at(index),
+            None => stripe_at(index, self.locks.len()),
+        };
+        &self.locks[at].0
+    }
 }
 
 /// The record keys of a host heap. All changes to a slot go through its
@@ -59,15 +74,29 @@ impl Made {
         let striped = *STRIPED.get_or_init(|| {
             !std::env::var("LARP_VIEW_STRIPES").is_ok_and(|v| matches!(v.trim(), "0" | "off" | "false"))
         });
+        if striped && let Ok(mode) = std::env::var("LARP_DESCRIPTOR_STRIPES") {
+            match mode.trim() {
+                "0" => return Self::mapped(count, Some(stripes::Stripes::new(count, 0))),
+                "1" => return Self::mapped(count, Some(stripes::Stripes::new(count, 1))),
+                "2" => return Self::mapped(count, Some(stripes::Stripes::new(count, 2))),
+                _ => {}
+            }
+        }
         Self::with_stripes(count, striped)
+    }
+
+    fn mapped(count: usize, mapping: Option<stripes::Stripes>) -> Self {
+        let len = mapping.as_ref().map_or(count.min(STRIPES), stripes::Stripes::len);
+        Self::Striped(Box::new(Striped {
+            mapping,
+            locks: (0..len).map(|_| Stripe(Mutex::new(()))).collect(),
+            keys: (0..count).map(|_| AtomicU64::new(0)).collect(),
+        }))
     }
 
     fn with_stripes(count: usize, striped: bool) -> Self {
         if striped {
-            Self::Striped(Box::new(Striped {
-                locks: (0..count.min(STRIPES)).map(|_| Stripe(Mutex::new(()))).collect(),
-                keys: (0..count).map(|_| AtomicU64::new(0)).collect(),
-            }))
+            Self::mapped(count, None)
         } else {
             Self::Single(Mutex::new(vec![0; count]))
         }
@@ -77,7 +106,7 @@ impl Made {
         match self {
             Self::Single(keys) => MadeSlot::Single(lock(keys), index as usize),
             Self::Striped(table) => MadeSlot::Striped {
-                _lock: lock(&table.locks[stripe_at(index, table.locks.len())].0),
+                _lock: lock(table.stripe(index)),
                 key: &table.keys[index as usize],
             },
         }
@@ -87,7 +116,7 @@ impl Made {
         match self {
             Self::Single(keys) => Some(MadeSlot::Single(try_lock(keys)?, index as usize)),
             Self::Striped(table) => Some(MadeSlot::Striped {
-                _lock: try_lock(&table.locks[stripe_at(index, table.locks.len())].0)?,
+                _lock: try_lock(table.stripe(index))?,
                 key: &table.keys[index as usize],
             }),
         }
@@ -113,6 +142,21 @@ impl MadeSlot<'_> {
 #[cfg(test)]
 mod made_tests {
     use super::{Made, STRIPES, stripe_at};
+
+    #[test]
+    fn legacy_stripe_modes_use_the_same_guard_for_both_lock_paths() {
+        for mode in 0..=2 {
+            let count = 16_385;
+            let made = Made::mapped(count, Some(super::stripes::Stripes::new(count, mode)));
+            for i in [0, 63, 64, 1024, 16384] {
+                let mut guard = made.lock(i);
+                guard.set(u64::from(i) + 1);
+                assert!(made.try_lock(i).is_none());
+                drop(guard);
+                assert_eq!(made.try_lock(i).unwrap().get(), u64::from(i) + 1);
+            }
+        }
+    }
 
     #[test]
     fn hashed_4096_stripes_spread_power_of_two_strides_and_match_lock_try_lock() {

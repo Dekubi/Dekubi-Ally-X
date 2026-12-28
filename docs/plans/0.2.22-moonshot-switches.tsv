@@ -72,7 +72,7 @@ LARP_DEEP_BARRIERS	crates/larp-gpu/src/host.rs	unfinished	off by default upstrea
 LARP_DEFERRED_DRAIN	crates/larp-gpu/src/pipeline/make.rs	unfinished	LARP_LAZY_PIPELINES leaves the list out as tier off does; the tiers between and the background drain are not here (drain off upstream)
 LARP_DEFER_THREADS	crates/larp-gpu/src/list/thin.rs	not adopted	Rejected by upstream itself: docs/merge-instructions.md section 3 (measured slower or unsafe)
 LARP_DEPTH_TWIN_STATS	crates/larp-gpu/src/host.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
-LARP_DESCRIPTOR_STRIPES	crates/larp-gpu/src/descriptor/host.rs	not adopted	Rejected by upstream itself: docs/merge-instructions.md section 3 (measured slower or unsafe)
+LARP_DESCRIPTOR_STRIPES	crates/larp-gpu/src/descriptor/host.rs	local variant	Restored older Dekubi mapping as an explicit experiment in renderopt.rs. Keep current default. No upstream performance claim.
 LARP_DESC_BATCH_32	crates/larp-gpu/src/perf_flags.rs	verified equivalent	descriptor.rs read_records_table_batch, 32 at a time (LARP_DESCRIPTOR_SINGLE_PASS)
 LARP_DESC_SHAPE_FAST	crates/larp-gpu/src/descriptor.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_DESC_WAIT_ON_ADDR	crates/larp-gpu/src/descriptor.rs	not adopted	Rejected by upstream itself: docs/merge-instructions.md section 3 (measured slower or unsafe)

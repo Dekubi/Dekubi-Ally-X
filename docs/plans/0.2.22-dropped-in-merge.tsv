@@ -7,7 +7,7 @@ apps/larp/src/subrender/lpt.rs	superseded	apps/larp/src/subrender.rs reads LARP_
 crates/larp-formats/src/bcpack/tests.rs	test only	tests of a module that has changed; not attached
 crates/larp-gpu/src/background.rs	superseded	host.rs parse_bg_mode (LARP_D3D12_BG_MODE), same as VODKA; the driver default is kept unless asked, where 0.2.19 switched the work off by default
 crates/larp-gpu/src/copyheaps.rs	superseded	small device-local buffers are packed by ownedslab.rs and card_pool.rs; memory use not compared
-crates/larp-gpu/src/descriptor/host/stripes.rs	unfinished	lock striping switch, original 64 locks by default; no live counterpart
+crates/larp-gpu/src/descriptor/host/stripes.rs	reattached	renderopt::Made uses legacy modes only on explicit request. Default stays at up to 4096 locks.
 crates/larp-gpu/src/descriptor/read_tests.rs	test only	tests of a module that has changed; not attached
 crates/larp-gpu/src/dof.rs	superseded	Data table only. LARP_DOF now aliases LARP_DEPTH_OF_FIELD in settings and evidence, feeding existing shader_cache::ask_depth_of_field.
 crates/larp-gpu/src/frame/gate.rs	superseded	frame/cadence.rs GATE_ARMED, LARP_PRESENT_GATE
@@ -54,7 +54,7 @@ LARP_ALLOW_NO_RT	documented, not read by live code	row removed from docs/environ
 LARP_BYTE_VIEWS	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_COPY_MEMO	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_CVV	documented, not read by live code	row removed from docs/environment-variables.md
-LARP_DESCRIPTOR_STRIPES	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_DESCRIPTOR_STRIPES	reattached	renderopt.rs, LARP_VIEW_STRIPES=0 still wins
 LARP_DITTOSR_PATH	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_DXC_JOBS	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_FAST_HEAP_TABLES	documented, not read by live code	row removed from docs/environment-variables.md
