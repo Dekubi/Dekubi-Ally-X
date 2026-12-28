@@ -212,6 +212,14 @@ impl SleepMode {
     }
 }
 
+/// `LARP_REFLEX_MIN_QUEUE=1` (off by default; upstream: on) asks NVAPI for
+/// the shortest render queue. Not given again behind Streamline, which owns
+/// the mode there. From Larp More Better 0.9.0.
+fn min_queue_wanted() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LARP_REFLEX_MIN_QUEUE").is_ok_and(|v| v.trim() == "1"))
+}
+
 struct Api {
     /// The host device (it lives as long as the process), as NVAPI takes it.
     device: usize,
@@ -227,8 +235,16 @@ impl Api {
     /// Gives the driver its low latency mode: NVAPI's status.
     fn give_mode(&self, low_latency: bool, boost: bool) -> i32 {
         let mut mode = SleepMode::new(low_latency, boost);
+        mode.use_min_queue_time = u8::from(low_latency && min_queue_wanted());
         // SAFETY: the host device and a structure of the version it names.
         // The mode is the device's: a swap chain made later takes it.
+        let status = unsafe { (self.set_sleep_mode)(self.device as *mut c_void, &mut mode) };
+        if status == 0 || mode.use_min_queue_time == 0 {
+            return status;
+        }
+        tracing::info!(status, "Reflex: the driver refused the minimum queue time; giving the mode without it");
+        mode.use_min_queue_time = 0;
+        // SAFETY: as above.
         unsafe { (self.set_sleep_mode)(self.device as *mut c_void, &mut mode) }
     }
 }

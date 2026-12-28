@@ -1375,6 +1375,38 @@ fn halton(index: i32, base: i32) -> f32 {
     result
 }
 
+/// The jitter phases for a render and a display width: FSR's 8 per area
+/// ratio, or at least `floor` of them, rounded up.
+fn phase_count(render: u32, display: u32, floor: Option<i32>) -> i32 {
+    let count = 8.0f32 * (display as f32 / render as f32).powf(2.0);
+    match floor {
+        Some(floor) => (count.ceil() as i32).max(floor),
+        None => count as i32,
+    }
+}
+
+/// `LARP_DLSS_JITTER_32`: `1` at least 32 phases (NVIDIA's advice for Ray
+/// Reconstruction), `0` at least 16, unset the FSR count. Upstream picks 16
+/// or 32 by itself. From Larp More Better 0.9.0.
+fn phase_floor() -> Option<i32> {
+    static FLOOR: std::sync::OnceLock<Option<i32>> = std::sync::OnceLock::new();
+    *FLOOR.get_or_init(|| match std::env::var("LARP_DLSS_JITTER_32").ok()?.trim() {
+        "1" => Some(32),
+        "0" => Some(16),
+        _ => None,
+    })
+}
+
+#[cfg(test)]
+#[test]
+fn jitter_phases_keep_the_fsr_count_unless_a_floor_is_asked() {
+    assert_eq!(phase_count(1920, 1920, None), 8);
+    assert_eq!(phase_count(1280, 1920, None), 18);
+    assert_eq!(phase_count(1920, 1920, Some(16)), 16);
+    assert_eq!(phase_count(1280, 1920, Some(32)), 32);
+    assert_eq!(phase_count(960, 3840, Some(32)), 128);
+}
+
 /// `ffxQuery(context, description)`: on an FSR context the runtime's
 /// answer ([`crate::fsr::query`]), else answered here.
 pub extern "system" fn query(context: *mut *mut c_void, desc: *mut u8) -> u32 {
@@ -1410,7 +1442,7 @@ pub extern "system" fn query(context: *mut *mut c_void, desc: *mut u8) -> u32 {
                 return FFX_PARAMETER;
             }
             // As FSR: 8 times the ratio of pixel areas.
-            let count = (8.0f32 * (display as f32 / render as f32).powf(2.0)) as i32;
+            let count = phase_count(render, display, phase_floor());
             // SAFETY: the title's out pointer.
             unsafe { out.write(count) };
             FFX_OK
