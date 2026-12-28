@@ -58,7 +58,7 @@ LARP_CONFIG	crates/larp-hle/src/settings/lmb_config.rs	not adopted	opt-in or par
 LARP_CONST_RAW_SRV_CACHE	crates/larp-gpu/src/perf_flags.rs	verified equivalent	draw.rs table_raw_at, table_const_raw_srv and raw_view
 LARP_COPY_BATCH_BARRIERS	crates/larp-gpu/src/perf_flags.rs	unfinished	off by default upstream too (perf_flags.rs, w4.rs): an experiment, not ported
 LARP_COPY_ENHANCED_BARRIER	crates/larp-gpu/src/host.rs	superseded	host.rs copy_send: copy_spans leaves one write a byte, so the list needs no barrier between overlapping copies, on AMD either
-LARP_COPY_MEMO	crates/larp-gpu/src/descriptor/host.rs	unfinished	off by default upstream too (perf_flags.rs, w4.rs): an experiment, not ported
+LARP_COPY_MEMO	crates/larp-gpu/src/shadow/copy_memo.rs	adapted	draw::State::bind scopes 64 weak slots by reset-safe HostList ID. shadow::try_found_inner checks pieces and kept ranges first. Only confirmed fed entries from lookup_inner qualify. Match address, length, table generation, stage sequence and frame. Keep dynamic objects and fallible uploads on normal paths. Off by default.
 LARP_CS_CANON_ROOT	crates/larp-gpu/src/pipeline/cs_canon.rs	blocked	Needs changed translator output, replacement shaders or pipeline keys, all pinned by v072_cache_compat; needs the owner
 LARP_CS_CANON_SKIP_ZERO_FILL	crates/larp-gpu/src/draw.rs	not adopted	opt-in or part of upstream own pack, settings store or launcher protocol, which this tree does not use
 LARP_CS_PROMO_CAP	crates/larp-gpu/src/shader_cache.rs	blocked	Needs changed translator output, replacement shaders or pipeline keys, all pinned by v072_cache_compat; needs the owner

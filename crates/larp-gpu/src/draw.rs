@@ -8828,6 +8828,7 @@ impl State {
         }
         list.flush_pending_barriers();
         let list_id = list.id();
+        let _copy_memo = crate::shadow::copy_memo::bind(list_id);
         self.begin_raw_list(list_id);
         // Every count of the bind below is behind this.
         let counting = crate::cardzones::times();

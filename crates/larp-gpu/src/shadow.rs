@@ -53,6 +53,7 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
 use crate::host::{HostList, host};
 
 /// `LARP_OBJECT_DIRECT=1` (opt-in, default off): buffer objects written in place.
+pub(crate) mod copy_memo;
 mod objdirect;
 mod wide_small;
 pub(crate) use wide_small::Work;
@@ -6355,6 +6356,9 @@ fn try_found_inner(address: u64, len: u64) -> Result<Option<Found>, UploadUnavai
             kept.retain(|k| k.opened == opened);
         }
     });
+    if let Some(copy) = copy_memo::find(address, len) {
+        return Ok(Some(Found::Shared(copy)));
+    }
     Ok(lookup(address, len, end)?.map(Found::Shared))
 }
 
@@ -6837,6 +6841,9 @@ fn lookup_inner(address: u64, len: u64, end: u64, registration: Option<u64>) -> 
                 // until the table is opened, and the thread keeps the answer
                 // (under the read lock: the count is the table's as read).
                 if entry.object.is_none() && shadow.fed {
+                    if !ahead {
+                        copy_memo::remember(address, len, shadow);
+                    }
                     let until = next_start_above(&map, address);
                     #[cfg(feature = "diagnostics")]
                     KEPT_ASKS[1].fetch_add(1, Ordering::Relaxed);
