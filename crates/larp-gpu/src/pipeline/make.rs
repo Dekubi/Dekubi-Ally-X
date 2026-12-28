@@ -32,7 +32,7 @@
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::drivercache;
@@ -1116,6 +1116,9 @@ fn wait_until_ready(p: &Arc<Pending>, frame: u64) {
         // A quad mask variant has its base pipeline to draw with meanwhile.
         if p.base.is_none() {
             wait_budgeted(p, frame, budget);
+            if p.made.get().is_none() && left_out_too_long(Arc::as_ptr(p) as usize, frame) {
+                wait_for(p, frame);
+            }
         }
     } else if waits_for_all() {
         // Non-lasting quad mask variants seamlessly fall back to their base
@@ -1183,9 +1186,60 @@ fn wait_budgeted(p: &Pending, frame: u64, budget: Duration) {
     }
 }
 
+/// A pipeline whose draws the budget left out: since when, and in how many frames.
+#[derive(Clone, Copy)]
+struct LeftOut {
+    since: Instant,
+    frame: u64,
+    frames: u32,
+}
+
+impl LeftOut {
+    /// Three seconds and eight frames, or thirty seconds whatever the frames
+    /// (Larp More Better 0.9.0, viking_drop.rs).
+    fn over(&mut self, now: Instant, frame: u64) -> bool {
+        if self.frame != frame {
+            self.frame = frame;
+            self.frames = self.frames.saturating_add(1);
+        }
+        let passed = now.saturating_duration_since(self.since);
+        (passed >= Duration::from_secs(3) && self.frames >= 8) || passed >= Duration::from_secs(30)
+    }
+}
+
+/// Whether the draws of the pipeline at `key` were left out so long that the
+/// next waits in full: what is drawn only once must not stay missing.
+fn left_out_too_long(key: usize, frame: u64) -> bool {
+    static LEFT: LazyLock<Mutex<HashMap<usize, LeftOut>>> = LazyLock::new(Default::default);
+    let now = Instant::now();
+    let mut left = LEFT.lock().unwrap_or_else(|e| e.into_inner());
+    if left.len() >= 4096 && !left.contains_key(&key) {
+        left.clear();
+    }
+    let over = left.entry(key).or_insert(LeftOut { since: now, frame, frames: 1 }).over(now, frame);
+    if over {
+        left.remove(&key);
+    }
+    over
+}
+
 #[cfg(test)]
 mod wait_ms_tests {
-    use super::{Duration, left_of, parse_wait_ms};
+    use super::{Duration, Instant, LeftOut, left_of, parse_wait_ms};
+
+    #[test]
+    fn a_draw_is_left_out_for_three_seconds_and_eight_frames_at_most() {
+        let since = Instant::now();
+        let after = |s| since + Duration::from_secs(s);
+        let mut few = LeftOut { since, frame: 1, frames: 1 };
+        assert!(!few.over(after(4), 1) && !few.over(after(29), 2));
+        assert!(few.over(after(30), 2));
+        let mut many = LeftOut { since, frame: 1, frames: 1 };
+        for frame in 2..=8 {
+            assert!(!many.over(after(2), frame));
+        }
+        assert!(many.over(after(3), 8));
+    }
 
     #[test]
     fn the_budget_is_asked_for_and_starts_over_each_frame() {
