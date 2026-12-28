@@ -10510,6 +10510,10 @@ impl State {
             self.rect_indirect_cache = None;
             list.bump_indirect_epoch();
         }
+        let far_gather = p.stages.first().is_some_and(|s| crate::bvh::far_gather_waits(&s.shader.hash));
+        if far_gather {
+            crate::barriers::full_now(list);
+        }
         crate::barriers::before_dispatch(list);
         match p.group_base {
             Some((param, dword)) if x > crate::indirect::PART => {
@@ -10527,6 +10531,9 @@ impl State {
             }
             // SAFETY: an open list with everything set.
             _ => unsafe { list.list.Dispatch(x, y, z) },
+        }
+        if far_gather {
+            crate::barriers::sync_wait(list);
         }
         #[cfg(feature = "diagnostics")]
         crate::passrec::after(list, recorded);
@@ -16335,6 +16342,11 @@ impl State {
         let recorded = self.record_before(list, kind == DISPATCH, || {
             format!("indirect kind {kind} max {max} stride {stride} at {arguments:#x}{}", if parts.is_some() { " in parts" } else { "" })
         });
+        let far_gather =
+            kind == DISPATCH && p.stages.first().is_some_and(|s| crate::bvh::far_gather_waits(&s.shader.hash));
+        if far_gather {
+            crate::barriers::full_now(list);
+        }
         if kind == DISPATCH {
             crate::barriers::before_dispatch(list);
         }
@@ -16369,6 +16381,9 @@ impl State {
                     signature, max, bounded, at, count.map(|(buffer, _)| buffer), count.map_or(0, |(_, at)| at),
                 )
             }
+        }
+        if far_gather {
+            crate::barriers::sync_wait(list);
         }
         #[cfg(feature = "diagnostics")]
         crate::passrec::after(list, recorded);

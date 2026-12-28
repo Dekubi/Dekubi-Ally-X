@@ -21,6 +21,31 @@ use crate::copystat::CommandTiming;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
+/// Whether a full barrier goes before and after compute program `hash`: the
+/// two gathers through the far structure, which on a card that is not
+/// NVIDIA's can run into the passes around them. `LARP_GATHER_BARRIERS=1`:
+/// on every card; `0`: on none. From Larp More Better 0.9.0.
+pub(crate) fn far_gather_waits(hash: &str) -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let on = || far_gather_asked(std::env::var("LARP_GATHER_BARRIERS").ok().as_deref(), crate::vendor::nvidia());
+    matches!(hash, "3592426e3e9142d8" | "b58eb3ca6ee46427") && hooked() && *ON.get_or_init(on)
+}
+
+fn far_gather_asked(asked: Option<&str>, nvidia: bool) -> bool {
+    match asked.map(str::trim) {
+        Some("1") => true,
+        Some("0") => false,
+        _ => !nvidia,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn far_gathers_wait_on_other_cards_unless_told() {
+    assert!(far_gather_asked(None, false) && !far_gather_asked(None, true));
+    assert!(far_gather_asked(Some("1"), true) && !far_gather_asked(Some("0"), false));
+}
+
 /// Set once the four are in place (see [`hooked`]).
 static HOOKED: AtomicBool = AtomicBool::new(false);
 

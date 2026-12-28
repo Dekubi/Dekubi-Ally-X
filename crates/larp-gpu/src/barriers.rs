@@ -2455,11 +2455,17 @@ fn run_is_full(run: &std::sync::atomic::AtomicU32, limit: u32) -> bool {
 /// It only orders more than the title asked for.
 pub(crate) fn before_dispatch(list: &HostList) {
     if run_is_full(&list.compute_run, crate::vendor::policy().compute_run_limit) {
-        list.flush_pending_barriers();
-        sync_on(&list.list7);
-        #[cfg(feature = "diagnostics")]
-        recorded(list, stats::SITE_SYNC);
+        full_now(list);
     }
+}
+
+/// A full barrier recorded here, behind the ones that wait: what [`sync_wait`]
+/// queues may only reach the list after the next dispatch.
+pub(crate) fn full_now(list: &HostList) {
+    list.flush_pending_barriers();
+    sync_on(&list.list7);
+    #[cfg(feature = "diagnostics")]
+    recorded(list, stats::SITE_SYNC);
 }
 
 /// What `crate::barriers` keeps of a host list's draws and barrier calls
