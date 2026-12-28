@@ -3,6 +3,11 @@
 export default {
   "Varied weather": "多變天氣",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "調整 1.0.2.1 版中天氣變化的頻率。啟用後會取代動態天氣修正。執行颶風任務時請關閉兩項設定。",
+  "By default, the game caps tree detail, distant stand-ins and light through thin surfaces at its own quality levels.": "預設情況下，樹木細節、遠景替代模型和薄表面透光的品質上限為遊戲原有水準。",
+  "F11 screenshot": "F11 螢幕擷取",
+  "Save a screenshot with F11. The key still dismisses performance alerts.": "按 F11 儲存螢幕擷取畫面。此鍵仍可關閉效能警示。",
+  "Dark title bar": "深色標題列",
+  "Auto follows the Windows theme. Off leaves the title bar unchanged.": "自動跟隨 Windows 佈景主題。關閉時保留原有標題列。",
   "Shown frame-rate limit": "顯示影格率上限",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "限制螢幕上的影格數，包括產生的影格。自動會略低於螢幕更新率。",
   "Background frame-rate limit": "背景影格率上限",

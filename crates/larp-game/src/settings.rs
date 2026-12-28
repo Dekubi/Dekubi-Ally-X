@@ -152,6 +152,8 @@ pub enum Target {
     ShownCap,
     /// Most frames a second in the background: 0 none.
     BackgroundCap,
+    ScreenshotKey,
+    DarkTitle,
     /// When the performance advisor shows alerts or its limiter bar
     /// (`larp_gpu::overlay::advisor::Mode`): 0 off, 1 auto (problems only,
     /// default), 2 always.
@@ -250,7 +252,8 @@ impl Target {
             Target::HdrPaperWhite => Some("150"),
             Target::SunShadowSharpness => Some("100"),
             Target::Exposure => Some("0"),
-            Target::ShownCap | Target::BackgroundCap => Some("off"),
+            Target::ShownCap | Target::BackgroundCap | Target::ScreenshotKey => Some("off"),
+            Target::DarkTitle => Some("auto"),
             Target::RainFix => Some("launcher"),
             Target::PanelKey(default) => Some(default),
             Target::PerfAlerts => Some("auto"),
@@ -314,6 +317,8 @@ impl Target {
             | Target::Exposure
             | Target::ShownCap
             | Target::BackgroundCap
+            | Target::ScreenshotKey
+            | Target::DarkTitle
             | Target::RainFix
             | Target::PanelKey(_)
             | Target::PerfAlerts
@@ -733,7 +738,16 @@ impl Setting {
     /// not know.
     pub const fn in_profiles(&self) -> bool {
         // 0.9.1 rejects profiles containing unknown keys.
-        !matches!(self.page, Page::Controller) && !matches!(self.target, Target::SunShadowSharpness)
+        !matches!(self.page, Page::Controller)
+            && !matches!(
+                self.target,
+                Target::SunShadowSharpness
+                    | Target::Exposure
+                    | Target::ShownCap
+                    | Target::BackgroundCap
+                    | Target::ScreenshotKey
+                    | Target::DarkTitle
+            )
     }
 
     /// Whether the option is given at the launch alone, by its environment
@@ -1774,6 +1788,26 @@ pub const SETTINGS: &[Setting] = &[
         env: None,
     },
     Setting {
+        key: "f11_screenshot",
+        page: Page::Picture,
+        label: "F11 screenshot",
+        about: "Save a screenshot with F11. The key still dismisses performance alerts.",
+        target: Target::ScreenshotKey,
+        choices: SWITCH,
+        when: When::Now,
+        env: Some("LARP_F11_SCREENSHOT"),
+    },
+    Setting {
+        key: "dark_title",
+        page: Page::Picture,
+        label: "Dark title bar",
+        about: "Auto follows the Windows theme. Off leaves the title bar unchanged.",
+        target: Target::DarkTitle,
+        choices: &[c("auto", 2.0), c("off", 0.0), c("on", 1.0)],
+        when: When::Start("the title bar is set when the window opens"),
+        env: Some("LARP_DARK_TITLE"),
+    },
+    Setting {
         key: "shown_frame_cap",
         page: Page::Picture,
         label: "Shown frame-rate limit",
@@ -1945,7 +1979,7 @@ pub const SETTINGS: &[Setting] = &[
     untested("volumetrics_quality", "Volumetrics quality", "Quality of volumetric effects (fog, light shafts).", 0x4d8, Kind::I32, QUALITY, When::Now),
     untested("water_quality", "Water quality", "Quality of water.", 0x4dc, Kind::I32, QUALITY, When::Now),
     untested("async_compute_enabled", "Asynchronous compute", "Lets the title run work on its asynchronous compute queue.", 0x4f0, Kind::Bool, SWITCH, When::Now),
-    untested("alpha_transmission", "Light through thin surfaces", "Quality of light through thin surfaces (leaves, cloth).", 0x4f4, Kind::I32, QUALITY, When::Now),
+    untested("alpha_transmission", "Light through thin surfaces", "By default, the game caps tree detail, distant stand-ins and light through thin surfaces at its own quality levels.", 0x4f4, Kind::I32, QUALITY, When::Now),
     untested("bvh_quality", "Ray-tracing structure quality", "Quality of the ray-tracing structures.", 0x4f8, Kind::I32, QUALITY, When::Now),
     untested("damage_models_enabled", "Damage models", "Damage models of vehicles and objects.", 0x4fc, Kind::Bool, SWITCH, When::Now),
     untested("decal_quality", "Decal quality", "Quality of decals.", 0x500, Kind::I32, QUALITY, When::Now),
@@ -1994,9 +2028,9 @@ pub const SETTINGS: &[Setting] = &[
     untested("sharpen_intensity", "Sharpening strength (adv.)", "A second sharpening strength, of the advanced part; no reader of it was found.", 0x5b4, Kind::F32, &[c("0", 0.0), c("0.25", 0.25), c("0.5", 0.5), c("0.75", 0.75), c("1", 1.0), c("1.25", 1.25), c("1.5", 1.5), c("2", 2.0)], When::Now),
     untested("ssro_sample_count", "Screen-space samples", "Samples of the screen-space reflection and occlusion.", 0x5b8, Kind::I32, &[c("1", 1.0), c("2", 2.0), c("4", 4.0), c("8", 8.0)], When::Now),
     untested("transfer_queues_enabled", "Transfer queues", "Lets the title use its transfer queues.", 0x5c4, Kind::Bool, SWITCH, When::Now),
-    untested("tree_quality", "Tree quality", "Quality of trees.", 0x5c8, Kind::I32, QUALITY, When::Now),
+    untested("tree_quality", "Tree quality", "By default, the game caps tree detail, distant stand-ins and light through thin surfaces at its own quality levels.", 0x5c8, Kind::I32, QUALITY, When::Now),
     untested("tree_tessellation_enabled", "Tree tessellation", "Tessellation of trees.", 0x5cc, Kind::Bool, SWITCH, When::Now),
-    untested("imposter_quality", "Imposter quality", "Quality of imposters (flat stand-ins for distant objects).", 0x5d0, Kind::I32, QUALITY, When::Now),
+    untested("imposter_quality", "Imposter quality", "By default, the game caps tree detail, distant stand-ins and light through thin surfaces at its own quality levels.", 0x5d0, Kind::I32, QUALITY, When::Now),
     untested("vehicle_lod_bias", "Vehicle detail bias", "Detail bias of vehicles.", 0x5d4, Kind::F32, &[c("-1", -1.0), c("-0.5", -0.5), c("0", 0.0), c("0.5", 0.5), c("1", 1.0)], When::Now),
     untested("vehicle_max_texture_quality", "Vehicle texture limit", "Highest texture quality of vehicles.", 0x5d8, Kind::I32, QUALITY, When::Now),
     untested("vehicle_hd_count", "High-detail vehicles", "Vehicles in high detail at once.", 0x5dc, Kind::I32, &[c("0", 0.0), c("1", 1.0), c("2", 2.0), c("3", 3.0), c("4", 4.0), c("6", 6.0), c("8", 8.0)], When::Now),
@@ -3460,6 +3494,19 @@ mod tests {
             assert_eq!(choice.text.parse::<f64>().unwrap(), choice.value);
         }
         assert!(SETTINGS.iter().all(|s| !s.ini_only()));
+    }
+
+    #[test]
+    fn window_options_stay_local_and_preserve_the_original_defaults() {
+        for (key, default, number) in [("dark_title", "auto", 2.0), ("f11_screenshot", "off", 0.0)] {
+            let def = SETTINGS.iter().find(|s| s.key == key).unwrap();
+            assert!(!def.in_profiles() && !def.at_launch() && !def.target.in_block());
+            assert_eq!(def.target.layer_default(), Some(default));
+            assert_eq!(def.choices[def.choice_index(default).unwrap()].value, number);
+            for (name, value) in [("off", 0.0), ("on", 1.0)] {
+                assert_eq!(def.choices[def.choice_index(name).unwrap()].value, value);
+            }
+        }
     }
 
     #[test]

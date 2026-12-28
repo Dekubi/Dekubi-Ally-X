@@ -107,6 +107,9 @@ fn held_at_title(key: &str) -> bool {
     }
 }
 
+pub(crate) static SCREENSHOT_KEY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub(crate) static DARK_TITLE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(2);
+
 fn hold_level(held: bool, value: Option<f64>, title: Option<f64>) -> Option<f64> {
     match (value, title) {
         (Some(v), Some(t)) if held && v > t => Some(t),
@@ -415,7 +418,9 @@ fn parse_output_size_env(s: &Setting, text: &str) -> Option<f64> {
 /// The environment's value for `s`, if a variable fixes it.
 fn env(s: &Setting) -> Option<(String, f64)> {
     let var = s.env?;
-    let text = std::env::var(var).ok()?;
+    let text = std::env::var(var).ok().or_else(|| {
+        (s.target == Target::DarkTitle).then(|| std::env::var("DARNER_DARK_TITLE").ok()).flatten()
+    })?;
     let value = match s.target {
         Target::UpscalerScale => parse_upscaler_scale_env(s, &text),
         Target::Field { .. } => parse_frame_rate_env(&text),
@@ -460,6 +465,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         Target::RayReconstruction
         | Target::FrameWarp
         | Target::DynamicVram
+        | Target::ScreenshotKey
         | Target::AntiLag2
         | Target::ScreenEffect(_)
         | Target::Hdr
@@ -500,6 +506,11 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         | Target::PerfAlerts => None,
         Target::SunShadowSharpness => crate::sunreach::parse_sharpness(&text),
         Target::Exposure => text.trim().parse::<f64>().ok().filter(|v| (-2.0..=2.0).contains(v)),
+        Target::DarkTitle => match text.trim() {
+            "0" => Some(0.0),
+            "1" => Some(1.0),
+            _ => Some(2.0),
+        },
         Target::ShownCap | Target::BackgroundCap if text.trim().eq_ignore_ascii_case("off") => Some(0.0),
         Target::ShownCap if text.trim().eq_ignore_ascii_case("auto") => Some(1.0),
         Target::ShownCap => text.trim().parse::<u32>().ok().filter(|v| (10..=1000).contains(v)).map(f64::from),
@@ -654,6 +665,8 @@ fn ours(def: &Setting, value: Option<f64>) {
         Target::Exposure => larp_gpu::color_filter::ask_exposure(value),
         Target::ShownCap => larp_gpu::frame::ask_shown_cap(value),
         Target::BackgroundCap => larp_gpu::frame::ask_background_cap(value),
+        Target::ScreenshotKey => SCREENSHOT_KEY.store(value == Some(1.0), Ordering::Relaxed),
+        Target::DarkTitle => DARK_TITLE.store(value.unwrap_or(2.0) as u8, Ordering::Relaxed),
         Target::RainFix => RAIN_FIX.store(value.map_or(0, |v| if v == 0.0 { 1 } else { 2 }), Ordering::Relaxed),
         Target::PanelKey(_) | Target::PanelScale => panels::apply(def, value),
         Target::StickSensitivity(stick) => sticks::set_sensitivity(stick, value.unwrap_or(1.0)),
@@ -749,7 +762,9 @@ fn ours_status(def: &Setting) -> String {
         | Target::Field { .. }
         | Target::OutputSize { .. }
         | Target::ShownCap
-        | Target::BackgroundCap => String::new(),
+        | Target::BackgroundCap
+        | Target::ScreenshotKey
+        | Target::DarkTitle => String::new(),
     }
 }
 
@@ -1317,6 +1332,8 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::Exposure
             | Target::ShownCap
             | Target::BackgroundCap
+            | Target::ScreenshotKey
+            | Target::DarkTitle
             | Target::RainFix
             | Target::StickSensitivity(_)
             | Target::StickCurve(_)
@@ -1388,6 +1405,8 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::Exposure
             | Target::ShownCap
             | Target::BackgroundCap
+            | Target::ScreenshotKey
+            | Target::DarkTitle
             | Target::RainFix
             | Target::StickSensitivity(_)
             | Target::StickCurve(_)

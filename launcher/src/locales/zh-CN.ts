@@ -2,6 +2,11 @@
 export default {
   "Varied weather": "多变天气",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "调整 1.0.2.1 版中天气变化的频率。开启后会取代动态天气修复。执行飓风任务时请关闭两项设置。",
+  "By default, the game caps tree detail, distant stand-ins and light through thin surfaces at its own quality levels.": "默认情况下，树木细节、远处替代模型和薄表面透光的质量上限为游戏原有水平。",
+  "F11 screenshot": "F11 截图",
+  "Save a screenshot with F11. The key still dismisses performance alerts.": "按 F11 保存截图。此键仍可关闭性能警告。",
+  "Dark title bar": "深色标题栏",
+  "Auto follows the Windows theme. Off leaves the title bar unchanged.": "自动跟随 Windows 主题。关闭时保留原有标题栏。",
   "Shown frame-rate limit": "显示帧率上限",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "限制屏幕上的帧数，包括生成的帧。自动会略低于屏幕刷新率。",
   "Background frame-rate limit": "后台帧率上限",

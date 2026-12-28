@@ -10,16 +10,6 @@ enum Mode {
     Off,
 }
 
-impl Mode {
-    fn parse(text: Option<&str>) -> Mode {
-        match text.map(str::trim) {
-            Some("1") => Mode::Dark,
-            Some("0") => Mode::Off,
-            _ => Mode::Auto,
-        }
-    }
-}
-
 fn wants_dark(mode: Mode, apps_use_light_theme: Option<u32>) -> Option<bool> {
     match mode {
         Mode::Off => None,
@@ -58,10 +48,12 @@ mod imp {
     }
 
     pub(crate) fn apply(hwnd: HWND) {
-        let setting = std::env::var("LARP_DARK_TITLE")
-            .or_else(|_| std::env::var("DARNER_DARK_TITLE"))
-            .ok();
-        let Some(dark) = wants_dark(Mode::parse(setting.as_deref()), apps_use_light_theme()) else {
+        let mode = match crate::settings::DARK_TITLE.load(std::sync::atomic::Ordering::Relaxed) {
+            0 => Mode::Off,
+            1 => Mode::Dark,
+            _ => Mode::Auto,
+        };
+        let Some(dark) = wants_dark(mode, apps_use_light_theme()) else {
             return;
         };
         let value = i32::from(dark);

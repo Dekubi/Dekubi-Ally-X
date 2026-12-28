@@ -1,6 +1,11 @@
 export default {
   "Varied weather": "Zmienna pogoda",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "Zmienia częstotliwość zmian pogody w wersji 1.0.2.1 i zastępuje poprawkę dynamicznej pogody. Wyłącz obie opcje na czas misji z huraganem.",
+  "By default, the game caps tree detail, distant stand-ins and light through thin surfaces at its own quality levels.": "Domyślnie szczegółowość drzew, uproszczone modele w oddali i światło przenikające przez cienkie powierzchnie nie przekraczają poziomów jakości gry.",
+  "F11 screenshot": "Zrzut ekranu F11",
+  "Save a screenshot with F11. The key still dismisses performance alerts.": "F11 zapisuje zrzut ekranu i nadal ukrywa alerty o wydajności.",
+  "Dark title bar": "Ciemny pasek tytułu",
+  "Auto follows the Windows theme. Off leaves the title bar unchanged.": "Tryb automatyczny używa motywu Windows. Wyłączenie pozostawia pasek bez zmian.",
   "Shown frame-rate limit": "Limit wyświetlanych klatek",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "Ogranicza klatki na ekranie, także wygenerowane. Tryb automatyczny trzyma się tuż poniżej częstotliwości ekranu.",
   "Background frame-rate limit": "Limit klatek w tle",

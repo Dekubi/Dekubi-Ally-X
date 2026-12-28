@@ -2,6 +2,11 @@
 export default {
   "Varied weather": "Thời tiết đa dạng",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "Thay đổi tần suất chuyển thời tiết trong bản 1.0.2.1 và thay thế bản sửa thời tiết động. Tắt cả hai trong nhiệm vụ bão.",
+  "By default, the game caps tree detail, distant stand-ins and light through thin surfaces at its own quality levels.": "Theo mặc định, độ chi tiết của cây, mô hình thay thế ở xa và ánh sáng xuyên qua bề mặt mỏng không vượt quá mức chất lượng gốc của trò chơi.",
+  "F11 screenshot": "Chụp màn hình bằng F11",
+  "Save a screenshot with F11. The key still dismisses performance alerts.": "F11 lưu ảnh màn hình và vẫn đóng cảnh báo hiệu năng.",
+  "Dark title bar": "Thanh tiêu đề tối",
+  "Auto follows the Windows theme. Off leaves the title bar unchanged.": "Tự động dùng giao diện Windows. Tắt sẽ giữ nguyên thanh tiêu đề.",
   "Shown frame-rate limit": "Giới hạn khung hình hiển thị",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "Giới hạn khung hình trên màn hình, kể cả khung hình được tạo. Tự động giữ ngay dưới tần số quét của màn hình.",
   "Background frame-rate limit": "Giới hạn khi chạy nền",

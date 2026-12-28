@@ -3,6 +3,11 @@
 export default {
   "Varied weather": "天候の変化",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "バージョン 1.0.2.1 で天候の変化頻度を調整します。有効時は動的天候の修正に優先します。ハリケーンのミッションでは両方をオフにしてください。",
+  "By default, the game caps tree detail, distant stand-ins and light through thin surfaces at its own quality levels.": "既定では、木の細部、遠景の代替モデル、薄い面を透過する光の品質はゲーム本来の設定が上限です。",
+  "F11 screenshot": "F11 でスクリーンショット",
+  "Save a screenshot with F11. The key still dismisses performance alerts.": "F11 で画面を保存します。パフォーマンス警告も従来どおり閉じます。",
+  "Dark title bar": "暗いタイトルバー",
+  "Auto follows the Windows theme. Off leaves the title bar unchanged.": "自動では Windows のテーマに従います。オフではタイトルバーを変更しません。",
   "Shown frame-rate limit": "表示フレームレート上限",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "生成フレームを含め、画面に出るフレーム数を制限します。自動では画面のリフレッシュレートの少し下に保ちます。",
   "Background frame-rate limit": "バックグラウンド時の上限",

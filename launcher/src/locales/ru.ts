@@ -2,6 +2,11 @@
 export default {
   "Varied weather": "Переменчивая погода",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "Меняет частоту смены погоды в версии 1.0.2.1 и заменяет исправление динамической погоды. Отключите обе настройки на время задания с ураганом.",
+  "By default, the game caps tree detail, distant stand-ins and light through thin surfaces at its own quality levels.": "По умолчанию детализация деревьев, упрощённые модели вдали и свет сквозь тонкие поверхности ограничены исходными уровнями качества игры.",
+  "F11 screenshot": "Снимок экрана по F11",
+  "Save a screenshot with F11. The key still dismisses performance alerts.": "F11 сохраняет снимок экрана и по-прежнему скрывает предупреждения о производительности.",
+  "Dark title bar": "Тёмная строка заголовка",
+  "Auto follows the Windows theme. Off leaves the title bar unchanged.": "Авто следует теме Windows. При отключении строка не меняется.",
   "Shown frame-rate limit": "Лимит показанных кадров",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "Ограничивает кадры на экране, включая сгенерированные. «Авто» держится чуть ниже частоты экрана.",
   "Background frame-rate limit": "Лимит кадров в фоне",

@@ -60,6 +60,7 @@ fn override_value(s: &Setting, text: &str) -> Option<f64> {
         Target::WindowFilter => larp_gpu::planes::parse_window_filter(t).map(f64::from),
         Target::RayReconstruction
         | Target::DynamicVram
+        | Target::ScreenshotKey
         | Target::AntiLag2
         | Target::ScreenEffect(_)
         | Target::Hdr
@@ -96,6 +97,11 @@ fn override_value(s: &Setting, text: &str) -> Option<f64> {
             };
             (min..=1.5).contains(&n).then_some(n)
         }
+        Target::DarkTitle => match t {
+            "0" => Some(0.0),
+            "1" => Some(1.0),
+            _ => Some(2.0),
+        },
         Target::ShownCap | Target::BackgroundCap => choice(s, t).or_else(|| num().filter(|v| (0.0..=1000.0).contains(v))),
         Target::Exposure => num().filter(|v| (-2.0..=2.0).contains(v)),
         Target::HdrPaperWhite => larp_gpu::hdr::parse_paper_white(t).map(f64::from),
@@ -196,6 +202,8 @@ impl Settings {
                 s.target,
                 Target::StickSensitivity(_)
                     | Target::StickCurve(_)
+                    | Target::ScreenshotKey
+                    | Target::DarkTitle
                     | Target::PanelKey(_)
                     | Target::PanelScale
                     | Target::PerfOverlay

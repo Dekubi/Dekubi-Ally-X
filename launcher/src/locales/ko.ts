@@ -3,6 +3,11 @@
 export default {
   "Varied weather": "다양한 날씨",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "1.0.2.1 버전에서 날씨 변화 빈도를 조절하며 동적 날씨 수정 대신 적용됩니다. 허리케인 임무에서는 두 기능을 모두 끄세요.",
+  "By default, the game caps tree detail, distant stand-ins and light through thin surfaces at its own quality levels.": "기본적으로 나무 세부 묘사, 원거리 대체 모델, 얇은 표면을 통과하는 빛의 품질은 게임의 원래 설정을 넘지 않습니다.",
+  "F11 screenshot": "F11 스크린샷",
+  "Save a screenshot with F11. The key still dismisses performance alerts.": "F11로 스크린샷을 저장합니다. 기존처럼 성능 경고도 닫습니다.",
+  "Dark title bar": "어두운 제목 표시줄",
+  "Auto follows the Windows theme. Off leaves the title bar unchanged.": "자동은 Windows 테마를 따릅니다. 끄면 제목 표시줄을 변경하지 않습니다.",
   "Shown frame-rate limit": "표시 프레임 제한",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "생성된 프레임을 포함해 화면에 표시되는 프레임을 제한합니다. 자동은 화면 주사율보다 조금 낮게 유지합니다.",
   "Background frame-rate limit": "백그라운드 프레임 제한",

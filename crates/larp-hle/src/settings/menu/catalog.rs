@@ -546,6 +546,10 @@ options! {
             .slider().when(|v| v("first_person") > 0.0),
     }
     OVERLAYS("Overlays") {
+        "f11_screenshot" => row("F11 screenshot",
+            "Save a screenshot with F11. The key still dismisses performance alerts."),
+        "dark_title" => row("Dark title bar",
+            "Auto follows the Windows theme. Off leaves the title bar unchanged."),
         "menu_key" => row("Settings menu key", "Open or close settings. Reset to restore F10."),
         "first_person_key" => row("First-person key", "Choose Off to free F7 for another action."),
         "perf_overlay" => row("Performance overlay",
@@ -618,7 +622,7 @@ options! {
         "volumetrics_raymarch_resolution_unclamped" => row("Uncapped fog resolution",
             "Removes the resolution limit when tracing light through fog and similar effects."),
         "alpha_transmission" => row("Light through thin surfaces",
-            "Quality of light passing through leaves, cloth and other thin surfaces."),
+            "By default, the game caps tree detail, distant stand-ins and light through thin surfaces at its own quality levels."),
         "subsurface_scatter_quality" => row("Light under the skin",
             "Quality of light scattered just below surfaces such as skin."),
         "lens_flares_screen_res_div_exponent" => row("Lens flare resolution",
@@ -682,13 +686,13 @@ options! {
             "Resolution of decoration textures as a fraction of their full size.").reverse(),
         "small_cull_threshold" => row("Small object cutoff",
             "Objects smaller than this are hidden, so lower values keep more objects visible.").reverse(),
-        "imposter_quality" => row("Distant stand-ins", "Quality of the flat images that stand in for distant objects."),
+        "imposter_quality" => row("Distant stand-ins", "By default, the game caps tree detail, distant stand-ins and light through thin surfaces at its own quality levels."),
         "sharpen_intensity" => row("Engine sharpening",
             "No part of the game is known to read this extra sharpening strength.").slider(),
     }
     WORLD("World, vehicles and people") {
         "particle_quality" => row("Particles", "Quality of particles such as smoke, sparks and dust."),
-        "tree_quality" => row("Trees", "Quality of the trees in the scene."),
+        "tree_quality" => row("Trees", "By default, the game caps tree detail, distant stand-ins and light through thin surfaces at its own quality levels."),
         "vehicle_hd_count" => row("High-detail vehicles",
             "How many vehicles can appear in high detail at once.").slider(),
         "vehicle_lod_bias" => row("Vehicle detail bias", "Adjusts the level of detail the game chooses for vehicles."),

@@ -1,6 +1,11 @@
 export default {
   "Varied weather": "طقس متنوع",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "يغيّر وتيرة تبدّل الطقس في الإصدار 1.0.2.1 ويحل محل إصلاح الطقس الديناميكي. أوقف الاثنين في مهمة الإعصار.",
+  "By default, the game caps tree detail, distant stand-ins and light through thin surfaces at its own quality levels.": "افتراضيًا، تظل تفاصيل الأشجار وبدائل الأجسام البعيدة والضوء النافذ عبر الأسطح الرقيقة ضمن مستويات الجودة الأصلية للعبة.",
+  "F11 screenshot": "لقطة شاشة بمفتاح F11",
+  "Save a screenshot with F11. The key still dismisses performance alerts.": "يحفظ F11 لقطة شاشة ويظل بإمكانه إخفاء تنبيهات الأداء.",
+  "Dark title bar": "شريط عنوان داكن",
+  "Auto follows the Windows theme. Off leaves the title bar unchanged.": "يتبع الوضع التلقائي نسق Windows. يترك الإيقاف شريط العنوان دون تغيير.",
   "Shown frame-rate limit": "حد الإطارات المعروضة",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "يحد من الإطارات على الشاشة، بما فيها المُولَّدة. يبقى الخيار التلقائي أقل قليلاً من معدل تحديث الشاشة.",
   "Background frame-rate limit": "حد الإطارات في الخلفية",

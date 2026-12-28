@@ -1,6 +1,11 @@
 export default {
   "Varied weather": "Değişken hava",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "1.0.2.1 sürümünde havanın değişme sıklığını ayarlar ve dinamik hava düzeltmesinin yerini alır. Kasırga görevinde ikisini de kapatın.",
+  "By default, the game caps tree detail, distant stand-ins and light through thin surfaces at its own quality levels.": "Varsayılan olarak ağaç ayrıntıları, uzak nesne modelleri ve ince yüzeylerden geçen ışık oyunun kendi kalite düzeylerini aşmaz.",
+  "F11 screenshot": "F11 ile ekran görüntüsü",
+  "Save a screenshot with F11. The key still dismisses performance alerts.": "F11 ekran görüntüsünü kaydeder ve performans uyarılarını kapatmaya devam eder.",
+  "Dark title bar": "Koyu başlık çubuğu",
+  "Auto follows the Windows theme. Off leaves the title bar unchanged.": "Otomatik, Windows temasını izler. Kapalıyken başlık çubuğu değişmez.",
   "Shown frame-rate limit": "Gösterilen kare sınırı",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "Üretilenler dahil ekrandaki kareleri sınırlar. Otomatik, ekranın yenileme hızının hemen altında kalır.",
   "Background frame-rate limit": "Arka plan kare sınırı",

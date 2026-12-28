@@ -200,9 +200,8 @@ fn screenshot_with(
 /// in Larp More Better 0.9.0: the key already puts away a performance notice.
 pub(super) fn screenshot_key(message: u32, wparam: usize, lparam: isize) {
     static BUSY: AtomicBool = AtomicBool::new(false);
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if !is_screenshot_key(message, wparam, lparam)
-        || !*ON.get_or_init(|| std::env::var("LARP_F11_SCREENSHOT").is_ok_and(|v| v.trim() == "1"))
+        || !crate::settings::SCREENSHOT_KEY.load(Ordering::Relaxed)
         || BUSY.swap(true, Ordering::AcqRel)
     {
         return;

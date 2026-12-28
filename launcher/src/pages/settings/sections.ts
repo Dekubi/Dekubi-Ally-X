@@ -19,9 +19,9 @@ export const groups: Partial<Record<SettingsTab, Group[]>> = {
     ['Experimental', neuralRenderingFields],
   ],
   display: [
-    ['Screen', ['display_mode', 'gameDisplay', 'aspectRatio', 'resolution', 'ultrawide', 'noLetterbox', 'vsync', 'frame_rate', 'shown_frame_cap', 'background_frame_cap', 'frame_pacing', 'window_filter']],
+    ['Screen', ['display_mode', 'gameDisplay', 'aspectRatio', 'resolution', 'ultrawide', 'noLetterbox', 'vsync', 'frame_rate', 'shown_frame_cap', 'background_frame_cap', 'frame_pacing', 'window_filter', 'dark_title']],
     ['Brightness and HDR', ['gamma', 'exposure', 'sun_shadow_sharpness', 'hdr', 'hdr_peak_brightness', 'hdr_paper_white', 'hdr_black_level', 'hdr_brightness', 'hdr_tonemap', 'hdr_game_nits', 'hdr_peak_nits', 'hdr_contrast', 'hdr_highlights', 'hdr_shadows', 'hdr_black_floor', 'hdr_saturation', 'hdr_vignette']],
-    ['Overlays', ['perf_overlay', 'panel_scale', 'panel_key', 'perf_alerts', 'menu_key', 'first_person_key', 'hidePipelineBanner']],
+    ['Overlays', ['perf_overlay', 'panel_scale', 'panel_key', 'f11_screenshot', 'perf_alerts', 'menu_key', 'first_person_key', 'hidePipelineBanner']],
   ],
   controls: [
     ['General', ['enabled']],
