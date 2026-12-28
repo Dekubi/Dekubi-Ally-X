@@ -92,7 +92,7 @@ fn entry(id: Id) -> (&'static str, &'static str, Field) {
         ),
         Id::StickDragRange => (
             "Puzzle drag range",
-            "Mouse counts to reach full stick tilt in puzzles and manual stick mode. 0 uses weapon wheel sensitivity.",
+            "Counts for full tilt. At 0, dedicated drag uses 400 counts and manual or automatic right-stick control uses weapon wheel sensitivity.",
             Slider {
                 steps: &[0.0, 50.0, 100.0, 150.0, 200.0, 300.0, 400.0, 600.0, 800.0, 1200.0, 1600.0, 2400.0, 3200.0, 5000.0],
                 decimals: 0, default: 0.0, get: mnk::stick_drag_range, set: mnk::set_stick_drag_range,

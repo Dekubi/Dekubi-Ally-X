@@ -544,6 +544,8 @@ export const keybindGroups: KeybindGroupMeta[] = [
     title: 'Minigame right stick controls',
     collapsible: true,
     actions: [
+      { key: 'LeftStickDrag', label: 'Left stick puzzle drag', pad: 'LS', description: 'Hold to position the left stick with the mouse. Release to center it.' },
+      { key: 'RightStickDrag', label: 'Right stick puzzle drag', pad: 'RS', description: 'Hold to position the right stick with the mouse. Release to center it.' },
       { key: 'RightStickMouse', label: 'Hold for Mouse Right-Stick', pad: '360\u00b0 RS', description: 'Hold to steer the right stick with mouse during minigames.' },
       { key: 'LookUp', label: 'Right stick up', pad: 'RS Up', description: 'Keyboard Right Stick up fallback (I by default).' },
       { key: 'LookDown', label: 'Right stick down', pad: 'RS Down', description: 'Keyboard Right Stick down fallback (K by default).' },

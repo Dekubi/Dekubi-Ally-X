@@ -18,7 +18,7 @@ export const defaultKeys: Bindings['keys'] = {
   Horn: ['N'], Handbrake: ['Space'], AircraftYawLeft: ['Q'], AircraftYawRight: ['E'],
   AircraftRollLeft: [], AircraftRollRight: [], AircraftFire: [],
   AircraftPitchForward: ['Shift'], AircraftPitchBack: ['Ctrl'], AircraftGear: ['G'], Focus: ['CapsLock', 'Mouse4'],
-  RightStickMouse: ['Alt'], LookUp: ['I'], LookDown: ['K'], LookLeft: ['J'], LookRight: ['L'],
+  RightStickMouse: ['Alt'], LeftStickDrag: [], RightStickDrag: [], LookUp: ['I'], LookDown: ['K'], LookLeft: ['J'], LookRight: ['L'],
 }
 
 export function bindingChanged(b: Bindings, key: string): boolean {
@@ -52,7 +52,7 @@ export const actionContexts: Record<string, string[]> = {
   Horn: driving, Handbrake: ['vehicle'], AircraftYawLeft: ['aircraft'], AircraftYawRight: ['aircraft'],
   AircraftRollLeft: ['aircraft'], AircraftRollRight: ['aircraft'], AircraftFire: ['aircraft'],
   AircraftPitchForward: ['aircraft'], AircraftPitchBack: ['aircraft'], AircraftGear: ['aircraft'],
-  Focus: gameplay, RightStickMouse: ['stick'], LookUp: ['stick'], LookDown: ['stick'], LookLeft: ['stick'], LookRight: ['stick'],
+  Focus: gameplay, RightStickMouse: ['stick'], LeftStickDrag: ['stick'], RightStickDrag: ['stick'], LookUp: ['stick'], LookDown: ['stick'], LookLeft: ['stick'], LookRight: ['stick'],
 }
 
 // The backend canonicalizes spelling but preserves hexadecimal virtual keys.

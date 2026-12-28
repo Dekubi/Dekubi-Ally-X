@@ -58,7 +58,7 @@ The bundled `series-s.cmd` / `series-x.cmd` launchers clear inherited `LARP_*` v
 | `LARP_OVERLAY_OPACITY` | 40–100% | 80% | Background opacity for the menu, performance panel and notices. |
 | `LARP_PANEL_COLOR` | `theme`, `black`, `plum`, `graphite`, `navy`, `petrol`, `forest`, `wine`, `violet`, `brown`, `midnight` | `theme` | Tint the performance background. The menu and accent colours stay the same. |
 | `LARP_PANEL_SMALL_DETAIL` | `on`, `off` | `on` | Show frame time and 1% low alongside FPS in simple mode. |
-| `LARP_STICK_DRAG_RANGE` | 0 or 50–5000 counts | 0 | Mouse travel to full tilt in manual right-stick mode and locked-camera puzzles. Zero follows weapon wheel sensitivity. `StickDragRange` in bindings.ini takes priority. |
+| `LARP_STICK_DRAG_RANGE` | 0 or 50–5000 counts | 0 | Mouse travel to full tilt. At zero, the optional LeftStickDrag and RightStickDrag bindings use 400 counts. Regular puzzle and manual right-stick modes use weapon wheel sensitivity. `StickDragRange` in bindings.ini takes priority. |
 | `LARP_WHEEL_SCROLL_INVERT` | `0`, `1` | off | Reverse gameplay wheel bindings and weapon cycling. Menu scrolling and map zoom are independent. `WheelInvert` in bindings.ini takes priority. |
 | `LARP_MAP_MOUSE` | `1`, `wheel`, `0` | `1` | With menu mouse enabled, allow full mouse control of the map, wheel zoom only, or no map mouse input. Wheel mode confines the cursor to the game until unlocked. Touchpad controls are independent. |
 | `LARP_MAP_DRAG_SENS` | 0.05–50 | 2.5 | Map pan sensitivity. At 2.5 the map follows a mouse drag at the current scale. |

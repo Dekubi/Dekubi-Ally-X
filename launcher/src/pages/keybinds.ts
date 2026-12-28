@@ -491,7 +491,7 @@ function renderKeybindsTab(bindingsOnly = true): string {
         <div class="setting-row" data-row-key="stickDragRange">
           <div class="setting-info">
             <div class="setting-label-row"><label class="setting-label" for="kb-num-stickDragRange">${tx('Puzzle drag range')}</label></div>
-            <p class="setting-desc">${tx('Mouse counts to reach full stick tilt in puzzles and manual stick mode. Use 50 to 5000, or 0 for weapon wheel sensitivity.')}</p>
+            <p class="setting-desc">${tx('Mouse counts for full tilt (50–5000). At 0, dedicated drag uses 400 counts and other puzzle controls use weapon wheel sensitivity.')}</p>
           </div>
           <div class="setting-control-cell">
             <input type="number" class="input num" id="kb-num-stickDragRange" data-kb-num="stickDragRange"

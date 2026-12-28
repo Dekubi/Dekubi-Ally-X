@@ -629,6 +629,8 @@ pub(crate) const CONTROLS: &[ControlMeta] = &[
     ControlMeta { key: "Dive", aliases: &["dive"], label: "Swim Dive (Native)", about: "Native PC underwater dive key while swimming (requires NativeActions=1).", default_text: "Ctrl" },
     ControlMeta { key: "VehicleAim", aliases: &["vehicle_aim"], label: "Vehicle Drive-By Aim", about: "Native PC car/boat drive-by aim without braking or opening Weapon Wheel (requires NativeActions=1).", default_text: "Mouse2" },
     ControlMeta { key: "RightStickMouse", aliases: &["right_stick_mouse"], label: "Mouse -> Right Stick", about: "Hold under NativeAim=1 for a steady 360-degree Right Stick with mouse (hotwiring/lockpicking/fishing).", default_text: "Alt" },
+    ControlMeta { key: "LeftStickDrag", aliases: &["left_stick_drag"], label: "Left stick puzzle drag", about: "Hold to position the left stick with the mouse. Release to center it.", default_text: "none" },
+    ControlMeta { key: "RightStickDrag", aliases: &["right_stick_drag"], label: "Right stick puzzle drag", about: "Hold to position the right stick with the mouse. Release to center it.", default_text: "none" },
     ControlMeta { key: "LookUp", aliases: &[], label: "Right Stick Up (Minigame)", about: "Keyboard Right Stick up fallback. Hold the mouse right-stick modifier (default Alt) for full WASD in vehicles.", default_text: "I" },
     ControlMeta { key: "LookDown", aliases: &[], label: "Right Stick Down (Minigame)", about: "Keyboard Right Stick down fallback (hotwiring/lockpicking).", default_text: "K" },
     ControlMeta { key: "LookLeft", aliases: &[], label: "Right Stick Left (Minigame)", about: "Keyboard Right Stick left fallback (hotwiring/lockpicking).", default_text: "J" },
@@ -674,6 +676,8 @@ AircraftPitchBack = Ctrl
 AircraftGear = G
 Focus = CapsLock, Mouse4
 RightStickMouse = Alt
+LeftStickDrag = none
+RightStickDrag = none
 MoveUp = W
 MoveDown = S
 MoveLeft = A
@@ -727,7 +731,8 @@ pub(crate) fn native_action_settings() -> Option<NativeActionSettings> {
 /// same pilot overrides there so G cannot toggle gear and QuickThrow together.
 pub(crate) fn pilot_native_actions(cfg: NativeActionSettings, seat: Seat, held: impl Fn(u8) -> bool) -> NativeActionSettings {
     let Some(b) = load_bindings() else { return cfg };
-    let manual = manual_stick_held(&b, user_unlocked(), &held);
+    let manual = manual_stick_held(&b, user_unlocked(), &held)
+        || drag_held(&b, !user_unlocked() && !crate::mouselook::radial_wheel_active(), &held).contains(&true);
     let seat = control_seat(
         seat, crate::vehicle::keyboard_driving(), force_on_foot_mode() || manual,
         crate::native_actions::right_stick_context(|| seat),
@@ -810,6 +815,7 @@ struct Bindings {
     /// Modifier held under `NativeAim = 1` to steer the analog Right Stick with the mouse
     /// (carjacking / lockpicking / fishing; default Alt).
     right_stick_mouse: u8,
+    drag_keys: [Vec<u8>; 2],
     /// LT/RT holds and their top-row decrease/increase keys. Zero means unavailable.
     light_triggers: [u8; 2],
     trigger_trim: [[u8; 2]; 2],
@@ -1439,6 +1445,7 @@ fn decode_bindings(file: &str) -> Result<(Bindings, bool, bool), String> {
         aircraft_tenkeyless: false,
         tenkeyless_flight: None,
         right_stick_mouse: 0x12,
+        drag_keys: Default::default(),
         light_triggers: [0; 2],
         trigger_trim: [[0; 2]; 2],
         walk: 0,
@@ -1657,10 +1664,12 @@ fn decode_bindings(file: &str) -> Result<(Bindings, bool, bool), String> {
             b.right_stick_mouse = single()?;
             continue;
         }
+        let drag = [("LeftStickDrag", "left_stick_drag"), ("RightStickDrag", "right_stick_drag")]
+            .iter().position(|(name, alias)| out.eq_ignore_ascii_case(name) || out.eq_ignore_ascii_case(alias));
         let target_is_sprint = out.eq_ignore_ascii_case("Sprint");
         let target_btn = BUTTONS.iter().find(|(name, _)| name.eq_ignore_ascii_case(out)).map(|(_, bit)| *bit);
         let target_axis = axis_index(out);
-        if !target_is_sprint && target_btn.is_none() && target_axis.is_none() {
+        if drag.is_none() && !target_is_sprint && target_btn.is_none() && target_axis.is_none() {
             tracing::warn!(line = i + 1, key = out, "bindings.ini: ignoring unknown key");
             continue;
         }
@@ -1670,7 +1679,9 @@ fn decode_bindings(file: &str) -> Result<(Bindings, bool, bool), String> {
         } else {
             input.split(',').map(|k| key(k).ok_or_else(err)).collect::<Result<Vec<_>, _>>()?
         };
-        if target_is_sprint {
+        if let Some(index) = drag {
+            b.drag_keys[index].extend(keys);
+        } else if target_is_sprint {
             b.sprint.extend(keys);
         } else if let Some(bit) = target_btn {
             b.buttons.extend(keys.into_iter().map(|k| (k, bit)));
@@ -1696,6 +1707,7 @@ fn decode_bindings(file: &str) -> Result<(Bindings, bool, bool), String> {
             || (b.native_actions.aircraft_bumper_yaw && b.aircraft_fire == key)
             || b.sprint.contains(&key)
             || b.focus.contains(&key)
+            || b.drag_keys.iter().any(|keys| keys.contains(&key))
             || [
                 b.handbrake, b.aircraft_yaw_left, b.aircraft_yaw_right, b.aircraft_gear, b.right_stick_mouse,
                 b.native_actions.headlights, b.native_actions.quick_throw, b.native_actions.switch_shoulder,
@@ -2414,6 +2426,7 @@ pub(crate) fn uses_key(vk: u8) -> bool {
     b.buttons.iter().any(|&(key, _)| key == vk)
         || b.axes.iter().any(|keys| keys.contains(&vk))
         || b.sprint.contains(&vk) || b.focus.contains(&vk)
+        || b.drag_keys.iter().any(|keys| keys.contains(&vk))
         || b.light_triggers.contains(&vk) || b.trigger_trim.iter().flatten().any(|&k| k == vk)
         || [b.walk, b.horn, b.handbrake, b.aircraft_yaw_left, b.aircraft_yaw_right,
             b.aircraft_gear, b.aircraft_fire, b.right_stick_mouse, n.headlights, n.quick_throw,
@@ -2520,6 +2533,11 @@ pub(crate) fn format_binding(control_key: &str) -> String {
     let fmt_one = |vk: u8| -> String {
         if vk == 0 { "(unbound)".to_owned() } else { vk_name(vk) }
     };
+    for (name, keys) in ["LeftStickDrag", "RightStickDrag"].into_iter().zip(&b.drag_keys) {
+        if control_key.eq_ignore_ascii_case(name) {
+            return fmt_list(keys);
+        }
+    }
     if control_key.eq_ignore_ascii_case("Sprint") {
         return fmt_list(&b.sprint);
     }
@@ -2845,7 +2863,8 @@ struct Mouse {
     /// (`RightStickMouse`), and locked-camera minigames (hotwiring/lockpicking):
     /// stays rock-steady at its exact angle when the mouse stops moving.
     pos_stick: [f32; 2],
-    /// 0 = inactive, 1 = radial wheel, 2 = Alt right-stick, 3 = locked-camera minigame.
+    drag: PuzzleDrag,
+    /// 0 = inactive, 1 = radial wheel, 2 = Alt right-stick, 3 = locked camera, 4 = dedicated drag.
     pos_mode: u8,
     last: Option<Instant>,
     last_motion: Option<Instant>,
@@ -3346,6 +3365,49 @@ fn positional_mode(wheel: bool, manual: bool, locked: bool, radio: bool) -> u8 {
     }
 }
 
+// Dedicated puzzle modifiers from Moonshot's gameinput/mouse.rs. Keep
+// independent positions so releasing either hand never recenters the other.
+#[derive(Default)]
+struct PuzzleDrag([[f32; 2]; 2]);
+
+impl PuzzleDrag {
+    fn step(&mut self, held: [bool; 2], delta: [i32; 2], counts: f32, invert_y: bool) {
+        let dx = delta[0] as f32 / counts;
+        let dy = delta[1] as f32 / if invert_y { counts } else { -counts };
+        for (pos, down) in self.0.iter_mut().zip(held) {
+            *pos = if down {
+                let (x, y) = normalize_unit_circle(pos[0] + dx, pos[1] + dy);
+                [x, y]
+            } else {
+                [0.0; 2]
+            };
+        }
+    }
+
+    fn apply(&self, held: [bool; 2], pad: &mut PadState) {
+        for (i, down) in held.into_iter().enumerate() {
+            if !down {
+                continue;
+            }
+            let [x, y] = self.0[i];
+            let r = x.hypot(y);
+            let scale = if r < 0.02 { 0.0 } else { (0.24 + 0.76 * r.min(1.0)) / r };
+            if i == 0 {
+                (pad.left_x, pad.left_y) = (x * scale, y * scale);
+            } else {
+                (pad.right_x, pad.right_y) = (x * scale, y * scale);
+            }
+        }
+    }
+}
+
+fn drag_held(b: &Bindings, allowed: bool, held: impl Fn(u8) -> bool) -> [bool; 2] {
+    if !allowed || held(0x0d) || held(0x09) {
+        return [false; 2];
+    }
+    b.drag_keys.each_ref().map(|keys| keys.iter().copied().any(&held))
+}
+
 fn manual_stick_held(b: &Bindings, unlocked: bool, held: impl Fn(u8) -> bool) -> bool {
     !unlocked && b.right_stick_mouse != 0 && held(b.right_stick_mouse) && !held(0x0D) && !held(0x09)
 }
@@ -3466,6 +3528,18 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
         refresh_cursor();
     }
     let radial_wheel = crate::mouselook::radial_wheel_active();
+    let drag = drag_held(b, in_world && !unlocked && !radial_wheel && !larp_gpu::pipeline::holding_input(), held);
+    let dragging = drag.contains(&true);
+    let rs_mouse_held = rs_mouse_held || dragging;
+    if !dragging {
+        if m.pos_mode == 4 {
+            m.stick = [0.0; 2];
+            m.pos_mode = 0;
+            m.velocity = [0.0; 2];
+            m.centered = false;
+        }
+        m.drag = PuzzleDrag::default();
+    }
     let rs_mouse = native_eligible && rs_mouse_held;
     crate::mouselook::set_right_stick_override(rs_mouse);
     let true_cinematic = crate::vehicle::is_true_cinematic_camera_active();
@@ -3484,6 +3558,7 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
         camera_locked,
         context == StickContext::Radio,
     );
+    let pos_mode = if dragging { 4 } else { pos_mode };
     let positional_stick = pos_mode != 0;
     let any_cinematic = crate::vehicle::is_cinematic_camera_active();
     let minigame_override = rs_mouse_held || context == StickContext::Minigame;
@@ -3542,7 +3617,12 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
         } else {
             [0, 0]
         };
-        m.update_puzzle_drag(delta, b);
+        if dragging {
+            let counts = configured_drag_range(b);
+            m.drag.step(drag, delta, if counts > 0.0 { counts } else { 400.0 }, b.aim.invert_y);
+        } else {
+            m.update_puzzle_drag(delta, b);
+        }
     } else {
         m.sample_cursor(hwnd, unlocked, now, elapsed, b.sensitivity * gain);
     }
@@ -3633,6 +3713,9 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
         }
     }
     walk_stick(&mut pad, b, foot_gameplay, context, rs_mouse_held, walk_held);
+    if dragging {
+        m.drag.apply(drag, &mut pad);
+    }
     Some(m.finish_sample(pad, on_foot && !unlocked))
 }
 
@@ -7164,6 +7247,28 @@ pub(crate) mod tests {
         assert_eq!(b.ads_gain, 0.1);
         assert!(b.aim.invert_y);
         assert!(decode_bindings("AdsSensitivity = NaN").is_err());
+    }
+
+    #[test]
+    fn dedicated_drag_keys_hold_and_release_the_two_sticks_independently() {
+        let b = parse("left_stick_drag = U, P\nRightStickDrag = O").unwrap();
+        assert_eq!(drag_held(&b, true, |v| [b'P', b'O'].contains(&v)), [true, true]);
+        assert_eq!(drag_held(&b, true, |v| [b'P', 9].contains(&v)), [false; 2]);
+        assert_eq!(drag_held(&b, false, |_| true), [false; 2]);
+        let mut state = PuzzleDrag::default();
+        let mut pad = PadState::default();
+        state.step([true, true], [200, 0], 400.0, false);
+        state.apply([true, true], &mut pad);
+        assert_eq!(pad.left_x, pad.right_x);
+        assert!((pad.left_x - 0.62).abs() < 0.00001);
+        state.step([false, true], [0, 0], 400.0, false);
+        state.step([true, true], [0, 0], 400.0, false);
+        state.apply([true, true], &mut pad);
+        assert_eq!(pad.left_x, 0.0);
+        assert!((pad.right_x - 0.62).abs() < 0.00001);
+        state.step([true, false], [0, 800], 400.0, true);
+        state.apply([true, false], &mut pad);
+        assert_eq!(pad.left_y, 1.0);
     }
 
     #[test]

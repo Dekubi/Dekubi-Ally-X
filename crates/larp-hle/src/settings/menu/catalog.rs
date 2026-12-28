@@ -201,6 +201,7 @@ const BINDINGS: &[Group] = &[
         bind("DpadRight"), bind("DpadUp"), bind("View"), bind("Menu"), bind("DpadDown"), bind("DpadLeft"),
     ]),
     group("Minigames", &[
+        bind("LeftStickDrag"), bind("RightStickDrag"),
         bind("RightStickMouse"), bind("LookUp"), bind("LookDown"), bind("LookLeft"), bind("LookRight"),
     ]),
     group("Defaults", &[Item::Control(Id::ResetDefaults)]),

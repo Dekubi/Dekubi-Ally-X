@@ -49,6 +49,8 @@ pub const ACTION_KEYS: &[&str] = &[
     "AircraftGear",
     "Focus",
     "RightStickMouse",
+    "LeftStickDrag",
+    "RightStickDrag",
     "LookUp",
     "LookDown",
     "LookLeft",
@@ -178,6 +180,8 @@ impl Default for Bindings {
             ("AircraftGear", &["G"][..]),
             ("Focus", &["CapsLock", "Mouse4"][..]),
             ("RightStickMouse", &["Alt"][..]),
+            ("LeftStickDrag", &[][..]),
+            ("RightStickDrag", &[][..]),
             ("LookUp", &["I"][..]),
             ("LookDown", &["K"][..]),
             ("LookLeft", &["J"][..]),
@@ -439,6 +443,8 @@ const ACTION_ALIASES: &[(&str, &str)] = &[
     ("AircraftPitchDown", "AircraftPitchForward"),
     ("AircraftPitchUp", "AircraftPitchBack"),
     ("right_stick_mouse", "RightStickMouse"),
+    ("left_stick_drag", "LeftStickDrag"),
+    ("right_stick_drag", "RightStickDrag"),
 ];
 
 fn canonical_action(name: &str) -> Option<&'static str> {
@@ -864,6 +870,8 @@ pub fn format_ini(b: &Bindings) -> String {
         "AircraftGear",
         "Focus",
         "RightStickMouse",
+        "LeftStickDrag",
+        "RightStickDrag",
     ] {
         write_action(&mut out, action, true);
     }
@@ -1123,6 +1131,20 @@ mod tests {
         assert_eq!(edit(&path, &broken.source, None).unwrap_err().to_string(), CHANGED);
         assert!(!reset(&path).unwrap().bindings.unwrap().enabled);
         assert!(load(&path).unwrap().error.is_none());
+    }
+
+    #[test]
+    fn puzzle_drag_keys_are_optional_and_accept_legacy_lists() {
+        let original = Bindings::default();
+        for key in ["LeftStickDrag", "RightStickDrag"] {
+            assert!(original.keys[key].is_empty());
+        }
+        let b = parse("left_stick_drag = Mouse4, P\nright_stick_drag = R, Mouse5").unwrap();
+        assert_eq!(b.keys["LeftStickDrag"], ["Mouse4", "P"]);
+        assert_eq!(b.keys["RightStickDrag"], ["R", "Mouse5"]);
+        let parsed = parse(&format_ini(&b)).unwrap();
+        assert_eq!(parsed.keys["LeftStickDrag"], b.keys["LeftStickDrag"]);
+        assert_eq!(parsed.keys["RightStickDrag"], b.keys["RightStickDrag"]);
     }
 
     #[test]
