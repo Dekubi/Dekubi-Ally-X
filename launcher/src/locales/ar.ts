@@ -1,6 +1,8 @@
 export default {
   "Varied weather": "طقس متنوع",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "يغيّر وتيرة تبدّل الطقس في الإصدار 1.0.2.1 ويحل محل إصلاح الطقس الديناميكي. أوقف الاثنين في مهمة الإعصار.",
+  "Exposure (EV)": "التعريض (EV)",
+  "Makes the picture brighter or darker. 0 leaves it unchanged. The HUD stays the same.": "يجعل الصورة أفتح أو أغمق. القيمة 0 تتركها دون تغيير. وتبقى واجهة اللعبة كما هي.",
   "Sun shadow sharpness (%)": "حدة ظلال الشمس (%)",
   "Higher values sharpen sun shadows. 100 restores the original softness.": "ارفع القيمة لظلال أوضح. تعيد القيمة 100 النعومة الأصلية.",
   "Extreme": "شديد",

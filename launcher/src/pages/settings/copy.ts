@@ -299,6 +299,10 @@ export const settingCopy: Record<string, SettingCopy> = {
     description: 'Try this if the weather stops changing. Turn it off for the hurricane mission or the mission may stop progressing.',
     tag: 'Beta',
   },
+  exposure: {
+    label: 'Exposure (EV)',
+    description: 'Makes the picture brighter or darker. 0 leaves it unchanged. The HUD stays the same.',
+  },
   sun_shadow_sharpness: {
     label: 'Sun shadow sharpness (%)',
     description: 'Higher values sharpen sun shadows. 100 restores the original softness.',

@@ -2,6 +2,8 @@
 export default {
   "Varied weather": "Thời tiết đa dạng",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "Thay đổi tần suất chuyển thời tiết trong bản 1.0.2.1 và thay thế bản sửa thời tiết động. Tắt cả hai trong nhiệm vụ bão.",
+  "Exposure (EV)": "Độ phơi sáng (EV)",
+  "Makes the picture brighter or darker. 0 leaves it unchanged. The HUD stays the same.": "Làm hình ảnh sáng hoặc tối hơn. 0 giữ nguyên. HUD không đổi.",
   "Sun shadow sharpness (%)": "Độ sắc nét của bóng nắng (%)",
   "Higher values sharpen sun shadows. 100 restores the original softness.": "Giá trị cao hơn làm bóng sắc nét hơn. Đặt 100 để khôi phục độ mềm ban đầu.",
   "Extreme": "Cực cao",

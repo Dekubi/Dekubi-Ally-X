@@ -125,7 +125,6 @@ LARP_ENDED_VIEW_SWEEP	crates/larp-gpu/src/host.rs	verified equivalent	descriptor
 LARP_ENFORCE_PIPELINE	apps/larp/src/startup_settings.rs	open	
 LARP_EVICT_PIECES	crates/larp-gpu/src/pieces.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
 LARP_EXPERIMENTAL_VIRTUAL_HUD	crates/larp-gpu/src/hud_layout.rs	open	
-LARP_EXPOSURE	crates/larp-game/src/settings.rs	open	
 LARP_F16_SSA	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_F1_FAST_SCAN	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_FAST_BIND	crates/larp-gpu/src/draw.rs	superseded	draw.rs LARP_PROMOTED_STAGE_CACHE and LARP_STAGED_MEMO: stages replayed one by one, not only the whole bind
@@ -263,7 +262,7 @@ LARP_MINI_PIX_ON_ANOMALY	crates/larp-gpu/src/mini_pix.rs	not ported: diagnostics
 LARP_MIPS_FAST_EMPTY_DRAIN	crates/larp-gpu/src/mips.rs	verified equivalent	mips.rs submission: atomics only when nothing is queued, trim once a frame
 LARP_MIPS_FRAME_BUDGET_US	apps/larp/src/native/mips.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_MIPS_PRECREATE	crates/larp-gpu/src/mips.rs	verified equivalent	mips.rs made_ahead makes the texture on the detiling thread
-LARP_MIXED_INPUT	crates/larp-hle/src/modules/gameinput.rs	open	
+LARP_MIXED_INPUT	crates/larp-hle/src/modules/gameinput.rs	verified equivalent	gameinput and larp-game prompts.rs follow the device last used
 LARP_MOUSE_CAMERA	apps/larp/src/baked_v2.rs	open	
 LARP_MOUSE_CAMERA_SENS	crates/larp-hle/src/mousehook.rs	open	
 LARP_MOUSE_DIAG	crates/larp-hle/src/mousehook.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch

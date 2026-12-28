@@ -146,6 +146,8 @@ pub enum Target {
     RainFix,
     /// Moonshot live sun angular diameter control.
     SunShadowSharpness,
+    /// Brightness of the finished scene, in EV.
+    Exposure,
     /// When the performance advisor shows alerts or its limiter bar
     /// (`larp_gpu::overlay::advisor::Mode`): 0 off, 1 auto (problems only,
     /// default), 2 always.
@@ -243,6 +245,7 @@ impl Target {
             Target::Hdr => Some("off"),
             Target::HdrPaperWhite => Some("150"),
             Target::SunShadowSharpness => Some("100"),
+            Target::Exposure => Some("0"),
             Target::RainFix => Some("launcher"),
             Target::PanelKey(default) => Some(default),
             Target::PerfAlerts => Some("auto"),
@@ -303,6 +306,7 @@ impl Target {
             | Target::ColorFilter
             | Target::PanelScale
             | Target::SunShadowSharpness
+            | Target::Exposure
             | Target::RainFix
             | Target::PanelKey(_)
             | Target::PerfAlerts
@@ -1761,6 +1765,18 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("1", 1.0), c("2", 2.0), c("3", 3.0), c("4", 4.0)],
         when: When::Reset,
         env: None,
+    },
+    Setting {
+        key: "exposure",
+        page: Page::Picture,
+        label: "Exposure (EV)",
+        about: "Makes the picture brighter or darker. 0 leaves it unchanged. The HUD stays the same.",
+        target: Target::Exposure,
+        choices: &[c("-2", -2.0), c("-1.5", -1.5), c("-1", -1.0), c("-0.75", -0.75), c("-0.5", -0.5),
+            c("-0.25", -0.25), c("0", 0.0), c("0.25", 0.25), c("0.5", 0.5), c("0.75", 0.75), c("1", 1.0),
+            c("1.5", 1.5), c("2", 2.0)],
+        when: When::Now,
+        env: Some("LARP_EXPOSURE"),
     },
     Setting {
         key: "sun_shadow_sharpness",

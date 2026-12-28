@@ -1,6 +1,8 @@
 export default {
   "Varied weather": "Abwechslungsreiches Wetter",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "Ändert in Version 1.0.2.1 die Häufigkeit der Wetterwechsel und ersetzt die dynamische Wetterkorrektur. Für die Hurrikanmission beides ausschalten.",
+  "Exposure (EV)": "Belichtung (EV)",
+  "Makes the picture brighter or darker. 0 leaves it unchanged. The HUD stays the same.": "Macht das Bild heller oder dunkler. 0 lässt es unverändert. Das HUD bleibt gleich.",
   "Sun shadow sharpness (%)": "Schärfe der Sonnenschatten (%)",
   "Higher values sharpen sun shadows. 100 restores the original softness.": "Höhere Werte schärfen die Schatten. 100 stellt die ursprüngliche Weichheit wieder her.",
   "Extreme": "Extrem",

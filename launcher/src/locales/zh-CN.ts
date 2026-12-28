@@ -2,6 +2,8 @@
 export default {
   "Varied weather": "多变天气",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "调整 1.0.2.1 版中天气变化的频率。开启后会取代动态天气修复。执行飓风任务时请关闭两项设置。",
+  "Exposure (EV)": "曝光 (EV)",
+  "Makes the picture brighter or darker. 0 leaves it unchanged. The HUD stays the same.": "使画面变亮或变暗。0 表示不变。HUD 保持不变。",
   "Sun shadow sharpness (%)": "日照阴影锐度 (%)",
   "Higher values sharpen sun shadows. 100 restores the original softness.": "数值越高，阴影越清晰。设为 100 可恢复原本的柔和度。",
   "Extreme": "极高",

@@ -1,7 +1,7 @@
 //! Live scene correction, before frame generation, frame warp and separate UI planes.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
@@ -12,6 +12,8 @@ use crate::planes::Layer;
 use crate::resource::HostTexture;
 
 static REDUCTION: AtomicU8 = AtomicU8::new(0);
+/// The brightness offset in EV, as f32 bits (0: none).
+static EXPOSURE: AtomicU32 = AtomicU32::new(0);
 static UNAVAILABLE: AtomicBool = AtomicBool::new(false);
 
 pub fn ask(value: Option<f64>) {
@@ -23,8 +25,22 @@ pub fn reduction_percent() -> u8 {
     REDUCTION.load(Ordering::Relaxed)
 }
 
+/// `LARP_EXPOSURE`: the finished scene brighter or darker, from -2 to 2 EV,
+/// without the interface (Larp More Better 0.9.0).
+pub fn ask_exposure(ev: Option<f64>) {
+    EXPOSURE.store(clamp_exposure(ev).to_bits(), Ordering::Relaxed);
+}
+
+fn clamp_exposure(ev: Option<f64>) -> f32 {
+    ev.filter(|v| v.is_finite()).map_or(0.0, |v| v.clamp(-2.0, 2.0) as f32)
+}
+
+pub(crate) fn exposure() -> f32 {
+    f32::from_bits(EXPOSURE.load(Ordering::Relaxed))
+}
+
 pub fn status() -> String {
-    if reduction_percent() != 0 && UNAVAILABLE.load(Ordering::Relaxed) {
+    if (reduction_percent() != 0 || exposure() != 0.0) && UNAVAILABLE.load(Ordering::Relaxed) {
         "Colour filter unavailable for this picture.".into()
     } else {
         String::new()
@@ -60,7 +76,7 @@ impl Filter {
     ) -> Option<Arc<HostTexture>> {
         let percent = reduction_percent();
         let filter = crate::planes::window_filter();
-        let off = percent == 0 && filter == 0;
+        let off = percent == 0 && filter == 0 && exposure() == 0.0;
         if self.fence.is_none() {
             if off {
                 return None;
@@ -211,4 +227,14 @@ fn record(
         target.clone(),
     )));
     Some(target.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn exposure_stays_within_two_stops() {
+        for (asked, used) in [(None, 0.0), (Some(0.5), 0.5), (Some(-9.0), -2.0), (Some(9.0), 2.0), (Some(f64::NAN), 0.0)] {
+            assert_eq!(super::clamp_exposure(asked), used);
+        }
+    }
 }

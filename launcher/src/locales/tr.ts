@@ -1,6 +1,8 @@
 export default {
   "Varied weather": "Değişken hava",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "1.0.2.1 sürümünde havanın değişme sıklığını ayarlar ve dinamik hava düzeltmesinin yerini alır. Kasırga görevinde ikisini de kapatın.",
+  "Exposure (EV)": "Pozlama (EV)",
+  "Makes the picture brighter or darker. 0 leaves it unchanged. The HUD stays the same.": "Görüntüyü aydınlatır veya karartır. 0 değiştirmez. HUD aynı kalır.",
   "Sun shadow sharpness (%)": "Güneş gölgelerinin keskinliği (%)",
   "Higher values sharpen sun shadows. 100 restores the original softness.": "Yüksek değerler gölgeleri keskinleştirir. 100, özgün yumuşaklığı geri getirir.",
   "Extreme": "Aşırı",

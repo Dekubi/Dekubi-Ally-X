@@ -3,6 +3,8 @@
 export default {
   "Varied weather": "天候の変化",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "バージョン 1.0.2.1 で天候の変化頻度を調整します。有効時は動的天候の修正に優先します。ハリケーンのミッションでは両方をオフにしてください。",
+  "Exposure (EV)": "露出 (EV)",
+  "Makes the picture brighter or darker. 0 leaves it unchanged. The HUD stays the same.": "映像を明るく、または暗くします。0 では変化しません。HUD は変わりません。",
   "Sun shadow sharpness (%)": "日光による影の鮮明さ (%)",
   "Higher values sharpen sun shadows. 100 restores the original softness.": "値を上げると影が鮮明になります。100 で元の柔らかさに戻ります。",
   "Extreme": "極端",

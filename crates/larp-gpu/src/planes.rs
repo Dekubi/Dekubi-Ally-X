@@ -35,6 +35,7 @@ cbuffer Params : register(b0) {
     uint flags;
     float reduction;
     uint filter_mode;
+    float exposure_mul;
 };
 struct Corner {
     float4 at : SV_Position;
@@ -215,13 +216,14 @@ float4 corrected(float4 col, bool wanted) {
         float lift = reduction * clamp(min(rgb.r, rgb.g) - rgb.b, 0.0, 0.30 * rgb.b);
         // Subtract the added luminance in BT.2020 or BT.709, respectively.
         rgb += lift * (float3(0.0, 0.0, 1.0) - (hdr ? 0.0593 : 0.0722));
-        if (lift > 0.0 || srgb_view)
+        rgb *= exposure_mul;
+        if (lift > 0.0 || srgb_view || exposure_mul != 1.0)
             col.rgb = hdr ? nits_to_pq(rgb) : linear_to_srgb(rgb);
     }
     return col;
 }
 float4 correct_scene(Corner c) : SV_Target {
-    return corrected(plane.Sample(stretch, c.uv), reduction > 0.0);
+    return corrected(plane.Sample(stretch, c.uv), reduction > 0.0 || exposure_mul != 1.0);
 }
 float4 filtered_scene(Corner c) : SV_Target {
     return corrected(filter_plane(c.uv), true);
@@ -376,7 +378,7 @@ impl Pass {
                     Constants: D3D12_ROOT_CONSTANTS {
                         ShaderRegister: 0,
                         RegisterSpace: 0,
-                        Num32BitValues: 4,
+                        Num32BitValues: 5,
                     },
                 },
                 ShaderVisibility: D3D12_SHADER_VISIBILITY_PIXEL,
@@ -598,11 +600,17 @@ fn draw(
         } else {
             0.0
         };
+        let exposure_mul = if matches!(layer, Layer::Corrected(_) | Layer::Filtered(..)) {
+            crate::color_filter::exposure().exp2()
+        } else {
+            1.0
+        };
         let constants = [
             crate::hdr::paper_white().to_bits(),
             flags,
             reduction.to_bits(),
             filter_mode,
+            exposure_mul.to_bits(),
         ];
         list.SetGraphicsRoot32BitConstants(1, constants.len() as u32, constants.as_ptr().cast(), 0);
         list.OMSetRenderTargets(1, Some(&target), false, None);

@@ -3,6 +3,8 @@
 export default {
   "Varied weather": "다양한 날씨",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "1.0.2.1 버전에서 날씨 변화 빈도를 조절하며 동적 날씨 수정 대신 적용됩니다. 허리케인 임무에서는 두 기능을 모두 끄세요.",
+  "Exposure (EV)": "노출 (EV)",
+  "Makes the picture brighter or darker. 0 leaves it unchanged. The HUD stays the same.": "화면을 더 밝거나 어둡게 합니다. 0은 변경하지 않습니다. HUD는 그대로 유지됩니다.",
   "Sun shadow sharpness (%)": "햇빛 그림자 선명도 (%)",
   "Higher values sharpen sun shadows. 100 restores the original softness.": "값을 높이면 그림자가 선명해집니다. 100으로 설정하면 원래의 부드러움으로 돌아갑니다.",
   "Extreme": "극한",

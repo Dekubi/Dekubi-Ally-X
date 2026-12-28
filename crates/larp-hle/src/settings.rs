@@ -499,6 +499,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         | Target::Controller(_)
         | Target::PerfAlerts => None,
         Target::SunShadowSharpness => crate::sunreach::parse_sharpness(&text),
+        Target::Exposure => text.trim().parse::<f64>().ok().filter(|v| (-2.0..=2.0).contains(v)),
         Target::DrawScale => parse_scale_env(&text, 0.20, 1.50),
         Target::CrowdDensity | Target::TrafficDensity => parse_scale_env(&text, 0.0, 1.50),
         Target::PerfOverlay => larp_gpu::overlay::perf::Size::from_env(&text).map(|s| s as u32 as f64),
@@ -646,6 +647,7 @@ fn ours(def: &Setting, value: Option<f64>) {
         Target::TrafficDensity => crate::population::set_traffic(value.map(|v| v as f32)),
         Target::ColorFilter => larp_gpu::color_filter::ask(value),
         Target::SunShadowSharpness => crate::sunreach::ask(value),
+        Target::Exposure => larp_gpu::color_filter::ask_exposure(value),
         Target::RainFix => RAIN_FIX.store(value.map_or(0, |v| if v == 0.0 { 1 } else { 2 }), Ordering::Relaxed),
         Target::PanelKey(_) | Target::PanelScale => panels::apply(def, value),
         Target::StickSensitivity(stick) => sticks::set_sensitivity(stick, value.unwrap_or(1.0)),
@@ -710,7 +712,7 @@ fn ours_status(def: &Setting) -> String {
         Target::CrowdDensity => crate::population::crowd_status(),
         Target::TrafficDensity => crate::population::traffic_status(),
         Target::PerfAlerts => larp_gpu::overlay::advisor::status(),
-        Target::ColorFilter => larp_gpu::color_filter::status(),
+        Target::ColorFilter | Target::Exposure => larp_gpu::color_filter::status(),
         Target::Controller(ControllerOption::TriggerStrength) => match crate::modules::gameinput::trigger_strength_default() {
             10 => String::new(),
             0 => "Default: the launcher's Trigger strength, off.".into(),
@@ -1304,6 +1306,7 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::PerfOverlay
             | Target::PanelKey(_)
             | Target::SunShadowSharpness
+            | Target::Exposure
             | Target::RainFix
             | Target::StickSensitivity(_)
             | Target::StickCurve(_)
@@ -1372,6 +1375,7 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::PerfOverlay
             | Target::PanelKey(_)
             | Target::SunShadowSharpness
+            | Target::Exposure
             | Target::RainFix
             | Target::StickSensitivity(_)
             | Target::StickCurve(_)
