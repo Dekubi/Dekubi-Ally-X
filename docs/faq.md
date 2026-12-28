@@ -64,7 +64,7 @@ Two possibilities:
 ---
 
 ### 7. How do I switch between Gamepad and Keyboard/Mouse?
-- **Automatic (default, `LARP_CONTROLS=auto`):** Both controller and keyboard/mouse work at the same time — just press a button on your controller or move the mouse. Direct 1:1 mouse camera (`LARP_MOUSE_CAMERA=direct`) is on by default in `v1.1.10+` (set `LARP_MOUSE_CAMERA=stick` to restore emulated right-stick).
+- **Automatic (default, `LARP_CONTROLS=auto`):** Both controller and keyboard/mouse work at the same time — just press a button on your controller or move the mouse. The mouse turns the camera 1:1 by default.
 - **Force Gamepad-only or KBM-only:** Pick **Input mode** (`Auto` / `Keyboard & Mouse` / `Gamepad`) under **`F10` → Controls → Controller** (takes effect on next start), or set `$env:LARP_CONTROLS = 'pad'` (or `'mnk'`) in `Larp\bin\launch.ps1`. You can also choose button prompt icons (`Auto`, `Xbox`, `PlayStation`, `Keys`) right beside it in `F10`.
 
 ---

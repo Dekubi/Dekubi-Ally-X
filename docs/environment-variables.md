@@ -95,7 +95,6 @@ The bundled `series-s.cmd` / `series-x.cmd` launchers clear inherited `LARP_*` v
 | `LARP_GUARD_HOT` | `<ms>`, `0` | `20` under Wine, `0` elsewhere | A guarded memory block the title writes again within this time of its guarding stays unguarded that long and is re-copied at each refresh instead. Fewer write faults and protection changes, which are far more costly under Wine. `0` = off. |
 | `LARP_WINE_NO_SPARSE` | `0`, `1` | `1` under Wine, `0` elsewhere | No reserved (tiled) buffers: ray tracing structure memory, the positions pool and streamed geometry buffers are made whole. Works around an NVIDIA driver GPU VA mapping failure under Proton + vkd3d-proton (`intermapRegisterDmaMapping: Failed to insert new mapping node`) that took the whole PC down. `0` = keep reserved buffers. |
 | `LARP_PIPELINE_CACHE_DIR` | `<folder>` | unset (`pipelines\` under `LARP_CACHE_DIR`) | Folder for the compiled pipeline cache only (`blobs-windows-v1-*`, `created-pipelines.bin`, `created-shaders.bin`, `quad-pipelines.txt`), e.g. on another drive; everything else stays under `LARP_CACHE_DIR`. Created if missing. Also `pipeline_cache_dir = <folder>` in `data\<title id>\settings.ini`; the variable wins over the file. A folder that cannot be created (or is inside the larp source tree) is reported with one warning and the default is used. Moving the folder does not move existing files: copy them, or the pipelines are compiled again. |
-| `LARP_PIPELINE_WAIT_MS` | `<ms>` (e.g. `8`) | `0` (off) | Opt-in per-frame wait budget (ms) for non-lasting graphics pipelines to eliminate shader-compilation hitches while driving. |
 | `LARP_QUAD_VARIANT_WAIT` | `1` | off | A draw waits for its quad mask variant being made, as before. Off: drawn with its base pipeline until the workers have made it (a few frames, the first time), instead of the title's thread making it (up to seconds). |
 | `LARP_KEEP_GRAPHICS_PIPELINES` | `0`, `1` | `0` (off) | Keeps warmed graphics pipelines in system RAM to reduce first-use hitches. Enable only with **64 GB or more of installed system RAM** and sufficient Windows commit headroom. The page file and memory committed by other processes affect that headroom. The log reports current commit and the limit at startup, warns below 64 GiB of startup headroom, and checks every 30 seconds for headroom below 8 GiB during play. Set `keep_graphics_pipelines = on` under `[layer]` in `data\<title id>\settings.ini` for a persistent setting. The environment variable takes precedence when set. Restart to apply. |
 | `LARP_LANGUAGE` | `auto`, `en`, `de`, `fr`, `es`, `it`, `pl`, `pt-BR`, `ru`, `tr`, `zh-CN`, `zh-TW` | `auto` (OS UI) | UI/overlay/CLI language (also switchable live in the `F10` menu or via `--lang`). |
@@ -151,3 +150,58 @@ The bundled `series-s.cmd` / `series-x.cmd` launchers clear inherited `LARP_*` v
 | `LARP_TEXTURE_AT_CACHE` | `1`, `on`, `true`, `yes` to enable | `0` (off) | Caches up to 16,384 canonicalized `(address, desc)` lookups per thread in `resource::texture_at`. Repeated hits avoid the `PLACED_TEXTURES` mutex at a cost of up to ~1 MiB per recording thread. Tested on RTX 5090 under Linux (Proton / vkd3d-proton) and native Windows D3D12. The Windows run showed no consistent 1% low improvement in a GPU-bound scene. [Windows measurements](https://github.com/gamingwithhomie/larp/pull/1279#issuecomment-7464163000) |
 | `LARP_ANTILAG2` | `0`, `1` | `0` | AMD Radeon Anti-Lag 2 (AMD driver only): the driver paces each frame's start just before the title reads input. Off while frame generation runs. |
 $L
+
+### Added in 0.2.22
+
+Most come from Larp More Better 0.9.0. Those marked off have not been measured here yet. Diagnostic and developer switches are listed in `docs/plans/0.2.22-moonshot-switches.tsv`.
+
+| Variable | Values | Default | Description |
+|---|---|---|---|
+| `LARP_FRAME_CAP` | `auto`, `10`-`1000` | unset | Most shown frames a second, generated frames counted. `auto` stays just under the display's refresh rate. |
+| `LARP_UNFOCUSED_FPS` | `1`-`1000` | unset | Most frames a second while the game's window is in the background. |
+| `LARP_SYNC_INTERVAL` | `auto`, `0`-`4` | `auto` | Vertical blanks each present waits for, in place of what VSync would pick. |
+| `LARP_F11_SCREENSHOT` | `1` | off | F11 saves a picture the way photo mode does. |
+| `LARP_HDR_AUTO` | `1` | off | With HDR asked for, turns Windows HDR on for the game's monitor when it is off. |
+| `LARP_REFLEX_MIN_QUEUE` | `1` | off | Asks the NVIDIA driver for the shortest render queue. Not used behind Streamline. |
+| `LARP_MENU_FG_PAUSE` | `1` | off | Streamline makes no frames while a menu or the map shows. |
+| `LARP_DLSS_JITTER_32` | `0`, `1` | unset | `1`: at least 32 jitter phases (NVIDIA's advice for Ray Reconstruction); `0`: at least 16. |
+| `LARP_DLSS_JITTER_SEQ` | `r2` | Halton | The jitter sequence. `r2` never repeats. |
+| `LARP_RR_RAW_GLASS_ALBEDO` | `0`, `1` | `1` | Darkens the room's colour behind reflecting glass in Ray Reconstruction's guides. |
+| `LARP_SHADOW_WAIT` | `1` | off | A shadow draw waits for its pipeline instead of being left out while it is made. |
+| `LARP_PIPELINE_WAIT_MS` | milliseconds | unset | Most time a frame's draws wait, together, for graphics pipelines being made. Later draws are left out until theirs is ready, for about 3 s at most (30 s at very low frame rates). |
+| `LARP_AMD_LEAVE_OUT` | `off` | on | Leaves out the explosion pipeline that resets RDNA 3 and 4 cards. |
+| `LARP_GATHER_BARRIERS` | `0`, `1` | not on NVIDIA | Full barriers around two ray tracing gathers: `1` on every card, `0` on none. |
+| `LARP_RT_PAINT_BOUNDED` | `0`, `1` | `1` | Bounds the paint table that ray tracing resolves read. |
+| `LARP_RT_HOLD_FRAMES` | frames | `0` | Drops traced work in a new world's first frames, for RDNA 2 cards that hang there. |
+| `LARP_RT_SPARE_SLABS` | `0`-`32` | `0` | Empty ray tracing buffers kept for the next structures. |
+| `LARP_VRAM_TRIM` | `1` | off | Lets unused kept textures go earlier as video memory fills up, in five steps from 70% of the budget. |
+| `LARP_CARD_BUDGET_PERCENT` | `50`-`95` | unset | Most of the card's own memory the game may plan with. |
+| `LARP_KEPT_MIP_TTL_S` | seconds | unset | Kept textures unused for this long are let go. |
+| `LARP_KEPT_AGAIN` | `1` | off | Protects kept textures that were asked for again soon after they were dropped. |
+| `LARP_CARD_POOL` | `1` | off | Small video memory buffers share 4 MiB heaps. |
+| `LARP_BUFFER_AHEAD` | `report`, `1` | off | Makes a buffer's copy when the game writes its view, before the first draw needs it. |
+| `LARP_TEX_UPLOAD_BOUND_MB` | `64`-`1024` | built in | Most texture upload bytes that wait for a submission. |
+| `LARP_OPT_FEED_KEEP_UPLOAD` | `1` | off | Keeps large upload buffers for the next pieces, for cards without Resizable BAR. |
+| `LARP_ALLOCATOR_TRIM` | `1` | off | Releases command allocators that grew in a heavy frame, to give RAM back. |
+| `LARP_XMEM_LAZY_COMMIT` | `1` | off | Counts the game's pages against Windows' commit limit when they are mapped, not when they are reserved. |
+| `LARP_WC_KEEP` | `2`-`256` MiB | off | Keeps freed ranges of upload memory for reuse. |
+| `LARP_COMMIT_GIVE_BACK` | `0`, `1` | `1` | When Windows refuses memory, frees what can go and tries once more. |
+| `LARP_DSTORAGE_LOW_IO_PRIO` | `1` | off | Texture detail is read at low disk priority, so other reads go first. |
+| `LARP_DSTORAGE_STATUS_WAIT` | `1` | off | The game's streaming thread sleeps until a read finishes (1 ms at most) instead of asking again and again. |
+| `LARP_DSTORAGE_CACHE_TWO_HIT` | `1` | off | A disk cache more than 60% full takes only what was asked for twice. |
+| `LARP_CONSTANTS_ONCE` | `1` | off | Constants used again in the same command list are uploaded once. |
+| `LARP_JOB_FUTEX` | `1` | off | The game's job workers sleep in Windows instead of polling. |
+| `LARP_JOIN_WAKE` | `report`, `1`, `all` | off | Wakes sleeping workers when the main thread waits for their work. |
+| `LARP_PATCH_WAITS` | `1` | off | Replaces the console's `monitorx`/`mwaitx` waits. |
+| `LARP_GPU_RECORD_POOL` | `1` | off | Twice the room for the game's GPU records, for scenes with many people. |
+| `LARP_TREES_ABOVE_RETAIL` | `1` | off | Lets tree quality go above the game's own level, where trees can vanish. |
+| `LARP_TREE_DISTANCE_FIX` | `1` | off | Corrects the distances of high tree quality, and lets it go above the game's own level. |
+| `LARP_THIN_LIGHT_ABOVE_RETAIL` | `1` | off | Lets light through thin surfaces go above the game's own level, where faces can show coloured noise. |
+| `LARP_AUDIO_51_REMAP` | `0`, `1` | `1` | Sends the side channels to the back speakers on Windows 5.1 outputs that have those. |
+| `LARP_AUDIO_DEVICE_MS` | up to `200` | unset | Shortest sound buffer in milliseconds, against crackling. |
+| `LARP_AUDIO_PACER_HIRES` | `1` | off | Times the sound threads with a high-resolution timer. |
+| `LARP_IME_DETACH` | `0`, `1` | `1` | Keeps Chinese, Japanese and Korean input methods off the game's window. |
+| `LARP_EXIT_GAME` | `0`, `1` | `1` | Shows the pause menu's own Exit Game row. |
+| `LARP_PROMPT_HANDBRAKE` | `1` | off | The handbrake key also answers on-screen prompts for its button. |
+| `LARP_PAD_FIRST_PERSON` | `stick_clicks`, `square_dpad_down` | off | A button chord that switches first person. |
+| `LARP_PAD_PARTIAL_TRIGGER` | `auto`, `1` | off | Steady part pressure for pads whose triggers are only on or off: hold the trigger, press both sticks, then D-pad up or down. `auto`: the right trigger only, and never on a pad that reports part presses. |
