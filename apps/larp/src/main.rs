@@ -3,6 +3,7 @@
 //! Every command reads the user's own files and writes only to stdout or to
 //! the user's cache directory (outside the repository).
 
+mod advisor;
 mod agility;
 mod header;
 mod dekubi;
@@ -17,6 +18,7 @@ mod evidence;
 mod first_person_fov;
 mod heap_events;
 mod hooks;
+mod host_name;
 mod inspect;
 mod mips;
 mod mods;
@@ -549,11 +551,15 @@ fn main() -> Result<()> {
         } => {
             // Mods load before the title is mapped and started, as LarpCity's do.
             if execute {
+                // A proxy or mod reads the process' name once, in its `DllMain`.
+                let host = host_name::apply();
                 header::print(&format!("strict={strict} console={console:?} stream_budget={stream_budget:?} card_budget={card_budget:?} arguments={}", title_args.len()));
                 dekubi::on_execute();
                 run::remember_window(&exe);
                 mods::start_ultrawide(exe.parent());
                 mods::load_mods();
+                drop(host);
+                advisor::check();
             }
             run::run(&exe, unimplemented, strict, execute, console, stream_budget, card_budget, &title_args)
         }

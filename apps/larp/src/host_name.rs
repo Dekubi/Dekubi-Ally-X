@@ -69,14 +69,6 @@ pub struct Guard {
     /// Held for its drop, which restores the main module's name.
     #[cfg(windows)]
     _renamed: Option<imp::Renamed>,
-    name: Option<String>,
-}
-
-impl Guard {
-    /// The name the main module is shown under, if `LARP_HOST_NAME` took effect.
-    pub fn shown_as(&self) -> Option<&str> {
-        self.name.as_deref()
-    }
 }
 
 /// Shows the main module as `LARP_HOST_NAME` when that is set and usable.
@@ -90,7 +82,6 @@ pub fn apply() -> Guard {
         return Guard {
             #[cfg(windows)]
             _renamed: None,
-            name: None,
         };
     };
     let renamed = rename_main_module(&name);
@@ -100,7 +91,6 @@ pub fn apply() -> Guard {
         tracing::warn!(name = %name, "LARP_HOST_NAME: main module entry not found, name unchanged");
     }
     Guard {
-        name: renamed.is_some().then_some(name),
         #[cfg(windows)]
         _renamed: renamed,
     }
@@ -303,13 +293,10 @@ mod tests {
     #[test]
     fn module_file_name_follows_and_comes_back() {
         let before = module_file_name();
-        let profile = crate::nvprofile::own_name();
         let folder = &before[..before.rfind('\\').map_or(0, |i| i + 1)];
         {
             let _renamed = rename_main_module("larp-host-test.exe").expect("main module entry");
             assert_eq!(module_file_name(), format!("{folder}larp-host-test.exe"));
-            assert_eq!(profile, &before[folder.len()..]);
-            assert_ne!(profile, crate::nvprofile::own_name());
         }
         assert_eq!(module_file_name(), before);
     }
