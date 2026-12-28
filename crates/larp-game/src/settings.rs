@@ -779,7 +779,7 @@ impl Setting {
             "commit_give_back" => !matches!(raw.to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"),
             "amd_leave_out" => !matches!(raw, "0" | "off"),
             "fsr_auto_exposure" => raw != "0",
-            "vram_trim" | "dstorage_low_io_prio" => {
+            "cvv" | "vram_trim" | "dstorage_low_io_prio" => {
                 matches!(raw.to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes")
             }
             "exit_game" | "ime_detach" => raw != "0",
@@ -1877,6 +1877,7 @@ pub const SETTINGS: &[Setting] = &[
     startup("dstorage_status_wait", "Sleep during storage waits", "LARP_DSTORAGE_STATUS_WAIT", "off"),
     startup("dstorage_cache_two_hit", "Cache repeat reads only", "LARP_DSTORAGE_CACHE_TWO_HIT", "off"),
     startup("job_futex", "Sleep idle job workers", "LARP_JOB_FUTEX", "off"),
+    startup("cvv", "NVIDIA CPU-visible VRAM (experimental)", "LARP_CVV", "off"),
     startup("gpu_record_pool", "Double GPU record capacity", "LARP_GPU_RECORD_POOL", "off"),
     startup("audio_pacer_hires", "Precise audio timer", "LARP_AUDIO_PACER_HIRES", "off"),
     startup("prompt_handbrake", "Handbrake answers prompts", "LARP_PROMPT_HANDBRAKE", "off"),

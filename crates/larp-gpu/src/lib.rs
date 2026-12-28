@@ -30,6 +30,7 @@ pub(crate) mod pipeline_catalog;
 mod barriers;
 mod byteviews;
 mod cullfirst;
+pub mod nvapi;
 pub mod nvprofile;
 #[path = "pix.rs"]
 mod pix;

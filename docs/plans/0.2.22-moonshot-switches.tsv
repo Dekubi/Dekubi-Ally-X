@@ -66,7 +66,7 @@ LARP_CS_S23_SINGLE_BANK	apps/larp-shader-baker/src/profile.rs	blocked	Needs chan
 LARP_CS_SINGLE_ROOT	apps/larp-shader-baker/src/profile.rs	blocked	Needs changed translator output, replacement shaders or pipeline keys, all pinned by v072_cache_compat; needs the owner
 LARP_CS_SPACE4_MIN_INSTS	crates/larp-shader-abi/src/emit/roots.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_CT_PRIO	crates/larp-hle/src/modules/placement.rs	superseded	LARP_TITLE_PRIORITY_MAX, LARP_RECORD_PRIORITY, LARP_MAIN_PRIO and LARP_SUBRENDER_BOOST_PRIORITY set the same threads
-LARP_CVV	crates/larp-game/src/settings.rs	unfinished	not ported and not shown equivalent; needs its own comparison
+LARP_CVV	crates/larp-game/src/settings.rs	local variant	Adapted pre-merge NVAPI heap path with placed resource lifetime retention and enhanced barriers. Hardware validation pending.
 LARP_D3D_BG_WORK	crates/larp-gpu/src/host.rs	verified equivalent	LARP_D3D12_BG_MODE in host.rs, with LARP_D3D_BG_IDLE
 LARP_DEEP_BARRIERS	crates/larp-gpu/src/host.rs	unfinished	off by default upstream too (perf_flags.rs, w4.rs): an experiment, not ported
 LARP_DEFERRED_DRAIN	crates/larp-gpu/src/pipeline/make.rs	unfinished	LARP_LAZY_PIPELINES leaves the list out as tier off does; the tiers between and the background drain are not here (drain off upstream)

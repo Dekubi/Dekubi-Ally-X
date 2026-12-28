@@ -687,6 +687,9 @@ fn ours(def: &Setting, value: Option<f64>) {
 /// How one of the layer's own options stands, where it can say: a line
 /// for the menu, empty with nothing to say.
 fn ours_status(def: &Setting) -> String {
+    if def.key == "cvv" {
+        return larp_gpu::nvapi::status();
+    }
     if matches!(def.key, "hdr_peak_brightness" | "hdr_black_level" | "hdr_brightness" | "hdr_paper_white") {
         if !larp_gpu::hdr::hdr_active() {
             return "No effect while HDR10 is inactive.".into();
@@ -1027,7 +1030,15 @@ fn options(path: &Path, file: &file::File) -> Vec<Opt> {
         );
     }
     for e in file.entries() {
-        let Some(o) = opts.iter_mut().find(|o| o.def.key == e.key) else {
+        let key = if e.key == "nvapi_cvv" {
+            if file.entries().any(|entry| entry.key == "cvv") {
+                continue;
+            }
+            "cvv"
+        } else {
+            e.key
+        };
+        let Some(o) = opts.iter_mut().find(|o| o.def.key == key) else {
             tracing::warn!(
                 "settings: {} line {}: unknown key `{}`, ignored",
                 path.display(),

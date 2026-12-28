@@ -15,6 +15,7 @@ export default {
   "Sleep during storage waits": "ストレージ待機中にスリープ",
   "Cache repeat reads only": "再読み込み時のみキャッシュ",
   "Sleep idle job workers": "待機中のワーカーを休止",
+  "NVIDIA CPU-visible VRAM (experimental)": "CPU からアクセスできる NVIDIA VRAM（試験的）",
   "Double GPU record capacity": "GPU レコード容量を倍増",
   "Precise audio timer": "高精度オーディオタイマー",
   "Handbrake answers prompts": "ハンドブレーキで応答",

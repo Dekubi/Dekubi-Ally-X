@@ -15,6 +15,7 @@ export default {
   "Sleep during storage waits": "저장 장치 대기 중 절전",
   "Cache repeat reads only": "반복 읽기만 캐시",
   "Sleep idle job workers": "유휴 작업 스레드 절전",
+  "NVIDIA CPU-visible VRAM (experimental)": "CPU에서 접근 가능한 NVIDIA VRAM(실험적)",
   "Double GPU record capacity": "GPU 레코드 용량 두 배",
   "Precise audio timer": "정밀 오디오 타이머",
   "Handbrake answers prompts": "핸드브레이크로 응답",

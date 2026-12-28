@@ -14,6 +14,7 @@ export default {
   "Sleep during storage waits": "Ngủ khi chờ ổ đĩa",
   "Cache repeat reads only": "Chỉ lưu đệm dữ liệu đọc lại",
   "Sleep idle job workers": "Cho luồng nhàn rỗi ngủ",
+  "NVIDIA CPU-visible VRAM (experimental)": "VRAM NVIDIA mà CPU có thể truy cập (thử nghiệm)",
   "Double GPU record capacity": "Gấp đôi số bản ghi GPU",
   "Precise audio timer": "Bộ định giờ âm thanh chính xác",
   "Handbrake answers prompts": "Trả lời bằng phanh tay",

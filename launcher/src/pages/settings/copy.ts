@@ -315,6 +315,7 @@ export const settingCopy: Record<string, SettingCopy> = {
   dstorage_status_wait: { label: 'Sleep during storage waits', description: startupHelp },
   dstorage_cache_two_hit: { label: 'Cache repeat reads only', description: startupHelp },
   job_futex: { label: 'Sleep idle job workers', description: startupHelp },
+  cvv: { label: 'NVIDIA CPU-visible VRAM (experimental)', description: startupHelp },
   gpu_record_pool: { label: 'Double GPU record capacity', description: startupHelp },
   audio_pacer_hires: { label: 'Precise audio timer', description: startupHelp },
   prompt_handbrake: { label: 'Handbrake answers prompts', description: startupHelp },

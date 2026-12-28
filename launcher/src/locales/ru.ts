@@ -14,6 +14,7 @@ export default {
   "Sleep during storage waits": "Усыплять потоки при ожидании диска",
   "Cache repeat reads only": "Кэшировать только повторные чтения",
   "Sleep idle job workers": "Усыплять свободные рабочие потоки",
+  "NVIDIA CPU-visible VRAM (experimental)": "Видеопамять NVIDIA, доступная ЦП (экспериментально)",
   "Double GPU record capacity": "Удвоить лимит записей GPU",
   "Precise audio timer": "Точный аудиотаймер",
   "Handbrake answers prompts": "Ответ ручным тормозом",

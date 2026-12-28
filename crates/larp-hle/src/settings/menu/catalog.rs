@@ -639,6 +639,7 @@ options! {
         "dstorage_status_wait" => row("Sleep during storage waits", STARTUP_HELP),
         "dstorage_cache_two_hit" => row("Cache repeat reads only", STARTUP_HELP),
         "job_futex" => row("Sleep idle job workers", STARTUP_HELP),
+        "cvv" => row("NVIDIA CPU-visible VRAM (experimental)", STARTUP_HELP),
         "gpu_record_pool" => row("Double GPU record capacity", STARTUP_HELP),
         "audio_pacer_hires" => row("Precise audio timer", STARTUP_HELP),
         "prompt_handbrake" => row("Handbrake answers prompts", STARTUP_HELP),

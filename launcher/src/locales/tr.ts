@@ -13,6 +13,7 @@ export default {
   "Sleep during storage waits": "Disk beklerken uyut",
   "Cache repeat reads only": "Yalnız tekrarlanan okumaları önbelleğe al",
   "Sleep idle job workers": "Boştaki iş parçacıklarını uyut",
+  "NVIDIA CPU-visible VRAM (experimental)": "CPU tarafından görülebilen NVIDIA VRAM (deneysel)",
   "Double GPU record capacity": "GPU kayıt kapasitesini ikiye katla",
   "Precise audio timer": "Hassas ses zamanlayıcısı",
   "Handbrake answers prompts": "El freniyle yanıtla",

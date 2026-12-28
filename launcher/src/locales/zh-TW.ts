@@ -15,6 +15,7 @@ export default {
   "Sleep during storage waits": "等待儲存裝置時休眠",
   "Cache repeat reads only": "僅快取重複讀取的資料",
   "Sleep idle job workers": "讓閒置工作執行緒休眠",
+  "NVIDIA CPU-visible VRAM (experimental)": "CPU 可存取的 NVIDIA 顯示記憶體（實驗性）",
   "Double GPU record capacity": "GPU 記錄容量加倍",
   "Precise audio timer": "高精度音訊計時器",
   "Handbrake answers prompts": "用手煞車回應提示",

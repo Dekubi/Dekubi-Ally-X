@@ -18,7 +18,7 @@ crates/larp-gpu/src/latewarp.rs	superseded	framewarp.rs; the invert, scale and p
 crates/larp-gpu/src/latewarp/margin.rs	superseded	framewarp/margin.rs is declared by framewarp.rs
 crates/larp-gpu/src/latewarp/predict.rs	superseded	framewarp.rs; prediction was a separate switch and is not compared
 crates/larp-gpu/src/mfg.rs	superseded	streamline.rs and dekubi/play.rs read LARP_MFG_UNLOCKER; not compared case by case
-crates/larp-gpu/src/nvapi.rs	unfinished	LARP_CVV, off by default (NVIDIA CPU-visible VRAM for RTX 20); no live counterpart
+crates/larp-gpu/src/nvapi.rs	reattached	host.rs mapped_buffer enables NVAPI CVV only by request on native Windows NVIDIA with expanded BAR and no native GPU upload support. Separate heapfeed path stays native.
 crates/larp-gpu/src/output_mode.rs	unfinished	independent UI plane size; whether dlss.rs native_output covers it was not checked
 crates/larp-gpu/src/overlay/font.rs	superseded	the single overlay is larp-overlay and host/panel.rs
 crates/larp-gpu/src/overlay/painted.rs	superseded	the single overlay is larp-overlay and host/panel.rs
@@ -53,7 +53,7 @@ LARP_AGILITY	documented, not read by live code	row removed from docs/environment
 LARP_ALLOW_NO_RT	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_BYTE_VIEWS	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_COPY_MEMO	documented, not read by live code	row removed from docs/environment-variables.md
-LARP_CVV	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_CVV	reattached	cvv in launcher and F10, legacy nvapi_cvv accepted by HLE, experimental and off by default
 LARP_DESCRIPTOR_STRIPES	reattached	renderopt.rs, LARP_VIEW_STRIPES=0 still wins
 LARP_DITTOSR_PATH	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_DXC_JOBS	documented, not read by live code	row removed from docs/environment-variables.md

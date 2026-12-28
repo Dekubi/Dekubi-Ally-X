@@ -13,6 +13,7 @@ export default {
   "Sleep during storage waits": "Suspender al esperar al disco",
   "Cache repeat reads only": "Guardar solo lecturas repetidas en caché",
   "Sleep idle job workers": "Suspender hilos inactivos",
+  "NVIDIA CPU-visible VRAM (experimental)": "VRAM NVIDIA visible para la CPU (experimental)",
   "Double GPU record capacity": "Duplicar registros de GPU",
   "Precise audio timer": "Temporizador de audio preciso",
   "Handbrake answers prompts": "Confirmar con el freno de mano",

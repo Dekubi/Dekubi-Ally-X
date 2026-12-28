@@ -13,6 +13,7 @@ export default {
   "Sleep during storage waits": "السكون أثناء انتظار التخزين",
   "Cache repeat reads only": "تخزين القراءات المتكررة فقط مؤقتًا",
   "Sleep idle job workers": "تعليق خيوط العمل الخاملة",
+  "NVIDIA CPU-visible VRAM (experimental)": "ذاكرة فيديو NVIDIA المتاحة للمعالج (تجريبي)",
   "Double GPU record capacity": "مضاعفة سعة سجلات GPU",
   "Precise audio timer": "مؤقت صوت دقيق",
   "Handbrake answers prompts": "الرد بفرامل اليد",

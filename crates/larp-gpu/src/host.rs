@@ -24246,6 +24246,30 @@ impl Host {
     }
 
     pub(crate) fn card_mapped_supported(&self) -> bool {
+        self.native_mapped_supported() || self.cvv_supported()
+    }
+
+    fn cvv_supported(&self) -> bool {
+        static SUPPORTED: OnceLock<bool> = OnceLock::new();
+        *SUPPORTED.get_or_init(|| {
+            if !crate::nvapi::cvv_asked() {
+                return false;
+            }
+            let policy = crate::vendor::policy();
+            if policy.vendor == crate::vendor::Vendor::Nvidia && !on_wine()
+                && let Some(total) = crate::nvapi::cpu_visible_vidmem(&self.device)
+                && crate::nvapi::has_expanded_bar(total)
+            {
+                crate::nvapi::note_status(format!("NVAPI CVV available ({} MiB BAR1)", total >> 20));
+                true
+            } else {
+                crate::nvapi::note_status("NVAPI CVV unavailable or BAR1 too small");
+                false
+            }
+        })
+    }
+
+    fn native_mapped_supported(&self) -> bool {
         static SUPPORTED: OnceLock<bool> = OnceLock::new();
         *SUPPORTED.get_or_init(|| {
             let mut options = D3D12_FEATURE_DATA_D3D12_OPTIONS16::default();
@@ -24257,7 +24281,11 @@ impl Host {
                     size_of_val(&options) as u32,
                 )
             };
-            asked.is_ok() && options.GPUUploadHeapSupported.as_bool()
+            let native = asked.is_ok() && options.GPUUploadHeapSupported.as_bool();
+            if native && crate::nvapi::cvv_asked() {
+                crate::nvapi::note_status("Native GPU upload heaps take precedence");
+            }
+            native
         })
     }
 
@@ -24302,7 +24330,19 @@ impl Host {
         };
         let mut buffer: Option<ID3D12Resource> = None;
         let mut data = std::ptr::null_mut();
-        // SAFETY: plain creation and mapping of a CPU-visible buffer.
+        // One heap per CVV resource. Keep its COM reference until the resource dies.
+        let placed = if self.native_mapped_supported() {
+            None
+        } else {
+            match crate::nvapi::create_cpu_visible_heap(&self.device, desc.Width) {
+                Ok(h) => Some(h),
+                Err(e) => {
+                    tracing::warn!(error = %e, size, "NVAPI CVV heap unavailable");
+                    return None;
+                }
+            }
+        };
+        // SAFETY: the optional heap is aligned and sized for this single buffer.
         let made = unsafe {
             if let Some(device) = enhanced {
                 let desc = D3D12_RESOURCE_DESC1 {
@@ -24316,22 +24356,35 @@ impl Host {
                     Flags: desc.Flags,
                     ..Default::default()
                 };
-                device.CreateCommittedResource3(
-                    &heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_BARRIER_LAYOUT_UNDEFINED,
-                    None, None, None, &mut buffer,
-                )
+                if let Some(h) = &placed {
+                    device.CreatePlacedResource2(h, 0, &desc, D3D12_BARRIER_LAYOUT_UNDEFINED, None, None, &mut buffer)
+                } else {
+                    device.CreateCommittedResource3(
+                        &heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_BARRIER_LAYOUT_UNDEFINED,
+                        None, None, None, &mut buffer,
+                    )
+                }
+            } else if let Some(h) = &placed {
+                self.device.CreatePlacedResource(h, 0, &desc, D3D12_RESOURCE_STATE_COMMON, None, &mut buffer)
             } else {
                 self.device.CreateCommittedResource(
                     &heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COMMON, None, &mut buffer,
                 )
             }.and_then(|()| {
                 let b = buffer.as_ref().ok_or_else(windows::core::Error::empty)?;
+                if let Some(h) = &placed {
+                    const KEY: windows::core::GUID =
+                        windows::core::GUID::from_u128(0x4f78_1c83_9b0a_4d62_a3f1_28e9_6c0d_5a11);
+                    b.SetPrivateDataInterface(&KEY, h)?;
+                }
                 b.Map(0, None, Some(&mut data))
             })
         };
         match made {
             Ok(()) => Some((
                 buffer.inspect(|b| {
+                    // Charge both paths to card memory once. The CVV heap reports
+                    // CUSTOM/L0 despite its physical location in video memory.
                     crate::hostmem::committed(pool, &heap, b);
                     note_buffer("mapped in the card's memory", b, size);
                 })?,
@@ -24526,7 +24579,7 @@ impl Host {
         pool: Pool,
         size: u64,
     ) -> Option<(ID3D12Resource, ID3D12Heap, *mut u8)> {
-        if !crate::heapfeed::mapped_heap_allowed(self.card_mapped_supported()) {
+        if !crate::heapfeed::mapped_heap_allowed(self.native_mapped_supported()) {
             return None;
         }
         crate::made::at("card buffer", size);
