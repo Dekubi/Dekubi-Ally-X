@@ -19,8 +19,10 @@
 //! On the title's menus and map the cursor shows and points (Darner's map
 //! and fwui hooks, below; the input side is `gameinput::menumouse`): the
 //! menu item under it is selected, and the map's cursor follows it, a drag
-//! pans the map and the wheel zooms about it. Not ported: the vehicle
-//! camera's auto-centre.
+//! pans the map and the wheel zooms about it. The vehicle module handles
+//! camera auto-center. Optional smoothing runs only on fresh camera samples.
+
+mod motion;
 
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
@@ -160,7 +162,7 @@ static STICK_DELTA: AtomicPair = AtomicPair::new();
 /// and counts it took: a second camera blending in during the same engine tick
 /// (or within 1.5 ms) gets the same counts.
 static LAST_LOOK_US: AtomicU64 = AtomicU64::new(0);
-static LATCH: std::sync::Mutex<(usize, u64, u32, i32, i32)> = std::sync::Mutex::new((0, 0, 0, 0, 0));
+static LATCH: std::sync::LazyLock<std::sync::Mutex<motion::Latch>> = std::sync::LazyLock::new(Default::default);
 /// Most recent title window seen by [`window_message`] (the hooked game `WndProc`)
 /// or a captured [`set_captured`] (`on == true`) call, so uncaptured `set_captured`
 /// calls during focus loss cannot record a foreign foreground window.
@@ -354,7 +356,7 @@ unsafe extern "C" fn look_returned(_rax: u64, slot: *mut u64) {
     let inv_y = INVERT_Y.load(Ordering::Relaxed);
     let scale = [sens * sx, if inv_y { sens * sy } else { -sens * sy }];
     let (dx, dy) = take_delta(block as usize, now_ms, scale);
-    if dx == 0 && dy == 0 {
+    if dx == 0.0 && dy == 0.0 {
         return;
     }
     let _ = std::panic::catch_unwind(|| {
@@ -362,8 +364,8 @@ unsafe extern "C" fn look_returned(_rax: u64, slot: *mut u64) {
         unsafe {
             // RAGE axes: mouse right turns clockwise (heading down), mouse
             // up (dy < 0) raises the pitch.
-            let dh = -(dx as f32) * sens * sx;
-            let dp = if inv_y { dy as f32 } else { -(dy as f32) } * sens * sy;
+            let dh = -dx * sens * sx;
+            let dp = if inv_y { dy } else { -dy } * sens * sy;
             let heading = (block as *mut u8).cast::<f32>();
             let pitch = (block as *mut u8).add(0x04).cast::<f32>();
             let (h, p) = (heading.read_unaligned(), pitch.read_unaligned());
@@ -428,7 +430,7 @@ impl TickLock {
 }
 
 /// The counts for one run of the look on `block`.
-fn take_delta(block: usize, engine_ms: u32, scale: [f32; 2]) -> (i32, i32) {
+fn take_delta(block: usize, engine_ms: u32, scale: [f32; 2]) -> (f32, f32) {
     let now = now_us();
     let last = LAST_LOOK_US.swap(now, Ordering::Relaxed);
     if !captured()
@@ -437,22 +439,31 @@ fn take_delta(block: usize, engine_ms: u32, scale: [f32; 2]) -> (i32, i32) {
         || radial_wheel_active()
     {
         discard_raw();
-        return (0, 0);
+        return (0.0, 0.0);
     }
     let mut latch = LATCH.lock().unwrap_or_else(|e| e.into_inner());
-    let (last_block, last_us, last_ms, last_dx, last_dy) = *latch;
-    if share_latched(last_block, block, last_us, now, last_ms, engine_ms) {
-        return (last_dx, last_dy);
+    if let Some([dx, dy]) = latch.shared(block, now, engine_ms) {
+        let report = latch.record(now, None);
+        drop(latch);
+        if let Some(stats) = report {
+            stats.log();
+        }
+        return (dx, dy);
     }
     let Some((dx, dy)) = RAW_DELTA.take(last, now) else {
-        *latch = (0, 0, 0, 0, 0);
+        latch.clear();
         larp_gpu::framewarp::discard_mouse();
-        return (0, 0);
+        return (0.0, 0.0);
     };
     // Only a fresh drain advances the watermark. A second camera can reuse
     // this latch while new raw packets are already queued for the next tick.
     larp_gpu::framewarp::mark_input_consumed(scale);
-    *latch = (block, now, engine_ms, dx, dy);
+    let report = latch.record(now, Some(dx));
+    let [dx, dy] = latch.consume(block, now, engine_ms, [dx, dy]);
+    drop(latch);
+    if let Some(stats) = report {
+        stats.log();
+    }
     (dx, dy)
 }
 
@@ -494,7 +505,7 @@ pub(crate) fn camera_locked_for_minigame() -> bool {
 
 fn discard_raw() {
     let mut latch = LATCH.lock().unwrap_or_else(|e| e.into_inner());
-    *latch = (0, 0, 0, 0, 0);
+    latch.clear();
     RAW_DELTA.clear();
     larp_gpu::framewarp::discard_mouse();
 }
@@ -1155,6 +1166,7 @@ impl MouseBatch {
         if STICK_ROUTED.load(Ordering::Relaxed) {
             STICK_DELTA.add(self.dx, self.dy);
         } else {
+            motion::note_packets(self.hand_packets);
             // Serialize the pair of writes with the drain in take_delta.
             let _guard = larp_gpu::framewarp::active().then(|| LATCH.lock().unwrap_or_else(|e| e.into_inner()));
             if self.dx == 0 && self.dy == 0 {

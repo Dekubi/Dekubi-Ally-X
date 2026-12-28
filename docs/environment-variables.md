@@ -73,6 +73,8 @@ The bundled `series-s.cmd` / `series-x.cmd` launchers clear inherited `LARP_*` v
 | `LARP_VEHICLE_AUTO_CENTER` | auto, off, on | auto | Fallback when VehicleAutoCenter is absent from bindings.ini. |
 | `LARP_WALK_KEY` | key name | unbound | Fallback when Walk is absent from bindings.ini. One key. Uses the existing walk and manual stick modifier conflict rules. |
 | `LARP_WALK_SCALE` | 0.1–0.95 | 0.3 | Walking deflection when WalkScale is absent from bindings.ini. The file still accepts percentages and full deflection. |
+| `LARP_MOUSE_SMOOTH` | `off`, `auto`, 0.35–1 | off | Native camera smoothing. Auto reduces filtering during fast motion. `1` selects auto, `1.0` selects raw. Frame Warp bypasses the filter. |
+| `LARP_MOUSE_DIAG` | `0`, `1` | off | Local camera timing and physical packet counts, summarized at most once per two seconds of sampling. |
 | `LARP_DARK_TITLE` | `auto`, `1`, `0` | `auto` | Applies Windows 10/11 dark title bar (`auto` follows system theme). |
 | `LARP_SKIP_INTRO` | `0`, `1` | `0` | Skips the intro movie at start (the 3840x2160, 450-frame first movie), straight to the menu. No later movie is skipped. |
 | `LARP_SKIP_BINK` | `0`, `1`, `all` | `0` | Skips Bink movies: `1` those that play once (logos, intros), `all` the looping ones too (menu backgrounds, which then stay dark). Movies looked up by `GetProcAddress` are not wrapped. |
