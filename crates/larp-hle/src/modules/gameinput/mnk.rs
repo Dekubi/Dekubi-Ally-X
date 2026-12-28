@@ -2922,8 +2922,16 @@ fn eval_pad_at(
     if horn_active && held(b.horn) {
         vehicle_actions |= LEFT_STICK;
     }
-    if handbrake_active && held(b.handbrake) {
-        vehicle_actions |= A;
+    let braking = handbrake_active && held(b.handbrake);
+    let prompted = super::prompted::at_press(braking);
+    if braking {
+        let on_foot = b.buttons.iter().filter(|&&(vk, _)| vk == b.handbrake).fold(0, |all, &(_, bit)| all | bit);
+        let other_a = b.buttons.iter().any(|&(vk, bit)| bit == A && vk != b.handbrake && held(vk));
+        let (answer, brakes) = super::prompted::answer(on_foot, prompted, other_a);
+        buttons |= answer;
+        if brakes {
+            vehicle_actions |= A;
+        }
     }
     if piloting && !gameplay_controls.aircraft_native_yaw {
         for (vk, button) in flight.yaw.into_iter().zip([X, B]) {

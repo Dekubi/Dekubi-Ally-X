@@ -240,7 +240,10 @@ pub fn install_for(blake3_hex: &str, base: usize) {
         );
     }
     // SAFETY: image of build 1.0.2.1 before title threads start.
-    unsafe { install_auto_center(base, cfg.auto_center) };
+    unsafe {
+        install_auto_center(base, cfg.auto_center);
+        crate::modules::gameinput::prompted::install(base);
+    }
 }
 
 /// # Safety

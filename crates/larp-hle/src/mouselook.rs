@@ -193,7 +193,7 @@ fn now_us() -> u64 {
     START.get_or_init(std::time::Instant::now).elapsed().as_micros() as u64 + 1
 }
 
-fn ptr_ok(at: u64) -> bool {
+pub(crate) fn ptr_ok(at: u64) -> bool {
     at >= 0x1_0000 && (at >> 47) == 0 && (at & 3) == 0
 }
 

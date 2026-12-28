@@ -41,8 +41,10 @@ pub(crate) mod menumouse;
 pub mod mnk;
 pub mod options;
 pub mod playstation;
+mod pad_extras;
 mod ps5_rumble;
 mod ps5_trigger;
+pub(crate) mod prompted;
 pub(crate) mod remap;
 mod seat;
 pub(crate) mod sticks;
@@ -1107,6 +1109,9 @@ fn menu_held(pad: &PadState, keys: &[KeyState], back: u32, chord: bool) -> u32 {
     }
     if chord {
         held |= menu::TOGGLE;
+    }
+    if pad_extras::first_person_held(pad) {
+        held |= menu::FIRST_PERSON;
     }
     held | back
 }
@@ -2910,6 +2915,7 @@ struct Slot {
 
 struct State {
     aircraft_pad: AircraftPadRouting,
+    pad_extras: pad_extras::PadExtras,
     slots: [Slot; DEVICES],
     taps: taps::Taps,
     callbacks: Vec<Registration>,
@@ -2968,6 +2974,7 @@ impl Hub {
             source: Mutex::new(source),
             state: Mutex::new(State {
                 aircraft_pad: Default::default(),
+                pad_extras: Default::default(),
                 slots: Default::default(),
                 taps: Default::default(),
                 callbacks: Vec::new(),
@@ -3161,6 +3168,7 @@ impl Hub {
         };
         AIRCRAFT_PAD_ACTIONS.store(actions, Ordering::Release);
         let pad = pad.map(|raw| {
+            let raw = state.pad_extras.apply(raw, || menu_open || !gameplay());
             let pad = sticks::shaped(raw, physical_zero, pads[0], gameplay);
             if larp_gpu::framewarp::active() {
                 larp_gpu::framewarp::set_vehicle(!matches!(crate::vehicle::seat(), crate::vehicle::Seat::None));

@@ -1,0 +1,721 @@
+switch	read in (upstream)	disposition	evidence
+LARP_191ECAED_WAVE32	crates/larp-shader-abi/src/lib.rs	open	
+LARP_ACHIEVEMENTS	apps/larp/src/startup_settings.rs	open	
+LARP_ADS_SENS	crates/larp-hle/src/modules/gameinput/mouse.rs	open	
+LARP_AGILITY	apps/larp/src/agility.rs	open	
+LARP_ALLOCATOR_AFFINE	crates/larp-gpu/src/allocators.rs	open	
+LARP_ALLOCATOR_POOL_OPT	crates/larp-gpu/src/allocators.rs	open	
+LARP_ALLOCATOR_TRIM	crates/larp-gpu/src/allocators.rs	open	
+LARP_ALLOW_LOW_NV_HEAP	apps/larp/src/nvprofile.rs	open	
+LARP_ALLOW_TREE_TESSELLATION	crates/larp-hle/src/settings.rs	open	
+LARP_AMD_LEAVE_OUT	crates/larp-gpu/src/pipeline/make.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_ANIM_LPT_PRIO	crates/larp-recomp/src/tupdate.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_APU_AHEAD	crates/larp-hle/src/modules/apu.rs	open	
+LARP_ASYNC_BLAS	crates/larp-gpu/src/rt/async_blas.rs	open	
+LARP_ASYNC_DSP	crates/larp-hle/src/modules/dsp.rs	open	
+LARP_ASYNC_GAMESAVE	crates/larp-hle/src/modules/xgamesave.rs	open	
+LARP_ASYNC_LEND	apps/larp/src/native/async_lend.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_ASYNC_METER	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_ASYNC_NARROW_UNTOLD	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_ASYNC_OPUS	crates/larp-hle/src/modules/apu.rs	open	
+LARP_AUDIO_LOCK	crates/larp-hle/src/modules/audio.rs	open	
+LARP_AUDIO_MIXER_DEMOTE	crates/larp-hle/src/modules/audio/scheduling.rs	superseded	placement.rs LARP_AUDIO_MMCSS, LARP_AUDIO_CORES
+LARP_AUDIO_PACER_HIRES	crates/larp-hle/src/modules/waits.rs	open	
+LARP_AUDIO_PRIO	crates/larp-hle/src/modules/audio/scheduling.rs	superseded	placement.rs LARP_AUDIO_MMCSS, LARP_AUDIO_CORES
+LARP_AUDIO_RING_8	apps/larp/src/mods.rs	open	
+LARP_AUDIO_SPATIAL_PCM	crates/larp-hle/src/modules/audio/spatial.rs	open	
+LARP_AUDIO_TELEMETRY	crates/larp-hle/src/modules/audio/telemetry.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_AUTO_ZERO_GS	crates/larp-shader-abi/src/emit/roots.rs	open	
+LARP_BARRIERS_SORTED_RT	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_BATCH_REMAKE	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_BENCH_DIRECTOR	crates/larp-gpu/src/host.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_BENCH_DIRECTOR_DISABLE	crates/larp-gpu/src/host.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_BENCH_EVENT_PATH	crates/larp-gpu/src/host.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_BENCH_LOCK_PHYSICAL_INPUT	crates/larp-hle/src/modules/gameinput/script.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_BENCH_PROFILE	crates/larp-gpu/src/host.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_BENCH_ROUTE	apps/larp/src/bench_route.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_BENCH_W4_EXE	crates/larp-gpu/src/host.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_BINDINGS_INI	crates/larp-hle/src/modules/gameinput/mouse.rs	open	
+LARP_BIND_PLAN	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_BIND_POOL	crates/larp-gpu/src/host.rs	open	
+LARP_BINK_POOL	crates/larp-gpu/src/texevents.rs	open	
+LARP_BINK_SOUND	crates/larp-hle/src/modules/bink_native.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_BINK_TELEMETRY	crates/larp-hle/src/modules/bink.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_BLACKWELL_REG_OPT	crates/larp-shader-abi/src/lib.rs	open	
+LARP_BLACKWELL_REG_TABLE	crates/larp-shader-abi/src/file_rules.rs	open	
+LARP_BOOST_CAP	apps/larp/src/native/subrender.rs	open	
+LARP_BOOT_HINT	crates/larp-gpu/src/overlay/ingame.rs	open	
+LARP_BOUNDED_LOOPS	crates/larp-shader-abi/src/lib.rs	open	
+LARP_BUDGET_ZERO_AT_CLOSE	crates/larp-gpu/src/bubbles.rs	open	
+LARP_BUFOBJ_DIRTY_UPLOAD	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_BUG_REPORTS	crates/larp-gpu/src/bug_bundle.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_BVH_P3_CAP	apps/larp/src/native/rt_scene.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_BVH_TIER_FORCE	apps/larp/src/native/rt_scene.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_BYPASS_GAME_TAA	crates/larp-hle/src/settings.rs	open	
+LARP_BYTE_VIEWS	crates/larp-gpu/src/byteviews.rs	open	
+LARP_CARD_BUDGET_PERCENT	crates/larp-game/src/settings.rs	open	
+LARP_CARD_HEAP_HOLD_S	crates/larp-gpu/src/heaps.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
+LARP_CARD_SUBHEAPS	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_CAS_SHARPEN	crates/larp-gpu/src/sharpen.rs	open	
+LARP_CHARGRAPH_FUSE	apps/larp/src/native/char_graph.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_COMPILE_BANNER	crates/larp-gpu/src/pipeline/make.rs	open	
+LARP_CONFIG	crates/larp-hle/src/settings/lmb_config.rs	open	
+LARP_CONSTANTS_ONCE	crates/larp-gpu/src/host.rs	open	
+LARP_CONST_RAW_SRV_CACHE	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_COPY_BATCH_BARRIERS	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_COPY_ENHANCED_BARRIER	crates/larp-gpu/src/host.rs	open	
+LARP_COPY_MEMO	crates/larp-gpu/src/descriptor/host.rs	open	
+LARP_CS_CANON_ROOT	crates/larp-gpu/src/pipeline/cs_canon.rs	open	
+LARP_CS_CANON_SKIP_ZERO_FILL	crates/larp-gpu/src/draw.rs	open	
+LARP_CS_PROMO_CAP	crates/larp-gpu/src/shader_cache.rs	open	
+LARP_CS_S23_SINGLE_BANK	apps/larp-shader-baker/src/profile.rs	open	
+LARP_CS_SINGLE_ROOT	apps/larp-shader-baker/src/profile.rs	open	
+LARP_CS_SPACE4_MIN_INSTS	crates/larp-shader-abi/src/emit/roots.rs	open	
+LARP_CT_PRIO	crates/larp-hle/src/modules/placement.rs	open	
+LARP_CVV	crates/larp-game/src/settings.rs	open	
+LARP_D3D_BG_WORK	crates/larp-gpu/src/host.rs	open	
+LARP_DARK_TITLE	crates/larp-hle/src/modules/theme.rs	open	
+LARP_DEEP_BARRIERS	crates/larp-gpu/src/host.rs	open	
+LARP_DEFERRED_DRAIN	crates/larp-gpu/src/pipeline/make.rs	open	
+LARP_DEFER_THREADS	crates/larp-gpu/src/list/thin.rs	open	
+LARP_DEPTH_TWIN_STATS	crates/larp-gpu/src/host.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_DESCRIPTOR_STRIPES	crates/larp-gpu/src/descriptor/host.rs	open	
+LARP_DESC_BATCH_32	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_DESC_SHAPE_FAST	crates/larp-gpu/src/descriptor.rs	open	
+LARP_DESC_WAIT_ON_ADDR	crates/larp-gpu/src/descriptor.rs	open	
+LARP_DISCARD_ZERO	crates/larp-gpu/src/barriers.rs	open	
+LARP_DITTOSR_PATH	crates/larp-gpu/src/ffx.rs	open	
+LARP_DLSS_JITTER_SEQ	crates/larp-gpu/src/upscaler/control.rs	open	
+LARP_DLSS_NR	apps/larp/src/startup_settings.rs	open	
+LARP_DLSS_NR_AUTOMASK	crates/larp-gpu/src/nr.rs	open	
+LARP_DLSS_NR_BUILD	apps/larp/src/startup_settings.rs	open	
+LARP_DLSS_NR_DIR	crates/larp-gpu/src/nr.rs	open	
+LARP_DLSS_NR_FEATURE	crates/larp-gpu/src/nr.rs	open	
+LARP_DLSS_NR_INTENSITY	crates/larp-gpu/src/nr.rs	open	
+LARP_DLSS_NR_MODEL	crates/larp-gpu/src/nr.rs	open	
+LARP_DLSS_NR_NETWORK	crates/larp-gpu/src/nr.rs	open	
+LARP_DLSS_NR_PATH	crates/larp-gpu/src/nr.rs	open	
+LARP_DLSS_NR_PRESET	crates/larp-gpu/src/nr.rs	open	
+LARP_DLSS_NR_SKIN	crates/larp-gpu/src/nr.rs	open	
+LARP_DLSS_NR_STRUCTURE	crates/larp-gpu/src/nr.rs	open	
+LARP_DLSS_NR_TONE	crates/larp-gpu/src/nr.rs	open	
+LARP_DLSS_RR	apps/larp/src/startup_settings.rs	open	
+LARP_DLSS_RR_EXPOSURE	crates/larp-gpu/src/upscaler/control.rs	not adopted	NVIDIA RR guide gives RR no exposure input; dlss.rs
+LARP_DLSS_RR_MASK	crates/larp-gpu/src/upscaler/control.rs	open	
+LARP_DLSS_RR_PRESET	crates/larp-game/src/settings.rs	verified equivalent	LARP_RR_PRESET
+LARP_DLSS_RR_SCALE	crates/larp-game/src/settings.rs	open	
+LARP_DOF	crates/larp-gpu/src/dof.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_DRAW_BORROW_FED	crates/larp-gpu/src/draw.rs	open	
+LARP_DRAW_BYTE_VIEWS_CACHE	crates/larp-gpu/src/draw.rs	open	
+LARP_DSP_AHEAD	crates/larp-hle/src/modules/dsp.rs	open	
+LARP_DSP_FAST	crates/larp-hle/src/modules/dsp.rs	open	
+LARP_DSP_SILENCE_SKIP	crates/larp-hle/src/modules/dsp.rs	open	
+LARP_DSTORAGE_CACHE_TWO_HIT	crates/larp-hle/src/modules/dstorage/store.rs	open	
+LARP_DSTORAGE_FAST_EMPTY_PROBE	crates/larp-hle/src/modules/dstorage.rs	superseded	modules/dstorage.rs scheduler
+LARP_DSTORAGE_ISCOMPLETE_DIAG	crates/larp-hle/src/modules/dstorage.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_DSTORAGE_MIP_NORMAL_PRIO	crates/larp-hle/src/modules/dstorage.rs	superseded	modules/dstorage.rs scheduler
+LARP_DSTORAGE_SKIP_EMPTY_WAKE	crates/larp-hle/src/modules/dstorage.rs	superseded	modules/dstorage.rs scheduler
+LARP_DSTORAGE_STATUS_WAIT	crates/larp-hle/src/modules/dstorage.rs	open	
+LARP_DSTORAGE_ZLIB_PERSIST	crates/larp-hle/src/modules/dstorage/store.rs	open	
+LARP_DS_POLICE_RADIO	apps/larp/src/baked_v2.rs	open	
+LARP_DS_PS5_FEEL	crates/larp-hle/src/modules/gameinput/haptics.rs	verified equivalent	engine_haptics.rs, ps5_rumble.rs, haptics.rs GAIN_NAME
+LARP_DS_TOUCHPAD_MAP	crates/larp-hle/src/modules/gameinput/touchpad.rs	verified equivalent	touchpad.rs TouchpadMode
+LARP_DXCACHE_MAX_AGE_S	crates/larp-gpu/src/drivercache.rs	open	
+LARP_DXCACHE_PROBE	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_DXCACHE_WS_TRIM	crates/larp-gpu/src/drivercache.rs	open	
+LARP_DXC_JOBS	apps/larp/build.rs	open	
+LARP_DYNAMIC_DEPTH_BIAS	crates/larp-gpu/src/host.rs	open	
+LARP_E3_DEMAND_SINK	crates/larp-shader-abi/src/lib.rs	open	
+LARP_E3_FMAD_CONTRACT	crates/larp-shader-abi/src/lib.rs	open	
+LARP_E3_LOAD_VEC_WIDE	crates/larp-shader-abi/src/lib.rs	open	
+LARP_E3_MESH_FOLD_DYN	crates/larp-shader-abi/src/lib.rs	open	
+LARP_E3_NATIVE_F16_EXT	crates/larp-shader-abi/src/lib.rs	open	
+LARP_E3_UNIFORM_VIEWID	crates/larp-shader-abi/src/lib.rs	open	
+LARP_ENDED_VIEW_SWEEP	crates/larp-gpu/src/host.rs	open	
+LARP_ENFORCE_PIPELINE	apps/larp/src/startup_settings.rs	open	
+LARP_EVICT_PIECES	crates/larp-gpu/src/pieces.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
+LARP_EXIT_GAME	crates/larp-hle/src/native_pause/exitgame.rs	open	
+LARP_EXPERIMENTAL_VIRTUAL_HUD	crates/larp-gpu/src/hud_layout.rs	open	
+LARP_EXPOSURE	crates/larp-game/src/settings.rs	open	
+LARP_F11_SCREENSHOT	crates/larp-gpu/src/hdrshot.rs	open	
+LARP_F16_SSA	crates/larp-shader-abi/src/lib.rs	open	
+LARP_F1_FAST_SCAN	crates/larp-shader-abi/src/lib.rs	open	
+LARP_FAST_BIND	crates/larp-gpu/src/draw.rs	open	
+LARP_FAST_FP	crates/larp-shader-abi/src/lib.rs	open	
+LARP_FAST_HEAP_PASS	crates/larp-gpu/src/draw.rs	open	
+LARP_FAST_HEAP_TABLES	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_FAST_VALUE_WATCH	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_FG_BACKEND	apps/larp/src/mods.rs	open	
+LARP_FG_CAMERA	apps/larp/src/startup_settings.rs	open	
+LARP_FG_UI_ALPHA	crates/larp-gpu/src/hudless.rs	open	
+LARP_FILL_AT_CLOSE	crates/larp-gpu/src/fillclose.rs	open	
+LARP_FIXED_LDS_STORES	crates/larp-shader-abi/src/lib.rs	open	
+LARP_FIX_BOUND_SPLIT_RENDER_RES	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_FLAT_TABLE_ULDC	crates/larp-shader-abi/src/lib.rs	open	
+LARP_FLICKER_BARRIER_FLUSH	crates/larp-gpu/src/flicker.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_FLICKER_MARKER	crates/larp-gpu/src/flicker.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_FLICKER_MESH_CHECK	crates/larp-gpu/src/flicker_indirect.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_FLICKER_RECORDER	crates/larp-gpu/src/flicker.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_FLIGHT_MOUSE	crates/larp-hle/src/modules/gameinput/mouse.rs	open	
+LARP_FLIGHT_RECORDER	crates/larp-core/src/flight.rs	open	
+LARP_FLM3	crates/larp-shader-abi/src/lib.rs	open	
+LARP_FLM3_FAST	crates/larp-shader-abi/src/lib.rs	open	
+LARP_FLM_FMAD	crates/larp-shader-abi/src/lib.rs	open	
+LARP_FOLD_PHI_FORWARDERS	crates/larp-shader-abi/src/lib.rs	open	
+LARP_FRAME_CAP	crates/larp-gpu/src/pacing.rs	open	
+LARP_FRAME_PACING_FPS	crates/larp-gpu/src/frame.rs	open	
+LARP_FRAME_RING_PAGES	apps/larp/src/baked_v2.rs	open	
+LARP_FRAME_RING_PAGE_KB	apps/larp/src/baked_v2.rs	open	
+LARP_FRAME_WARP_BACKEND	crates/larp-gpu/src/framewarp.rs	open	
+LARP_FRAME_WARP_PARALLAX	crates/larp-gpu/src/framewarp.rs	open	
+LARP_FSR_AUTO_EXPOSURE	crates/larp-gpu/src/fsr.rs	open	
+LARP_FSR_PRE_EXPOSURE	crates/larp-gpu/src/fsr.rs	open	
+LARP_GANTT_FRAME	crates/larp-core/src/phase.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_GATHER_BARRIERS	crates/larp-gpu/src/bvh.rs	open	
+LARP_GFX_ROOT_STATS	crates/larp-gpu/src/pipeline/gfx_canon.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_GFX_STATIC_SAMPLER_ROOT	crates/larp-shader-abi/src/emit/roots.rs	open	
+LARP_GFX_ULDC_PS_S2_CAP	crates/larp-shader-abi/src/lib.rs	open	
+LARP_GFX_ULDC_S3	crates/larp-shader-abi/src/lib.rs	open	
+LARP_GFX_UNIFIED_ROOT	crates/larp-gpu/src/pipeline/gfx_canon.rs	open	
+LARP_GI_FG_CLEAN	crates/larp-shader/src/emit/by_hash/gi_probes.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_GI_PROBE_LATCH	apps/larp/src/native/gi_probe_latch.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_GI_STABLE_PROBES	crates/larp-shader/src/emit/by_hash/gi_probes.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_GI_STEADY	crates/larp-gpu/src/shader_replace.rs	open	
+LARP_GPU_UNTILE_BG	crates/larp-gpu/src/untile_sw4kb.rs	open	
+LARP_GPU_UNTILE_SW4KB	crates/larp-gpu/src/untile_sw4kb.rs	open	
+LARP_GUEST_LARGE_PAGES	crates/larp-core/src/large_pages.rs	open	
+LARP_GUEST_SHADER_MMAP	crates/larp-gpu/src/pipeline/created.rs	open	
+LARP_HAIR_SHADOWS	crates/larp-shader-abi/src/lib.rs	open	
+LARP_HDR_BLOWOUT_RESTORATION	crates/larp-game/src/settings.rs	open	
+LARP_HDR_BRIGHTNESS	crates/larp-gpu/src/tonemap.rs	open	
+LARP_HDR_DITHER	crates/larp-game/src/settings.rs	open	
+LARP_HDR_GAMMA_CORRECTION	crates/larp-game/src/settings.rs	open	
+LARP_HDR_GRADE_HUE_CORRECTION	crates/larp-game/src/settings.rs	open	
+LARP_HDR_HUE_PROCESSOR	crates/larp-game/src/settings.rs	open	
+LARP_HDR_JOIN	crates/larp-gpu/src/hdr.rs	open	
+LARP_HDR_PER_CHANNEL	crates/larp-game/src/settings.rs	open	
+LARP_HDR_RENODX_UPGRADE	crates/larp-game/src/settings.rs	open	
+LARP_HDR_SATURATION_CORRECTION	crates/larp-game/src/settings.rs	open	
+LARP_HDR_SHOTS	crates/larp-gpu/src/hdrshot.rs	open	
+LARP_HDR_WHITE_CLIP	crates/larp-game/src/settings.rs	open	
+LARP_HEAPFEED_COALESCE	crates/larp-gpu/src/heapfeed.rs	open	
+LARP_HEAPFEED_FAST	crates/larp-gpu/src/heapfeed.rs	open	
+LARP_HEAPFEED_FAST_COPY	crates/larp-gpu/src/heapfeed/fastcopy.rs	open	
+LARP_HEAPFEED_FAST_COPY_MIN	crates/larp-gpu/src/heapfeed/fastcopy.rs	open	
+LARP_HEAPFEED_FAST_COPY_SPIN_US	crates/larp-gpu/src/heapfeed/fastcopy.rs	open	
+LARP_HEAPFEED_FAST_COPY_THREADS	crates/larp-gpu/src/heapfeed/fastcopy.rs	open	
+LARP_HEAPFEED_SHARD_INFLIGHT	crates/larp-gpu/src/heapfeed.rs	open	
+LARP_HEAP_AHEAD	crates/larp-gpu/src/heapahead.rs	open	
+LARP_HEAP_HELD_SNAP	crates/larp-gpu/src/draw.rs	open	
+LARP_HEAP_HOLD_S	crates/larp-gpu/src/heaps.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
+LARP_HEAP_PASS_CLAIM	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_HEAP_SPARES	crates/larp-gpu/src/heaps.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
+LARP_HELD_LATELY_64	crates/larp-gpu/src/host.rs	open	
+LARP_HOST_BOUNDED_REAP	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_HOST_NAME	apps/larp/src/host_name.rs	open	
+LARP_HOST_NATIVE_16BIT	crates/larp-shader-abi/src/lib.rs	open	
+LARP_HOST_OFFLOCK_PREP	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_HOT_SWAP_ACK_RETRY_FAILED	crates/larp-gpu/src/hot_swap.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_HOT_SWAP_ACK_WRITE_FAILED_QUEUED_FOR_RETRY	crates/larp-gpu/src/hot_swap.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_HOT_SWAP_APPLIED	crates/larp-gpu/src/hot_swap.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_HOT_SWAP_FAILED	crates/larp-gpu/src/hot_swap.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_HOT_SWAP_FILE	crates/larp-gpu/src/hot_swap.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_HOT_SWAP_REJECTED	crates/larp-gpu/src/hot_swap.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_HUD_PLACEMENT	crates/larp-game/src/settings.rs	open	
+LARP_HUD_SCALE	crates/larp-game/src/settings.rs	open	
+LARP_HUD_SPECS	crates/larp-gpu/src/overlay/ingame.rs	open	
+LARP_IME_DETACH	crates/larp-hle/src/modules/lifecycle.rs	open	
+LARP_INLINE_GFX_PIECES	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_INPUT_SCRIPT_ANCHOR	crates/larp-hle/src/modules/gameinput/script.rs	open	
+LARP_INPUT_SCRIPT_ISOLATE_HOST_PAD	crates/larp-hle/src/modules/gameinput/script.rs	open	
+LARP_IN_PLAY_WORKERS	crates/larp-gpu/src/pipeline/make.rs	open	
+LARP_JOBPOOL_LOG	apps/larp/src/jobpool.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_JOBPOOL_SCALE	apps/larp/src/baked_v2.rs	open	
+LARP_JOB_FUTEX	apps/larp/src/hooks.rs	open	
+LARP_JOB_PRIO	crates/larp-hle/src/modules/placement.rs	open	
+LARP_KEEP_GAME_TAA	crates/larp-hle/src/settings.rs	open	
+LARP_KEEP_LASTING_PIPELINES	crates/larp-gpu/src/pipeline/make.rs	open	
+LARP_KEPT_FLOOR_MB	crates/larp-gpu/src/mips.rs	open	
+LARP_KEPT_RAM_GATE	crates/larp-gpu/src/mips.rs	open	
+LARP_KEYBOARD_DRIVING	crates/larp-hle/src/modules/gameinput/mouse.rs	open	
+LARP_LANE_BRANCHES	crates/larp-shader-abi/src/lib.rs	open	
+LARP_LANE_GUARD_DEMAND	crates/larp-shader-abi/src/lib.rs	open	
+LARP_LARGE_PAGES	apps/larp/src/lib.rs	open	
+LARP_LARGE_PAGES_GUEST_LOG	crates/larp-hle/src/modules/xmem.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_LEGACY_MUL_ZERO_SIGN	crates/larp-shader-abi/src/lib.rs	open	
+LARP_LICM_CBUF	crates/larp-shader-abi/src/lib.rs	open	
+LARP_LIGHTING_4WAY_A1_FIRST	apps/larp/src/native/subrender.rs	open	
+LARP_LIGHTING_4WAY_C_AFTER_A1	apps/larp/src/native/subrender.rs	open	
+LARP_LIGHTING_PARITY	crates/larp-core/src/phase.rs	open	
+LARP_LIGHTING_SEED_6SLOTS	apps/larp/src/native/subrender.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_LIGHTING_SLOT_PROBE	apps/larp/src/native/subrender.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_LIST_OWNER_CELL	crates/larp-gpu/src/list.rs	open	
+LARP_LMB_MELEE	crates/larp-hle/src/modules/gameinput/mouse.rs	open	
+LARP_LOADING_FPS	crates/larp-gpu/src/frame.rs	open	
+LARP_LOCK_ENV	crates/larp-hle/src/settings/extra.rs	open	
+LARP_LOCK_SHARD	crates/larp-gpu/src/shadow.rs	open	
+LARP_LOD_SCALE_DEFAULT	crates/larp-hle/src/settings.rs	open	
+LARP_LOG_SYNC	crates/larp-core/src/logging.rs	open	
+LARP_LOW_MEMORY	crates/larp-gpu/src/pipeline.rs	open	
+LARP_M6_DE_UMA	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_M6_TIMING	apps/larp/src/baked_v2/m6.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_MAP_DRAG_INVERT	crates/larp-hle/src/mapmouse.rs	open	
+LARP_MAP_DRAG_SENS	crates/larp-hle/src/mapmouse.rs	open	
+LARP_MAP_MOUSE	crates/larp-hle/src/mapmouse.rs	open	
+LARP_MAP_WHEEL_INVERT	crates/larp-hle/src/mapmouse.rs	open	
+LARP_MATERIAL_POOL_MIB	apps/larp/src/baked_v2.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_MESH_DIAG	crates/larp-gpu/src/perf_flags.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_MESH_DIFF_DIAG	crates/larp-recomp/src/mesh_producer/native.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_MESH_GUARD_MERGE	crates/larp-shader-abi/src/lib.rs	open	
+LARP_MFG_UNLOCKER_DLL	apps/larp/src/mods.rs	open	
+LARP_MID_TIER_COMPACT	crates/larp-gpu/src/cardmem.rs	already integrated	texheap.rs compaction worker
+LARP_MINI_PIX_AFTER_S	crates/larp-gpu/src/mini_pix.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_MINI_PIX_COOLDOWN_S	crates/larp-gpu/src/mini_pix.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_MINI_PIX_DUMP	apps/larp/src/native/subrender/phase_timing.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_MINI_PIX_EVERY_S	crates/larp-gpu/src/mini_pix.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_MINI_PIX_MAX_DUMPS	crates/larp-gpu/src/mini_pix.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_MINI_PIX_MIN_DRAWS	crates/larp-gpu/src/mini_pix.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_MINI_PIX_ON_ANOMALY	crates/larp-gpu/src/mini_pix.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_MIPS_FAST_EMPTY_DRAIN	crates/larp-gpu/src/mips.rs	open	
+LARP_MIPS_FRAME_BUDGET_US	apps/larp/src/native/mips.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_MIPS_PRECREATE	crates/larp-gpu/src/mips.rs	open	
+LARP_MIXED_INPUT	crates/larp-hle/src/modules/gameinput.rs	open	
+LARP_MOUSE_CAMERA	apps/larp/src/baked_v2.rs	open	
+LARP_MOUSE_CAMERA_SENS	crates/larp-hle/src/mousehook.rs	open	
+LARP_MOUSE_DIAG	crates/larp-hle/src/mousehook.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_MOUSE_INVERT_Y	crates/larp-hle/src/modules/gameinput/mouse.rs	open	
+LARP_MOUSE_SENS	crates/larp-hle/src/modules/gameinput/mouse.rs	open	
+LARP_MOUSE_SMOOTH	crates/larp-hle/src/mousehook.rs	open	
+LARP_MV_FLICKER	crates/larp-gpu/src/mv_flicker.rs	open	
+LARP_MV_FLICKER_LOG	crates/larp-gpu/src/mv_flicker.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_MV_FLICKER_MIN_PX	crates/larp-gpu/src/mv_flicker.rs	open	
+LARP_MV_FLICKER_THRESH	crates/larp-gpu/src/mv_flicker.rs	open	
+LARP_NATIVE_F16	crates/larp-shader-abi/src/lib.rs	open	
+LARP_NATIVE_FENCE_WAIT	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_NATIVE_KBM_PASSTHROUGH	crates/larp-hle/src/modules/gameinput/mouse.rs	partly equivalent	LARP_MNK=0 and the launcher's TrueKeys detection; other native input mods are not detected
+LARP_NATIVE_MESH_PRODUCER	crates/larp-recomp/src/mesh_producer.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_NATIVE_MESH_STATIC_SINGLE	crates/larp-recomp/src/mesh_producer/native.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_NATIVE_OPUS	crates/larp-hle/src/modules/apu.rs	open	
+LARP_NATIVE_OUTPUT	crates/larp-hle/src/settings.rs	open	
+LARP_NATIVE_SIZE	crates/larp-hle/src/settings.rs	open	
+LARP_NOT_A_SWITCH	crates/larp-shader-abi/src/lib.rs	open	
+LARP_NO_ADVISOR	apps/larp/src/advisor.rs	open	
+LARP_NO_SPAWN_SPOT_HOOK	apps/larp/src/native/spawn_spot.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_NO_UI	crates/larp-gpu/src/overlay/ingame.rs	open	
+LARP_NO_VIGNETTE	crates/larp-gpu/src/hdr.rs	open	
+LARP_NVDS_PACK	apps/larp/src/direct.rs	open	
+LARP_NVDS_RECORD	crates/larp-hle/src/modules/dstorage.rs	open	
+LARP_NVIDIA_SHADOW_REPLACE	crates/larp-gpu/src/pipeline/precompile.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_NVTEX_RECORD	crates/larp-gpu/src/nvtex_store.rs	open	
+LARP_NVTEX_STORE	crates/larp-gpu/src/nvtex_store.rs	open	
+LARP_NV_PROFILE_RELAUNCHED	apps/larp/src/nvprofile.rs	open	
+LARP_NV_UNIFORM_SIZE_VIEW	crates/larp-shader-abi/src/lib.rs	open	
+LARP_OCCLUSION_AVX512	crates/larp-recomp/src/lib.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_OPT_ACTIVE	apps/larp-shader-baker/src/profile.rs	open	
+LARP_OPT_BISECT	crates/larp-shader-abi/src/lib.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_OPT_COPY_BATCH	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_OPT_FEED_KEEP_UPLOAD	crates/larp-gpu/src/heapfeed/keep.rs	open	
+LARP_OPT_FEED_MERGE	crates/larp-gpu/src/heapfeed.rs	open	
+LARP_OPT_LIST_REUSE	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_OPT_RT_KEPT_PLACE	crates/larp-gpu/src/rt/opt.rs	open	
+LARP_OPT_RT_LIVE_LEAN	crates/larp-gpu/src/rt.rs	open	
+LARP_OPT_RT_NO_POSITIONS	crates/larp-gpu/src/rt/opt.rs	open	
+LARP_OPT_RT_ONE_READ	crates/larp-gpu/src/rt/opt.rs	open	
+LARP_OPT_RT_PREBUILD_MEMO	crates/larp-gpu/src/rt/opt.rs	open	
+LARP_OPT_RT_SAID_LOCAL	crates/larp-gpu/src/rt/opt.rs	open	
+LARP_OVERLAY_HINT	crates/larp-gpu/src/overlay/ingame.rs	open	
+LARP_OVERLAY_LEGACY	crates/larp-gpu/src/overlay/ingame.rs	open	
+LARP_OVERLAY_PAD_CHORD	crates/larp-hle/src/settings/overlay.rs	open	
+LARP_OVERLAY_STYLE	crates/larp-hle/src/settings.rs	open	
+LARP_P3_DIRTY_WRITEBACK	crates/larp-gpu/src/heapfeed.rs	open	
+LARP_PACKFILE_CACHE	crates/larp-pipeline/src/packfile.rs	open	
+LARP_PACK_SMALL_TAKEN	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_PANEL_COLOR	apps/larp/src/startup_settings.rs	open	
+LARP_PANEL_CORNER	apps/larp/src/startup_settings.rs	open	
+LARP_PANEL_OPACITY	apps/larp/src/startup_settings.rs	open	
+LARP_PANEL_SMALL_DETAIL	apps/larp/src/startup_settings.rs	open	
+LARP_PARITY_PHASE	apps/larp/src/native/subrender.rs	open	
+LARP_PASS_STATS	crates/larp-shader/src/emit/bitcode/pass.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_PATCH_WAITS	crates/larp-loader/src/console_insn.rs	open	
+LARP_PC_BINDLESS	crates/larp-gpu/src/descriptor/host/identity/rig.rs	open	
+LARP_PC_DSTORAGE	apps/larp/src/direct.rs	open	
+LARP_PC_DSTORAGE_BUFFERED	crates/larp-gpu/src/pc_dstorage.rs	open	
+LARP_PC_DSTORAGE_HARD_FAIL_BCPACK	crates/larp-hle/src/modules/dstorage.rs	open	
+LARP_PC_DSTORAGE_STAGING_MIB	crates/larp-gpu/src/pc_dstorage.rs	blocked	Compressor sources and crates absent offline; direct boot only
+LARP_PC_DYNSLOTS	crates/larp-gpu/src/descriptor/host/identity/rig.rs	open	
+LARP_PC_HEAP_MB	crates/larp-gpu/src/heaps.rs	open	
+LARP_PC_MATERIAL_CUT3	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_PC_MATERIAL_VERIFY	crates/larp-gpu/src/perf_flags.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_PC_NATIVE_EMIT	crates/larp-gpu/src/descriptor/host/identity/rig.rs	open	
+LARP_PC_NATIVE_TELEMETRY	crates/larp-gpu/src/perf_flags.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_PC_PACK_CORPUS	apps/larp/src/translate.rs	open	
+LARP_PC_PACK_DIR	apps/larp/src/translate.rs	open	
+LARP_PC_PACK_OUT	apps/larp/src/translate.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_PC_PACK_PROFILE	apps/larp/src/translate.rs	open	
+LARP_PC_PACK_RR_KEEPS	crates/larp-gpu/src/shader_cache.rs	open	
+LARP_PC_PASS_MANIFEST	apps/larp/src/translate.rs	open	
+LARP_PC_RAW_CHECK	crates/larp-shader-abi/src/emit/pc.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PC_ZERO_ARC_VIEW	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_PERF_OVERLAY_STYLE	apps/larp/src/startup_settings.rs	open	
+LARP_PER_SLOT_VIEW_SWEEP	crates/larp-gpu/src/host.rs	open	
+LARP_PGO_RESET_AFTER_COMPILE	crates/larp-gpu/src/host.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_PGO_STOP_FILE	crates/larp-hle/src/modules/lifecycle.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_PHASE_AWARE_SPIN	apps/larp/src/thread_policy.rs	open	
+LARP_PHASE_LOG	crates/larp-core/src/phase.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_PHASE_TIMING	apps/larp/src/native/subrender/phase_timing.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PIECES_RECLAIM	crates/larp-gpu/src/pieces.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
+LARP_PIPELINE_DEMAND_ONLY	crates/larp-gpu/src/descriptor/host/identity/rig.rs	open	
+LARP_PIPELINE_DONATE_BOOST	crates/larp-gpu/src/pipeline/make.rs	open	
+LARP_PIPELINE_IN_PLAY_BOOST	crates/larp-gpu/src/pipeline/make.rs	open	
+LARP_PIPELINE_READY_FAST	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_PIPELINE_WAIT	crates/larp-gpu/src/pipeline/make.rs	open	
+LARP_PLACED_BUFFER_FAST	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_PLACED_RT	crates/larp-gpu/src/placedrt.rs	open	
+LARP_PLACED_TEX_EVICT	crates/larp-gpu/src/resource.rs	open	
+LARP_PLACED_WORDS_FAST	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_PLAIN_VIEWS	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_PLANE_MAIN_HEAP	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_PLUGIN_HOST	apps/larp/src/mods.rs	open	
+LARP_PRECISE_COPY_WAIT	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_PRESENT_QUEUE	crates/larp-gpu/src/present_queue.rs	open	
+LARP_PRESENT_QUEUE_OOB	crates/larp-gpu/src/present_queue.rs	open	
+LARP_PREWARM_TIER	crates/larp-gpu/src/pipeline/make.rs	open	
+LARP_PRINT_AFTER	crates/larp-shader/src/emit/bitcode/pass.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_PROGRESS_FILE	apps/larp/src/main.rs	open	
+LARP_PROMOTED_ENHANCED_BARRIER	crates/larp-gpu/src/host.rs	open	
+LARP_PROMO_CBV_ULDC	crates/larp-shader-abi/src/lib.rs	open	
+LARP_PROMO_FAST_USE_AT	crates/larp-gpu/src/draw.rs	open	
+LARP_PROMO_WINDOW	crates/larp-shader-abi/src/lib.rs	open	
+LARP_PRUNE_OLD_DRIVER_CACHES	crates/larp-gpu/src/pipeline/blobs.rs	open	
+LARP_PS_SPACE4	crates/larp-shader-abi/src/emit/roots.rs	open	
+LARP_PS_SPACE4_MAX_INPUTS	crates/larp-shader-abi/src/emit/roots.rs	open	
+LARP_PTLAS	crates/larp-gpu/src/rt/ptlas.rs	open	
+LARP_PTLAS_REBUILD_EVERY	crates/larp-gpu/src/rt/ptlas.rs	open	
+LARP_PT_AO_RECEIVER_BEGIN	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_AO_RECEIVER_END	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_BOUNCE_FULL_ESTIMATOR	crates/larp-gpu/src/pt/switches.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_BOUNCE_SUN	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_CONFIG	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_CONTACT_MASK	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_DIAG_DUMP	apps/larp/src/native/pt_frontdoor.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_DIAG_KILL_XBOX_GI	apps/larp/src/native/pt_frontdoor.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_ENABLE_GI	apps/larp/src/startup_settings.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_ENABLE_GUIDE_FILL	apps/larp/src/startup_settings.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_ENABLE_SUN	apps/larp/src/startup_settings.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_GI_BOUNCE_ALBEDO	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_GI_BOUNCE_RADIUS	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_GI_BOUNCE_STRENGTH	apps/larp/src/startup_settings.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_GI_ONLY	crates/larp-gpu/src/pt/switches.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_GI_OVERRIDE	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_GI_RADIUS	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_GI_SPP	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_GI_STRENGTH	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_GUIDE_ROUGHNESS	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_HIT_PROBE	crates/larp-gpu/src/pt/scene.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_HIT_PROBE_MODE	crates/larp-gpu/src/pt/scene.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_LITE	apps/larp/src/startup_settings.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_LIVE_SHADERS_DIR	crates/larp-hle/src/settings/inbox.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_PT_MODE	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_RADIANCE_CACHE	crates/larp-gpu/src/pt/radiance_cache.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_REAL_BOUNCE	crates/larp-gpu/src/pt/switches.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_RESERVOIRS	crates/larp-gpu/src/pt/reservoir.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_RETIRE_PROBE_RESOLVE	crates/larp-gpu/src/pt/switches.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_REUSE_MUTANT_DXIL	crates/larp-gpu/src/pt/reservoir.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_RTAO_RADIUS	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_RTAO_STRENGTH	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_SPLIT_X	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_SUN_OVERRIDE	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_SUN_RADIUS	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_SUN_RADIUS_DEG	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_SUN_SPP	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_SUN_STATS	crates/larp-gpu/src/pt/switches.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_PT_UNCAPPED_LIGHTS	crates/larp-gpu/src/pt/switches.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_QA_REMOTE	crates/larp-gpu/src/qa_remote.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_QA_TELEMETRY	crates/larp-gpu/src/flicker.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_QUAD_BRANCHES	crates/larp-shader-abi/src/lib.rs	open	
+LARP_RANGE_PATCH	apps/larp/src/hooks.rs	open	
+LARP_RAWINPUT_THREAD	crates/larp-hle/src/modules/gameinput/mouse.rs	open	
+LARP_REAL_COMPUTE_QUEUE	crates/larp-gpu/src/queues.rs	open	
+LARP_REA_PROFILE	apps/larp/src/native/subrender/phase_timing.rs	open	
+LARP_REBAR_FED_HEAP	crates/larp-gpu/src/shadow.rs	open	
+LARP_REBAR_UPLOADED	apps/larp/src/direct.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_RECOMP	crates/larp-recomp/src/lib.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_RECOMP_ALLOC	crates/larp-recomp/src/lib.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_RECOMP_CHECK	crates/larp-recomp/src/lib.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_RECOMP_CORE	crates/larp-recomp/src/lib.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_RECOMP_JOBS	crates/larp-recomp/src/lib.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_RECOMP_LOD	crates/larp-recomp/src/lib.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_RECOMP_LOOKUP	crates/larp-recomp/src/lib.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_RECOMP_OCCLUSION	crates/larp-recomp/src/lib.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_RECOMP_READBACK	crates/larp-recomp/src/lib.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_RECOMP_RENDER	crates/larp-recomp/src/lib.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_RECOMP_RING	crates/larp-recomp/src/lib.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_RECOMP_SKIP_SAME	crates/larp-recomp/src/lib.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_RECOMP_SPATIAL	crates/larp-recomp/src/lib.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_RECOMP_STREAM	crates/larp-recomp/src/lib.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_RECOMP_SYNC	crates/larp-recomp/src/lib.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_RECOMP_TABLES	crates/larp-recomp/src/lib.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_RECOMP_TUPDATE_OPT	crates/larp-recomp/src/tupdate.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_RECORDER_LEASE_FAST	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_RECORDER_WORKERS	apps/larp/src/subrender.rs	open	
+LARP_REFLEX2	crates/larp-gpu/src/framewarp.rs	open	
+LARP_REFLEX_CPU_BYPASS	crates/larp-gpu/src/reflex.rs	verified equivalent	LARP_REFLEX_CPU_SLEEP
+LARP_REFLEX_SLEEP	crates/larp-gpu/src/reflex.rs	verified equivalent	LARP_REFLEX_CPU_SLEEP
+LARP_REFLEX_USE_MARKERS	crates/larp-gpu/src/reflex.rs	verified equivalent	LARP_SL_REFLEX_MARKERS_OPT
+LARP_REGIONS_SEQLOCK	crates/larp-gpu/src/regions.rs	open	
+LARP_REJECT_INDIRECT_RANGES	crates/larp-gpu/src/indirect.rs	open	
+LARP_RESIDENCY_PRIORITY	crates/larp-gpu/src/residency.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
+LARP_RETAIL_PE	crates/larp-recomp/src/xbox_rip_w8a.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_REUSABLE_SLAB	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_REUSABLE_SLAB_BUDGET	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_RR_ALIAS_SHARE	crates/larp-gpu/src/cardmem.rs	open	
+LARP_RR_CAMERA_RH	crates/larp-gpu/src/upscaler/control.rs	open	
+LARP_RR_EXPOSURE_KNEE	crates/larp-gpu/src/rr_frontdoor.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_RR_FULL_RATE	crates/larp-hle/src/settings/inbox.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_RR_GLASS_CUT	crates/larp-gpu/src/rrhit.rs	open	
+LARP_RR_HASHED_RAYS	crates/larp-gpu/src/shader_cache.rs	open	
+LARP_RR_HIT_DISTANCE	crates/larp-gpu/src/rrhit.rs	open	
+LARP_RR_HIT_FILTER	crates/larp-gpu/src/rrdecode.rs	open	
+LARP_RR_REFLECTION_CUT	crates/larp-gpu/src/rrhit.rs	open	
+LARP_RR_RT_BLEND	crates/larp-shader-abi/src/emit/rr.rs	open	
+LARP_RR_SANITIZE_COLOR	crates/larp-gpu/src/upscaler/control.rs	verified equivalent	rr/convert.rs, always on
+LARP_RR_TOKSVIG	crates/larp-gpu/src/rrdecode.rs	open	
+LARP_RR_WATER_CUT	crates/larp-gpu/src/rrhit.rs	open	
+LARP_RTAO_HALF_RES	crates/larp-gpu/src/pt/switches.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_RT_DISTANT_FULL	crates/larp-hle/src/rt_distant.rs	open	
+LARP_RT_DISTANT_LOG	apps/larp/src/native/rt_distant.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_RT_DROP_UNBUILT	crates/larp-gpu/src/rt.rs	open	
+LARP_RT_EXPERIMENTAL	crates/larp-hle/src/rtultra.rs	open	
+LARP_RT_FAST_BUILD_TLAS	crates/larp-gpu/src/rt.rs	open	
+LARP_RT_FAST_READ	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_RT_GI_ULTRA	apps/larp/src/startup_settings.rs	open	
+LARP_RT_HOLD_FRAMES	crates/larp-gpu/src/rt.rs	open	
+LARP_RT_LEAN_BARRIERS	crates/larp-gpu/src/rt.rs	open	
+LARP_RT_LIVE_CACHE	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_RT_LIVE_CHUNKED	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_RT_NVAPI_ELIDE_COPIES	crates/larp-gpu/src/pix.rs	open	
+LARP_RT_NVAPI_NATIVE	crates/larp-gpu/src/pix.rs	open	
+LARP_RT_OWN_COMPACTION	crates/larp-gpu/src/pix.rs	open	
+LARP_RT_PAINT_BOUNDED	crates/larp-gpu/src/probes.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_RT_PARALLEL_BLAS	crates/larp-gpu/src/rt.rs	open	
+LARP_RT_PREFER_STATIC_TRACE	crates/larp-gpu/src/rt.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_RT_PROBE_ATLAS_32	crates/larp-hle/src/rtultra.rs	open	
+LARP_RT_Q3_PROBES	crates/larp-gpu/src/indirect.rs	open	
+LARP_RT_Q3_PROBES_UNSAFE	crates/larp-gpu/src/indirect.rs	open	
+LARP_RT_RECORD_SCRATCH	crates/larp-gpu/src/rt/scratch.rs	open	
+LARP_RT_SANITIZE	crates/larp-gpu/src/rt.rs	open	
+LARP_RT_SKIP_PROCEDURAL	crates/larp-shader-abi/src/lib.rs	open	
+LARP_RT_SPARE_SLABS	crates/larp-gpu/src/rt.rs	open	
+LARP_RT_SUN_ABOVE_LOW	crates/larp-hle/src/settings.rs	open	
+LARP_RT_TELEMETRY	apps/larp/src/native/pt_frontdoor.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_RT_TEST_OUT	crates/larp-shader/src/emit/rayquery.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_RT_TL_REFIT	crates/larp-gpu/src/rt.rs	open	
+LARP_RT_TL_REFIT_EVERY	crates/larp-gpu/src/rt.rs	open	
+LARP_RT_ULTRA	apps/larp/src/startup_settings.rs	open	
+LARP_RT_VERIFY_SITES	crates/larp-shader/src/emit/sites.rs	open	
+LARP_SAFECOPY_AVX512	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_SAFECOPY_MISS_LOG	crates/larp-gpu/src/safecopy.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_SAFECOPY_SITES	crates/larp-gpu/src/safecopy.rs	open	
+LARP_SCREENSHOTS	crates/larp-gpu/src/hdrshot.rs	open	
+LARP_SEED_PIPELINES	crates/larp-gpu/src/pipeline/created.rs	open	
+LARP_SEED_PIPELINES_DIR	crates/larp-gpu/src/pipeline/created.rs	open	
+LARP_SETTINGS_AUDIT_PATH	crates/larp-hle/src/settings/audit.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_SETTINGS_INBOX	crates/larp-hle/src/settings/inbox.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_SGA_RECORD	crates/larp-recomp/src/sga_record.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_SGA_STEP3	crates/larp-recomp/src/sga_step3.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_SGA_STEP4	crates/larp-recomp/src/sga_step4.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_SGA_STEP4B	crates/larp-recomp/src/sga_step4b.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_SGA_STEP5	crates/larp-recomp/src/sga_step5.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_SHADERS_DIR	apps/larp/build.rs	open	
+LARP_SHADER_CERT	crates/larp-gpu/src/shader_cache.rs	open	
+LARP_SHADER_D2	crates/larp-shader-abi/src/lib.rs	open	
+LARP_SHADER_DENSE_USER_DATA	crates/larp-gpu/src/shader_cache.rs	open	
+LARP_SHADER_PACK_ALIAS	crates/larp-gpu/src/shader_cache.rs	open	
+LARP_SHADER_PACK_ONLY	apps/larp/src/direct.rs	open	
+LARP_SHADER_REPLACE_SKIP	crates/larp-gpu/src/pipeline/precompile.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_SHADER_SINK_LCA	crates/larp-shader-abi/src/lib.rs	open	
+LARP_SHADER_TOAST	apps/larp/src/startup_settings.rs	open	
+LARP_SHADER_TUNE_JSON	apps/larp-shader-baker/src/profile.rs	open	
+LARP_SHADOW_CENSUS	crates/larp-gpu/src/perf_flags.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_SHADOW_FAST_LOOKUP	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_SHADOW_WAIT	crates/larp-gpu/src/cullfirst.rs	open	
+LARP_SHARPEN_MODE	crates/larp-gpu/src/sharpen.rs	open	
+LARP_SIM_VRAM_MB	crates/larp-gpu/src/cardmem.rs	open	
+LARP_SINGLE_READ_STAND	crates/larp-gpu/src/draw.rs	open	
+LARP_SINK_CERTAIN_LOADS	crates/larp-shader-abi/src/lib.rs	open	
+LARP_SITES_DERIVE	apps/larp/src/main.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_SITES_DERIVE_ALL_OUTPUTS	crates/larp-shader/src/emit/sites/derive.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_SITES_DERIVE_DUMP	apps/larp/src/main.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_SITES_DERIVE_DUMP_AFTER	crates/larp-shader/src/emit/sites/derive.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_SITES_DERIVE_WHY	crates/larp-shader/src/emit/sites/derive.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_SITES_LOCAL	apps/larp/src/main.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_SITES_LOCAL_ONLY	apps/larp/src/main.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_SITES_WRITE	apps/larp/src/main.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_SITES_WRITE_LISTED	apps/larp/src/main.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_SKIP_NV_PROFILE_PROMPT	apps/larp/src/nvprofile.rs	open	
+LARP_SLOT_CENSUS	crates/larp-gpu/src/slot_census.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_SLOT_CENSUS_OUT	crates/larp-gpu/src/slot_census.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_SLOW_SUBMIT_MS	crates/larp-gpu/src/host/slow_submit.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_SL_TAG_DROP_GRACE	crates/larp-gpu/src/dlssfg.rs	not adopted	Our tags are valid only at the call; 0 upstream too
+LARP_SM120_PICKS	crates/larp-shader-abi/src/lib.rs	open	
+LARP_SM86_FG	apps/larp/src/mods.rs	open	
+LARP_SM86_FG_DLL	apps/larp/src/mods.rs	open	
+LARP_SM86_FG_ENGINE	apps/larp/src/startup_settings.rs	open	
+LARP_SM86_FG_HUD	apps/larp/src/startup_settings.rs	open	
+LARP_SMART_SPLIT	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_SMT_POLICY	crates/larp-core/src/thread_policy.rs	open	
+LARP_SM_6_10	crates/larp-gpu/src/host.rs	open	
+LARP_SOFTWARE_RT	crates/larp-shader-abi/src/emit/sites.rs	open	
+LARP_SOFT_SHADOWS_ABOVE_LOW	crates/larp-hle/src/settings.rs	open	
+LARP_SOFT_SHADOWS_LOW	crates/larp-hle/src/settings.rs	open	
+LARP_SOURCE_COMMIT	apps/larp/src/lib.rs	open	
+LARP_SPAWN_SPOT	apps/larp/src/native/spawn_spot.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_SPAWN_SPOT_FILE	crates/larp-gpu/src/bug_bundle.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_STAGE_FAST	crates/larp-gpu/src/descriptor/stage.rs	open	
+LARP_STANDALONE_RTAO	crates/larp-gpu/src/pt/frontdoor.rs	open	
+LARP_STATIC_VIEW_PROMO	crates/larp-shader-abi/src/emit/roots.rs	open	
+LARP_STICK_DRAG_RANGE	crates/larp-hle/src/modules/gameinput/mouse.rs	open	
+LARP_STOP_AFTER_S	apps/larp/src/direct.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_STORE_PROVENANCE	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_STREAMLINE_LOG	crates/larp-gpu/src/slfg.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_STREAMLINE_VERIFY	crates/larp-gpu/src/slfg.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_STREAM_BIT_TEST_OR	crates/larp-recomp/src/tupdate.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_STREAM_OUTPUT_MIPS	crates/larp-gpu/src/sampler.rs	open	
+LARP_STREAM_POOL_12G	crates/larp-gpu/src/pager.rs	open	
+LARP_STREAM_POOL_16G_CAP	crates/larp-gpu/src/pager.rs	open	
+LARP_STRETCH	apps/larp/src/startup_settings.rs	open	
+LARP_STRICT_MSAA_RESOLVE	crates/larp-gpu/src/list.rs	open	
+LARP_SUBMIT_PHASE_CLOCKS	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_SUBRENDER_CAP	apps/larp/src/subrender.rs	open	
+LARP_SUBRENDER_UNLOCK_WAKE	apps/larp/src/native/subrender.rs	open	
+LARP_SUN_FULL_RATE	crates/larp-shader-abi/src/lib.rs	open	
+LARP_SUN_LEAF_ALPHA	crates/larp-shader-abi/src/lib.rs	open	
+LARP_SUN_LEAF_LOD_SCALE	crates/larp-shader-abi/src/lib.rs	open	
+LARP_SUN_LEAF_MIP0	crates/larp-shader-abi/src/lib.rs	open	
+LARP_SUN_RR	crates/larp-shader-abi/src/emit/sites.rs	open	
+LARP_SUN_SHADOWS_ABOVE_MEDIUM	crates/larp-hle/src/settings.rs	open	
+LARP_SUN_SHADOWS_MEDIUM	crates/larp-hle/src/settings.rs	open	
+LARP_SYNC_INTERVAL	crates/larp-gpu/src/host.rs	open	
+LARP_SYSDEP_EXACT_WAKE	apps/larp/src/thread_policy.rs	open	
+LARP_SYSDEP_LINKED_RECHECK	apps/larp/src/thread_policy.rs	open	
+LARP_SYSDEP_QUEUE_CAP	apps/larp/src/native/hooks.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_SYSDEP_QUEUE_WAKE	apps/larp/src/thread_policy.rs	open	
+LARP_SYSDEP_RENDER_PARK	apps/larp/src/thread_policy.rs	open	
+LARP_SYSDEP_SPIN_CAP_LINKED	apps/larp/src/native/hooks.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_SYSDEP_SPIN_CAP_RENDER	apps/larp/src/native/hooks.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_SYSDEP_SPIN_CAP_UPDATE	apps/larp/src/native/hooks.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_SYSDEP_SPIN_ITERS	apps/larp/src/hooks.rs	open	
+LARP_SYSDEP_SPIN_US_LINKED	apps/larp/src/native/hooks.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_SYSDEP_SPIN_US_RENDER	apps/larp/src/native/hooks.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_SYSDEP_SPIN_US_UPDATE	apps/larp/src/native/hooks.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_SYSDEP_WAIT_MODE	apps/larp/src/hooks.rs	open	
+LARP_T4_P78_BUILDS	crates/larp-gpu/src/t4.rs	open	
+LARP_TABLE_MEMO	crates/larp-gpu/src/draw.rs	open	
+LARP_TABLE_MEMO_PROBE	crates/larp-gpu/src/draw.rs	open	
+LARP_TABLE_REUSE_V3	crates/larp-gpu/src/w4.rs	open	
+LARP_TEXEVENTS_OURS_ASYNC	crates/larp-gpu/src/texevents.rs	open	
+LARP_TEXHEAP_COMPACT	crates/larp-gpu/src/texheap.rs	already integrated	texheap.rs compaction worker
+LARP_TEXTURE_BIAS	crates/larp-game/src/settings.rs	open	
+LARP_TEX_UPLOAD_BOUND_MB	crates/larp-gpu/src/texevents.rs	open	
+LARP_THIN_LIGHT_ABOVE_RETAIL	crates/larp-hle/src/settings.rs	open	
+LARP_TILED_SHADOWS	crates/larp-shader-abi/src/lib.rs	open	
+LARP_TILED_SHADOWS_OPEN	crates/larp-shader-abi/src/lib.rs	open	
+LARP_TILE_ALLOC_PATCH	crates/larp-shader-abi/src/lib.rs	open	
+LARP_TILE_BALANCE_CLAMP	crates/larp-shader-abi/src/lib.rs	open	
+LARP_TLS_ELIDE	crates/larp-loader/src/tls.rs	open	
+LARP_TLS_KEEP_INDEX	crates/larp-loader/src/tls.rs	open	
+LARP_TLS_LEGACY_47118ED	crates/larp-loader/src/tls.rs	open	
+LARP_TOOLS	crates/larp-shader/build.rs	open	
+LARP_TRAINER	crates/larp-hle/src/modules/mod.rs	open	
+LARP_TRANSLATE_ONLY	apps/larp/src/main.rs	open	
+LARP_TREES_ABOVE_RETAIL	crates/larp-hle/src/settings.rs	open	
+LARP_TREE_TESS	crates/larp-gpu/src/bug_bundle.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_TRUEKEYS	crates/larp-hle/src/modules/gameinput/mouse.rs	partly equivalent	LARP_MNK=0 and the launcher's TrueKeys detection; other native input mods are not detected
+LARP_TTPF_PACKS	crates/larp-gpu/src/ttpf_packs.rs	blocked	Compressor sources and crates absent offline; direct boot only
+LARP_TTPF_PACKS_CHECK	crates/larp-gpu/src/ttpf_packs.rs	blocked	Compressor sources and crates absent offline; direct boot only
+LARP_TTPF_PACKS_SEAL	crates/larp-gpu/src/ttpf_packs.rs	blocked	Compressor sources and crates absent offline; direct boot only
+LARP_TUPDATE_HLE	apps/larp/src/hooks/tupdate_hle.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_TUPDATE_JOB_TRACE	apps/larp/src/baked_v2.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_TUPDATE_MIN_US	apps/larp/src/baked_v2.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_TUPDATE_RING	apps/larp/src/baked_v2.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_TUPDATE_TRACE_OUT	apps/larp/src/native/run.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_UBER_CONSTS_MIN_DRAWS	crates/larp-gpu/src/uber_spec.rs	open	
+LARP_UBER_CONSTS_SPEC	crates/larp-gpu/src/uber_spec.rs	open	
+LARP_UBER_MAX_WORDS_PER_HASH	crates/larp-gpu/src/uber_spec.rs	open	
+LARP_UBER_PRECOMPILED_DIR	crates/larp-gpu/src/pipeline/dual.rs	open	
+LARP_UBER_PREDICATE_CBV	crates/larp-gpu/src/uber_guard.rs	open	
+LARP_UBER_SINGLE_WORD_ONLY	crates/larp-gpu/src/uber_spec.rs	open	
+LARP_UI_HALF	crates/larp-gpu/src/ui_half.rs	open	
+LARP_ULDC_COMPUTE_ONLY	crates/larp-shader-abi/src/lib.rs	open	
+LARP_UMA	crates/larp-gpu/src/cardmem.rs	open	
+LARP_UMA_CENSUS	crates/larp-gpu/src/safecopy.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_UMA_HARVEST	apps/larp/src/native/pieces.rs	open	
+LARP_UMA_HARVEST_OUT	crates/larp-gpu/src/uma_harvest.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_UNFOCUSED_FPS	crates/larp-gpu/src/frame.rs	open	
+LARP_UNREAD_QUERY_STATE_DROP	crates/larp-shader-abi/src/lib.rs	open	
+LARP_UPLOAD_POOL	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_UPSCALER_ROOM_MB	crates/larp-gpu/src/cardmem.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
+LARP_USE_RECOMPUTE	crates/larp-shader-abi/src/lib.rs	open	
+LARP_V2_ALLOC_RECYCLE	crates/larp-gpu/src/allocators.rs	open	
+LARP_V2_BIND_DEDUP	crates/larp-gpu/src/list/v2_bind.rs	open	
+LARP_V2_DESC_FAST	crates/larp-gpu/src/descriptor/v2_fast.rs	open	
+LARP_V2_NARROW_RT_BARRIERS	crates/larp-gpu/src/rt.rs	open	
+LARP_VEHICLE_AUTO_CENTER	crates/larp-hle/src/modules/gameinput/mouse.rs	open	
+LARP_VERIFY	crates/larp-shader-abi/src/pack_alias.rs	open	
+LARP_VIGNETTE_RUNTIME	crates/larp-gpu/src/hdr.rs	open	
+LARP_VKD3D_NO_HEAP_ROBUSTNESS	crates/larp-gpu/src/pipeline/blobs.rs	open	
+LARP_VOICE_LOG	crates/larp-hle/src/modules/audio.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_VRAM_LEDGER	crates/larp-gpu/src/cardmem.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
+LARP_VRAM_PRESSURE	crates/larp-gpu/src/cardmem.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
+LARP_VRAM_TELEMETRY	crates/larp-gpu/src/hostmem.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_VRAM_XRAY	crates/larp-gpu/src/hostmem/xray.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
+LARP_W32_CBV_REMAT	crates/larp-shader-abi/src/lib.rs	open	
+LARP_W32_PRESSURE_HOIST	crates/larp-shader-abi/src/lib.rs	open	
+LARP_W32_PRESSURE_V2	crates/larp-shader-abi/src/lib.rs	open	
+LARP_W42_PS_ULDC_PRESERVE	crates/larp-gpu/src/pipeline/host.rs	open	
+LARP_W4_BYTE_LOOP	crates/larp-shader-abi/src/lib.rs	open	
+LARP_W4_CLIFF	crates/larp-shader-abi/src/lib.rs	open	
+LARP_W4_EARLY_COUNTS	crates/larp-shader-abi/src/lib.rs	open	
+LARP_W4_GUEST_READ_FAST	crates/larp-gpu/src/safecopy.rs	open	
+LARP_W4_MEMO_V2	crates/larp-gpu/src/w4.rs	open	
+LARP_W4_PLACED_SRV_CACHE	crates/larp-gpu/src/texevents.rs	open	
+LARP_W4_STAGE_ELIDE	crates/larp-gpu/src/w4.rs	open	
+LARP_W4_STATS	crates/larp-gpu/src/w4.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_W4_TABLE_SPAN	crates/larp-shader-abi/src/lib.rs	open	
+LARP_W4_TEST_CHILD	crates/larp-shader/src/emit/mod.rs	open	
+LARP_WALK_KEY	crates/larp-hle/src/modules/gameinput/mouse.rs	open	
+LARP_WALK_SCALE	crates/larp-hle/src/modules/gameinput/mouse.rs	open	
+LARP_WAVEC_BARRIERS	crates/larp-shader-abi/src/lib.rs	open	
+LARP_WAVEC_OPT	crates/larp-shader-abi/src/lib.rs	open	
+LARP_WAVE_SCALAR_TESTS	crates/larp-shader-abi/src/lib.rs	open	
+LARP_WCDEMAND_FAST	crates/larp-gpu/src/wcdemand.rs	open	
+LARP_WCDEMAND_LAZY_TAKEN	apps/larp/src/native/pieces.rs	open	
+LARP_WC_KEEP	crates/larp-gpu/src/wcdemand.rs	open	
+LARP_WDDM_BATCH	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_WHEEL_SCROLL_INVERT	crates/larp-hle/src/modules/gameinput/mouse.rs	open	
+LARP_WHOLE_ATOMIC	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_WIDE_JOINS_ANY_GROUP	crates/larp-shader-abi/src/lib.rs	open	
+LARP_WORKER_POLL_MAX_SPINNERS	apps/larp/src/native/worker_poll.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_WORKER_POLL_POOLS	apps/larp/src/native/worker_poll.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_WORKER_POLL_US	apps/larp/src/native/worker_poll.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_WRITEBACK_CHUNK_BYTES	crates/larp-gpu/src/heapfeed/fastcopy.rs	open	
+LARP_WRITEBACK_FAST	apps/larp/src/native/heap_events.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_WRITEBACK_INLINE	apps/larp/src/native/heap_events.rs	open	
+LARP_WRITEBACK_MIN_BYTES	crates/larp-gpu/src/heapfeed/fastcopy.rs	open	
+LARP_WRITEBACK_SPIN_US	crates/larp-gpu/src/heapfeed/fastcopy.rs	open	
+LARP_WRITEBACK_THREADS	crates/larp-gpu/src/heapfeed/fastcopy.rs	open	
+LARP_WRITEBACK_TIMING	apps/larp/src/native/heap_events.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_WRITE_ONLY_LDS_STRIP	crates/larp-shader-abi/src/lib.rs	open	
+LARP_WRITE_WINDOW_CHECK	apps/larp/src/native/pieces.rs	open	
+LARP_XBOX_RIP	apps/larp/src/xbox_rip.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
+LARP_XMA_DUMP	crates/larp-hle/src/modules/audio.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_XMA_NO_ENDPOINT_SKIP	crates/larp-hle/src/modules/audio.rs	open	
+LARP_XMA_PRIORITY	crates/larp-hle/src/modules/audio.rs	open	
+LARP_XMA_STARVE_MS	crates/larp-hle/src/modules/audio.rs	open	
+LARP_XMA_WORKERS	crates/larp-hle/src/modules/audio.rs	open	
+LARP_XMEM_ALIGN_2M	crates/larp-hle/src/modules/xmem.rs	open	
+LARP_XMEM_LAZY_COMMIT	crates/larp-hle/src/modules/xmem.rs	open	
+LARP_XMEM_LP_ARENAS	crates/larp-gpu/src/regions.rs	open	
+LARP_XMEM_LP_CENSUS_DETAIL	crates/larp-gpu/src/regions.rs	open	
+LARP_XMEM_SCOPED_WATCH	crates/larp-hle/src/modules/xmem.rs	open	
+LARP_ZERO_GS_RECT	crates/larp-gpu/src/pipeline/host.rs	open	
