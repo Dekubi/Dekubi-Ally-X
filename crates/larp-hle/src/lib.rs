@@ -12,12 +12,15 @@
 //! then the host if [`HostPolicy`] allows that DLL, then `Missing`.
 
 pub mod beer;
+pub mod crashguard;
+pub mod joinwake;
+pub mod recguard;
 pub mod online;
 pub mod mod_menu;
 pub mod inputnames;
 mod title_cheats;
 pub mod title_hooks;
-pub use title_cheats::snow_falls;
+pub use title_cheats::{snow_falls, timecycle_entries_replaced};
 pub mod firstperson;
 mod host;
 pub mod mapmark;

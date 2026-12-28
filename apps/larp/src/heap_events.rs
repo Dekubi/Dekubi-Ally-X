@@ -13,6 +13,8 @@ use std::sync::{Condvar, Mutex, OnceLock, PoisonError};
 use larp_game::hooks::{Function, HeapEvents, ViewItems};
 use larp_hle::heapfeed::{self, Event};
 
+mod view_guard;
+
 /// The build's table and the image's base, set before the first detour is
 /// placed.
 static TABLE: OnceLock<(HeapEvents, usize)> = OnceLock::new();
@@ -289,6 +291,7 @@ extern "system" fn flipping() -> u64 {
     let original: extern "system" fn() -> u64 = unsafe { original(FLIP) };
     // The tick's frame is built: its number goes to the render thread.
     larp_hle::reflex::frame_built();
+    view_guard::flipped();
     if !heapfeed::on() {
         return original();
     }
@@ -1735,6 +1738,8 @@ pub fn heap_events(blake3_hex: &str, base: usize) {
         }
     }
     heapfeed::hooked();
+    // SAFETY: the mapped title image; no title thread runs yet.
+    unsafe { view_guard::install(blake3_hex, base) };
     tracing::debug!("hook: heap events: all 17 hooks in; the title's statements that a range of the graphics heap is written are heard");
     if skip_title_clwb() {
         tracing::debug!(

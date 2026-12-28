@@ -372,6 +372,9 @@ pub fn run(
     crate::hooks::capacities(&hash, image.base());
     // SAFETY: this is the mapped image for this hash, before the title runs.
     unsafe { crate::hooks::range_allocator(&hash, image.base()) };
+    crate::buffer_deadline::install(&hash, image.base())?;
+    crate::poolfull::install(&hash, image.base());
+    crate::vehfree::install(&hash, image.base(), image.info().size_of_image as usize);
     crate::pieces::install(&hash, image.base()).map_err(anyhow::Error::msg)?;
     crate::hooks::stream_pager(&hash, image.base(), stream_budget.map(|mb| mb << 20)).map_err(anyhow::Error::msg)?;
     crate::mips::install(&hash, image.base()).map_err(anyhow::Error::msg)?;
@@ -380,6 +383,9 @@ pub fn run(
     larp_hle::mapmark::install_for(&hash, image.base());
     larp_hle::vehicle::install_for(&hash, image.base());
     larp_hle::native_actions::install_for(&hash, image.base());
+    // Off unless LARP_JOIN_WAKE asks. It checks the stock wake entry, so it goes before reflex detours it.
+    // SAFETY: the mapped title image; no title thread runs yet.
+    unsafe { larp_hle::joinwake::install(&hash, image.base(), image.info().size_of_image as usize, None) };
     crate::hooks::render_phases(&hash, image.base());
     crate::hooks::render_phases_create(&hash, image.base());
     crate::hooks::reflex(&hash, image.base());
@@ -411,6 +417,8 @@ pub fn run(
     crate::hooks::turn_limit(&hash, image.base());
     // SAFETY: this image is mapped for the original hash, before any title thread starts.
     unsafe { crate::batch_contexts::install(&hash, image.base()) };
+    // Before dekubi_hooks, whose check of the title's code must know these entries are replaced.
+    crate::phone_exposure::install(&hash, image.base());
     crate::dekubi_hooks::install(&image);
     crate::hooks::population(&hash, image.base());
     crate::hooks::aim_vignette(&hash, image.base());
@@ -420,6 +428,15 @@ pub fn run(
     crate::hooks::rain_height_range(&hash, image.base());
     crate::hooks::install_instance_list_guard(&hash, image.base(), image.info().size_of_image as usize);
     crate::record_room::install(&hash, image.base());
+    // SAFETY: the mapped title image; no title thread runs yet. Both check the bytes they rely on.
+    unsafe {
+        larp_hle::crashguard::install(&hash, image.base());
+        larp_hle::recguard::install(
+            image.base(),
+            image.info().size_of_image as usize,
+            larp_game::hooks::hooks(&hash).is_some(),
+        );
+    }
     // SAFETY: the title image is mapped and its threads have not started.
     // The optional module verifies the build and every site before installation.
     unsafe { larp_hle::water_order::install(&hash, image.base(), image.info().size_of_image as usize) };

@@ -1641,6 +1641,13 @@ fn same_code(at: usize, expected: &[u8]) -> Result<(), Option<usize>> {
 }
 
 /// Whether each cheat can be made in the image at `base`.
+static TIMECYCLE_REPLACED: AtomicBool = AtomicBool::new(false);
+
+/// The phone exposure fix checked both timecycle functions and put its own at their entries.
+pub fn timecycle_entries_replaced() {
+    TIMECYCLE_REPLACED.store(true, Relaxed);
+}
+
 fn verify(base: usize) -> Vec<(Cheat, Result<(), String>)> {
     let mut differ: Vec<&str> = Vec::new();
     for c in &CHECKS {
@@ -1650,6 +1657,10 @@ fn verify(base: usize) -> Vec<(Cheat, Result<(), String>)> {
             && larp_loader::camera_hook::hooked() == Some(Ok(()))
         {
             larp_loader::camera_hook::PROLOGUE.len()
+        } else if c.at == TIMECYCLE_SET_MODIFIER && TIMECYCLE_REPLACED.load(Relaxed) {
+            larp_game::phone_exposure::SET_HEAD.len()
+        } else if c.at == TIMECYCLE_CLEAR_MODIFIER && TIMECYCLE_REPLACED.load(Relaxed) {
+            larp_game::phone_exposure::CLEAR_HEAD.len()
         } else {
             0
         };
