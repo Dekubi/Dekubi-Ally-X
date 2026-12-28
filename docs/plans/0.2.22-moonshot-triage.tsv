@@ -1,0 +1,1326 @@
+path	state	disposition	evidence
+.github/FUNDING.yml	new path	open	
+Cargo.lock	diverged	open	
+Cargo.toml	diverged	open	
+apps/larp-shader-baker/Cargo.toml	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+apps/larp-shader-baker/build.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+apps/larp-shader-baker/src/agility.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+apps/larp-shader-baker/src/bake.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+apps/larp-shader-baker/src/containers.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+apps/larp-shader-baker/src/lib.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+apps/larp-shader-baker/src/main.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+apps/larp-shader-baker/src/passes.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+apps/larp-shader-baker/src/profile.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+apps/larp-shader-baker/src/records.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+apps/larp-shader-baker/src/verify.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+apps/larp-shader-baker/src/workers.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+apps/larp-shader-baker/tests/cli.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+apps/larp/Cargo.toml	diverged	open	
+apps/larp/build.rs	diverged	open	
+apps/larp/src/advisor.rs	diverged	open	
+apps/larp/src/agility.rs	diverged	open	
+apps/larp/src/baked_v2.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/baked_v2/m6.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/bench_route.rs	new path	open	
+apps/larp/src/buffer_deadline.rs	new path	open	
+apps/larp/src/constant_slab.rs	new path	open	
+apps/larp/src/constant_uploads.rs	new path	open	
+apps/larp/src/cpu_guard.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+apps/larp/src/direct.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/first_person_fov.rs	diverged	open	
+apps/larp/src/frustum.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+apps/larp/src/globes.rs	new path	open	
+apps/larp/src/hair.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+apps/larp/src/heap_events.rs	diverged	open	
+apps/larp/src/heap_events/view_guard.rs	new path	open	
+apps/larp/src/hooks.rs	diverged	open	
+apps/larp/src/hooks/tupdate_hle.rs	new path	open	
+apps/larp/src/jobpool.rs	new path	open	
+apps/larp/src/letterbox.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+apps/larp/src/lib.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/main.rs	diverged	open	
+apps/larp/src/mods.rs	diverged	open	
+apps/larp/src/native/async_lend.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/async_order_ring.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/audio_cmd_ring.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/audio_cmd_ring/tests.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/char_graph.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/copyback.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/event_ticket.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/flag_child.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/gi_probe_latch.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/heap_events.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/heap_events/view_guard.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/hooks.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/jobpool.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/letterbox.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/list_slices.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/loading_guard.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/mesh_producer.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/mips.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/pieces.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/poolfix.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/poolfull.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/pt_frontdoor.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/pt_frontdoor/probe_resolve.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/pt_lights.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/pt_scene_hook.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/reflection_cut.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/rt_distant.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/rt_scene.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/run.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/spawn_spot.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/stream_tick.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/subrender.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/subrender/a2_first_tally.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/subrender/phase_timing.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/title_opt.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/title_opt/priority_scan.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/tupdate_trace.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/upscaler_vtable.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/vehfree.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/warp.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/weather.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/worker_poll.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/native/worker_poll/tests.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/nvprofile.rs	diverged	open	
+apps/larp/src/pc_binds.rs	new path	open	
+apps/larp/src/phone_exposure.rs	new path	open	
+apps/larp/src/pieces.rs	diverged	open	
+apps/larp/src/poolfix.rs	new path	open	
+apps/larp/src/poolfull.rs	new path	open	
+apps/larp/src/precompile.rs	new path	open	
+apps/larp/src/prompt_switch.rs	new path	open	
+apps/larp/src/rain.rs	diverged	open	
+apps/larp/src/replace_build_flags.rs	new path	open	
+apps/larp/src/run.rs	diverged	open	
+apps/larp/src/run/tree_keys.rs	new path	open	
+apps/larp/src/run/tree_quality.rs	new path	open	
+apps/larp/src/settings_schema.rs	new path	open	
+apps/larp/src/shader.rs	unchanged local since 0.8.1	open	
+apps/larp/src/shader/survey.rs	new path	open	
+apps/larp/src/shader_cert.rs	new path	open	
+apps/larp/src/spawn_spot.rs	new path	open	
+apps/larp/src/startup_settings.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+apps/larp/src/subrender.rs	diverged	open	
+apps/larp/src/subrender_fast_pop.rs	new path	open	
+apps/larp/src/sunshadow.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+apps/larp/src/thread_policy.rs	new path	open	
+apps/larp/src/title_opt.rs	new path	open	
+apps/larp/src/title_opt/priority_scan.rs	new path	open	
+apps/larp/src/title_opt/rt_collector.rs	new path	open	
+apps/larp/src/translate.rs	diverged	open	
+apps/larp/src/tupdate_trace.rs	new path	open	
+apps/larp/src/vehfree.rs	new path	open	
+apps/larp/src/vehlock.rs	new path	open	
+apps/larp/src/weather.rs	diverged	open	
+apps/larp/src/xbox_rip.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
+crates/larp-core/src/flight.rs	new path	open	
+crates/larp-core/src/large_pages.rs	new path	open	
+crates/larp-core/src/lib.rs	diverged	open	
+crates/larp-core/src/logging.rs	diverged	open	
+crates/larp-core/src/phase.rs	new path	open	
+crates/larp-core/src/ram_hooks.rs	new path	open	
+crates/larp-core/src/signatures.rs	new path	open	
+crates/larp-core/src/switch.rs	diverged	open	
+crates/larp-core/src/thread_policy.rs	new path	open	
+crates/larp-core/src/thread_tally.rs	new path	open	
+crates/larp-formats/Cargo.toml	diverged	open	
+crates/larp-formats/src/bcpack/avx2.rs	new path	open	
+crates/larp-formats/src/bcpack/bc7_fast.rs	new path	open	
+crates/larp-formats/src/bcpack/reference.rs	new path	open	
+crates/larp-formats/src/lib.rs	unchanged local since 0.8.1	open	
+crates/larp-formats/src/texpack.rs	new path	blocked: missing dependency	Hosted run.rs:227 calls hosted_dstorage::use_cache, so modules/mod.rs:63 never selects the native DirectStorage module. Packs also need the GDeflate compressor sources, absent from all seven archives
+crates/larp-formats/src/ttpf.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+crates/larp-formats/src/xma.rs	diverged	open	
+crates/larp-game/src/frustum.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+crates/larp-game/src/hooks.rs	diverged	open	
+crates/larp-game/src/lib.rs	diverged	open	
+crates/larp-game/src/mips.rs	diverged	open	
+crates/larp-game/src/phone_exposure.rs	new path	open	
+crates/larp-game/src/prompts/steam.rs	new path	open	
+crates/larp-game/src/seed_pipelines.rs	new path	open	
+crates/larp-game/src/settings.rs	diverged	open	
+crates/larp-gpu/Cargo.toml	diverged	open	
+crates/larp-gpu/build.rs	diverged	open	
+crates/larp-gpu/src/allocators.rs	diverged	open	
+crates/larp-gpu/src/barriers.rs	diverged	open	
+crates/larp-gpu/src/barriers/gb202_probes_test.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-gpu/src/barriers/s3_fastclear_test.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-gpu/src/barriers/s3_fastclear_test/discard_rule.rs	new path	open	
+crates/larp-gpu/src/barriers/scope_hardware_test.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-gpu/src/barriers/store_provenance_canary.hlsl	new path	open	
+crates/larp-gpu/src/bubbles.rs	new path	open	
+crates/larp-gpu/src/bufahead.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+crates/larp-gpu/src/bufobj.rs	diverged	open	
+crates/larp-gpu/src/bug_bundle.rs	new path	open	
+crates/larp-gpu/src/burst_diff.rs	new path	open	
+crates/larp-gpu/src/bvh.rs	diverged	open	
+crates/larp-gpu/src/byteviews.rs	diverged	open	
+crates/larp-gpu/src/capabilities.rs	new path	open	
+crates/larp-gpu/src/capture.rs	diverged	open	
+crates/larp-gpu/src/card_pool.rs	new path	open	
+crates/larp-gpu/src/cardmem.rs	diverged	open	
+crates/larp-gpu/src/cardmem/commit.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+crates/larp-gpu/src/cardmem/trim.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+crates/larp-gpu/src/cardmem/trim/calm.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+crates/larp-gpu/src/cardmem/trim/rules.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+crates/larp-gpu/src/cardmem/trim/tests.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+crates/larp-gpu/src/cardzones.rs	diverged	open	
+crates/larp-gpu/src/cas/CAS_Main.hlsl	new path	open	
+crates/larp-gpu/src/char_graph.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/char_graph/fused.hlsl	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/char_graph/outcome.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/char_graph/plan.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/char_graph/tests.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/copyback.rs	diverged	open	
+crates/larp-gpu/src/copyback/buffers.rs	diverged	open	
+crates/larp-gpu/src/copyback/readbacks.rs	diverged	open	
+crates/larp-gpu/src/copyback/readbacks/tests.rs	diverged	follows its module	Tests: ported with the code they cover
+crates/larp-gpu/src/copyslab.rs	new path	open	
+crates/larp-gpu/src/cullfirst.rs	diverged	open	
+crates/larp-gpu/src/descriptor.rs	diverged	open	
+crates/larp-gpu/src/descriptor/host.rs	diverged	open	
+crates/larp-gpu/src/descriptor/host/identity.rs	new path	open	
+crates/larp-gpu/src/descriptor/host/identity/rig.rs	new path	open	
+crates/larp-gpu/src/descriptor/host/identity/tests.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-gpu/src/descriptor/host/rawviews.rs	new path	open	
+crates/larp-gpu/src/descriptor/inline_view_tests.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-gpu/src/descriptor/kept_view_tests.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-gpu/src/descriptor/live_exposure_tests.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-gpu/src/descriptor/setnames.rs	diverged	open	
+crates/larp-gpu/src/descriptor/stage.rs	diverged	open	
+crates/larp-gpu/src/descriptor/table_memo_tests.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-gpu/src/descriptor/v2_fast.rs	new path	open	
+crates/larp-gpu/src/descriptor/view_cache_tests.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-gpu/src/diag_counters.rs	new path	open	
+crates/larp-gpu/src/directslab.rs	diverged	open	
+crates/larp-gpu/src/dlssfg.rs	diverged	open	
+crates/larp-gpu/src/draw.rs	diverged	open	
+crates/larp-gpu/src/draw/mesh_batch.rs	new path	open	
+crates/larp-gpu/src/draw/mesh_batch/pc.rs	new path	open	
+crates/larp-gpu/src/draw/mesh_contract.rs	new path	open	
+crates/larp-gpu/src/draw/pc_pass.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/draw/pc_pass/direct.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/draw/pc_pass/native.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/draw/pc_pass/native/bind.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/draw/pc_pass/native/copies.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/draw/pc_pass/native/mesh.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/draw/pc_pass/native/probe.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/draw/pc_pass/telemetry.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/draw/pc_pass/tests.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/draw/pc_pass/tests/direct.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/draw/pc_pass/tests/direct/reuse.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/draw/pc_pass/tests/direct/slots.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/draw/pc_pass/tests/inline_views.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/draw/pc_pass/tests/native.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/draw/pc_pass/tests/native/admission.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/draw/pc_pass/tests/native/inline.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/draw/pc_pass/tests/native/lifecycle.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/draw/pc_pass/tests/native/settle.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/draw/pc_pass/tests/native/settle/static_raw.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/draw/pc_pass/tests/native/shared.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/draw/pc_pass/tests/native/structures.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/draw/pc_pass/tests/sun_inputs.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/draw/pc_pass/verify.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/draw/water.rs	diverged	open	
+crates/larp-gpu/src/drivercache.rs	diverged	open	
+crates/larp-gpu/src/ffx.rs	diverged	open	
+crates/larp-gpu/src/fillclose.rs	diverged	open	
+crates/larp-gpu/src/finals.rs	diverged	open	
+crates/larp-gpu/src/flicker.rs	new path	open	
+crates/larp-gpu/src/flicker_indirect.rs	new path	open	
+crates/larp-gpu/src/formatviews.rs	diverged	open	
+crates/larp-gpu/src/frame.rs	diverged	open	
+crates/larp-gpu/src/frame/settings_facts.rs	new path	open	
+crates/larp-gpu/src/framewarp.hlsl	new path	open	
+crates/larp-gpu/src/framewarp.rs	diverged	open	
+crates/larp-gpu/src/framewarp/ngx.rs	new path	open	
+crates/larp-gpu/src/framewarp/pose.rs	new path	open	
+crates/larp-gpu/src/fsr.rs	diverged	open	
+crates/larp-gpu/src/gbuffer.rs	diverged	open	
+crates/larp-gpu/src/hags.rs	new path	open	
+crates/larp-gpu/src/halves.rs	diverged	open	
+crates/larp-gpu/src/hdr.rs	diverged	open	
+crates/larp-gpu/src/hdrauto.rs	new path	open	
+crates/larp-gpu/src/hdrshot.rs	new path	open	
+crates/larp-gpu/src/heapahead.rs	new path	open	
+crates/larp-gpu/src/heapfeed.rs	diverged	open	
+crates/larp-gpu/src/heapfeed/fastcopy.rs	new path	open	
+crates/larp-gpu/src/heapfeed/keep.rs	new path	open	
+crates/larp-gpu/src/heaps.rs	diverged	open	
+crates/larp-gpu/src/host.rs	diverged	open	
+crates/larp-gpu/src/host/completion_reaper.rs	new path	open	
+crates/larp-gpu/src/host/offlock_prep_tests.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-gpu/src/host/slow_submit.rs	new path	open	
+crates/larp-gpu/src/host/submit_batch.rs	new path	open	
+crates/larp-gpu/src/host/submit_workers.rs	new path	open	
+crates/larp-gpu/src/host/wait_test_support.rs	diverged	open	
+crates/larp-gpu/src/hostmem.rs	diverged	open	
+crates/larp-gpu/src/hostmem/xray.rs	new path	open	
+crates/larp-gpu/src/hot_swap.rs	new path	open	
+crates/larp-gpu/src/hudless.rs	diverged	open	
+crates/larp-gpu/src/indirect.rs	diverged	open	
+crates/larp-gpu/src/inlinecheck.rs	new path	open	
+crates/larp-gpu/src/keptagain.rs	new path	open	
+crates/larp-gpu/src/lib.rs	diverged	open	
+crates/larp-gpu/src/list.rs	diverged	open	
+crates/larp-gpu/src/list/indirect_drops.rs	new path	open	
+crates/larp-gpu/src/list/thin.rs	diverged	open	
+crates/larp-gpu/src/list/v2_bind.rs	new path	open	
+crates/larp-gpu/src/list/wait_tests.rs	diverged	follows its module	Tests: ported with the code they cover
+crates/larp-gpu/src/local_shadow.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+crates/larp-gpu/src/m6_host.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/m6_host/pool.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/m6_host/retail.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/m6_host/timing.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/mesh_multidraw.rs	new path	open	
+crates/larp-gpu/src/mfg.rs	diverged	open	
+crates/larp-gpu/src/mini_pix.rs	new path	open	
+crates/larp-gpu/src/mips.rs	diverged	open	
+crates/larp-gpu/src/monitor.rs	new path	open	
+crates/larp-gpu/src/mv_flicker.hlsl	new path	open	
+crates/larp-gpu/src/mv_flicker.rs	new path	open	
+crates/larp-gpu/src/nr.rs	new path	open	
+crates/larp-gpu/src/nvapi.rs	diverged	open	
+crates/larp-gpu/src/nvtex_store.rs	new path	open	
+crates/larp-gpu/src/overlay.rs	diverged	open	
+crates/larp-gpu/src/overlay/ingame.rs	new path	open	
+crates/larp-gpu/src/overlay/ingame/tests.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-gpu/src/ownedslab.rs	diverged	open	
+crates/larp-gpu/src/pacing.rs	new path	open	
+crates/larp-gpu/src/pager.rs	diverged	open	
+crates/larp-gpu/src/pagetable.rs	new path	open	
+crates/larp-gpu/src/passrec.rs	diverged	open	
+crates/larp-gpu/src/pc_bindless/book.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/pc_bindless/census.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/pc_bindless/direct.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/pc_bindless/dynslot.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/pc_bindless/emit.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/pc_bindless/handle.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/pc_bindless/heap.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/pc_bindless/material.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/pc_bindless/mod.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/pc_bindless/placed.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/pc_bindless/records.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/pc_bindless/sampler.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/pc_bindless/tests.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/pc_bindless/watch.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/pc_dstorage.rs	new path	blocked: missing dependency	Hosted run.rs:227 calls hosted_dstorage::use_cache, so modules/mod.rs:63 never selects the native DirectStorage module. Packs also need the GDeflate compressor sources, absent from all seven archives
+crates/larp-gpu/src/pc_dstorage/abi.rs	new path	blocked: missing dependency	Hosted run.rs:227 calls hosted_dstorage::use_cache, so modules/mod.rs:63 never selects the native DirectStorage module. Packs also need the GDeflate compressor sources, absent from all seven archives
+crates/larp-gpu/src/pc_dstorage/custom.rs	new path	blocked: missing dependency	Hosted run.rs:227 calls hosted_dstorage::use_cache, so modules/mod.rs:63 never selects the native DirectStorage module. Packs also need the GDeflate compressor sources, absent from all seven archives
+crates/larp-gpu/src/pc_dstorage/pack.rs	new path	blocked: missing dependency	Hosted run.rs:227 calls hosted_dstorage::use_cache, so modules/mod.rs:63 never selects the native DirectStorage module. Packs also need the GDeflate compressor sources, absent from all seven archives
+crates/larp-gpu/src/pc_dstorage/queue.rs	new path	blocked: missing dependency	Hosted run.rs:227 calls hosted_dstorage::use_cache, so modules/mod.rs:63 never selects the native DirectStorage module. Packs also need the GDeflate compressor sources, absent from all seven archives
+crates/larp-gpu/src/perf_flags.rs	diverged	open	
+crates/larp-gpu/src/pieces.rs	diverged	open	
+crates/larp-gpu/src/pipeline.rs	diverged	open	
+crates/larp-gpu/src/pipeline/blobs.rs	diverged	open	
+crates/larp-gpu/src/pipeline/blobs/tests.rs	diverged	follows its module	Tests: ported with the code they cover
+crates/larp-gpu/src/pipeline/blobs_pack.rs	new path	open	
+crates/larp-gpu/src/pipeline/created.rs	diverged	open	
+crates/larp-gpu/src/pipeline/cs_canon.rs	new path	open	
+crates/larp-gpu/src/pipeline/dual.rs	new path	open	
+crates/larp-gpu/src/pipeline/dxil_ops.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/pipeline/first_bind.rs	new path	open	
+crates/larp-gpu/src/pipeline/gfx_canon.rs	new path	open	
+crates/larp-gpu/src/pipeline/host.rs	diverged	open	
+crates/larp-gpu/src/pipeline/make.rs	diverged	open	
+crates/larp-gpu/src/pipeline/make/hydrate.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+crates/larp-gpu/src/pipeline/native_plan.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/pipeline/packed_sites.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/pipeline/pc_build.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/pipeline/pc_root.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/pipeline/precompile.rs	new path	open	
+crates/larp-gpu/src/pipeline/rect_hw_test.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-gpu/src/pipeline/replaced.rs	new path	open	
+crates/larp-gpu/src/pipeline/roots.rs	new path	open	
+crates/larp-gpu/src/pipeline/samplers.rs	diverged	open	
+crates/larp-gpu/src/pix.rs	unchanged local since 0.8.1	open	
+crates/larp-gpu/src/planes.rs	diverged	open	
+crates/larp-gpu/src/poolheap.rs	diverged	open	
+crates/larp-gpu/src/present_queue.rs	new path	open	
+crates/larp-gpu/src/primitive.rs	diverged	open	
+crates/larp-gpu/src/probes.rs	new path	open	
+crates/larp-gpu/src/progress.rs	new path	open	
+crates/larp-gpu/src/pt/brdf_ref.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/camera.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/config.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/frontdoor.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/gpu.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/lights.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/live_shaders.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/mod.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/plants.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/probe_step1.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/probe_timing.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/radiance_cache.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/reservoir.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/reuse.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/reuse/tests.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/scene.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/compile_shaders.sh	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_ao_apply.hlsl	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_brdf.hlsli	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_brdf_test.hlsl	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_common.hlsli	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_contact_ao.hlsl	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_gi_bounce.hlsl	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_gi_contact.hlsl	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_gi_reservoir_reuse.hlsl	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_gi_shared.hlsli	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_guide_fill.hlsl	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_hit_probe.hlsl	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_irradiance_cache.hlsli	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_light_cells.hlsl	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_probe_step1.hlsl	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_radiance_cache.hlsli	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_radiance_cache_resolve.hlsl	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_reservoir.hlsli	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_reuse_cache.hlsl	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_reuse_cache.hlsli	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_reuse_cells.hlsl	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_reuse_initial.hlsl	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_reuse_live.hlsli	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_reuse_spatial.hlsl	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_reuse_temporal.hlsl	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_reuse_write.hlsl	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_scene.hlsli	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_standalone_ao.hlsl	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/shaders/pt_sun_shadow.hlsl	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/sun.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/switches.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/tests.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/tests/bounce.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/tests/bounce/probe_step1.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/tests/bounce/reuse.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/tests/live_inputs.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/pt/tests/sun_retail.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/qa_remote.rs	new path	open	
+crates/larp-gpu/src/query.rs	diverged	open	
+crates/larp-gpu/src/queue.rs	diverged	open	
+crates/larp-gpu/src/queues.rs	diverged	open	
+crates/larp-gpu/src/ramtrim.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+crates/larp-gpu/src/reflex.rs	diverged	open	
+crates/larp-gpu/src/regions.rs	diverged	open	
+crates/larp-gpu/src/residency.rs	diverged	open	
+crates/larp-gpu/src/resource.rs	diverged	open	
+crates/larp-gpu/src/rootsize.rs	diverged	open	
+crates/larp-gpu/src/rr_frontdoor.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
+crates/larp-gpu/src/rr_sun.rs	new path	open	
+crates/larp-gpu/src/rr_wet_tests.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-gpu/src/rrdecode.rs	diverged	open	
+crates/larp-gpu/src/rrhit.rs	new path	open	
+crates/larp-gpu/src/rt.rs	diverged	open	
+crates/larp-gpu/src/rt/async_blas.rs	new path	open	
+crates/larp-gpu/src/rt/opt.rs	new path	open	
+crates/larp-gpu/src/rt/ptlas.rs	new path	open	
+crates/larp-gpu/src/rt/scratch.rs	new path	open	
+crates/larp-gpu/src/rt_telemetry_dump.rs	new path	open	
+crates/larp-gpu/src/runtime_truth.rs	new path	open	
+crates/larp-gpu/src/safecopy.rs	diverged	open	
+crates/larp-gpu/src/sampler.rs	diverged	open	
+crates/larp-gpu/src/sga_bridge.rs	new path	open	
+crates/larp-gpu/src/shader_cache.rs	diverged	open	
+crates/larp-gpu/src/shader_replace.rs	diverged	open	
+crates/larp-gpu/src/shader_replace/native.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
+crates/larp-gpu/src/shaders/build_steady_pc.sh	new path	open	
+crates/larp-gpu/src/shaders/steady.hlsl	new path	open	
+crates/larp-gpu/src/shaders/steady_heap_layout.hlsli	new path	open	
+crates/larp-gpu/src/shaders/steady_heap_root.hlsli	new path	open	
+crates/larp-gpu/src/shaders/steady_pc_root.hlsli	new path	open	
+crates/larp-gpu/src/shadow.rs	diverged	open	
+crates/larp-gpu/src/shadow/census.rs	new path	open	
+crates/larp-gpu/src/shadow/first_fill.rs	new path	open	
+crates/larp-gpu/src/shadow/radix.rs	new path	open	
+crates/larp-gpu/src/shadow/wide_small.rs	new path	open	
+crates/larp-gpu/src/sharpen.rs	diverged	open	
+crates/larp-gpu/src/slfg.rs	diverged	open	
+crates/larp-gpu/src/slfg/abi.rs	diverged	open	
+crates/larp-gpu/src/slot_census.rs	new path	open	
+crates/larp-gpu/src/slotfree.rs	diverged	open	
+crates/larp-gpu/src/sparse.rs	diverged	open	
+crates/larp-gpu/src/sysprobe.rs	new path	open	
+crates/larp-gpu/src/t4.rs	new path	open	
+crates/larp-gpu/src/tablefill.rs	diverged	open	
+crates/larp-gpu/src/test_images.rs	new path	open	
+crates/larp-gpu/src/texevents.rs	diverged	open	
+crates/larp-gpu/src/texheap.rs	diverged	open	
+crates/larp-gpu/src/texture.rs	diverged	open	
+crates/larp-gpu/src/title_address.rs	new path	open	
+crates/larp-gpu/src/titleviews.rs	diverged	open	
+crates/larp-gpu/src/tonemap.rs	diverged	open	
+crates/larp-gpu/src/ttpf_packs.rs	new path	blocked: missing dependency	Hosted run.rs:227 calls hosted_dstorage::use_cache, so modules/mod.rs:63 never selects the native DirectStorage module. Packs also need the GDeflate compressor sources, absent from all seven archives
+crates/larp-gpu/src/uber_dump.rs	new path	open	
+crates/larp-gpu/src/uber_guard.rs	new path	open	
+crates/larp-gpu/src/uber_spec.rs	new path	open	
+crates/larp-gpu/src/ui_coverage.rs	new path	open	
+crates/larp-gpu/src/ui_half.rs	new path	open	
+crates/larp-gpu/src/uma_harvest.rs	new path	open	
+crates/larp-gpu/src/untile_sw4kb.hlsl	new path	open	
+crates/larp-gpu/src/untile_sw4kb.rs	new path	open	
+crates/larp-gpu/src/untile_sw4kb/tests.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-gpu/src/upscaler/camera.rs	new path	open	
+crates/larp-gpu/src/upscaler/control.rs	new path	open	
+crates/larp-gpu/src/upscaler/hosted_shim.rs	new path	open	
+crates/larp-gpu/src/upscaler/mask_combine.rs	new path	open	
+crates/larp-gpu/src/upscaler/mod.rs	new path	open	
+crates/larp-gpu/src/upscaler/ngx.rs	new path	open	
+crates/larp-gpu/src/upscaler/streamline.rs	new path	open	
+crates/larp-gpu/src/viking_drop.rs	new path	open	
+crates/larp-gpu/src/w4.rs	new path	open	
+crates/larp-gpu/src/watch.rs	diverged	open	
+crates/larp-gpu/src/wcdemand.rs	diverged	open	
+crates/larp-gpu/src/wcheap.rs	diverged	open	
+crates/larp-gpu/src/xefg.rs	diverged	open	
+crates/larp-gpu/src/xess.rs	diverged	open	
+crates/larp-gpu/tests/dlss_contract_audit.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-gpu/tests/fixtures/mesh_multidraw/mesh_cull_sim_cs.hlsl	new path	follows its module	Tests: ported with the code they cover
+crates/larp-gpu/tests/fixtures/mesh_multidraw/mesh_inline_cbv.hlsl	new path	follows its module	Tests: ported with the code they cover
+crates/larp-gpu/tests/fixtures/mesh_multidraw/mesh_multidraw_ms.hlsl	new path	follows its module	Tests: ported with the code they cover
+crates/larp-gpu/tests/fixtures/mesh_multidraw/mesh_multidraw_ps.hlsl	new path	follows its module	Tests: ported with the code they cover
+crates/larp-gpu/tests/fixtures/mesh_multidraw/mesh_record.hlsl	new path	follows its module	Tests: ported with the code they cover
+crates/larp-gpu/tests/mesh_multidraw_hw_parity.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-hle/Cargo.toml	diverged	open	
+crates/larp-hle/build.rs	new path	open	
+crates/larp-hle/src/achievements.rs	new path	open	
+crates/larp-hle/src/achievements/catalog.rs	new path	open	
+crates/larp-hle/src/achievements/sound.rs	new path	open	
+crates/larp-hle/src/crashguard.rs	new path	open	
+crates/larp-hle/src/hal_bridge.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
+crates/larp-hle/src/joinwake.rs	new path	open	
+crates/larp-hle/src/lib.rs	diverged	open	
+crates/larp-hle/src/mapmouse.rs	diverged	open	
+crates/larp-hle/src/modules/audio/device.rs	new path	open	
+crates/larp-hle/src/modules/audio/scheduling.rs	new path	open	
+crates/larp-hle/src/modules/audio/spatial.rs	new path	open	
+crates/larp-hle/src/modules/audio/telemetry.rs	new path	open	
+crates/larp-hle/src/modules/audio/virtual_clock.rs	new path	open	
+crates/larp-hle/src/modules/bink_native.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
+crates/larp-hle/src/modules/bink_native/bink2/audio.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
+crates/larp-hle/src/modules/bink_native/bink2/bits.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
+crates/larp-hle/src/modules/bink_native/bink2/container.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
+crates/larp-hle/src/modules/bink_native/bink2/dsp.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
+crates/larp-hle/src/modules/bink_native/bink2/e2e_tests.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
+crates/larp-hle/src/modules/bink_native/bink2/edge_flags.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
+crates/larp-hle/src/modules/bink_native/bink2/error.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
+crates/larp-hle/src/modules/bink_native/bink2/f.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
+crates/larp-hle/src/modules/bink_native/bink2/frame.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
+crates/larp-hle/src/modules/bink_native/bink2/g.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
+crates/larp-hle/src/modules/bink_native/bink2/loop_filter.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
+crates/larp-hle/src/modules/bink_native/bink2/mod.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
+crates/larp-hle/src/modules/bink_native/bink2/par.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
+crates/larp-hle/src/modules/bink_native/bink2/tables.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
+crates/larp-hle/src/modules/bink_native/bink2/video.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
+crates/larp-hle/src/modules/bink_native/bink2/vlc.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
+crates/larp-hle/src/modules/bvh.rs	new path	open	
+crates/larp-hle/src/modules/d3d12x.rs	diverged	open	
+crates/larp-hle/src/modules/display.rs	diverged	open	
+crates/larp-hle/src/modules/dstorage.rs	diverged	open	
+crates/larp-hle/src/modules/dstorage/bridge.rs	new path	blocked: missing dependency	Hosted run.rs:227 calls hosted_dstorage::use_cache, so modules/mod.rs:63 never selects the native DirectStorage module. Packs also need the GDeflate compressor sources, absent from all seven archives
+crates/larp-hle/src/modules/dstorage/key.rs	new path	blocked: missing dependency	Hosted run.rs:227 calls hosted_dstorage::use_cache, so modules/mod.rs:63 never selects the native DirectStorage module. Packs also need the GDeflate compressor sources, absent from all seven archives
+crates/larp-hle/src/modules/dstorage/stats.rs	diverged	open	
+crates/larp-hle/src/modules/dstorage/volume.rs	new path	blocked: missing dependency	Hosted run.rs:227 calls hosted_dstorage::use_cache, so modules/mod.rs:63 never selects the native DirectStorage module. Packs also need the GDeflate compressor sources, absent from all seven archives
+crates/larp-hle/src/modules/files.rs	diverged	open	
+crates/larp-hle/src/modules/files/opens.rs	new path	open	
+crates/larp-hle/src/modules/gameinput.rs	diverged	open	
+crates/larp-hle/src/modules/gameinput/band.rs	new path	open	
+crates/larp-hle/src/modules/gameinput/feel.rs	new path	open	
+crates/larp-hle/src/modules/gameinput/haptics.rs	diverged	open	
+crates/larp-hle/src/modules/gameinput/mouse.rs	diverged	open	
+crates/larp-hle/src/modules/gameinput/overlay.rs	new path	open	
+crates/larp-hle/src/modules/gameinput/overlay/tests.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-hle/src/modules/gameinput/pad_camera.rs	new path	open	
+crates/larp-hle/src/modules/gameinput/playstation.rs	diverged	open	
+crates/larp-hle/src/modules/gameinput/prompted.rs	new path	open	
+crates/larp-hle/src/modules/gameinput/ps5_trigger.rs	diverged	open	
+crates/larp-hle/src/modules/gameinput/script.rs	diverged	open	
+crates/larp-hle/src/modules/hc.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
+crates/larp-hle/src/modules/hosted_dstorage.rs	new path	open	
+crates/larp-hle/src/modules/hosted_dstorage/stats.rs	new path	open	
+crates/larp-hle/src/modules/kernel.rs	diverged	open	
+crates/larp-hle/src/modules/lifecycle.rs	diverged	open	
+crates/larp-hle/src/modules/media.rs	diverged	open	
+crates/larp-hle/src/modules/mod.rs	diverged	open	
+crates/larp-hle/src/modules/placement.rs	diverged	open	
+crates/larp-hle/src/modules/xasync.rs	diverged	open	
+crates/larp-hle/src/modules/xmem.rs	diverged	open	
+crates/larp-hle/src/modules/xstore.rs	diverged	open	
+crates/larp-hle/src/mousehook.rs	diverged	open	
+crates/larp-hle/src/native_pause/exitgame.rs	new path	open	
+crates/larp-hle/src/native_pause/mod.rs	new path	open	
+crates/larp-hle/src/native_pause/offsets.rs	new path	open	
+crates/larp-hle/src/rainrange.rs	unchanged local since 0.8.1	open	
+crates/larp-hle/src/recguard.rs	new path	open	
+crates/larp-hle/src/rt_distant.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
+crates/larp-hle/src/rtultra.rs	new path	open	
+crates/larp-hle/src/runtime.rs	diverged	open	
+crates/larp-hle/src/scriptevents.rs	new path	open	
+crates/larp-hle/src/settings.rs	diverged	open	
+crates/larp-hle/src/settings/audit.rs	new path	open	
+crates/larp-hle/src/settings/audit/golden.json	new path	open	
+crates/larp-hle/src/settings/audit/tests.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-hle/src/settings/boot.rs	new path	open	
+crates/larp-hle/src/settings/boot/contract.rs	new path	open	
+crates/larp-hle/src/settings/canonical.rs	new path	open	
+crates/larp-hle/src/settings/contract.rs	new path	open	
+crates/larp-hle/src/settings/extra.rs	diverged	open	
+crates/larp-hle/src/settings/file.rs	diverged	open	
+crates/larp-hle/src/settings/inbox.rs	new path	open	
+crates/larp-hle/src/settings/layout.rs	new path	open	
+crates/larp-hle/src/settings/lmb_config.rs	new path	open	
+crates/larp-hle/src/settings/look.rs	diverged	open	
+crates/larp-hle/src/settings/menu.rs	diverged	open	
+crates/larp-hle/src/settings/overlay.rs	new path	open	
+crates/larp-hle/src/settings/overlay/contract.rs	new path	open	
+crates/larp-hle/src/settings/overlay/tests.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-hle/src/settings/preset_parity/seed_s.toml	new path	open	
+crates/larp-hle/src/settings/preset_parity/seed_x.toml	new path	open	
+crates/larp-hle/src/settings/share.rs	diverged	open	
+crates/larp-hle/src/settings/store.rs	new path	open	
+crates/larp-hle/src/spin_floor.rs	new path	open	
+crates/larp-hle/src/sunreach.rs	new path	open	
+crates/larp-hle/src/vehicle.rs	diverged	open	
+crates/larp-hle/src/water_order.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+crates/larp-ingame-ui/Cargo.toml	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ingame-ui/src/achievements.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ingame-ui/src/anim.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ingame-ui/src/bundle.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ingame-ui/src/canon.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ingame-ui/src/host.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ingame-ui/src/input.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ingame-ui/src/lib.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ingame-ui/src/line.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ingame-ui/src/paint.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ingame-ui/src/prewarm.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ingame-ui/src/restart.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ingame-ui/src/settings.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ingame-ui/src/shell.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ingame-ui/src/showcase.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ingame-ui/src/telemetry.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ingame-ui/src/truth.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ingame-ui/tests/no_alloc.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ingame-ui/tests/prewarm_shots.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-loader/src/detour.rs	diverged	open	
+crates/larp-loader/src/fixup_miss.rs	new path	open	
+crates/larp-loader/src/lib.rs	diverged	open	
+crates/larp-loader/src/rea_full.rs	new path	open	
+crates/larp-loader/src/rea_prof.rs	new path	open	
+crates/larp-loader/src/tls.rs	diverged	open	
+crates/larp-loader/src/vehicle_notch.rs	diverged	open	
+crates/larp-loader/src/windows.rs	diverged	open	
+crates/larp-pe/src/image.rs	diverged	open	
+crates/larp-pipeline/src/cache.rs	diverged	open	
+crates/larp-pipeline/src/catalog.rs	new path	open	
+crates/larp-pipeline/src/catalog/tests.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-pipeline/src/cert.rs	new path	open	
+crates/larp-pipeline/src/lib.rs	diverged	open	
+crates/larp-pipeline/src/packfile.rs	new path	open	
+crates/larp-recomp/Cargo.toml	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/manifests/m6_1_ring_rmw_detours.json	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/manifests/m6_1b_escaped_rmw_detours.json	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/manifests/m6_2_readbacks_detours.json	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/alloc.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/alloc/pressure.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/baked_sga.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/bridge.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/check.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/core_rt.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/dynslots.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/frame_lists.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/frame_tails.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/jobs.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/lib.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/lod.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/lookup.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/m6_bridge.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/m6_escaped_rmw.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/m6_readbacks.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/m6_ring_rmw.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/mem.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/mesh_producer.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/mesh_producer/contract.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/mesh_producer/native.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/mesh_producer/resolve.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/mesh_producer/segment.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/mesh_producer/tests.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/mesh_producer/verify.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/mesh_producer/walk.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/occlusion.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/render.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/ring.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/runtime_cell.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/sga_device_tap.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/sga_live.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/sga_record.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/sga_step3.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/sga_step4.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/sga_step4b.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/sga_step5.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/sga_step5_b2.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/sga_step5_b2/material_create.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/sga_step5_b2/material_runs.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/sga_step5_b3.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/sga_step5_b4.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/sga_step5_b5.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/sga_step5_b6.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/spatial.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/stream_gc.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/sync.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/tables.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/tally.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/tupdate.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/view_pool.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/xbox_rip.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/xbox_rip_w1.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/xbox_rip_w2.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/xbox_rip_w2a.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/xbox_rip_w2b.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/xbox_rip_w3.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/xbox_rip_w4.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/xbox_rip_w5.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/xbox_rip_w7a.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/xbox_rip_w7b.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/xbox_rip_w8a.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/src/xbox_rip_w8b.rs	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/testdata/sga_cutlist_step2.json	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/testdata/sga_step1_step2_detours.json	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/testdata/sga_step1_step2_step3_detours.json	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/testdata/sga_step1_to_step4_detours.json	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/testdata/sga_step1_to_step4b_detours.json	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/testdata/sga_step1_to_step5_detours.json	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/testdata/sga_step5_b3_detours.json	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/testdata/sga_step5_b4_detours.json	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/testdata/sga_step5_b5_detours.json	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-recomp/testdata/sga_step5_b6_detours.json	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
+crates/larp-settings-core/Cargo.toml	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-settings-core/src/lib.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-settings-core/src/lock.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-settings-core/src/pipeline.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-settings-core/src/presets.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-settings-core/src/registry.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-settings-core/src/toml.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-settings-core/src/toml/migration.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-settings-core/tests/contracts.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-shader-abi/Cargo.toml	new path	open	
+crates/larp-shader-abi/build.rs	new path	open	
+crates/larp-shader-abi/src/det.rs	new path	open	
+crates/larp-shader-abi/src/dxbc.rs	new path	open	
+crates/larp-shader-abi/src/dxil.rs	new path	open	
+crates/larp-shader-abi/src/emit/container.rs	new path	open	
+crates/larp-shader-abi/src/emit/hdr_join.rs	new path	open	
+crates/larp-shader-abi/src/emit/layout.rs	new path	open	
+crates/larp-shader-abi/src/emit/mod.rs	new path	open	
+crates/larp-shader-abi/src/emit/no_live_quads.rs	new path	open	
+crates/larp-shader-abi/src/emit/pc.rs	new path	inapplicable: baked build only	Emitter of the same native PC path
+crates/larp-shader-abi/src/emit/pc_tests.rs	new path	inapplicable: baked build only	Emitter of the same native PC path
+crates/larp-shader-abi/src/emit/roots.rs	new path	open	
+crates/larp-shader-abi/src/emit/rr.rs	new path	open	
+crates/larp-shader-abi/src/emit/rr/rt_opaque.rs	new path	open	
+crates/larp-shader-abi/src/emit/sampler.rs	new path	open	
+crates/larp-shader-abi/src/emit/settings.rs	new path	open	
+crates/larp-shader-abi/src/emit/sites.rs	new path	open	
+crates/larp-shader-abi/src/emit/store_provenance.rs	new path	open	
+crates/larp-shader-abi/src/file_rules.rs	new path	open	
+crates/larp-shader-abi/src/lib.rs	new path	open	
+crates/larp-shader-abi/src/native.rs	new path	open	
+crates/larp-shader-abi/src/pack_alias.rs	new path	open	
+crates/larp-shader-abi/src/resource.rs	new path	open	
+crates/larp-shader-abi/src/spill.rs	new path	open	
+crates/larp-shader-abi/stock_parity.rs	new path	open	
+crates/larp-shader/Cargo.toml	diverged	open	
+crates/larp-shader/build.rs	diverged	open	
+crates/larp-shader/build_normalize.rs	new path	open	
+crates/larp-shader/shader_tune_table_w4.json	new path	open	
+crates/larp-shader/src/emit/bitcode.rs	diverged	open	
+crates/larp-shader/src/emit/bitcode/cbuffer_rows.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/d2.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/d2/vote_lut.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/lds_preload.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/load_vec.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/mesh_fold.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt.rs	diverged	open	
+crates/larp-shader/src/emit/bitcode/opt/bitcode_passes.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/blackwell_cliff_table.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/blackwell_reg.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/bounded_loops.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/cbv_remat.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/certain_loads.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/finite_legacy_mul.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/flm3.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/flm_bounds.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/gfx_flow.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/guarded_facts.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/half_lanes.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/hot4k.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/lane_branches.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/lane_tests.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/src/emit/bitcode/opt/lds_init.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/loop_guard_break.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/mask_demand.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/meet_barriers.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/mesh_fold_v2.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/phi_forwarders.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/pressure.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/resolve_reads.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/retry.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/roll_twins.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/sm120_picks.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/trial.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/use_recompute.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/use_recompute/measured.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/opt/wavec_barriers.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/pass.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/rect_vs.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/reuse.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/structural.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/uniform_analysis.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/uniformity.rs	new path	open	
+crates/larp-shader/src/emit/bitcode/verify.rs	new path	open	
+crates/larp-shader/src/emit/buffer_tests.rs	diverged	follows its module	Tests: ported with the code they cover
+crates/larp-shader/src/emit/by_hash.rs	diverged	open	
+crates/larp-shader/src/emit/by_hash/cascades_alpha_cb.rs	new path	open	
+crates/larp-shader/src/emit/by_hash/code.rs	diverged	open	
+crates/larp-shader/src/emit/by_hash/gi_probe_activation.rs	new path	open	
+crates/larp-shader/src/emit/by_hash/gi_probes.rs	new path	open	
+crates/larp-shader/src/emit/by_hash/hair_shadows.rs	new path	open	
+crates/larp-shader/src/emit/by_hash/hsm_cull_tests.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/src/emit/by_hash/idle_raw_loads.rs	new path	open	
+crates/larp-shader/src/emit/by_hash/loops_open.rs	new path	open	
+crates/larp-shader/src/emit/by_hash/rr_raw.rs	diverged	open	
+crates/larp-shader/src/emit/by_hash/snapshot_lane_reads.rs	new path	open	
+crates/larp-shader/src/emit/by_hash/sound_legacy_muls.rs	new path	open	
+crates/larp-shader/src/emit/by_hash/tiled_shadow_pairs.rs	new path	open	
+crates/larp-shader/src/emit/by_hash/tune_table.rs	new path	open	
+crates/larp-shader/src/emit/by_hash/tune_table_entries.rs	new path	open	
+crates/larp-shader/src/emit/by_hash/wide_tiles_tests.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/src/emit/const_fold.rs	new path	open	
+crates/larp-shader/src/emit/container.rs	diverged	open	
+crates/larp-shader/src/emit/distant_shadow.rs	new path	open	
+crates/larp-shader/src/emit/exchanges.rs	new path	open	
+crates/larp-shader/src/emit/execz_tests.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/src/emit/hdr_join.rs	new path	open	
+crates/larp-shader/src/emit/host.rs	diverged	open	
+crates/larp-shader/src/emit/join.rs	new path	open	
+crates/larp-shader/src/emit/lower.rs	diverged	open	
+crates/larp-shader/src/emit/lower/perm.rs	new path	open	
+crates/larp-shader/src/emit/lower/quad_perm.rs	new path	open	
+crates/larp-shader/src/emit/lower/rr_raw.rs	diverged	open	
+crates/larp-shader/src/emit/meshcounts.rs	diverged	open	
+crates/larp-shader/src/emit/mod.rs	diverged	open	
+crates/larp-shader/src/emit/pc_buffer_class.rs	new path	inapplicable: baked build only	Emitter of the same native PC path
+crates/larp-shader/src/emit/pc_inline_pairs.rs	new path	inapplicable: baked build only	Emitter of the same native PC path
+crates/larp-shader/src/emit/pc_layout.rs	new path	inapplicable: baked build only	Emitter of the same native PC path
+crates/larp-shader/src/emit/pc_lower.rs	new path	inapplicable: baked build only	Emitter of the same native PC path
+crates/larp-shader/src/emit/pc_root_blob.rs	new path	inapplicable: baked build only	Emitter of the same native PC path
+crates/larp-shader/src/emit/pc_uniform.rs	new path	inapplicable: baked build only	Emitter of the same native PC path
+crates/larp-shader/src/emit/rayquery.rs	diverged	open	
+crates/larp-shader/src/emit/rect.rs	diverged	open	
+crates/larp-shader/src/emit/shader.rs	diverged	open	
+crates/larp-shader/src/emit/sites.rs	diverged	open	
+crates/larp-shader/src/emit/sites/derive.rs	new path	open	
+crates/larp-shader/src/emit/sites/local.rs	new path	open	
+crates/larp-shader/src/emit/sites/sun_shadows.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/002e93a6cc2aa355.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/02737aba304c298a.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/07c93bfb77fecebb.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/0873f80dd84a3c5c.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/08e50a381bf0a55d.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/0e64f14fae060d04.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/0f9382de73901605.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/0fa0a1fcb90a8d21.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/1250dc0656b3c091.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/17829ac71aab4e8d.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/221925bf9ed4e06e.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/22f3f0f74693bff9.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/306e8053bb5c7b83.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/32ed072b9f845048.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/3592426e3e9142d8.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/36f04a4ed0ad1d9b.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/381ef16494cc782d.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/3adb6fc86da11a5b.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/3d121c93c7f9a057.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/41d9434155880e8a.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/43ce3255529b200a.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/47c46db387f30d7e.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/4e816e1ef600ddcf.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/51ada146938b49a2.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/534b3645dd344ab2.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/559d9f0184e15fe3.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/5f13c9550dc4ab39.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/645f920002a6a43f.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/693d1d787d4a22eb.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/6d7fe7745ab9c6d8.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/7ec122fc9eedf367.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/813783478ebb80e6.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/881646f629ed5b13.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/8e5d070d8d4793ea.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/96ccb14ef981fd85.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/9701445db7a7e2f9.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/9ac4b1d124bf5473.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/9ad3577822ed8af2.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/a1b20bc47e3c9597.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/a41f0b553a07e79d.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/a74a0746279f960d.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/a96bb7e19625fc8d.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/aeb93e0888250bd3.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/afeea48bbb9913ad.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/b0f711280e298008.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/b1e1f8b58b12a8bb.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/b58eb3ca6ee46427.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/be1e7049f0bd75d0.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/be59cd593738e557.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/c2d3fdeffa839418.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/c44697c4f620d86e.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/ca91c1392fd098a4.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/caf96a3229145fa6.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/d50c03da6d935d87.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/d5f6125b52723fc9.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/dbdbf36298727135.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/e8c962358d862e3f.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/e9c39e7efe3c508d.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/f22a76fcb967ee59.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/f607780aa8e502d0.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/f656e96a62bb116b.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/f76abe011ea678b3.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/fb515ca95d694c18.rs	new path	open	
+crates/larp-shader/src/emit/sites/table/ffd9788ba9fec033.rs	new path	open	
+crates/larp-shader/src/emit/sun_alpha.rs	new path	open	
+crates/larp-shader/src/emit/sun_rr.rs	new path	open	
+crates/larp-shader/src/emit/tile_balance.rs	new path	open	
+crates/larp-shader/src/emit/user_zero_rows_tests.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/src/emit/validator.rs	diverged	open	
+crates/larp-shader/src/emit/window_rooms.rs	new path	open	
+crates/larp-shader/src/ir.rs	diverged	open	
+crates/larp-shader/src/lib.rs	diverged	open	
+crates/larp-shader/src/resource.rs	diverged	open	
+crates/larp-shader/src/spill.rs	diverged	open	
+crates/larp-shader/src/structure.rs	diverged	open	
+crates/larp-shader/src/tile_alloc.rs	new path	open	
+crates/larp-shader/tests/auto_zero_gs.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/blackwell_reg_opt.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/composite_sources.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/corpus_determinism.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/decal_resolve_reciprocals.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/deterministic_hashing.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/load_vec_align.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/mesh_f16_intrinsic_sram.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/mesh_fp16_io.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/one_wave_lds_race.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/pack_c3_fp16_linkage.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/pc_bindless.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/pc_corpus_pin.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/pc_rr_abi.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/pc_tools/mod.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/pc_uniform.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/quad_perm_sources.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/rayquery_catalog.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/reflection_cache.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/reflection_filter.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/reflection_records.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/reflection_water.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/rr_raw_siblings.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/rr_temporal_and_determinism.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/shadow_atlas.rs	diverged	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/shadow_tile_count.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/sm120_picks.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/smt_verify.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/sort_ray_tiles.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/sources.rs	diverged	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/space4_gate.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/store_provenance.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/submerged_volume_columns.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/tune_table_partial_cache.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/v072_cache_compat.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/w5_gpu_structural.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/wavec_bucket_d.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-shader/tests/wavec_math_flm3.rs	new path	follows its module	Tests: ported with the code they cover
+crates/larp-ui-d3d12/Cargo.toml	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui-d3d12/hlsl/glass.hlsl	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui-d3d12/hlsl/resolve.hlsl	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui-d3d12/hlsl/ui.hlsl	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui-d3d12/scripts/build-shaders.sh	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui-d3d12/src/constants.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui-d3d12/src/device.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui-d3d12/src/frame.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui-d3d12/src/lib.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui-d3d12/src/pass.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui-d3d12/src/probe.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui-d3d12/src/renderer.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui-d3d12/src/retain.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui-d3d12/src/ring.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui-d3d12/src/shaders.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui-d3d12/src/upload.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui-d3d12/tests/no_alloc.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui/Cargo.toml	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui/src/backdrop.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui/src/blur.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui/src/contrast.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui/src/hits.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui/src/lib.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui/src/motion.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui/src/primitives.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui/src/raster.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui/src/resolve.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui/src/shade.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui/src/soft.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui/src/text.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui/src/theme.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui/src/views.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ui/tests/goldens.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-weather/Cargo.toml	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+crates/larp-weather/build.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+crates/larp-weather/src/brain.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+crates/larp-weather/src/game.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+crates/larp-weather/src/guard.c	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+crates/larp-weather/src/hook.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+crates/larp-weather/src/lib.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+crates/larp-weather/src/runtime.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
+launcher/.cargo/config.toml	new path	open	
+launcher/Cargo.lock	new path	open	
+launcher/Cargo.toml	new path	open	
+launcher/apps/larp-launcher/Cargo.toml	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/build.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/examples/exit_fixture.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/achievements.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/art.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/cpu_features.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/discover.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/frontier.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/frontier/pipeline.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/frontier/v06.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/frontier/v06/tests.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/gui.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/gui/achievements_view.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/gui/combinatorial_tests.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/gui/design.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/gui/desktop.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/gui/feedback.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/gui/feedback_tests.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/gui/launching.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/gui/legacy_cache.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/gui/mod_slots.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/gui/mods_view.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/gui/native_setup_backend.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/gui/native_setup_view.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/gui/paint.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/gui/polish_tests.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/gui/rows.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/gui/safety_tests.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/gui/smoke.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/gui/tests.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/large_pages.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/launch.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/lib.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/main.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/mfg_unlocker.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/migrate.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/mods/inventory.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/mods/mod.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/mods/pe.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/mods/router.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/mods/vise.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/native_preflight.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/native_setup.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/native_setup/journal.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/native_setup/layout.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/native_setup/names.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/native_setup/pack_header.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/native_setup/publish.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/native_setup/ready.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/native_setup/relocate.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/native_setup/runner.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/native_setup/runtime_variant.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/native_setup/shader_pack.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/native_setup/steps.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/native_setup/testing.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/native_setup/tests.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/nv_heap.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/nvidia.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/pagefile.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/preflight.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/preset_library.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/preset_library/legacy.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/report.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/report/save.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/saves.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/saves/transaction.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/saves/transaction_tests.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/sm86_fg.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/steam_shortcut.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/store.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/updater.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/updater/download_tests.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/updater/winhttp.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/updater/winhttp_tests.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/window.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/tests/fixtures/v0.8.0/high_end_pc.toml	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/tests/fixtures/v0.8.0/low_spec_8gb.toml	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/tests/fixtures/v0.8.0/ps5_pro.toml	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/tests/fixtures/v0.8.0/series_s.toml	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/tests/fixtures/v0.8.0/series_x.toml	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/tests/fixtures/v0.8.1/high_end_pc.toml	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/tests/fixtures/v0.8.1/low_spec_8gb.toml	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/tests/fixtures/v0.8.1/ps5_pro.toml	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/tests/fixtures/v0.8.1/series_s.toml	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/tests/fixtures/v0.8.1/series_x.toml	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/tests/native_setup_processes.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/tests/running_game.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/compat/v0.6/conflicts.json	new path	open	
+launcher/compat/v0.6/launch-plan.json	new path	open	
+launcher/compat/v0.6/manifest.json	new path	open	
+launcher/compat/v0.6/parity.json	new path	open	
+launcher/compat/v0.6/preset.json	new path	open	
+launcher/compat/v0.6/quality.json	new path	open	
+launcher/compat/v0.6/settings-schema.json	new path	open	
+launcher/contracts/keys.lock	new path	open	
+launcher/contracts/v1/conflicts.schema.json	new path	open	
+launcher/contracts/v1/launcher-manifest.schema.json	new path	open	
+launcher/contracts/v1/preset.schema.json	new path	open	
+launcher/contracts/v1/settings-schema.schema.json	new path	open	
+launcher/crates/larp-settings-core/Cargo.toml	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-settings-core/src/lib.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-settings-core/src/lock.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-settings-core/src/pipeline.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-settings-core/src/presets.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-settings-core/src/registry.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-settings-core/src/toml.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-settings-core/src/toml/migration.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-settings-core/tests/contracts.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-settings/Cargo.toml	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-settings/examples/contracts.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-settings/src/conflicts.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-settings/src/legacy.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-settings/src/lib.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-settings/src/lmb_config.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-settings/src/lmb_config/document.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-settings/src/pacing.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-settings/src/preset_io.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-settings/src/resolve.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-settings/src/restart.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-settings/src/schema.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-settings/src/store.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-settings/src/verdict.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-settings/tests/protocol.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui-d3d12/Cargo.toml	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui-d3d12/src/constants.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui-d3d12/src/device.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui-d3d12/src/frame.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui-d3d12/src/lib.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui-d3d12/src/pass.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui-d3d12/src/probe.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui-d3d12/src/renderer.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui-d3d12/src/ring.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui-d3d12/src/shaders.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui-d3d12/src/upload.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui-d3d12/tests/no_alloc.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui/Cargo.toml	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui/src/backdrop.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui/src/blur.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui/src/contrast.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui/src/hits.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui/src/lib.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui/src/motion.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui/src/primitives.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui/src/raster.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui/src/resolve.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui/src/shade.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui/src/soft.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui/src/text.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui/src/theme.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui/src/views.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/crates/larp-ui/tests/goldens.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/hlsl/glass.hlsl	new path	open	
+launcher/hlsl/resolve.hlsl	new path	open	
+launcher/hlsl/ui.hlsl	new path	open	
+launcher/recomplauncher.json	new path	open	
+launcher/tools/check_settings_parity.sh	new path	open	
+launcher/tools/enable-large-pages.ps1	new path	open	
+launcher/tools/frontier-v06.ps1	new path	open	
+launcher/tools/play-fixture.sh	new path	open	
+launcher/ui-rev.lock	new path	open	
+locales/de.json	diverged	open	
+locales/en.json	diverged	open	
+locales/es.json	diverged	open	
+locales/fr.json	diverged	open	
+locales/pl.json	diverged	open	
+locales/pt-BR.json	diverged	open	
+locales/ru.json	diverged	open	
+locales/tr.json	diverged	open	
+locales/zh-CN.json	diverged	open	
+locales/zh-TW.json	diverged	open	
+packaging/frontier-launcher/bin/buildview.ps1	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/bin/configure.ps1	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/bin/display.ps1	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/bin/dlssversions.ps1	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/bin/gamesettings.ps1	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/bin/hdrshots.ps1	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/bin/lang/de.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/bin/lang/es.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/bin/lang/fr.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/bin/lang/it.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/bin/lang/ja.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/bin/lang/ko.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/bin/lang/pl.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/bin/lang/pt-BR.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/bin/lang/ru.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/bin/lang/tr.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/bin/lang/zh-CN.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/bin/lang/zh-TW.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/bin/launch.ps1	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/bin/launcher.ps1	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/bin/saves.ps1	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/bin/setup.ps1	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/bin/tracks.ps1	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/bin/updater.ps1	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/frontier-launcher/tests/launch-options.Tests.ps1	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+packaging/shader_tune_table.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+shaders/hdr/join.hlsl	new path	open	
+shaders/hdr/join_probe.hlsl	new path	open	
+shaders/hdr/renodx/canvas.hlsl	new path	open	
+shaders/hdr/renodx/color.hlsl	new path	open	
+shaders/hdr/renodx/color/acescc.hlsl	new path	open	
+shaders/hdr/renodx/color/acescct.hlsl	new path	open	
+shaders/hdr/renodx/color/arri.hlsl	new path	open	
+shaders/hdr/renodx/color/castlecsf.hlsl	new path	open	
+shaders/hdr/renodx/color/clamp.hlsl	new path	open	
+shaders/hdr/renodx/color/colorvideovdp.hlsl	new path	open	
+shaders/hdr/renodx/color/convert.hlsl	new path	open	
+shaders/hdr/renodx/color/dtucs.hlsl	new path	open	
+shaders/hdr/renodx/color/gamma.hlsl	new path	open	
+shaders/hdr/renodx/color/gamut.hlsl	new path	open	
+shaders/hdr/renodx/color/ictcp.hlsl	new path	open	
+shaders/hdr/renodx/color/ipt.hlsl	new path	open	
+shaders/hdr/renodx/color/macleod_boynton.hlsl	new path	open	
+shaders/hdr/renodx/color/oklab.hlsl	new path	open	
+shaders/hdr/renodx/color/pq.hlsl	new path	open	
+shaders/hdr/renodx/color/rgb.hlsl	new path	open	
+shaders/hdr/renodx/color/srgb.hlsl	new path	open	
+shaders/hdr/renodx/color/stockman.hlsl	new path	open	
+shaders/hdr/renodx/color/ycbcr.hlsl	new path	open	
+shaders/hdr/renodx/color_convert.hlsl	new path	open	
+shaders/hdr/renodx/colorcorrect.hlsl	new path	open	
+shaders/hdr/renodx/colorgrade.hlsl	new path	open	
+shaders/hdr/renodx/cross.hlsl	new path	open	
+shaders/hdr/renodx/debug.hlsl	new path	open	
+shaders/hdr/renodx/deprecated.hlsl	new path	open	
+shaders/hdr/renodx/draw.hlsl	new path	open	
+shaders/hdr/renodx/effects.hlsl	new path	open	
+shaders/hdr/renodx/inverse_tonemap.hlsl	new path	open	
+shaders/hdr/renodx/lut.hlsl	new path	open	
+shaders/hdr/renodx/math.hlsl	new path	open	
+shaders/hdr/renodx/math/constants.hlsl	new path	open	
+shaders/hdr/renodx/math/cross.hlsl	new path	open	
+shaders/hdr/renodx/math/select.hlsl	new path	open	
+shaders/hdr/renodx/math/sign.hlsl	new path	open	
+shaders/hdr/renodx/random.hlsl	new path	open	
+shaders/hdr/renodx/renodx.hlsl	new path	open	
+shaders/hdr/renodx/tonemap.hlsl	new path	open	
+shaders/hdr/renodx/tonemap/DICE.hlsl	new path	open	
+shaders/hdr/renodx/tonemap/aces.hlsl	new path	open	
+shaders/hdr/renodx/tonemap/agx.hlsl	new path	open	
+shaders/hdr/renodx/tonemap/allenwp.hlsl	new path	open	
+shaders/hdr/renodx/tonemap/c_infinity_rolloff.hlsl	new path	open	
+shaders/hdr/renodx/tonemap/daniele.hlsl	new path	open	
+shaders/hdr/renodx/tonemap/frostbite.hlsl	new path	open	
+shaders/hdr/renodx/tonemap/hermite_spline.hlsl	new path	open	
+shaders/hdr/renodx/tonemap/naka_rushton.hlsl	new path	open	
+shaders/hdr/renodx/tonemap/neutwo.hlsl	new path	open	
+shaders/hdr/renodx/tonemap/psychov.hlsl	new path	open	
+shaders/hdr/renodx/tonemap/psychov/test17.hlsl	new path	open	
+shaders/hdr/renodx/tonemap/psychov/test22.hlsl	new path	open	
+shaders/hdr/renodx/tonemap/psychov/test30.hlsl	new path	open	
+shaders/hdr/renodx/tonemap/psychov/test35.hlsl	new path	open	
+shaders/hdr/renodx/tonemap/reinhard.hlsl	new path	open	
+shaders/hdr/renodx/tonemap/reno_drt.hlsl	new path	open	
+shaders/hdr/renodx/tonemap/rushton_henry.hlsl	new path	open	
+tools/build-hdr-join.ps1	new path	open	
+tools/larp-baker/Cargo.lock	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/Cargo.toml	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/build.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/src/gdeflate.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/src/lib.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/src/main.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/src/oracle.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/src/pack.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/src/page.c	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/src/shader_audit.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/src/store.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/src/texture_bake.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/src/ttpf_bake.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/tests/integration_tests.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/vendor/larp-formats/Cargo.toml	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/vendor/larp-formats/src/abc.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/vendor/larp-formats/src/bcpack.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/vendor/larp-formats/src/bcpack/avx2.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/vendor/larp-formats/src/bcpack/bc7_fast.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/vendor/larp-formats/src/bcpack/reference.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/vendor/larp-formats/src/gfx.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/vendor/larp-formats/src/lib.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/vendor/larp-formats/src/texpack.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/vendor/larp-formats/src/texture.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/vendor/larp-formats/src/ttpf.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/vendor/larp-formats/src/xma.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-baker/vendor/larp-formats/src/xma/tables.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-convert/Cargo.lock	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-convert/Cargo.toml	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-convert/src/byte_patches.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-convert/src/cut1.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-convert/src/launch.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-convert/src/main.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-convert/src/manifest.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-convert/src/pack.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-convert/src/pe.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-convert/tests/common/mod.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-convert/tests/conversion.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
+tools/larp-hal/.cargo/config.toml	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/larp-hal/Cargo.lock	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/larp-hal/Cargo.toml	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/larp-hal/build.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/larp-hal/def/sga157-signatures.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/larp-hal/include/native_vi_hal.h	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/larp-hal/probe/hal_loader_probe.c	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/larp-hal/probe/sga157_trampoline_probe.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/larp-hal/src/abi.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/larp-hal/src/bink.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/larp-hal/src/boot.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/larp-hal/src/direct.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/larp-hal/src/dispatch.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/larp-hal/src/exports.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/larp-hal/src/extra.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/larp-hal/src/hc.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/larp-hal/src/lib.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/larp-hal/src/pc_fallback.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/larp-hal/src/sga157_slots.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/larp-hal/src/typed.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/Cargo.lock	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/Cargo.toml	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/manifests/cut10_runtime_entry_detours.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/manifests/cut10c_calls.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/manifests/cut10c_fixed.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/manifests/cut10c_templates.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/manifests/m6_2_readbacks_detours.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/manifests/sga_157_detours.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/manifests/sga_cutlist.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/manifests/sga_step1_step2_detours.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/manifests/static_byte_patches.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/scripts/wine_pe_probe.c	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/src/bink_rehost.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/src/byte_patches.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/src/counters.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/src/cut10c.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/src/dll_rehost.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/src/entry_shim.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/src/extra.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/src/http_rehost.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/src/main.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/src/named_rehost.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/src/patcher.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/src/pe.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/src/scan.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/src/sga_continuation.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/src/stubs.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/src/subrender.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/src/subrender/table.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/src/tests.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/src/thunks.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
+tools/scarlett-gut/src/verify.rs	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
