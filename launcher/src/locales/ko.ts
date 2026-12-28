@@ -74,6 +74,8 @@ export default {
   "Screen edges": "화면 가장자리",
   "Virtual HUD": "가상 HUD",
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "실험 기능입니다. 재시작하면 레이더 크기를 HUD 전체와 일시 정지 지도에 적용합니다. 해상도를 지정하고 와이드 화면에서는 화면 가장자리를 선택하세요. 지원하지 않는 크기에서는 기존 배치를 유지합니다.",
+  "Independent output size": "독립 출력 크기",
+  "Experimental. Keep the chosen output size when the scene and UI use different resolutions. XeSS frame generation keeps the scene size. Restart required.": "실험 기능입니다. 장면과 UI 해상도가 달라도 선택한 출력 크기를 유지합니다. XeSS 프레임 생성 시 장면 크기를 유지합니다. 재시작이 필요합니다.",
   "Shown frame-rate limit": "표시 프레임 제한",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "생성된 프레임을 포함해 화면에 표시되는 프레임을 제한합니다. 자동은 화면 주사율보다 조금 낮게 유지합니다.",
   "Background frame-rate limit": "백그라운드 프레임 제한",

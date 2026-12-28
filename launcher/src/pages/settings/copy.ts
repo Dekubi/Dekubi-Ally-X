@@ -356,6 +356,10 @@ export const settingCopy: Record<string, SettingCopy> = {
   pad_partial_trigger: { label: 'Partial trigger pressure', description: startupHelp },
   f11_screenshot: { label: 'F11 screenshot', description: 'Save a screenshot with F11. The key still dismisses performance alerts.' },
   dark_title: { label: 'Dark title bar', description: 'Auto follows the Windows theme. Off leaves the title bar unchanged.' },
+  independent_output: {
+    label: 'Independent output size',
+    description: 'Experimental. Keep the chosen output size when the scene and UI use different resolutions. XeSS frame generation keeps the scene size. Restart required.',
+  },
   experimental_virtual_hud: {
     label: 'Virtual HUD',
     description: 'Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.',

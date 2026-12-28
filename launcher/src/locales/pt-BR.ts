@@ -72,6 +72,8 @@ export default {
   "Screen edges": "Bordas da tela",
   "Virtual HUD": "HUD virtual",
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "Experimental. Ao reiniciar, aplica o tamanho do radar a todo o HUD e ao mapa de pausa. Escolha uma resolução e, em telas largas, Bordas da tela. Tamanhos incompatíveis mantêm o layout normal.",
+  "Independent output size": "Tamanho de saída independente",
+  "Experimental. Keep the chosen output size when the scene and UI use different resolutions. XeSS frame generation keeps the scene size. Restart required.": "Experimental. Mantém o tamanho de saída escolhido quando a cena e a interface usam resoluções diferentes. A geração de quadros XeSS mantém o tamanho da cena. Requer reinício.",
   "Shown frame-rate limit": "Limite de quadros exibidos",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "Limita os quadros na tela, incluindo os gerados. Automático fica logo abaixo da taxa de atualização da tela.",
   "Background frame-rate limit": "Limite em segundo plano",

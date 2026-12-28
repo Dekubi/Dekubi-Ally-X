@@ -6,8 +6,24 @@ type Size = (u32, u32);
 static SELECTED: OnceLock<Size> = OnceLock::new();
 static MAX_IMPLICIT: OnceLock<Size> = OnceLock::new();
 
+static ENABLED: OnceLock<bool> = OnceLock::new();
+
+/// The settings callback resolves an unsupported request to its fallback
+/// before this call. No title callback means no change to the presenter.
+pub fn configure(output: Size, explicit: bool) {
+    let enabled = crate::startup::var("LARP_INDEPENDENT_OUTPUT").is_ok_and(|v| v.trim() == "1");
+    if enabled {
+        if explicit {
+            set_present_size(output.0, output.1);
+        } else if crate::console::current() == crate::console::Console::SeriesS {
+            set_default_present_cap(1920, 1080);
+        }
+    }
+    let _ = ENABLED.set(enabled);
+}
+
 /// Set at launch only; the title's resolution setting requires a restart.
-pub fn set_present_size(width: u32, height: u32) {
+fn set_present_size(width: u32, height: u32) {
     if width != 0 && height != 0 {
         let _ = SELECTED.set((width, height));
     }
@@ -15,13 +31,16 @@ pub fn set_present_size(width: u32, height: u32) {
 
 /// Caps implicit swapchain sizing (used when no explicit resolution was requested)
 /// so a high-res UI overlay plane does not inflate a default Series S swapchain to 4K.
-pub fn set_default_present_cap(width: u32, height: u32) {
+fn set_default_present_cap(width: u32, height: u32) {
     if width != 0 && height != 0 {
         let _ = MAX_IMPLICIT.set((width, height));
     }
 }
 
 pub(crate) fn for_planes(scene: Size, overlays: impl Iterator<Item = Size>) -> Size {
+    if !ENABLED.get().copied().unwrap_or(false) {
+        return scene;
+    }
     resolve(
         SELECTED.get().copied(),
         MAX_IMPLICIT.get().copied(),

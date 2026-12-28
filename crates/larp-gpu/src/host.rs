@@ -23198,14 +23198,22 @@ impl Host {
                 Some((&**plane, viewed, of.Width as u32, of.Height))
             })
             .collect();
-        // The scene plane sets the presentation size. Overlay planes, including
-        // the Series S 4K UI, are sampled at that size when composed.
-        let size @ [width, height] = [desc.Width as u32, desc.Height];
+        // Scene-only sizing is still the default. A separate UI plane may
+        // change the requested output, never the size of the scene resource.
+        let scene = [desc.Width as u32, desc.Height];
+        let (w, h) = crate::output_mode::for_planes((scene[0], scene[1]), over.iter().map(|p| (p.2, p.3)));
+        // XeFG tags the original HUDless texture at the swap-chain extent.
+        // Never give it a different-sized resource or sample a copy-only one.
+        let scaled = [w, h] != scene && !crate::xefg::on() && !crate::xefg::presents()
+            && desc.SampleDesc.Count == 1 && (desc.Flags & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE).0 == 0
+            && crate::planes::scene_ready(self, format);
+        let size @ [width, height] = if scaled { [w, h] } else { scene };
         if !over.is_empty() {
             static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
             if !ONCE.swap(true, Ordering::Relaxed) {
                 tracing::debug!(
-                    first = ?size,
+                    first = ?scene,
+                    output = ?size,
                     over = ?over.iter().map(|plane| (plane.2, plane.3)).collect::<Vec<_>>(),
                     frame,
                     "present: the title presents more than one plane; the later ones are blended over the first"
@@ -23291,8 +23299,8 @@ impl Host {
         }
         // Select one scene for generation, both warp paths, readbacks and direct
         // presentation. The title keeps its unmodified image and temporal history.
-        let enhanced = crate::dlss::nr::present(self, shown, size, format);
-        let corrected = p.filter.present(self, enhanced.as_deref().unwrap_or(shown), size, format);
+        let enhanced = crate::dlss::nr::present(self, shown, scene, format);
+        let corrected = p.filter.present(self, enhanced.as_deref().unwrap_or(shown), scene, format);
         let selected = corrected.or(enhanced);
         let shown = selected.as_deref().unwrap_or(shown);
         let texture = &shown.texture;
@@ -23306,7 +23314,7 @@ impl Host {
         crate::sharpen::trim_disabled();
         crate::framewarp::trim_disabled();
         let dlssfg_t0 = std::time::Instant::now();
-        let dlssfg_presented = !xefg && crate::dlssfg::present(self, &p.swap_chain, shown, &laid, size, size, format, read_now);
+        let dlssfg_presented = !xefg && crate::dlssfg::present(self, &p.swap_chain, shown, &laid, scene, size, format, read_now);
         note_hitch_us(HITCH_DLSSFG, dlssfg_t0.elapsed().as_micros() as u64);
         if dlssfg_presented {
             crate::frame::hold_to_vblanks(None);
@@ -23363,12 +23371,25 @@ impl Host {
                 list.ResourceBarrier(&[transition(&back, *state, next)]);
                 *state = next;
             };
-            to(&mut state, D3D12_RESOURCE_STATE_COPY_DEST);
+            if scaled {
+                // Resample only the scene. The HUD keeps its own source
+                // extent and the diagnostic scene reads still use COPY_SOURCE.
+                let (sample, restore) = crate::barriers::bracket(shown, crate::barriers::ACCESS_SHADER_RESOURCE);
+                crate::barriers::record_textures(list, &sample);
+                to(&mut state, D3D12_RESOURCE_STATE_RENDER_TARGET);
+                let recorded = crate::planes::record(
+                    self, list, &back, size, format, texture, format, crate::planes::Layer::Scene,
+                );
+                debug_assert!(recorded, "scene pipeline was prepared before resizing");
+                crate::barriers::record_textures(list, &restore);
+            } else {
+                to(&mut state, D3D12_RESOURCE_STATE_COPY_DEST);
+            }
             // Experimental native Frame Warp: runs strictly on the HUDless 3D
             // scene before `planes::record` and `overlay::record` composite the
             // HUD/UI unwarped on top.
             let sl_warped = crate::dlssfg::take_streamline_warped();
-            let direct_warped = if sl_warped.is_none() && !xefg && crate::framewarp::active() {
+            let direct_warped = if !scaled && sl_warped.is_none() && !xefg && crate::framewarp::active() {
                 let inputs = crate::dlssfg::take_for_framewarp();
                 crate::framewarp::direct_inputs(drawn, inputs).and_then(|fw_in| {
                     let mut work = crate::framewarp::WarpWork::default();
@@ -23397,7 +23418,9 @@ impl Host {
                 unread.extend(from);
             }
             crate::barriers::record_textures(list, &read);
-            list.CopyResource(&back, copy_src);
+            if !scaled {
+                list.CopyResource(&back, copy_src);
+            }
             if let Some(ref w) = sl_warped {
                 copy.hold(Box::new(w.clone()));
             }
@@ -23406,13 +23429,15 @@ impl Host {
                     copy.hold(Box::new(inputs));
                 }
             if drawn {
-                to(&mut state, D3D12_RESOURCE_STATE_RENDER_TARGET);
+                if !scaled {
+                    to(&mut state, D3D12_RESOURCE_STATE_RENDER_TARGET);
+                }
                 for plane in &over {
                     crate::planes::record(self, list, &back, size, format, &plane.0.texture, plane.1, crate::planes::Layer::Overlay);
                 }
             }
 
-            let diagnostic_composed = diagnostic_capture && drawn && !crate::capture::scene_only();
+            let diagnostic_composed = diagnostic_capture && (drawn || scaled) && !crate::capture::scene_only();
             let composed_capture = (diagnostic_composed || photo.is_some())
                 .then(|| {
                     to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);

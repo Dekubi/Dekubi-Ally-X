@@ -1849,6 +1849,9 @@ unsafe fn ui_layout(block: *mut u8, first: bool) {
                 read(block, 0x640, Kind::U32)
             );
             guard.ui_plane = ON_OUTPUT.get().and_then(|f| f(run.0, run.1));
+            let explicit = std::env::var("LARP_RESOLUTION").ok()
+                .and_then(|word| larp_game::settings::output_choice(&word)).is_some();
+            larp_gpu::output_mode::configure(run, explicit);
             if guard.ui_plane.is_none() {
                 larp_gpu::hud_layout::set_canvas(run, ui_plane_for(run, None));
             }

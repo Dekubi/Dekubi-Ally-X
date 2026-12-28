@@ -19,7 +19,7 @@ crates/larp-gpu/src/latewarp/margin.rs	superseded	framewarp/margin.rs is declare
 crates/larp-gpu/src/latewarp/predict.rs	superseded	framewarp.rs; prediction was a separate switch and is not compared
 crates/larp-gpu/src/mfg.rs	superseded	streamline.rs and dekubi/play.rs read LARP_MFG_UNLOCKER; not compared case by case
 crates/larp-gpu/src/nvapi.rs	reattached	host.rs mapped_buffer enables NVAPI CVV only by request on native Windows NVIDIA with expanded BAR and no native GPU upload support. Separate heapfeed path stays native.
-crates/larp-gpu/src/output_mode.rs	unfinished	independent UI plane size; whether dlss.rs native_output covers it was not checked
+crates/larp-gpu/src/output_mode.rs	reattached	Independent output size, off by default. settings.rs settles output. host.rs samples the scene when output differs and keeps post-processing at scene size. XeFG, copy-only resources and unavailable sampling use scene dimensions. Separate UI resolution and map budgets remain in hooks.rs. Runtime and frame generation unverified.
 crates/larp-gpu/src/overlay/font.rs	superseded	the single overlay is larp-overlay and host/panel.rs
 crates/larp-gpu/src/overlay/painted.rs	superseded	the single overlay is larp-overlay and host/panel.rs
 crates/larp-gpu/src/overlay/painted/canvas.rs	superseded	the single overlay is larp-overlay and host/panel.rs

@@ -120,6 +120,7 @@ pub mod object;
 mod gamedisplay;
 mod outputrate;
 pub mod overlay;
+pub mod output_mode;
 pub mod cheats_feed;
 mod perf_flags;
 pub mod pipeline;

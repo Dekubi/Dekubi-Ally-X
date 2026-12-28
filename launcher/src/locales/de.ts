@@ -72,6 +72,8 @@ export default {
   "Screen edges": "Bildschirmränder",
   "Virtual HUD": "Virtuelles HUD",
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "Experimentell. Übernimmt die Radargröße nach dem Neustart für das ganze HUD und die Pausenkarte. Auflösung und bei breiten Bildschirmen Bildschirmränder wählen. Bei nicht unterstützten Größen bleibt das normale Layout.",
+  "Independent output size": "Unabhängige Ausgabegröße",
+  "Experimental. Keep the chosen output size when the scene and UI use different resolutions. XeSS frame generation keeps the scene size. Restart required.": "Experimentell. Behält die gewählte Ausgabegröße bei, wenn Szene und Oberfläche unterschiedliche Auflösungen haben. Die XeSS-Framegenerierung behält die Szenengröße bei. Neustart erforderlich.",
   "Shown frame-rate limit": "Limit angezeigter Bilder",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "Begrenzt die Bilder auf dem Bildschirm, erzeugte mitgezählt. Automatisch bleibt knapp unter der Bildwiederholrate.",
   "Background frame-rate limit": "Bildratenlimit im Hintergrund",

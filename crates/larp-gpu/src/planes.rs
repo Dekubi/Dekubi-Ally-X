@@ -526,6 +526,12 @@ pub(crate) enum Layer {
     Filtered(u32, f32),
 }
 
+/// The presenter can keep the original size if resampling is unavailable.
+/// Both the pass and each pipeline result are cached for this device.
+pub(crate) fn scene_ready(host: &crate::host::Host, format: DXGI_FORMAT) -> bool {
+    pass(&host.device).and_then(|pass| pass.pipeline(&host.device, format, PassKind::Scene)).is_some()
+}
+
 /// Records into `list`, a list of the layer's own, the draw of `plane`
 /// over all of `back`: `back` a render target of `size` and `format`,
 /// `plane` readable by pixel shaders and viewed as `viewed`; overlays blend

@@ -74,6 +74,8 @@ export default {
   "Screen edges": "螢幕邊緣",
   "Virtual HUD": "虛擬 HUD",
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "實驗功能。重新啟動後將雷達大小套用至整個 HUD 和暫停地圖。請選擇解析度，寬螢幕還需選擇「螢幕邊緣」。不支援的尺寸會保留一般配置。",
+  "Independent output size": "獨立輸出尺寸",
+  "Experimental. Keep the chosen output size when the scene and UI use different resolutions. XeSS frame generation keeps the scene size. Restart required.": "實驗功能。當場景與介面解析度不同時，保留所選輸出尺寸。XeSS 畫格生成會保留場景尺寸。需要重新啟動。",
   "Shown frame-rate limit": "顯示影格率上限",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "限制螢幕上的影格數，包括產生的影格。自動會略低於螢幕更新率。",
   "Background frame-rate limit": "背景影格率上限",

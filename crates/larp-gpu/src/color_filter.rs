@@ -122,6 +122,15 @@ impl Filter {
             unavailable("unsupported scene format or dimensions");
             return None;
         };
+        // A fixed presentation size can outlive several scene resolutions.
+        // Submitted lists retain the old target until their fences pass.
+        if self.output.as_ref().is_some_and(|target| {
+            // SAFETY: this filter owns the target throughout this query.
+            let target = unsafe { target.texture.GetDesc() };
+            target.Width != desc.Width || target.Height != desc.Height || target.Format != format
+        }) {
+            self.output = None;
+        }
         let index = match self.lists.iter().position(|(_, sent)| *sent == 0) {
             Some(index) => index,
             None => match host.new_closed_list_for(false) {
