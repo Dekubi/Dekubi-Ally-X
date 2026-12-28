@@ -6,7 +6,7 @@ LARP_AGILITY	apps/larp/src/agility.rs	verified equivalent	apps/larp/src/agility.
 LARP_ALLOCATOR_AFFINE	crates/larp-gpu/src/allocators.rs	superseded	allocators.rs: one free list a device, but a thread keeps its allocators for the frame (Taken), so its lock is taken once an allocator, not once a list; not measured against per-thread lists
 LARP_ALLOCATOR_POOL_OPT	crates/larp-gpu/src/allocators.rs	verified equivalent	allocators.rs SPIKE_LISTS 512 and FREE_MOST 96, with LARP_ALLOCATOR_TRIM
 LARP_ALLOW_LOW_NV_HEAP	apps/larp/src/nvprofile.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
-LARP_ALLOW_TREE_TESSELLATION	crates/larp-hle/src/settings.rs	open	
+LARP_ALLOW_TREE_TESSELLATION	crates/larp-hle/src/settings.rs	inapplicable: baked build only	needs the baked shader pack or its path tracing passes
 LARP_ANIM_LPT_PRIO	crates/larp-recomp/src/tupdate.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_APU_AHEAD	crates/larp-hle/src/modules/apu.rs	verified equivalent	LARP_AUDIO_ASYNC: Opus and convolutions on dedicated threads (apu.rs, dsp.rs)
 LARP_ASYNC_BLAS	crates/larp-gpu/src/rt/async_blas.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
@@ -18,7 +18,7 @@ LARP_ASYNC_NARROW_UNTOLD	crates/larp-gpu/src/perf_flags.rs	inapplicable: baked b
 LARP_ASYNC_OPUS	crates/larp-hle/src/modules/apu.rs	verified equivalent	LARP_AUDIO_ASYNC: Opus and convolutions on dedicated threads (apu.rs, dsp.rs)
 LARP_AUDIO_MIXER_DEMOTE	crates/larp-hle/src/modules/audio/scheduling.rs	superseded	placement.rs LARP_AUDIO_MMCSS, LARP_AUDIO_CORES
 LARP_AUDIO_PRIO	crates/larp-hle/src/modules/audio/scheduling.rs	superseded	placement.rs LARP_AUDIO_MMCSS, LARP_AUDIO_CORES
-LARP_AUDIO_RING_8	apps/larp/src/mods.rs	open	
+LARP_AUDIO_RING_8	apps/larp/src/mods.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_AUDIO_SPATIAL_PCM	crates/larp-hle/src/modules/audio/spatial.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
 LARP_AUDIO_TELEMETRY	crates/larp-hle/src/modules/audio/telemetry.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
 LARP_AUTO_ZERO_GS	crates/larp-shader-abi/src/emit/roots.rs	not adopted	Rejected by upstream itself: docs/merge-instructions.md section 3 (measured slower or unsafe)
@@ -40,18 +40,18 @@ LARP_BINK_TELEMETRY	crates/larp-hle/src/modules/bink.rs	not ported: diagnostics 
 LARP_BLACKWELL_REG_OPT	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_BLACKWELL_REG_TABLE	crates/larp-shader-abi/src/file_rules.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_BOOST_CAP	apps/larp/src/native/subrender.rs	unfinished	title scheduling: not ported
-LARP_BOOT_HINT	crates/larp-gpu/src/overlay/ingame.rs	open	
+LARP_BOOT_HINT	crates/larp-gpu/src/overlay/ingame.rs	not adopted	options of upstream own overlay, advisor or launcher; one emerald overlay is kept here (CLAUDE.md)
 LARP_BOUNDED_LOOPS	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_BUDGET_ZERO_AT_CLOSE	crates/larp-gpu/src/bubbles.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_BUFOBJ_DIRTY_UPLOAD	crates/larp-gpu/src/perf_flags.rs	partly equivalent	LARP_UNLOCK_SKIP_UNCHANGED and LARP_DIRTY_4K; no partial spans at a buffer close
 LARP_BUG_REPORTS	crates/larp-gpu/src/bug_bundle.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
 LARP_BVH_P3_CAP	apps/larp/src/native/rt_scene.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_BVH_TIER_FORCE	apps/larp/src/native/rt_scene.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
-LARP_BYPASS_GAME_TAA	crates/larp-hle/src/settings.rs	open	
+LARP_BYPASS_GAME_TAA	crates/larp-hle/src/settings.rs	superseded	larp-hle settings.rs protect_jitter, LARP_ALLOW_TAA_OFF
 LARP_BYTE_VIEWS	crates/larp-gpu/src/byteviews.rs	verified equivalent	byteviews.rs: byte-offset views wherever the device has them; no switch to turn them off
 LARP_CARD_HEAP_HOLD_S	crates/larp-gpu/src/heaps.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
 LARP_CARD_SUBHEAPS	crates/larp-gpu/src/perf_flags.rs	inapplicable: larger cards only	Acts above the split size
-LARP_CAS_SHARPEN	crates/larp-gpu/src/sharpen.rs	open	
+LARP_CAS_SHARPEN	crates/larp-gpu/src/sharpen.rs	superseded	LARP_SHARPENER: rcas, cas or nis
 LARP_CHARGRAPH_FUSE	apps/larp/src/native/char_graph.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_COMPILE_BANNER	crates/larp-gpu/src/pipeline/make.rs	verified equivalent	LARP_PIPELINE_BANNER and LARP_HIDE_PIPELINE_BANNER
 LARP_CONFIG	crates/larp-hle/src/settings/lmb_config.rs	not adopted	opt-in or part of upstream own pack, settings store or launcher protocol, which this tree does not use
@@ -66,7 +66,7 @@ LARP_CS_S23_SINGLE_BANK	apps/larp-shader-baker/src/profile.rs	blocked	Needs chan
 LARP_CS_SINGLE_ROOT	apps/larp-shader-baker/src/profile.rs	blocked	Needs changed translator output, replacement shaders or pipeline keys, all pinned by v072_cache_compat; needs the owner
 LARP_CS_SPACE4_MIN_INSTS	crates/larp-shader-abi/src/emit/roots.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_CT_PRIO	crates/larp-hle/src/modules/placement.rs	superseded	LARP_TITLE_PRIORITY_MAX, LARP_RECORD_PRIORITY, LARP_MAIN_PRIO and LARP_SUBRENDER_BOOST_PRIORITY set the same threads
-LARP_CVV	crates/larp-game/src/settings.rs	open	
+LARP_CVV	crates/larp-game/src/settings.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_D3D_BG_WORK	crates/larp-gpu/src/host.rs	verified equivalent	LARP_D3D12_BG_MODE in host.rs, with LARP_D3D_BG_IDLE
 LARP_DEEP_BARRIERS	crates/larp-gpu/src/host.rs	unfinished	off by default upstream too (perf_flags.rs, w4.rs): an experiment, not ported
 LARP_DEFERRED_DRAIN	crates/larp-gpu/src/pipeline/make.rs	unfinished	LARP_LAZY_PIPELINES leaves the list out as tier off does; the tiers between and the background drain are not here (drain off upstream)
@@ -91,7 +91,7 @@ LARP_DLSS_NR_PRESET	crates/larp-gpu/src/nr.rs	verified equivalent	larp-game sett
 LARP_DLSS_NR_SKIN	crates/larp-gpu/src/nr.rs	verified equivalent	larp-game settings.rs neural_rendering*
 LARP_DLSS_NR_STRUCTURE	crates/larp-gpu/src/nr.rs	verified equivalent	larp-game settings.rs neural_rendering*
 LARP_DLSS_NR_TONE	crates/larp-gpu/src/nr.rs	verified equivalent	larp-game settings.rs neural_rendering*
-LARP_DLSS_RR	apps/larp/src/startup_settings.rs	open	
+LARP_DLSS_RR	apps/larp/src/startup_settings.rs	superseded	the ray_reconstruction setting; LARP_SHADER_REPLACE
 LARP_DLSS_RR_EXPOSURE	crates/larp-gpu/src/upscaler/control.rs	not adopted	NVIDIA RR guide gives RR no exposure input; dlss.rs
 LARP_DLSS_RR_MASK	crates/larp-gpu/src/upscaler/control.rs	unfinished	written for upstream rrdecode and rrhit; ours goes through rrraw and its guides, so each needs its own version there
 LARP_DLSS_RR_PRESET	crates/larp-game/src/settings.rs	verified equivalent	LARP_RR_PRESET
@@ -122,7 +122,7 @@ LARP_E3_MESH_FOLD_DYN	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translato
 LARP_E3_NATIVE_F16_EXT	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_E3_UNIFORM_VIEWID	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_ENDED_VIEW_SWEEP	crates/larp-gpu/src/host.rs	verified equivalent	descriptor.rs ended_in, used by the heap pass in draw.rs
-LARP_ENFORCE_PIPELINE	apps/larp/src/startup_settings.rs	open	
+LARP_ENFORCE_PIPELINE	apps/larp/src/startup_settings.rs	not adopted	options of upstream own overlay, advisor or launcher; one emerald overlay is kept here (CLAUDE.md)
 LARP_EVICT_PIECES	crates/larp-gpu/src/pieces.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
 LARP_EXPERIMENTAL_VIRTUAL_HUD	crates/larp-gpu/src/hud_layout.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_F16_SSA	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
@@ -152,7 +152,7 @@ LARP_FOLD_PHI_FORWARDERS	crates/larp-shader-abi/src/lib.rs	blocked	Pinned transl
 LARP_FRAME_PACING_FPS	crates/larp-gpu/src/frame.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
 LARP_FRAME_RING_PAGES	apps/larp/src/baked_v2.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
 LARP_FRAME_RING_PAGE_KB	apps/larp/src/baked_v2.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
-LARP_FRAME_WARP_BACKEND	crates/larp-gpu/src/framewarp.rs	open	
+LARP_FRAME_WARP_BACKEND	crates/larp-gpu/src/framewarp.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_FRAME_WARP_PARALLAX	crates/larp-gpu/src/framewarp.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
 LARP_GANTT_FRAME	crates/larp-core/src/phase.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_GFX_ROOT_STATS	crates/larp-gpu/src/pipeline/gfx_canon.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
@@ -160,9 +160,9 @@ LARP_GFX_STATIC_SAMPLER_ROOT	crates/larp-shader-abi/src/emit/roots.rs	blocked	Pi
 LARP_GFX_ULDC_PS_S2_CAP	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_GFX_ULDC_S3	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_GFX_UNIFIED_ROOT	crates/larp-gpu/src/pipeline/gfx_canon.rs	blocked	Needs changed translator output, replacement shaders or pipeline keys, all pinned by v072_cache_compat; needs the owner
-LARP_GI_FG_CLEAN	crates/larp-shader/src/emit/by_hash/gi_probes.rs	open	
+LARP_GI_FG_CLEAN	crates/larp-shader/src/emit/by_hash/gi_probes.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
 LARP_GI_PROBE_LATCH	apps/larp/src/native/gi_probe_latch.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
-LARP_GI_STABLE_PROBES	crates/larp-shader/src/emit/by_hash/gi_probes.rs	open	
+LARP_GI_STABLE_PROBES	crates/larp-shader/src/emit/by_hash/gi_probes.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
 LARP_GI_STEADY	crates/larp-gpu/src/shader_replace.rs	blocked	Needs changed translator output, replacement shaders or pipeline keys, all pinned by v072_cache_compat; needs the owner
 LARP_GPU_UNTILE_BG	crates/larp-gpu/src/untile_sw4kb.rs	superseded	detile_gpu.rs LARP_GPU_DETILE, on by default; off upstream
 LARP_GPU_UNTILE_SW4KB	crates/larp-gpu/src/untile_sw4kb.rs	superseded	detile_gpu.rs LARP_GPU_DETILE, on by default; off upstream
@@ -206,7 +206,7 @@ LARP_HOT_SWAP_FILE	crates/larp-gpu/src/hot_swap.rs	not ported: diagnostics or be
 LARP_HOT_SWAP_REJECTED	crates/larp-gpu/src/hot_swap.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
 LARP_HUD_PLACEMENT	crates/larp-game/src/settings.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_HUD_SCALE	crates/larp-game/src/settings.rs	unfinished	not ported and not shown equivalent; needs its own comparison
-LARP_HUD_SPECS	crates/larp-gpu/src/overlay/ingame.rs	open	
+LARP_HUD_SPECS	crates/larp-gpu/src/overlay/ingame.rs	not adopted	options of upstream own overlay, advisor or launcher; one emerald overlay is kept here (CLAUDE.md)
 LARP_INLINE_GFX_PIECES	crates/larp-gpu/src/perf_flags.rs	unfinished	off by default upstream too (perf_flags.rs, w4.rs): an experiment, not ported
 LARP_INPUT_SCRIPT_ANCHOR	crates/larp-hle/src/modules/gameinput/script.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
 LARP_INPUT_SCRIPT_ISOLATE_HOST_PAD	crates/larp-hle/src/modules/gameinput/script.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
@@ -215,7 +215,7 @@ LARP_JOBPOOL_LOG	apps/larp/src/jobpool.rs	not ported: diagnostics or benchmark o
 LARP_JOBPOOL_SCALE	apps/larp/src/baked_v2.rs	unfinished	title scheduling: not ported
 LARP_JOB_PRIO	crates/larp-hle/src/modules/placement.rs	superseded	LARP_TITLE_PRIORITY_MAX, LARP_RECORD_PRIORITY, LARP_MAIN_PRIO and LARP_SUBRENDER_BOOST_PRIORITY set the same threads
 LARP_KEEP_DRAWN_PIPELINES	crates/larp-gpu/src/pipeline/make.rs	superseded	LARP_KEEP_GRAPHICS_PIPELINES with LARP_KEEP_MIN_FREE_MB (make.rs extra_retention), off by default here
-LARP_KEEP_GAME_TAA	crates/larp-hle/src/settings.rs	open	
+LARP_KEEP_GAME_TAA	crates/larp-hle/src/settings.rs	superseded	larp-hle settings.rs protect_jitter, LARP_ALLOW_TAA_OFF
 LARP_KEEP_LASTING_PIPELINES	crates/larp-gpu/src/pipeline/make.rs	superseded	LARP_KEEP_GRAPHICS_PIPELINES with LARP_KEEP_MIN_FREE_MB (make.rs extra_retention), off by default here
 LARP_KEPT_FLOOR_MB	crates/larp-gpu/src/mips.rs	superseded	mips.rs kept_limit, LARP_KEPT_MIP_TTL_S, LARP_KEPT_MIPS_MB; no floor, no large cache here
 LARP_KEPT_RAM_GATE	crates/larp-gpu/src/mips.rs	superseded	mips.rs kept_limit, LARP_KEPT_MIP_TTL_S, LARP_KEPT_MIPS_MB; no floor, no large cache here
@@ -237,7 +237,7 @@ LARP_LMB_MELEE	crates/larp-hle/src/modules/gameinput/mouse.rs	unfinished	not por
 LARP_LOADING_FPS	crates/larp-gpu/src/frame.rs	not ported: no signal here	No loading-screen detection
 LARP_LOCK_ENV	crates/larp-hle/src/settings/extra.rs	not adopted	opt-in or part of upstream own pack, settings store or launcher protocol, which this tree does not use
 LARP_LOCK_SHARD	crates/larp-gpu/src/shadow.rs	superseded	shadow.rs keeps 16 answers a thread (4 or 32 upstream); hooks.rs GlobalTableGate waits by block, not on one lock
-LARP_LOD_SCALE_DEFAULT	crates/larp-hle/src/settings.rs	open	
+LARP_LOD_SCALE_DEFAULT	crates/larp-hle/src/settings.rs	superseded	the draw_scale and lod_scale settings
 LARP_LOG_SYNC	crates/larp-core/src/logging.rs	not adopted	opt-in or part of upstream own pack, settings store or launcher protocol, which this tree does not use
 LARP_LOW_MEMORY	crates/larp-gpu/src/pipeline.rs	superseded	what it switches on is the default here: LARP_SHED_DXIL on, LARP_KEEP_GRAPHICS_PIPELINES off
 LARP_M6_DE_UMA	crates/larp-gpu/src/perf_flags.rs	inapplicable: baked build only	pc_bindless / M6 contract or no caller in upstream
@@ -279,16 +279,16 @@ LARP_NATIVE_KBM_PASSTHROUGH	crates/larp-hle/src/modules/gameinput/mouse.rs	partl
 LARP_NATIVE_MESH_PRODUCER	crates/larp-recomp/src/mesh_producer.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_NATIVE_MESH_STATIC_SINGLE	crates/larp-recomp/src/mesh_producer/native.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_NATIVE_OPUS	crates/larp-hle/src/modules/apu.rs	verified equivalent	LARP_OPUS: libopus 1.5.2, pure on request (apu.rs)
-LARP_NATIVE_OUTPUT	crates/larp-hle/src/settings.rs	open	
-LARP_NATIVE_SIZE	crates/larp-hle/src/settings.rs	open	
+LARP_NATIVE_OUTPUT	crates/larp-hle/src/settings.rs	superseded	older names of LARP_RESOLUTION
+LARP_NATIVE_SIZE	crates/larp-hle/src/settings.rs	superseded	older names of LARP_RESOLUTION
 LARP_NOT_A_SWITCH	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
-LARP_NO_ADVISOR	apps/larp/src/advisor.rs	open	
+LARP_NO_ADVISOR	apps/larp/src/advisor.rs	not adopted	options of upstream own overlay, advisor or launcher; one emerald overlay is kept here (CLAUDE.md)
 LARP_NO_SPAWN_SPOT_HOOK	apps/larp/src/native/spawn_spot.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
-LARP_NO_UI	crates/larp-gpu/src/overlay/ingame.rs	open	
+LARP_NO_UI	crates/larp-gpu/src/overlay/ingame.rs	not adopted	options of upstream own overlay, advisor or launcher; one emerald overlay is kept here (CLAUDE.md)
 LARP_NO_VIGNETTE	crates/larp-gpu/src/hdr.rs	verified equivalent	LARP_VIGNETTE, LARP_HDR_VIGNETTE and LARP_AIM_VIGNETTE (larp-game settings.rs)
-LARP_NVDS_PACK	apps/larp/src/direct.rs	open	
+LARP_NVDS_PACK	apps/larp/src/direct.rs	inapplicable: baked build only	needs the baked shader pack or its path tracing passes
 LARP_NVDS_RECORD	crates/larp-hle/src/modules/dstorage.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
-LARP_NVIDIA_SHADOW_REPLACE	crates/larp-gpu/src/pipeline/precompile.rs	open	
+LARP_NVIDIA_SHADOW_REPLACE	crates/larp-gpu/src/pipeline/precompile.rs	blocked	changes emitted or replaced shaders, which v072_cache_compat pins; owner decision
 LARP_NVTEX_RECORD	crates/larp-gpu/src/nvtex_store.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
 LARP_NVTEX_STORE	crates/larp-gpu/src/nvtex_store.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
 LARP_NV_PROFILE_RELAUNCHED	apps/larp/src/nvprofile.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
@@ -305,17 +305,17 @@ LARP_OPT_RT_NO_POSITIONS	crates/larp-gpu/src/rt/opt.rs	inapplicable: replacement
 LARP_OPT_RT_ONE_READ	crates/larp-gpu/src/rt/opt.rs	not adopted	Micro-optimisations of reads that are guarded copies here and of a warning list; no sign of cost in runs 1-20
 LARP_OPT_RT_PREBUILD_MEMO	crates/larp-gpu/src/rt/opt.rs	verified equivalent	rt.rs prebuild::Memo
 LARP_OPT_RT_SAID_LOCAL	crates/larp-gpu/src/rt/opt.rs	not adopted	Micro-optimisations of reads that are guarded copies here and of a warning list; no sign of cost in runs 1-20
-LARP_OVERLAY_HINT	crates/larp-gpu/src/overlay/ingame.rs	open	
-LARP_OVERLAY_LEGACY	crates/larp-gpu/src/overlay/ingame.rs	open	
-LARP_OVERLAY_PAD_CHORD	crates/larp-hle/src/settings/overlay.rs	open	
-LARP_OVERLAY_STYLE	crates/larp-hle/src/settings.rs	open	
+LARP_OVERLAY_HINT	crates/larp-gpu/src/overlay/ingame.rs	not adopted	options of upstream own overlay, advisor or launcher; one emerald overlay is kept here (CLAUDE.md)
+LARP_OVERLAY_LEGACY	crates/larp-gpu/src/overlay/ingame.rs	not adopted	options of upstream own overlay, advisor or launcher; one emerald overlay is kept here (CLAUDE.md)
+LARP_OVERLAY_PAD_CHORD	crates/larp-hle/src/settings/overlay.rs	not adopted	options of upstream own overlay, advisor or launcher; one emerald overlay is kept here (CLAUDE.md)
+LARP_OVERLAY_STYLE	crates/larp-hle/src/settings.rs	superseded	our single overlay: panel_position, overlay_opacity, panel_scale and perf_overlay
 LARP_P3_DIRTY_WRITEBACK	crates/larp-gpu/src/heapfeed.rs	unfinished	copy helper threads for a card without resizable BAR: opt-in upstream, not here
-LARP_PACKFILE_CACHE	crates/larp-pipeline/src/packfile.rs	open	
+LARP_PACKFILE_CACHE	crates/larp-pipeline/src/packfile.rs	blocked	changes the pipeline blob files on disk, which v072_cache_compat pins (BLOBS section)
 LARP_PACK_SMALL_TAKEN	crates/larp-gpu/src/perf_flags.rs	inapplicable: larger cards only	directslab select_packing: cards of 16 GiB and more; smaller ones pack everything (LARP_FED_DIRECT)
-LARP_PANEL_COLOR	apps/larp/src/startup_settings.rs	open	
-LARP_PANEL_CORNER	apps/larp/src/startup_settings.rs	open	
-LARP_PANEL_OPACITY	apps/larp/src/startup_settings.rs	open	
-LARP_PANEL_SMALL_DETAIL	apps/larp/src/startup_settings.rs	open	
+LARP_PANEL_COLOR	apps/larp/src/startup_settings.rs	not adopted	options of upstream own overlay, advisor or launcher; one emerald overlay is kept here (CLAUDE.md)
+LARP_PANEL_CORNER	apps/larp/src/startup_settings.rs	superseded	our single overlay: panel_position, overlay_opacity, panel_scale and perf_overlay
+LARP_PANEL_OPACITY	apps/larp/src/startup_settings.rs	superseded	our single overlay: panel_position, overlay_opacity, panel_scale and perf_overlay
+LARP_PANEL_SMALL_DETAIL	apps/larp/src/startup_settings.rs	not adopted	options of upstream own overlay, advisor or launcher; one emerald overlay is kept here (CLAUDE.md)
 LARP_PARITY_PHASE	apps/larp/src/native/subrender.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
 LARP_PASS_STATS	crates/larp-shader/src/emit/bitcode/pass.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_PC_BINDLESS	crates/larp-gpu/src/descriptor/host/identity/rig.rs	inapplicable: baked build only	pc_bindless / M6 contract or no caller in upstream
@@ -337,7 +337,7 @@ LARP_PC_PACK_RR_KEEPS	crates/larp-gpu/src/shader_cache.rs	inapplicable: baked bu
 LARP_PC_PASS_MANIFEST	apps/larp/src/translate.rs	inapplicable: baked build only	pc_bindless / M6 contract or no caller in upstream
 LARP_PC_RAW_CHECK	crates/larp-shader-abi/src/emit/pc.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_PC_ZERO_ARC_VIEW	crates/larp-gpu/src/perf_flags.rs	inapplicable: baked build only	pc_bindless / M6 contract or no caller in upstream
-LARP_PERF_OVERLAY_STYLE	apps/larp/src/startup_settings.rs	open	
+LARP_PERF_OVERLAY_STYLE	apps/larp/src/startup_settings.rs	superseded	our single overlay: panel_position, overlay_opacity, panel_scale and perf_overlay
 LARP_PER_SLOT_VIEW_SWEEP	crates/larp-gpu/src/host.rs	unfinished	a refinement of when ended views are swept; ours was not compared step by step
 LARP_PGO_RESET_AFTER_COMPILE	crates/larp-gpu/src/host.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_PGO_STOP_FILE	crates/larp-hle/src/modules/lifecycle.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
@@ -442,7 +442,7 @@ LARP_RECOMP_TABLES	crates/larp-recomp/src/lib.rs	inapplicable: baked build only	
 LARP_RECOMP_TUPDATE_OPT	crates/larp-recomp/src/tupdate.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_RECORDER_LEASE_FAST	crates/larp-gpu/src/perf_flags.rs	unfinished	off by default upstream too (perf_flags.rs, w4.rs): an experiment, not ported
 LARP_RECORDER_WORKERS	apps/larp/src/subrender.rs	unfinished	title scheduling: not ported
-LARP_REFLEX2	crates/larp-gpu/src/framewarp.rs	open	
+LARP_REFLEX2	crates/larp-gpu/src/framewarp.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_REFLEX_CPU_BYPASS	crates/larp-gpu/src/reflex.rs	verified equivalent	LARP_REFLEX_CPU_SLEEP
 LARP_REFLEX_SLEEP	crates/larp-gpu/src/reflex.rs	verified equivalent	LARP_REFLEX_CPU_SLEEP
 LARP_REFLEX_USE_MARKERS	crates/larp-gpu/src/reflex.rs	verified equivalent	LARP_SL_REFLEX_MARKERS_OPT
@@ -481,7 +481,7 @@ LARP_RT_NVAPI_ELIDE_COPIES	crates/larp-gpu/src/pix.rs	unfinished	not ported; no 
 LARP_RT_NVAPI_NATIVE	crates/larp-gpu/src/pix.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
 LARP_RT_OWN_COMPACTION	crates/larp-gpu/src/pix.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
 LARP_RT_PARALLEL_BLAS	crates/larp-gpu/src/rt.rs	verified equivalent	rt.rs BuildBatch, disjoint results and scratch
-LARP_RT_PREFER_STATIC_TRACE	crates/larp-gpu/src/rt.rs	open	
+LARP_RT_PREFER_STATIC_TRACE	crates/larp-gpu/src/rt.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_RT_PROBE_ATLAS_32	crates/larp-hle/src/rtultra.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_RT_Q3_PROBES	crates/larp-gpu/src/indirect.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_RT_Q3_PROBES_UNSAFE	crates/larp-gpu/src/indirect.rs	unfinished	not ported and not shown equivalent; needs its own comparison
@@ -514,13 +514,13 @@ LARP_SHADER_D2	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072
 LARP_SHADER_DENSE_USER_DATA	crates/larp-gpu/src/shader_cache.rs	blocked	Needs changed translator output, replacement shaders or pipeline keys, all pinned by v072_cache_compat; needs the owner
 LARP_SHADER_PACK_ALIAS	crates/larp-gpu/src/shader_cache.rs	not adopted	opt-in or part of upstream own pack, settings store or launcher protocol, which this tree does not use
 LARP_SHADER_PACK_ONLY	apps/larp/src/direct.rs	not adopted	opt-in or part of upstream own pack, settings store or launcher protocol, which this tree does not use
-LARP_SHADER_REPLACE_SKIP	crates/larp-gpu/src/pipeline/precompile.rs	open	
+LARP_SHADER_REPLACE_SKIP	crates/larp-gpu/src/pipeline/precompile.rs	superseded	the ray_reconstruction setting; LARP_SHADER_REPLACE
 LARP_SHADER_SINK_LCA	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_SHADER_TOAST	apps/larp/src/startup_settings.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_SHADER_TUNE_JSON	apps/larp-shader-baker/src/profile.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
 LARP_SHADOW_CENSUS	crates/larp-gpu/src/perf_flags.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_SHADOW_FAST_LOOKUP	crates/larp-gpu/src/perf_flags.rs	unfinished	off by default upstream too (perf_flags.rs, w4.rs): an experiment, not ported
-LARP_SHARPEN_MODE	crates/larp-gpu/src/sharpen.rs	open	
+LARP_SHARPEN_MODE	crates/larp-gpu/src/sharpen.rs	superseded	LARP_SHARPENER: rcas, cas or nis
 LARP_SIM_VRAM_MB	crates/larp-gpu/src/cardmem.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
 LARP_SINGLE_READ_STAND	crates/larp-gpu/src/draw.rs	unfinished	saves lookups per draw over what draw.rs heap_tables, stand and LARP_VIEW_CACHE_HOST_KEY already keep; needs a measured gain before the hot path takes it
 LARP_SINK_CERTAIN_LOADS	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
@@ -552,9 +552,9 @@ LARP_SOFT_SHADOWS_LOW	crates/larp-hle/src/settings.rs	superseded	an opt-in hold 
 LARP_SOURCE_COMMIT	apps/larp/src/lib.rs	inapplicable: build script only	Read by their build script; ours has its own
 LARP_SPAWN_SPOT	apps/larp/src/native/spawn_spot.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
 LARP_SPAWN_SPOT_FILE	crates/larp-gpu/src/bug_bundle.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
-LARP_STACKS_AT_KILL	crates/larp-loader/src/crash.rs	open	
+LARP_STACKS_AT_KILL	crates/larp-loader/src/crash.rs	not ported: diagnostics or benchmark only	stacks at a crash the title causes itself; stacks.rs dumps on a schedule
 LARP_STAGE_FAST	crates/larp-gpu/src/descriptor/stage.rs	superseded	descriptor/stage.rs touch: written once a frame and never backwards; upstream lets a used view look 8 frames old to the sweep
-LARP_STANDALONE_RTAO	crates/larp-gpu/src/pt/frontdoor.rs	open	
+LARP_STANDALONE_RTAO	crates/larp-gpu/src/pt/frontdoor.rs	inapplicable: baked build only	needs the baked shader pack or its path tracing passes
 LARP_STATIC_VIEW_PROMO	crates/larp-shader-abi/src/emit/roots.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_STICK_DRAG_RANGE	crates/larp-hle/src/modules/gameinput/mouse.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_STOP_AFTER_S	apps/larp/src/direct.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
@@ -607,12 +607,12 @@ LARP_TLS_LEGACY_47118ED	crates/larp-loader/src/tls.rs	unfinished	not ported; no 
 LARP_TOOLS	crates/larp-shader/build.rs	inapplicable: build script only	Read by their build script; ours has its own
 LARP_TRAINER	crates/larp-hle/src/modules/mod.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
 LARP_TRANSLATE_ONLY	apps/larp/src/main.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
-LARP_TREE_TESS	crates/larp-gpu/src/bug_bundle.rs	open	
+LARP_TREE_TESS	crates/larp-gpu/src/bug_bundle.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
 LARP_TRUEKEYS	crates/larp-hle/src/modules/gameinput/mouse.rs	partly equivalent	LARP_MNK=0 and the launcher's TrueKeys detection; other native input mods are not detected
 LARP_TTPF_PACKS	crates/larp-gpu/src/ttpf_packs.rs	blocked	Compressor sources and crates absent offline; direct boot only
 LARP_TTPF_PACKS_CHECK	crates/larp-gpu/src/ttpf_packs.rs	blocked	Compressor sources and crates absent offline; direct boot only
 LARP_TTPF_PACKS_SEAL	crates/larp-gpu/src/ttpf_packs.rs	blocked	Compressor sources and crates absent offline; direct boot only
-LARP_TUPDATE_HLE	apps/larp/src/hooks/tupdate_hle.rs	open	
+LARP_TUPDATE_HLE	apps/larp/src/hooks/tupdate_hle.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_TUPDATE_JOB_TRACE	apps/larp/src/baked_v2.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_TUPDATE_MIN_US	apps/larp/src/baked_v2.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_TUPDATE_RING	apps/larp/src/baked_v2.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
