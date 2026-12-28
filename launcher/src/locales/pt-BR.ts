@@ -1,6 +1,10 @@
 export default {
   "Varied weather": "Clima variado",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "Altera a frequência das mudanças climáticas na versão 1.0.2.1 e substitui a correção de clima dinâmico. Desative ambas as opções na missão do furacão.",
+  "Shown frame-rate limit": "Limite de quadros exibidos",
+  "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "Limita os quadros na tela, incluindo os gerados. Automático fica logo abaixo da taxa de atualização da tela.",
+  "Background frame-rate limit": "Limite em segundo plano",
+  "Limits the frame rate while another window is in front, so the PC stays free for other work.": "Limita a taxa de quadros enquanto outra janela está na frente, para deixar o PC livre.",
   "Exposure (EV)": "Exposição (EV)",
   "Makes the picture brighter or darker. 0 leaves it unchanged. The HUD stays the same.": "Deixa a imagem mais clara ou mais escura. 0 não altera nada. O HUD não muda.",
   "Sun shadow sharpness (%)": "Nitidez das sombras do sol (%)",

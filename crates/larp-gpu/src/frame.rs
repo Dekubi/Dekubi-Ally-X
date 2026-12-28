@@ -11,7 +11,7 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 use std::sync::{Arc, Mutex, OnceLock};
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::object::{HRESULT, S_FALSE, S_OK, This};
@@ -493,11 +493,31 @@ fn parse_unfocused_fps(value: Option<&str>) -> Option<Duration> {
 /// `LARP_UNFOCUSED_FPS` set, frames are capped at it in the background
 /// (Larp More Better 0.9.0).
 pub(crate) fn window_focused(focused: bool) {
-    static CAP: std::sync::OnceLock<Option<Duration>> = std::sync::OnceLock::new();
-    let cap = *CAP.get_or_init(|| parse_unfocused_fps(std::env::var("LARP_UNFOCUSED_FPS").ok().as_deref()));
-    if cap.is_some() {
-        change_cap(|clock| clock.set_background(cap.filter(|_| !focused)));
+    static SET: AtomicBool = AtomicBool::new(false);
+    static ENV: OnceLock<Option<Duration>> = OnceLock::new();
+    let cap = match BACKGROUND_ASKED.load(Ordering::Relaxed) {
+        UNASKED => *ENV.get_or_init(|| parse_unfocused_fps(std::env::var("LARP_UNFOCUSED_FPS").ok().as_deref())),
+        fps => (fps != 0).then(|| interval_of(fps)),
     }
+    .filter(|_| !focused);
+    if SET.swap(cap.is_some(), Ordering::Relaxed) || cap.is_some() {
+        change_cap(|clock| clock.set_background(cap));
+    }
+}
+
+const UNASKED: u32 = u32::MAX;
+/// The settings' answers in place of the switches': 0 is no cap.
+static BACKGROUND_ASKED: AtomicU32 = AtomicU32::new(UNASKED);
+static SHOWN_ASKED: AtomicU32 = AtomicU32::new(UNASKED);
+
+/// The setting for the background cap, from the next time the window is left.
+pub fn ask_background_cap(fps: Option<f64>) {
+    BACKGROUND_ASKED.store(fps.map_or(UNASKED, |v| v.clamp(0.0, 1000.0) as u32), Ordering::Relaxed);
+}
+
+/// The setting for the shown-frame cap: 0 none, 1 auto, else frames a second.
+pub fn ask_shown_cap(fps: Option<f64>) {
+    SHOWN_ASKED.store(fps.map_or(UNASKED, |v| v.clamp(0.0, 1000.0) as u32), Ordering::Relaxed);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -535,12 +555,18 @@ fn shown_interval(cap: ShownCap, refresh: Option<(u32, u32)>, generated: u32) ->
 /// frames counted, by slowing the title's clock (Larp More Better 0.9.0).
 /// shortcut: always this clock, never Reflex's own limiter as there; upgrade if it paces worse.
 pub(crate) fn cap_shown(refresh: impl FnOnce() -> Option<(u32, u32)>, generated: u32) {
-    static CAP: std::sync::OnceLock<Option<ShownCap>> = std::sync::OnceLock::new();
+    static ENV: OnceLock<Option<ShownCap>> = OnceLock::new();
     static SET: AtomicU64 = AtomicU64::new(0);
-    let Some(cap) = *CAP.get_or_init(|| parse_shown_cap(std::env::var("LARP_FRAME_CAP").ok().as_deref())) else {
-        return;
+    let cap = match SHOWN_ASKED.load(Ordering::Relaxed) {
+        UNASKED => *ENV.get_or_init(|| parse_shown_cap(std::env::var("LARP_FRAME_CAP").ok().as_deref())),
+        0 => None,
+        1 => Some(ShownCap::Auto),
+        fps => Some(ShownCap::Fps(fps)),
     };
-    let interval = shown_interval(cap, refresh(), generated);
+    if cap.is_none() && SET.load(Ordering::Relaxed) == 0 {
+        return;
+    }
+    let interval = cap.and_then(|cap| shown_interval(cap, refresh(), generated));
     let us = interval.map_or(0, |i| i.as_micros() as u64);
     if SET.swap(us, Ordering::Relaxed) != us {
         change_cap(|clock| clock.set_shown(interval));

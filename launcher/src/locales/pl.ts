@@ -1,6 +1,10 @@
 export default {
   "Varied weather": "Zmienna pogoda",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "Zmienia częstotliwość zmian pogody w wersji 1.0.2.1 i zastępuje poprawkę dynamicznej pogody. Wyłącz obie opcje na czas misji z huraganem.",
+  "Shown frame-rate limit": "Limit wyświetlanych klatek",
+  "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "Ogranicza klatki na ekranie, także wygenerowane. Tryb automatyczny trzyma się tuż poniżej częstotliwości ekranu.",
+  "Background frame-rate limit": "Limit klatek w tle",
+  "Limits the frame rate while another window is in front, so the PC stays free for other work.": "Ogranicza liczbę klatek, gdy na wierzchu jest inne okno, aby komputer był wolny do innej pracy.",
   "Exposure (EV)": "Ekspozycja (EV)",
   "Makes the picture brighter or darker. 0 leaves it unchanged. The HUD stays the same.": "Rozjaśnia lub przyciemnia obraz. 0 pozostawia go bez zmian. HUD się nie zmienia.",
   "Sun shadow sharpness (%)": "Ostrość cieni słonecznych (%)",

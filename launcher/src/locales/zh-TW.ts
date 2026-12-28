@@ -3,6 +3,10 @@
 export default {
   "Varied weather": "多變天氣",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "調整 1.0.2.1 版中天氣變化的頻率。啟用後會取代動態天氣修正。執行颶風任務時請關閉兩項設定。",
+  "Shown frame-rate limit": "顯示影格率上限",
+  "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "限制螢幕上的影格數，包括產生的影格。自動會略低於螢幕更新率。",
+  "Background frame-rate limit": "背景影格率上限",
+  "Limits the frame rate while another window is in front, so the PC stays free for other work.": "其他視窗在前時限制影格率，讓電腦能處理其他工作。",
   "Exposure (EV)": "曝光 (EV)",
   "Makes the picture brighter or darker. 0 leaves it unchanged. The HUD stays the same.": "使畫面變亮或變暗。0 表示不變。HUD 維持不變。",
   "Sun shadow sharpness (%)": "日照陰影銳利度 (%)",

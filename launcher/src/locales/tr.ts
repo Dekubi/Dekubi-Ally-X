@@ -1,6 +1,10 @@
 export default {
   "Varied weather": "Değişken hava",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "1.0.2.1 sürümünde havanın değişme sıklığını ayarlar ve dinamik hava düzeltmesinin yerini alır. Kasırga görevinde ikisini de kapatın.",
+  "Shown frame-rate limit": "Gösterilen kare sınırı",
+  "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "Üretilenler dahil ekrandaki kareleri sınırlar. Otomatik, ekranın yenileme hızının hemen altında kalır.",
+  "Background frame-rate limit": "Arka plan kare sınırı",
+  "Limits the frame rate while another window is in front, so the PC stays free for other work.": "Başka bir pencere öndeyken kare hızını sınırlar, böylece PC başka işler için boş kalır.",
   "Exposure (EV)": "Pozlama (EV)",
   "Makes the picture brighter or darker. 0 leaves it unchanged. The HUD stays the same.": "Görüntüyü aydınlatır veya karartır. 0 değiştirmez. HUD aynı kalır.",
   "Sun shadow sharpness (%)": "Güneş gölgelerinin keskinliği (%)",

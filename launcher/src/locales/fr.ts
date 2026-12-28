@@ -3,6 +3,10 @@
 export default {
   "Varied weather": "Météo variée",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "Modifie la fréquence des changements météo dans la version 1.0.2.1 et remplace le correctif météo dynamique. Désactivez les deux pour la mission de l’ouragan.",
+  "Shown frame-rate limit": "Limite d'images affichées",
+  "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "Limite les images à l'écran, images générées comprises. Auto reste juste sous la fréquence de l'écran.",
+  "Background frame-rate limit": "Limite en arrière-plan",
+  "Limits the frame rate while another window is in front, so the PC stays free for other work.": "Limite la fréquence d'images quand une autre fenêtre est devant, pour laisser le PC libre.",
   "Exposure (EV)": "Exposition (EV)",
   "Makes the picture brighter or darker. 0 leaves it unchanged. The HUD stays the same.": "Éclaircit ou assombrit l'image. 0 la laisse inchangée. Le HUD ne change pas.",
   "Sun shadow sharpness (%)": "Netteté des ombres du soleil (%)",

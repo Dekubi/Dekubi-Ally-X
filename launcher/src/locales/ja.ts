@@ -3,6 +3,10 @@
 export default {
   "Varied weather": "天候の変化",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "バージョン 1.0.2.1 で天候の変化頻度を調整します。有効時は動的天候の修正に優先します。ハリケーンのミッションでは両方をオフにしてください。",
+  "Shown frame-rate limit": "表示フレームレート上限",
+  "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "生成フレームを含め、画面に出るフレーム数を制限します。自動では画面のリフレッシュレートの少し下に保ちます。",
+  "Background frame-rate limit": "バックグラウンド時の上限",
+  "Limits the frame rate while another window is in front, so the PC stays free for other work.": "別のウィンドウが手前にある間、フレームレートを制限し、PC を他の作業に使えるようにします。",
   "Exposure (EV)": "露出 (EV)",
   "Makes the picture brighter or darker. 0 leaves it unchanged. The HUD stays the same.": "映像を明るく、または暗くします。0 では変化しません。HUD は変わりません。",
   "Sun shadow sharpness (%)": "日光による影の鮮明さ (%)",

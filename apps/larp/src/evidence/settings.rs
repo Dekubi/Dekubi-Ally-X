@@ -96,6 +96,7 @@ fn override_value(s: &Setting, text: &str) -> Option<f64> {
             };
             (min..=1.5).contains(&n).then_some(n)
         }
+        Target::ShownCap | Target::BackgroundCap => choice(s, t).or_else(|| num().filter(|v| (0.0..=1000.0).contains(v))),
         Target::Exposure => num().filter(|v| (-2.0..=2.0).contains(v)),
         Target::HdrPaperWhite => larp_gpu::hdr::parse_paper_white(t).map(f64::from),
         _ => choice(s, t),

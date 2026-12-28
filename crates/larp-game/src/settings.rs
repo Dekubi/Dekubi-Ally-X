@@ -148,6 +148,10 @@ pub enum Target {
     SunShadowSharpness,
     /// Brightness of the finished scene, in EV.
     Exposure,
+    /// Most shown frames a second, generated ones counted: 0 none, 1 auto.
+    ShownCap,
+    /// Most frames a second in the background: 0 none.
+    BackgroundCap,
     /// When the performance advisor shows alerts or its limiter bar
     /// (`larp_gpu::overlay::advisor::Mode`): 0 off, 1 auto (problems only,
     /// default), 2 always.
@@ -246,6 +250,7 @@ impl Target {
             Target::HdrPaperWhite => Some("150"),
             Target::SunShadowSharpness => Some("100"),
             Target::Exposure => Some("0"),
+            Target::ShownCap | Target::BackgroundCap => Some("off"),
             Target::RainFix => Some("launcher"),
             Target::PanelKey(default) => Some(default),
             Target::PerfAlerts => Some("auto"),
@@ -307,6 +312,8 @@ impl Target {
             | Target::PanelScale
             | Target::SunShadowSharpness
             | Target::Exposure
+            | Target::ShownCap
+            | Target::BackgroundCap
             | Target::RainFix
             | Target::PanelKey(_)
             | Target::PerfAlerts
@@ -1765,6 +1772,27 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("1", 1.0), c("2", 2.0), c("3", 3.0), c("4", 4.0)],
         when: When::Reset,
         env: None,
+    },
+    Setting {
+        key: "shown_frame_cap",
+        page: Page::Picture,
+        label: "Shown frame-rate limit",
+        about: "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.",
+        target: Target::ShownCap,
+        choices: &[c("off", 0.0), c("auto", 1.0), c("60", 60.0), c("90", 90.0), c("120", 120.0), c("144", 144.0),
+            c("165", 165.0), c("240", 240.0)],
+        when: When::Now,
+        env: Some("LARP_FRAME_CAP"),
+    },
+    Setting {
+        key: "background_frame_cap",
+        page: Page::Picture,
+        label: "Background frame-rate limit",
+        about: "Limits the frame rate while another window is in front, so the PC stays free for other work.",
+        target: Target::BackgroundCap,
+        choices: &[c("off", 0.0), c("10", 10.0), c("20", 20.0), c("30", 30.0), c("60", 60.0)],
+        when: When::Now,
+        env: Some("LARP_UNFOCUSED_FPS"),
     },
     Setting {
         key: "exposure",

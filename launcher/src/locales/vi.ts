@@ -2,6 +2,10 @@
 export default {
   "Varied weather": "Thời tiết đa dạng",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "Thay đổi tần suất chuyển thời tiết trong bản 1.0.2.1 và thay thế bản sửa thời tiết động. Tắt cả hai trong nhiệm vụ bão.",
+  "Shown frame-rate limit": "Giới hạn khung hình hiển thị",
+  "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "Giới hạn khung hình trên màn hình, kể cả khung hình được tạo. Tự động giữ ngay dưới tần số quét của màn hình.",
+  "Background frame-rate limit": "Giới hạn khi chạy nền",
+  "Limits the frame rate while another window is in front, so the PC stays free for other work.": "Giới hạn tốc độ khung hình khi cửa sổ khác ở phía trước, để máy rảnh cho việc khác.",
   "Exposure (EV)": "Độ phơi sáng (EV)",
   "Makes the picture brighter or darker. 0 leaves it unchanged. The HUD stays the same.": "Làm hình ảnh sáng hoặc tối hơn. 0 giữ nguyên. HUD không đổi.",
   "Sun shadow sharpness (%)": "Độ sắc nét của bóng nắng (%)",

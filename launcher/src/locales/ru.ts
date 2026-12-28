@@ -2,6 +2,10 @@
 export default {
   "Varied weather": "Переменчивая погода",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "Меняет частоту смены погоды в версии 1.0.2.1 и заменяет исправление динамической погоды. Отключите обе настройки на время задания с ураганом.",
+  "Shown frame-rate limit": "Лимит показанных кадров",
+  "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "Ограничивает кадры на экране, включая сгенерированные. «Авто» держится чуть ниже частоты экрана.",
+  "Background frame-rate limit": "Лимит кадров в фоне",
+  "Limits the frame rate while another window is in front, so the PC stays free for other work.": "Ограничивает частоту кадров, пока впереди другое окно, чтобы ПК был свободен для других задач.",
   "Exposure (EV)": "Экспозиция (EV)",
   "Makes the picture brighter or darker. 0 leaves it unchanged. The HUD stays the same.": "Делает изображение светлее или темнее. 0 оставляет его без изменений. HUD не меняется.",
   "Sun shadow sharpness (%)": "Чёткость солнечных теней (%)",

@@ -1,6 +1,10 @@
 export default {
   "Varied weather": "طقس متنوع",
   "Changes how often weather shifts on build 1.0.2.1. While active, this replaces the dynamic weather fix. Turn both off for the hurricane mission.": "يغيّر وتيرة تبدّل الطقس في الإصدار 1.0.2.1 ويحل محل إصلاح الطقس الديناميكي. أوقف الاثنين في مهمة الإعصار.",
+  "Shown frame-rate limit": "حد الإطارات المعروضة",
+  "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "يحد من الإطارات على الشاشة، بما فيها المُولَّدة. يبقى الخيار التلقائي أقل قليلاً من معدل تحديث الشاشة.",
+  "Background frame-rate limit": "حد الإطارات في الخلفية",
+  "Limits the frame rate while another window is in front, so the PC stays free for other work.": "يحد من معدل الإطارات عندما تكون نافذة أخرى في المقدمة، ليبقى الحاسوب متاحاً لأعمال أخرى.",
   "Exposure (EV)": "التعريض (EV)",
   "Makes the picture brighter or darker. 0 leaves it unchanged. The HUD stays the same.": "يجعل الصورة أفتح أو أغمق. القيمة 0 تتركها دون تغيير. وتبقى واجهة اللعبة كما هي.",
   "Sun shadow sharpness (%)": "حدة ظلال الشمس (%)",

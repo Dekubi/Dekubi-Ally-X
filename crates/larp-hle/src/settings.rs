@@ -500,6 +500,10 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         | Target::PerfAlerts => None,
         Target::SunShadowSharpness => crate::sunreach::parse_sharpness(&text),
         Target::Exposure => text.trim().parse::<f64>().ok().filter(|v| (-2.0..=2.0).contains(v)),
+        Target::ShownCap | Target::BackgroundCap if text.trim().eq_ignore_ascii_case("off") => Some(0.0),
+        Target::ShownCap if text.trim().eq_ignore_ascii_case("auto") => Some(1.0),
+        Target::ShownCap => text.trim().parse::<u32>().ok().filter(|v| (10..=1000).contains(v)).map(f64::from),
+        Target::BackgroundCap => text.trim().parse::<u32>().ok().filter(|v| (1..=1000).contains(v)).map(f64::from),
         Target::DrawScale => parse_scale_env(&text, 0.20, 1.50),
         Target::CrowdDensity | Target::TrafficDensity => parse_scale_env(&text, 0.0, 1.50),
         Target::PerfOverlay => larp_gpu::overlay::perf::Size::from_env(&text).map(|s| s as u32 as f64),
@@ -648,6 +652,8 @@ fn ours(def: &Setting, value: Option<f64>) {
         Target::ColorFilter => larp_gpu::color_filter::ask(value),
         Target::SunShadowSharpness => crate::sunreach::ask(value),
         Target::Exposure => larp_gpu::color_filter::ask_exposure(value),
+        Target::ShownCap => larp_gpu::frame::ask_shown_cap(value),
+        Target::BackgroundCap => larp_gpu::frame::ask_background_cap(value),
         Target::RainFix => RAIN_FIX.store(value.map_or(0, |v| if v == 0.0 { 1 } else { 2 }), Ordering::Relaxed),
         Target::PanelKey(_) | Target::PanelScale => panels::apply(def, value),
         Target::StickSensitivity(stick) => sticks::set_sensitivity(stick, value.unwrap_or(1.0)),
@@ -741,7 +747,9 @@ fn ours_status(def: &Setting) -> String {
         | Target::PanelKey(_)
         | Target::Controller(_)
         | Target::Field { .. }
-        | Target::OutputSize { .. } => String::new(),
+        | Target::OutputSize { .. }
+        | Target::ShownCap
+        | Target::BackgroundCap => String::new(),
     }
 }
 
@@ -1307,6 +1315,8 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::PanelKey(_)
             | Target::SunShadowSharpness
             | Target::Exposure
+            | Target::ShownCap
+            | Target::BackgroundCap
             | Target::RainFix
             | Target::StickSensitivity(_)
             | Target::StickCurve(_)
@@ -1376,6 +1386,8 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::PanelKey(_)
             | Target::SunShadowSharpness
             | Target::Exposure
+            | Target::ShownCap
+            | Target::BackgroundCap
             | Target::RainFix
             | Target::StickSensitivity(_)
             | Target::StickCurve(_)

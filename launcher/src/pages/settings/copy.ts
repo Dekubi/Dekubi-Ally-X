@@ -299,6 +299,14 @@ export const settingCopy: Record<string, SettingCopy> = {
     description: 'Try this if the weather stops changing. Turn it off for the hurricane mission or the mission may stop progressing.',
     tag: 'Beta',
   },
+  shown_frame_cap: {
+    label: 'Shown frame-rate limit',
+    description: "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.",
+  },
+  background_frame_cap: {
+    label: 'Background frame-rate limit',
+    description: 'Limits the frame rate while another window is in front, so the PC stays free for other work.',
+  },
   exposure: {
     label: 'Exposure (EV)',
     description: 'Makes the picture brighter or darker. 0 leaves it unchanged. The HUD stays the same.',
