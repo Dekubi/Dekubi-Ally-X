@@ -295,6 +295,10 @@ struct FrameClock {
     configured_fps: Option<u32>,
     live: Option<Live>,
     mip_sample: Option<mip_limits::Sample>,
+    /// The interval asked for, before `background` stretches the timer's.
+    base: Option<Duration>,
+    /// The shortest interval while the game's window is in the background.
+    background: Option<Duration>,
 }
 
 static CLOCK: Mutex<FrameClock> = Mutex::new(FrameClock {
@@ -303,6 +307,8 @@ static CLOCK: Mutex<FrameClock> = Mutex::new(FrameClock {
     configured_fps: None,
     live: None,
     mip_sample: None,
+    base: None,
+    background: None,
 });
 static FRAME: AtomicU64 = AtomicU64::new(0);
 static INTERVAL_US: AtomicU32 = AtomicU32::new(0);
@@ -366,21 +372,37 @@ impl FrameClock {
         let Some(fps) = configured.or(title).filter(|&f| f > 0) else {
             self.live = None;
             // Retire an outstanding gate even before the next title commit.
-            if let Some(timer) = &self.timer {
-                self.restart(timer.interval);
+            if let Some(interval) = self.asked() {
+                self.restart(interval);
             }
             return;
         };
         let interval = interval_of(fps);
         // The title reads the previous value just before committing the
         // changed settings block. Absorb stale requests for four frames (#219).
-        let stale = self.timer.as_ref().map(|clock| clock.interval);
+        let stale = self.asked();
         self.live = Some(Live { interval, until: frame.saturating_add(4), stale });
         self.restart(interval);
         tracing::info!(fps, ?interval, "frame interval: applied live frame_rate setting");
     }
 
+    /// The interval of the running timer as it was asked for.
+    fn asked(&self) -> Option<Duration> {
+        self.timer.as_ref().map(|timer| self.base.unwrap_or(timer.interval))
+    }
+
+    fn set_background(&mut self, cap: Option<Duration>) {
+        if self.background != cap {
+            self.background = cap;
+            if let Some(interval) = self.asked() {
+                self.restart(interval);
+            }
+        }
+    }
+
     fn restart(&mut self, interval: Duration) {
+        self.base = Some(interval);
+        let interval = interval.max(self.background.unwrap_or_default());
         // A new interval starts from now, after the last tick handed out.
         let first = self.last.iter().copied().max().unwrap_or(0);
         let mut timer = Timer::new(Instant::now(), interval, first);
@@ -407,7 +429,7 @@ impl FrameClock {
 
     fn apply_title_interval(&mut self, asked_us: u32, frame: u64) -> Duration {
         let interval = self.effective_interval_us(asked_us, frame);
-        if self.timer.as_ref().is_none_or(|clock| clock.interval != interval) {
+        if self.asked() != Some(interval) {
             self.restart(interval);
         }
         interval
@@ -447,6 +469,23 @@ impl FrameClock {
 /// nearest microsecond: 8_333 at 120.
 fn interval_of(fps: u32) -> Duration {
     Duration::from_micros((1_000_000u64 + u64::from(fps) / 2) / u64::from(fps))
+}
+
+/// `LARP_UNFOCUSED_FPS`: 1 to 1000 frames a second; anything else is no cap.
+fn parse_unfocused_fps(value: Option<&str>) -> Option<Duration> {
+    let fps = value?.trim().parse::<u32>().ok()?;
+    (1..=1000).contains(&fps).then(|| interval_of(fps))
+}
+
+/// The game's window was activated or left (`WM_ACTIVATE`). With
+/// `LARP_UNFOCUSED_FPS` set, frames are capped at it in the background
+/// (Larp More Better 0.9.0).
+pub(crate) fn window_focused(focused: bool) {
+    static CAP: std::sync::OnceLock<Option<Duration>> = std::sync::OnceLock::new();
+    let cap = *CAP.get_or_init(|| parse_unfocused_fps(std::env::var("LARP_UNFOCUSED_FPS").ok().as_deref()));
+    if cap.is_some() {
+        change_cap(|clock| clock.set_background(cap.filter(|_| !focused)));
+    }
 }
 
 fn clock() -> std::sync::MutexGuard<'static, FrameClock> {
@@ -929,6 +968,27 @@ mod tests {
 
     const PACED: Pacing = Pacing { replay: false, rebase: true, catch_up: false, adaptive: false };
     const ADAPTIVE: Pacing = Pacing { adaptive: true, ..PACED };
+
+    #[test]
+    fn the_background_cap_only_slows_and_gives_the_asked_interval_back() {
+        assert_eq!(parse_unfocused_fps(Some(" 20 ")), Some(Duration::from_millis(50)));
+        for off in [None, Some(""), Some("0"), Some("off"), Some("1001")] {
+            assert_eq!(parse_unfocused_fps(off), None);
+        }
+        let of = |clock: &FrameClock| clock.timer.as_ref().unwrap().interval;
+        let mut clock = FrameClock::default();
+        clock.apply_title_interval(16_667, 1);
+        clock.set_background(Some(Duration::from_millis(50)));
+        assert_eq!(of(&clock), Duration::from_millis(50));
+        // The title asks again in the background: remembered, still capped.
+        clock.apply_title_interval(33_333, 2);
+        assert_eq!(of(&clock), Duration::from_millis(50));
+        clock.apply_title_interval(100_000, 3);
+        assert_eq!(of(&clock), Duration::from_millis(100));
+        clock.apply_title_interval(33_333, 4);
+        clock.set_background(None);
+        assert_eq!(of(&clock), Duration::from_micros(33_333));
+    }
 
     #[test]
     fn vblanks_yield_to_the_live_adaptive_controller_until_it_stops() {

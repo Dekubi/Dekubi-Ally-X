@@ -22155,13 +22155,26 @@ pub(crate) fn vsync_requested() -> bool {
     })
 }
 
+fn parse_sync_interval(value: Option<&str>) -> Option<u32> {
+    value?.trim().parse::<u32>().ok().map(|n| n.min(4))
+}
+
+/// `LARP_SYNC_INTERVAL=0..4`: the vertical blanks each present waits for,
+/// in place of what VSync and the divisor caps would pick; unset or `auto`
+/// leaves it to them (Larp More Better 0.9.0).
+fn explicit_sync_interval() -> Option<u32> {
+    static ASKED: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| parse_sync_interval(std::env::var("LARP_SYNC_INTERVAL").ok().as_deref()))
+}
+
 /// Resolved `(sync_interval, flags)` for `IDXGISwapChain::Present`.
 /// With `LARP_VSYNC=1`, the base interval is one (extended for native
 /// divisor caps by `present_vblanks`) on plain/FSR/XeSS paths and on
 /// Streamline DLSS-G when `is_vsync_support_available` is supported (falling
 /// back to `Present(0, 0)` if Streamline explicitly reports VSync unsupported).
 pub(crate) fn present_params() -> (u32, DXGI_PRESENT) {
-    if vsync_requested() {
+    let explicit = explicit_sync_interval();
+    if explicit.map_or_else(vsync_requested, |n| n > 0) {
         if crate::streamline::active()
             && crate::dlssfg::dlss_wanted()
             && crate::streamline::dlssg_vsync_supported() == Some(false)
@@ -22175,12 +22188,16 @@ pub(crate) fn present_params() -> (u32, DXGI_PRESENT) {
             }
             return (0, DXGI_PRESENT(0));
         }
-        return (1, DXGI_PRESENT(0));
+        return (explicit.unwrap_or(1), DXGI_PRESENT(0));
     }
     (0, present_flags())
 }
 
 fn present_vblanks(hwnd: HWND, sync: u32, flags: DXGI_PRESENT, generating: bool) -> u32 {
+    if explicit_sync_interval().is_some() {
+        crate::frame::hold_to_vblanks(None);
+        return 1;
+    }
     let presenting = vblanks::Presenting {
         vsync: sync == 1,
         // ALLOW_TEARING on the chain is a capability. Only the Present flags enable it.
@@ -25293,6 +25310,9 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
     );
     if shown != 0 && hwnd as usize == shown {
         crate::windowplace::message(HWND(hwnd), message, is_borderless);
+        if message == WM_ACTIVATE {
+            crate::frame::window_focused((wparam & 0xFFFF) != WA_INACTIVE as usize);
+        }
         if matches!(message, WM_DISPLAYCHANGE | WM_DPICHANGED) {
             crate::outputrate::display_changed();
         } else if message == WM_WINDOWPOSCHANGED {
