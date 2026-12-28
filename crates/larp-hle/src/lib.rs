@@ -21,6 +21,7 @@ pub mod inputnames;
 mod title_cheats;
 pub mod title_hooks;
 pub use title_cheats::{snow_falls, timecycle_entries_replaced};
+pub mod exit_game;
 pub mod firstperson;
 mod host;
 pub mod mapmark;

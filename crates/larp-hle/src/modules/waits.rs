@@ -117,8 +117,12 @@ extern "system" fn sleep_from<const TIMED: bool>(ms: u32, caller: usize) {
     if skip_task_yield(ms, place) {
         return;
     }
-    // SAFETY: plain wait.
-    let sleep = || unsafe { windows_sys::Win32::System::Threading::Sleep(ms) };
+    let sleep = || {
+        if !(audio_pacer_wait(place, ms) && precise_sleep(ms)) {
+            // SAFETY: plain wait.
+            unsafe { windows_sys::Win32::System::Threading::Sleep(ms) };
+        }
+    };
     larp_gpu::framewaits::title_sleep(place, ms, || {
         if TIMED {
             workers::timed_sleep(place, ms, sleep);
@@ -126,6 +130,72 @@ extern "system" fn sleep_from<const TIMED: bool>(ms: u32, caller: usize) {
             sleep();
         }
     });
+}
+
+/// The two calls (return addresses) with which the title's audio threads pace themselves. Its polls, `Sleep(0)`
+/// and long waits stay as they are.
+fn audio_pacer_wait(place: usize, ms: u32) -> bool {
+    matches!(place, 0x1E9_51BB | 0x43A_E2AD) && (1..=10).contains(&ms)
+}
+
+struct PreciseTimer(HANDLE);
+
+impl PreciseTimer {
+    fn open() -> Option<Self> {
+        use windows_sys::Win32::System::Threading::{CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, CreateWaitableTimerExW};
+        const SYNCHRONIZE_AND_MODIFY: u32 = 0x0010_0002;
+        if !std::env::var("LARP_AUDIO_PACER_HIRES").is_ok_and(|v| v.trim() == "1") {
+            return None;
+        }
+        // SAFETY: an unnamed timer that resets itself.
+        let timer = unsafe {
+            CreateWaitableTimerExW(
+                std::ptr::null(),
+                std::ptr::null(),
+                CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                SYNCHRONIZE_AND_MODIFY,
+            )
+        };
+        (!timer.is_null()).then_some(Self(timer))
+    }
+
+    /// Whether `ms` were waited.
+    fn wait(&self, ms: u32) -> bool {
+        use windows_sys::Win32::System::Threading::{INFINITE, SetWaitableTimer};
+        // Negative: from now, in 100 ns.
+        let due = -i64::from(ms) * 10_000;
+        // SAFETY: a timer of this thread's own.
+        unsafe {
+            SetWaitableTimer(self.0, &due, 0, None, std::ptr::null(), 0) != 0
+                && host_wait_for_single_object(self.0, INFINITE) == 0
+        }
+    }
+}
+
+impl Drop for PreciseTimer {
+    fn drop(&mut self) {
+        // SAFETY: a handle of ours, closed once.
+        unsafe { windows_sys::Win32::Foundation::CloseHandle(self.0) };
+    }
+}
+
+/// `LARP_AUDIO_PACER_HIRES=1` (off here, on in Larp More Better 0.9.0): those waits on a high-resolution timer.
+/// `Sleep(1)` can take a whole tick of the system's timer, and the mixer then starts late.
+fn precise_sleep(ms: u32) -> bool {
+    thread_local! {
+        static TIMER: Option<PreciseTimer> = PreciseTimer::open();
+    }
+    TIMER.try_with(|timer| timer.as_ref().is_some_and(|timer| timer.wait(ms))).unwrap_or(false)
+}
+
+#[cfg(test)]
+#[test]
+fn only_the_audio_threads_short_waits_are_precise() {
+    for place in [0x1E9_51BB, 0x43A_E2AD] {
+        assert!(audio_pacer_wait(place, 1) && audio_pacer_wait(place, 10));
+        assert!(!audio_pacer_wait(place, 0) && !audio_pacer_wait(place, 11));
+        assert!(!audio_pacer_wait(place + 1, 1));
+    }
 }
 
 const MAX_WAIT_SPIN_US: u32 = 200;

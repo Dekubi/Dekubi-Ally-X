@@ -18,7 +18,6 @@ LARP_ASYNC_METER	crates/larp-gpu/src/perf_flags.rs	open
 LARP_ASYNC_NARROW_UNTOLD	crates/larp-gpu/src/perf_flags.rs	inapplicable: baked build only	Upstream marks every hosted list open, so only pc_bindless gains
 LARP_ASYNC_OPUS	crates/larp-hle/src/modules/apu.rs	open	
 LARP_AUDIO_MIXER_DEMOTE	crates/larp-hle/src/modules/audio/scheduling.rs	superseded	placement.rs LARP_AUDIO_MMCSS, LARP_AUDIO_CORES
-LARP_AUDIO_PACER_HIRES	crates/larp-hle/src/modules/waits.rs	open	
 LARP_AUDIO_PRIO	crates/larp-hle/src/modules/audio/scheduling.rs	superseded	placement.rs LARP_AUDIO_MMCSS, LARP_AUDIO_CORES
 LARP_AUDIO_RING_8	apps/larp/src/mods.rs	open	
 LARP_AUDIO_SPATIAL_PCM	crates/larp-hle/src/modules/audio/spatial.rs	open	

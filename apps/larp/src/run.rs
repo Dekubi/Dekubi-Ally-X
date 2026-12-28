@@ -394,6 +394,8 @@ pub fn run(
     larp_hle::mapmark::install_for(&hash, image.base());
     larp_hle::vehicle::install_for(&hash, image.base());
     larp_hle::native_actions::install_for(&hash, image.base());
+    // SAFETY: the mapped title image; no title thread runs yet.
+    unsafe { larp_hle::exit_game::install(&hash, &image) };
     // Off unless LARP_JOIN_WAKE asks. It checks the stock wake entry, so it goes before reflex detours it.
     // SAFETY: the mapped title image; no title thread runs yet.
     unsafe { larp_hle::joinwake::install(&hash, image.base(), image.info().size_of_image as usize, None) };
