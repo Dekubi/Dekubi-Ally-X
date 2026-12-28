@@ -548,7 +548,7 @@ pub(crate) fn init(
     HOST.get_or_init(|| {
         let vendor = Vendor::from(vendor_id);
         let mut policy = HostPolicy::detect(vendor, device_id, name, crate::host::on_wine(), umd, |key| {
-            std::env::var(key)
+            if key == "LARP_AMD_LEAVE_OUT" { crate::startup::var(key) } else { std::env::var(key) }
         });
         publish_translator_facts(&policy, wave, None);
         policy.bvh_fences = emit::bvh_fences_enabled();

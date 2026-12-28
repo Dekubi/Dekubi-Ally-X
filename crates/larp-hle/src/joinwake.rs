@@ -44,7 +44,7 @@ impl Mode {
 
 /// `LARP_JOIN_WAKE` (default `0`; `1` = `Queued`; `report` measures only; `all` wakes all).
 pub fn requested() -> Mode {
-    match std::env::var("LARP_JOIN_WAKE").ok().as_deref().map(str::trim) {
+    match larp_gpu::startup::var("LARP_JOIN_WAKE").ok().as_deref().map(str::trim) {
         Some("1") | Some("on") | Some("true") => Mode::Queued,
         None | Some("") | Some("0") | Some("off") | Some("false") => Mode::Off,
         Some("report") => Mode::Report,

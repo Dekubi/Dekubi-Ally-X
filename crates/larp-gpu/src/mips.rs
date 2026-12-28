@@ -2800,7 +2800,7 @@ fn dropped_mips_share_only_matching_retirement_points() {
 // policy until measured on small cards. Zero and invalid values disable it.
 fn kept_idle_ms() -> Option<u64> {
     static MS: OnceLock<Option<u64>> = OnceLock::new();
-    *MS.get_or_init(|| std::env::var("LARP_KEPT_MIP_TTL_S").ok()?
+    *MS.get_or_init(|| crate::startup::var("LARP_KEPT_MIP_TTL_S").ok()?
         .trim().parse::<u64>().ok()?.checked_mul(1000).filter(|&ms| ms > 0))
 }
 

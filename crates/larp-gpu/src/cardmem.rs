@@ -268,7 +268,7 @@ pub(crate) fn effective_budget(system: u64) -> u64 {
 /// room left to other programs. Zero: no such limit.
 fn percent_cap() -> u64 {
     static PERCENT: OnceLock<u64> = OnceLock::new();
-    let percent = *PERCENT.get_or_init(|| parse_percent(std::env::var("LARP_CARD_BUDGET_PERCENT").ok().as_deref()));
+    let percent = *PERCENT.get_or_init(|| parse_percent(crate::startup::var("LARP_CARD_BUDGET_PERCENT").ok().as_deref()));
     if percent == 0 {
         return 0;
     }

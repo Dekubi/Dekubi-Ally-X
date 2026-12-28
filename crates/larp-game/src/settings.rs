@@ -730,10 +730,46 @@ impl Setting {
             || (self.target == Target::UpscalerScale && value.eq_ignore_ascii_case("auto"))
     }
 
+    /// Translate saved menu choices to the words understood by the existing runtime readers.
+    pub fn startup_word(&self, index: usize) -> &'static str {
+        match (self.key, self.choices[index].text) {
+            ("dlss_jitter_32", "16") | (_, "off") => "0",
+            ("dlss_jitter_32", "32") | (_, "on") => "1",
+            (_, word) => word,
+        }
+    }
+
     /// Match the native switch readers, including those that accept only literal 1.
     pub fn startup_env(&self, text: &str) -> f64 {
         let raw = text.trim();
+        let unsigned = || raw.parse::<u64>().unwrap_or(0);
         let enabled = match self.key {
+            "present_interval" => return raw.parse::<u32>().ok().filter(|&v| v <= 4).map_or(-1.0, f64::from),
+            "dlss_jitter_32" => return match raw { "0" => 16.0, "1" => 32.0, _ => -1.0 },
+            "dlss_jitter_seq" => raw.eq_ignore_ascii_case("r2"),
+            "gather_barriers" => return match raw { "0" => 0.0, "1" => 1.0, _ => -1.0 },
+            "fsr_pre_exposure" => return raw.parse::<f32>().ok().filter(|x| x.is_finite() && *x > 0.0).map_or(-1.0, f64::from),
+            "pipeline_wait_ms" | "kept_mip_ttl_s" | "rt_hold_frames" => return unsigned() as f64,
+            "rt_spare_slabs" => return unsigned().min(32) as f64,
+            "card_budget_percent" => return raw.trim_end_matches('%').parse::<u64>().ok()
+                .filter(|&v| v != 0).map_or(0.0, |v| v.clamp(50, 95) as f64),
+            "tex_upload_bound_mb" => return raw.parse::<u64>().unwrap_or(256).clamp(64, 1024) as f64,
+            "wc_keep" => return match unsigned() { 0 | 1 => 0.0, n => n.min(256) as f64 },
+            "audio_device_ms" => return match raw.to_ascii_lowercase().as_str() {
+                "low" => 40.0, "medium" => 80.0, "high" => 120.0, _ => unsigned().min(200) as f64,
+            },
+            "pad_first_person" => return match raw { "stick_clicks" => 1.0, "square_dpad_down" => 2.0, _ => 0.0 },
+            "pad_partial_trigger" => return match raw { "auto" => -1.0, "1" => 1.0, _ => 0.0 },
+            "buffer_ahead" | "join_wake" => return match raw {
+                "1" | "on" => 1.0,
+                "true" if self.key == "join_wake" => 1.0,
+                "report" => 2.0,
+                "all" if self.key == "join_wake" => 3.0,
+                _ => 0.0,
+            },
+            "commit_give_back" => !matches!(raw.to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"),
+            "amd_leave_out" => !matches!(raw, "0" | "off"),
+            "fsr_auto_exposure" => raw != "0",
             "vram_trim" | "dstorage_low_io_prio" => {
                 matches!(raw.to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes")
             }
@@ -1840,6 +1876,87 @@ pub const SETTINGS: &[Setting] = &[
     startup("audio_51_remap", "5.1 side to rear speakers", "LARP_AUDIO_51_REMAP", "on"),
     startup("rr_raw_glass_albedo", "RR glass albedo correction", "LARP_RR_RAW_GLASS_ALBEDO", "on"),
     startup("rt_paint_bounded", "Bound RT paint reads", "LARP_RT_PAINT_BOUNDED", "on"),
+    startup("opt_feed_keep_upload", "Keep upload buffers", "LARP_OPT_FEED_KEEP_UPLOAD", "off"),
+    startup("allocator_trim", "Trim idle allocators", "LARP_ALLOCATOR_TRIM", "off"),
+    startup("xmem_lazy_commit", "Commit memory on demand", "LARP_XMEM_LAZY_COMMIT", "off"),
+    startup("card_pool", "Pool small GPU buffers", "LARP_CARD_POOL", "off"),
+    startup("kept_again", "Protect reused textures", "LARP_KEPT_AGAIN", "off"),
+    startup("audio_lock", "Pin audio buffers", "LARP_AUDIO_LOCK", "off"),
+    startup("trees_above_retail", "Allow higher tree detail", "LARP_TREES_ABOVE_RETAIL", "off"),
+    startup("thin_light_above_retail", "Allow higher thin lighting", "LARP_THIN_LIGHT_ABOVE_RETAIL", "off"),
+    startup("tree_distance_fix", "Correct tree distances", "LARP_TREE_DISTANCE_FIX", "off"),
+    startup("patch_waits", "Replace unsupported CPU waits", "LARP_PATCH_WAITS", "off"),
+    startup("commit_give_back", "Retry after freeing memory", "LARP_COMMIT_GIVE_BACK", "on"),
+    startup("amd_leave_out", "AMD explosion crash guard", "LARP_AMD_LEAVE_OUT", "on"),
+    startup("fsr_auto_exposure", "Allow FSR auto exposure", "LARP_FSR_AUTO_EXPOSURE", "on"),
+    Setting {
+        choices: &[c("auto", -1.0), c("0", 0.0), c("1", 1.0), c("2", 2.0), c("3", 3.0), c("4", 4.0)],
+        ..startup("present_interval", "Present interval", "LARP_SYNC_INTERVAL", "auto")
+    },
+    Setting {
+        choices: &[c("auto", -1.0), c("16", 16.0), c("32", 32.0)],
+        ..startup("dlss_jitter_32", "Minimum DLSS jitter phases", "LARP_DLSS_JITTER_32", "auto")
+    },
+    Setting {
+        choices: &[c("Halton", 0.0), c("R2", 1.0)],
+        ..startup("dlss_jitter_seq", "DLSS jitter sequence", "LARP_DLSS_JITTER_SEQ", "Halton")
+    },
+    Setting {
+        choices: &[c("auto", -1.0), c("off", 0.0), c("on", 1.0)],
+        ..startup("gather_barriers", "Far lighting barriers", "LARP_GATHER_BARRIERS", "auto")
+    },
+    Setting {
+        choices: &[c("auto", -1.0), c("0.25", 0.25), c("0.5", 0.5), c("1", 1.0), c("2", 2.0), c("4", 4.0)],
+        ..startup("fsr_pre_exposure", "FSR pre-exposure", "LARP_FSR_PRE_EXPOSURE", "auto")
+    },
+    Setting {
+        choices: &[c("off", 0.0), c("4", 4.0), c("8", 8.0), c("16", 16.0), c("33", 33.0), c("50", 50.0), c("100", 100.0)],
+        ..startup("pipeline_wait_ms", "Draw wait budget (ms)", "LARP_PIPELINE_WAIT_MS", "off")
+    },
+    Setting {
+        choices: &[c("0", 0.0), c("1", 1.0), c("5", 5.0), c("15", 15.0), c("30", 30.0), c("60", 60.0)],
+        ..startup("rt_hold_frames", "Skip initial RT frames", "LARP_RT_HOLD_FRAMES", "0")
+    },
+    Setting {
+        choices: &[c("0", 0.0), c("1", 1.0), c("2", 2.0), c("4", 4.0), c("8", 8.0), c("16", 16.0), c("32", 32.0)],
+        ..startup("rt_spare_slabs", "Spare RT buffers", "LARP_RT_SPARE_SLABS", "0")
+    },
+    Setting {
+        choices: &[c("off", 0.0), c("50", 50.0), c("60", 60.0), c("70", 70.0), c("75", 75.0), c("80", 80.0), c("85", 85.0), c("90", 90.0), c("95", 95.0)],
+        ..startup("card_budget_percent", "VRAM limit (%)", "LARP_CARD_BUDGET_PERCENT", "off")
+    },
+    Setting {
+        choices: &[c("off", 0.0), c("5", 5.0), c("10", 10.0), c("30", 30.0), c("60", 60.0), c("120", 120.0), c("300", 300.0)],
+        ..startup("kept_mip_ttl_s", "Idle texture lifetime (s)", "LARP_KEPT_MIP_TTL_S", "off")
+    },
+    Setting {
+        choices: &[c("off", 0.0), c("report", 2.0), c("on", 1.0)],
+        ..startup("buffer_ahead", "Prepare buffers early", "LARP_BUFFER_AHEAD", "off")
+    },
+    Setting {
+        choices: &[c("64", 64.0), c("128", 128.0), c("256", 256.0), c("512", 512.0), c("1024", 1024.0)],
+        ..startup("tex_upload_bound_mb", "Texture upload limit (MiB)", "LARP_TEX_UPLOAD_BOUND_MB", "256")
+    },
+    Setting {
+        choices: &[c("off", 0.0), c("2", 2.0), c("8", 8.0), c("16", 16.0), c("32", 32.0), c("64", 64.0), c("128", 128.0), c("256", 256.0)],
+        ..startup("wc_keep", "Retain upload pages (MiB)", "LARP_WC_KEEP", "off")
+    },
+    Setting {
+        choices: &[c("off", 0.0), c("report", 2.0), c("on", 1.0), c("all", 3.0)],
+        ..startup("join_wake", "Wake workers on join", "LARP_JOIN_WAKE", "off")
+    },
+    Setting {
+        choices: &[c("off", 0.0), c("20", 20.0), c("40", 40.0), c("60", 60.0), c("80", 80.0), c("100", 100.0), c("120", 120.0), c("160", 160.0), c("200", 200.0)],
+        ..startup("audio_device_ms", "Audio buffer minimum (ms)", "LARP_AUDIO_DEVICE_MS", "off")
+    },
+    Setting {
+        choices: &[c("off", 0.0), c("stick_clicks", 1.0), c("square_dpad_down", 2.0)],
+        ..startup("pad_first_person", "First-person shortcut", "LARP_PAD_FIRST_PERSON", "off")
+    },
+    Setting {
+        choices: &[c("off", 0.0), c("auto", -1.0), c("on", 1.0)],
+        ..startup("pad_partial_trigger", "Partial trigger pressure", "LARP_PAD_PARTIAL_TRIGGER", "off")
+    },
     Setting {
         key: "f11_screenshot",
         page: Page::Picture,
@@ -3550,8 +3667,19 @@ mod tests {
     }
 
     #[test]
-    fn startup_options_respect_native_switch_words_and_stay_out_of_old_profiles() {
+    fn every_saved_startup_choice_round_trips_through_the_switch_reader() {
         for s in SETTINGS.iter().filter(|s| matches!(s.target, Target::Startup(_))) {
+            assert!(!s.in_profiles() && matches!(s.when, When::Start(_)));
+            assert!(s.choice_index(s.target.layer_default().unwrap()).is_some());
+            for (i, choice) in s.choices.iter().enumerate() {
+                assert_eq!(s.startup_env(s.startup_word(i)), choice.value, "{} {}", s.key, choice.text);
+            }
+        }
+    }
+
+    #[test]
+    fn startup_options_respect_native_switch_words_and_stay_out_of_old_profiles() {
+        for s in SETTINGS.iter().filter(|s| matches!(s.target, Target::Startup(_)) && s.choices.len() == 2 && s.choices[0].text == "off") {
             assert!(!s.in_profiles() && matches!(s.when, When::Start(_)));
             assert_eq!(s.startup_env(" 1 "), 1.0);
             assert_eq!(s.startup_env("0"), 0.0);

@@ -421,6 +421,8 @@ function defaultChoiceLabel(def: Definition): string {
 }
 
 function formatChoiceLabel(value: string): string {
+  if (value === 'stick_clicks') return 'L3 + R3'
+  if (value === 'square_dpad_down') return 'X / □ + ' + t('D-pad down')
   if (TITLE_CASE[value]) return t(TITLE_CASE[value])
   if (/^\d+x\d+$/.test(value)) return value.replace('x', '×')
   return t(value.charAt(0).toUpperCase() + value.slice(1))

@@ -96,7 +96,7 @@ fn jitter_required(external: bool, allow_off: Option<&str>) -> bool {
 /// `LARP_THIN_LIGHT_ABOVE_RETAIL=1` let them go higher.
 fn held_at_title(key: &str) -> bool {
     static FREE: std::sync::OnceLock<(bool, bool)> = std::sync::OnceLock::new();
-    let on = |name: &str| std::env::var(name).is_ok_and(|v| v.trim() == "1");
+    let on = |name: &str| larp_gpu::startup::var(name).is_ok_and(|v| v.trim() == "1");
     let (trees, thin) = *FREE.get_or_init(|| {
         (on("LARP_TREES_ABOVE_RETAIL") || on("LARP_TREE_DISTANCE_FIX"), on("LARP_THIN_LIGHT_ABOVE_RETAIL"))
     });
@@ -969,9 +969,10 @@ pub fn load(path: PathBuf) {
         if !matches!(o.def.target, Target::Startup(_)) {
             return None;
         }
-        let value = o.def.choices[o.running?].value;
-        Some((o.def.env?, if value == 0.0 { "0" } else { "1" }))
+        Some((o.def.env?, o.def.startup_word(o.running?)))
     }));
+    #[cfg(windows)]
+    larp_loader::set_patch_waits(larp_gpu::startup::var("LARP_PATCH_WAITS").is_ok_and(|v| v.trim() == "1"));
     for o in &opts {
         ours(o.def, o.written());
         if o.def.key == "frame_rate" {

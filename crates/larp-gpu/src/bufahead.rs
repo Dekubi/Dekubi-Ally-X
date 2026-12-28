@@ -22,7 +22,7 @@ use crate::shadow::Shadow;
 fn mode() -> u8 {
     static M: OnceLock<u8> = OnceLock::new();
     *M.get_or_init(|| {
-        let v = std::env::var("LARP_BUFFER_AHEAD").unwrap_or_default();
+        let v = crate::startup::var("LARP_BUFFER_AHEAD").unwrap_or_default();
         let m = match v.trim() {
             "" | "0" | "off" => 0,
             "report" => 1,

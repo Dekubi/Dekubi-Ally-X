@@ -25,7 +25,7 @@ fn chord(value: Option<&str>) -> u32 {
 
 fn first_person_chord() -> u32 {
     static CHORD: OnceLock<u32> = OnceLock::new();
-    *CHORD.get_or_init(|| chord(std::env::var("LARP_PAD_FIRST_PERSON").ok().as_deref()))
+    *CHORD.get_or_init(|| chord(larp_gpu::startup::var("LARP_PAD_FIRST_PERSON").ok().as_deref()))
 }
 
 fn full(pad: &PadState) -> bool {
@@ -58,7 +58,7 @@ enum Mode {
 
 fn mode() -> Mode {
     static MODE: OnceLock<Mode> = OnceLock::new();
-    *MODE.get_or_init(|| match std::env::var("LARP_PAD_PARTIAL_TRIGGER").as_deref().map(str::trim) {
+    *MODE.get_or_init(|| match larp_gpu::startup::var("LARP_PAD_PARTIAL_TRIGGER").as_deref().map(str::trim) {
         Ok("1") => Mode::Forced,
         Ok("auto") => Mode::Auto,
         _ => Mode::Off,

@@ -1379,7 +1379,7 @@ fn halton(index: i32, base: i32) -> f32 {
 /// 0.9.0): the R2 sequence, which has no phases to repeat.
 fn r2_asked() -> bool {
     static R2: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *R2.get_or_init(|| std::env::var("LARP_DLSS_JITTER_SEQ").is_ok_and(|v| v.trim().eq_ignore_ascii_case("r2")))
+    *R2.get_or_init(|| crate::startup::var("LARP_DLSS_JITTER_SEQ").is_ok_and(|v| v.trim().eq_ignore_ascii_case("r2")))
 }
 
 /// The R2 sequence's point `index`, about the pixel's centre.
@@ -1418,7 +1418,7 @@ fn phase_count(render: u32, display: u32, floor: Option<i32>) -> i32 {
 /// or 32 by itself. From Larp More Better 0.9.0.
 fn phase_floor() -> Option<i32> {
     static FLOOR: std::sync::OnceLock<Option<i32>> = std::sync::OnceLock::new();
-    *FLOOR.get_or_init(|| match std::env::var("LARP_DLSS_JITTER_32").ok()?.trim() {
+    *FLOOR.get_or_init(|| match crate::startup::var("LARP_DLSS_JITTER_32").ok()?.trim() {
         "1" => Some(32),
         "0" => Some(16),
         _ => None,

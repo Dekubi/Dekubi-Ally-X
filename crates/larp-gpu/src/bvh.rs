@@ -27,7 +27,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 /// on every card; `0`: on none. From Larp More Better 0.9.0.
 pub(crate) fn far_gather_waits(hash: &str) -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    let on = || far_gather_asked(std::env::var("LARP_GATHER_BARRIERS").ok().as_deref(), crate::vendor::nvidia());
+    let on = || far_gather_asked(crate::startup::var("LARP_GATHER_BARRIERS").ok().as_deref(), crate::vendor::nvidia());
     matches!(hash, "3592426e3e9142d8" | "b58eb3ca6ee46427") && hooked() && *ON.get_or_init(on)
 }
 

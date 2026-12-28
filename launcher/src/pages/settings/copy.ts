@@ -7,6 +7,10 @@ export interface SettingCopy {
   tag?: string
 }
 
+const waitHelp = 'Experimental. The game may omit draws when this time runs out. Restart to apply.'
+const treeHelp = 'Above the original quality, trees may disappear. Restart to apply.'
+const thinHelp = 'Above the original quality, colored noise may appear on faces. Restart to apply.'
+const rtHelp = 'Experimental. Ray tracing is skipped for this many frames when a world loads. Restart to apply.'
 const startupHelp = 'Experimental. Restart the game to apply. Choose Default to restore the original behavior.'
 
 export const settingCopy: Record<string, SettingCopy> = {
@@ -319,6 +323,36 @@ export const settingCopy: Record<string, SettingCopy> = {
   audio_51_remap: { label: '5.1 side to rear speakers', description: startupHelp },
   rr_raw_glass_albedo: { label: 'RR glass albedo correction', description: startupHelp },
   rt_paint_bounded: { label: 'Bound RT paint reads', description: startupHelp },
+  opt_feed_keep_upload: { label: 'Keep upload buffers', description: startupHelp },
+  allocator_trim: { label: 'Trim idle allocators', description: startupHelp },
+  xmem_lazy_commit: { label: 'Commit memory on demand', description: startupHelp },
+  card_pool: { label: 'Pool small GPU buffers', description: startupHelp },
+  kept_again: { label: 'Protect reused textures', description: startupHelp },
+  audio_lock: { label: 'Pin audio buffers', description: startupHelp },
+  trees_above_retail: { label: 'Allow higher tree detail', description: treeHelp },
+  thin_light_above_retail: { label: 'Allow higher thin lighting', description: thinHelp },
+  tree_distance_fix: { label: 'Correct tree distances', description: startupHelp },
+  patch_waits: { label: 'Replace unsupported CPU waits', description: startupHelp },
+  commit_give_back: { label: 'Retry after freeing memory', description: startupHelp },
+  amd_leave_out: { label: 'AMD explosion crash guard', description: startupHelp },
+  fsr_auto_exposure: { label: 'Allow FSR auto exposure', description: startupHelp },
+  present_interval: { label: 'Present interval', description: startupHelp },
+  dlss_jitter_32: { label: 'Minimum DLSS jitter phases', description: startupHelp },
+  dlss_jitter_seq: { label: 'DLSS jitter sequence', description: startupHelp },
+  gather_barriers: { label: 'Far lighting barriers', description: startupHelp },
+  fsr_pre_exposure: { label: 'FSR pre-exposure', description: startupHelp },
+  pipeline_wait_ms: { label: 'Draw wait budget (ms)', description: waitHelp },
+  rt_hold_frames: { label: 'Skip initial RT frames', description: rtHelp },
+  rt_spare_slabs: { label: 'Spare RT buffers', description: startupHelp },
+  card_budget_percent: { label: 'VRAM limit (%)', description: startupHelp },
+  kept_mip_ttl_s: { label: 'Idle texture lifetime (s)', description: startupHelp },
+  buffer_ahead: { label: 'Prepare buffers early', description: startupHelp },
+  tex_upload_bound_mb: { label: 'Texture upload limit (MiB)', description: startupHelp },
+  wc_keep: { label: 'Retain upload pages (MiB)', description: startupHelp },
+  join_wake: { label: 'Wake workers on join', description: startupHelp },
+  audio_device_ms: { label: 'Audio buffer minimum (ms)', description: startupHelp },
+  pad_first_person: { label: 'First-person shortcut', description: startupHelp },
+  pad_partial_trigger: { label: 'Partial trigger pressure', description: startupHelp },
   f11_screenshot: { label: 'F11 screenshot', description: 'Save a screenshot with F11. The key still dismisses performance alerts.' },
   dark_title: { label: 'Dark title bar', description: 'Auto follows the Windows theme. Off leaves the title bar unchanged.' },
   shown_frame_cap: {

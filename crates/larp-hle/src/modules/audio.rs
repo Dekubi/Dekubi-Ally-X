@@ -229,7 +229,7 @@ fn lock_audio_pages(ptr: *mut u8, size: usize) -> bool {
         GetCurrentProcess, GetProcessWorkingSetSize, SetProcessWorkingSetSize,
     };
     static ON: OnceLock<bool> = OnceLock::new();
-    if size < AUDIO_LOCK_MIN || !*ON.get_or_init(|| std::env::var("LARP_AUDIO_LOCK").is_ok_and(|v| v.trim() == "1")) {
+    if size < AUDIO_LOCK_MIN || !*ON.get_or_init(|| larp_gpu::startup::var("LARP_AUDIO_LOCK").is_ok_and(|v| v.trim() == "1")) {
         return false;
     }
     let room = AUDIO_LOCKED.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |held| {

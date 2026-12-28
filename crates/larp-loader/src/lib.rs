@@ -23,6 +23,8 @@
 
 pub mod callhook;
 mod console_insn;
+#[cfg(windows)]
+pub use console_insn::set_patch_waits;
 mod crash;
 mod frame_batch_take;
 mod parachute_guard;

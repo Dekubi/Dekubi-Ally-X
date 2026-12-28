@@ -109,7 +109,7 @@ fn context_flags(title: u32, auto_exposure: Option<&str>) -> u32 {
 /// `LARP_FSR_PRE_EXPOSURE=<x>`, over zero: in place of the title's pre-exposure. From Larp More Better 0.9.0.
 fn asked_pre_exposure() -> Option<f32> {
     static ASKED: OnceLock<Option<f32>> = OnceLock::new();
-    *ASKED.get_or_init(|| parse_pre_exposure(std::env::var("LARP_FSR_PRE_EXPOSURE").ok().as_deref()))
+    *ASKED.get_or_init(|| parse_pre_exposure(crate::startup::var("LARP_FSR_PRE_EXPOSURE").ok().as_deref()))
 }
 
 fn parse_pre_exposure(asked: Option<&str>) -> Option<f32> {
@@ -293,7 +293,7 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
     }
     let mut create = CreateUpscale {
         header: Header { kind: ffx::CREATE_UPSCALE, next: &mut backend.header },
-        flags: context_flags(title.flags, std::env::var("LARP_FSR_AUTO_EXPOSURE").ok().as_deref()),
+        flags: context_flags(title.flags, crate::startup::var("LARP_FSR_AUTO_EXPOSURE").ok().as_deref()),
         max_render: title.max_render,
         max_upscale: title.max_upscale,
         message: Some(message as Message),

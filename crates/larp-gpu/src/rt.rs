@@ -2995,7 +2995,7 @@ fn world_held() -> bool {
     static HOLD: WorldHold = WorldHold::new();
     static FRAMES: OnceLock<u64> = OnceLock::new();
     let frames =
-        *FRAMES.get_or_init(|| std::env::var("LARP_RT_HOLD_FRAMES").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0));
+        *FRAMES.get_or_init(|| crate::startup::var("LARP_RT_HOLD_FRAMES").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0));
     frames > 0 && HOLD.holds(crate::frame::current(), WORLD_BUILDS.load(Ordering::Relaxed), frames)
 }
 
@@ -3072,7 +3072,7 @@ struct Slabs {
 fn spare_slabs() -> usize {
     static MOST: OnceLock<usize> = OnceLock::new();
     *MOST.get_or_init(|| {
-        std::env::var("LARP_RT_SPARE_SLABS").ok().and_then(|v| v.trim().parse().ok()).map_or(0, |n: usize| n.min(32))
+        crate::startup::var("LARP_RT_SPARE_SLABS").ok().and_then(|v| v.trim().parse().ok()).map_or(0, |n: usize| n.min(32))
     })
 }
 

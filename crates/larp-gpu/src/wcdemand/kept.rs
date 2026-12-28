@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 pub(super) fn budget() -> usize {
     static BUDGET: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-    *BUDGET.get_or_init(|| parse(std::env::var("LARP_WC_KEEP").ok().as_deref()))
+    *BUDGET.get_or_init(|| parse(crate::startup::var("LARP_WC_KEEP").ok().as_deref()))
 }
 
 fn parse(value: Option<&str>) -> usize {

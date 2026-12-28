@@ -984,7 +984,7 @@ pub extern "system" fn XMemAllocatePhysicalPages(
     // pages are charged to the commit limit when they are mapped, not when
     // the title takes them. A lack of it then shows at the mapping.
     static LAZY: LazyLock<bool> =
-        LazyLock::new(|| std::env::var("LARP_XMEM_LAZY_COMMIT").is_ok_and(|v| v.trim() == "1"));
+        LazyLock::new(|| larp_gpu::startup::var("LARP_XMEM_LAZY_COMMIT").is_ok_and(|v| v.trim() == "1"));
     let lazy = !pool && !*WINE_RESERVED && *LAZY;
     let reserved = pool || *WINE_RESERVED || lazy;
     let mut handle = make(if reserved { SEC_RESERVE } else { SEC_COMMIT });

@@ -22188,7 +22188,7 @@ fn parse_sync_interval(value: Option<&str>) -> Option<u32> {
 /// leaves it to them (Larp More Better 0.9.0).
 fn explicit_sync_interval() -> Option<u32> {
     static ASKED: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
-    *ASKED.get_or_init(|| parse_sync_interval(std::env::var("LARP_SYNC_INTERVAL").ok().as_deref()))
+    *ASKED.get_or_init(|| parse_sync_interval(crate::startup::var("LARP_SYNC_INTERVAL").ok().as_deref()))
 }
 
 /// Resolved `(sync_interval, flags)` for `IDXGISwapChain::Present`.

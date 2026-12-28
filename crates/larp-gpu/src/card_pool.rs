@@ -53,7 +53,7 @@ static POOL: Mutex<Option<Pool>> = Mutex::new(None);
 /// (`LARP_CARD_POOL=1`).
 pub(crate) fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("LARP_CARD_POOL").is_ok_and(|v| v.trim() == "1"))
+    *ON.get_or_init(|| crate::startup::var("LARP_CARD_POOL").is_ok_and(|v| v.trim() == "1"))
 }
 
 /// The bits of `n` slots from `first`.

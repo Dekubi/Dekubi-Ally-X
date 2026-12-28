@@ -227,7 +227,7 @@ fn over(lists: u32, free: usize) -> bool {
 /// is released, so the driver gives its RAM back.
 fn trims(pooled: &Pooled) -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("LARP_ALLOCATOR_TRIM").is_ok_and(|v| v.trim() == "1"))
+    *ON.get_or_init(|| crate::startup::var("LARP_ALLOCATOR_TRIM").is_ok_and(|v| v.trim() == "1"))
         && over(pooled.lists.load(Relaxed), pooled.home.free()[pooled.kind].len())
 }
 

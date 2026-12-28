@@ -395,6 +395,10 @@ macro_rules! options {
     };
 }
 
+const WAIT_HELP: &str = "Experimental. The game may omit draws when this time runs out. Restart to apply.";
+const TREE_HELP: &str = "Above the original quality, trees may disappear. Restart to apply.";
+const THIN_HELP: &str = "Above the original quality, colored noise may appear on faces. Restart to apply.";
+const RT_HELP: &str = "Experimental. Ray tracing is skipped for this many frames when a world loads. Restart to apply.";
 const STARTUP_HELP: &str = "Experimental. Restart the game to apply. Choose Default to restore the original behavior.";
 
 options! {
@@ -595,6 +599,36 @@ options! {
             "How many display refreshes each frame lasts. Only sets the frame rate when the game's limit is zero."),
     }
     STARTUP("Experimental") {
+        "opt_feed_keep_upload" => row("Keep upload buffers", STARTUP_HELP),
+        "allocator_trim" => row("Trim idle allocators", STARTUP_HELP),
+        "xmem_lazy_commit" => row("Commit memory on demand", STARTUP_HELP),
+        "card_pool" => row("Pool small GPU buffers", STARTUP_HELP),
+        "kept_again" => row("Protect reused textures", STARTUP_HELP),
+        "audio_lock" => row("Pin audio buffers", STARTUP_HELP),
+        "trees_above_retail" => row("Allow higher tree detail", TREE_HELP),
+        "thin_light_above_retail" => row("Allow higher thin lighting", THIN_HELP),
+        "tree_distance_fix" => row("Correct tree distances", STARTUP_HELP),
+        "patch_waits" => row("Replace unsupported CPU waits", STARTUP_HELP),
+        "commit_give_back" => row("Retry after freeing memory", STARTUP_HELP),
+        "amd_leave_out" => row("AMD explosion crash guard", STARTUP_HELP),
+        "fsr_auto_exposure" => row("Allow FSR auto exposure", STARTUP_HELP),
+        "present_interval" => row("Present interval", STARTUP_HELP),
+        "dlss_jitter_32" => row("Minimum DLSS jitter phases", STARTUP_HELP),
+        "dlss_jitter_seq" => row("DLSS jitter sequence", STARTUP_HELP),
+        "gather_barriers" => row("Far lighting barriers", STARTUP_HELP),
+        "fsr_pre_exposure" => row("FSR pre-exposure", STARTUP_HELP),
+        "pipeline_wait_ms" => row("Draw wait budget (ms)", WAIT_HELP),
+        "rt_hold_frames" => row("Skip initial RT frames", RT_HELP),
+        "rt_spare_slabs" => row("Spare RT buffers", STARTUP_HELP),
+        "card_budget_percent" => row("VRAM limit (%)", STARTUP_HELP),
+        "kept_mip_ttl_s" => row("Idle texture lifetime (s)", STARTUP_HELP),
+        "buffer_ahead" => row("Prepare buffers early", STARTUP_HELP),
+        "tex_upload_bound_mb" => row("Texture upload limit (MiB)", STARTUP_HELP),
+        "wc_keep" => row("Retain upload pages (MiB)", STARTUP_HELP),
+        "join_wake" => row("Wake workers on join", STARTUP_HELP),
+        "audio_device_ms" => row("Audio buffer minimum (ms)", STARTUP_HELP),
+        "pad_first_person" => row("First-person shortcut", STARTUP_HELP),
+        "pad_partial_trigger" => row("Partial trigger pressure", STARTUP_HELP),
         "hdr_auto" => row("Windows HDR during play", STARTUP_HELP),
         "menu_fg_pause" => row("Pause DLSS FG in menus", STARTUP_HELP),
         "reflex_min_queue" => row("Minimum Reflex queue", STARTUP_HELP),
@@ -800,6 +834,8 @@ pub(super) fn choice(key: &str, text: &'static str) -> Cow<'static, str> {
         (_, "rcas") => "RCAS",
         (_, "cas") => "CAS",
         (_, "nis") => "NIS",
+        ("pad_first_person", "stick_clicks") => "L3 + R3",
+        ("pad_first_person", "square_dpad_down") => "X / Square + D-pad down",
         (_, "off") => "Off",
         (_, "on") => "On",
         (_, "boost") => "Boost",

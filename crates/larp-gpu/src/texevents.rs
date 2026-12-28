@@ -111,7 +111,7 @@ const BOUND: u64 = 256 << 20;
 /// takes 128 for cards under 10 GiB or hosts of up to 16 GiB.
 fn upload_bound() -> u64 {
     static BYTES: OnceLock<u64> = OnceLock::new();
-    *BYTES.get_or_init(|| parse_bound(std::env::var("LARP_TEX_UPLOAD_BOUND_MB").ok().as_deref()))
+    *BYTES.get_or_init(|| parse_bound(crate::startup::var("LARP_TEX_UPLOAD_BOUND_MB").ok().as_deref()))
 }
 
 fn parse_bound(value: Option<&str>) -> u64 {

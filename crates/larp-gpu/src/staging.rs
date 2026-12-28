@@ -340,7 +340,7 @@ impl Want {
 /// pieces, not made and released every frame (a card without Resizable BAR).
 fn keep_uploads() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("LARP_OPT_FEED_KEEP_UPLOAD").is_ok_and(|v| v.trim() == "1"))
+    *ON.get_or_init(|| crate::startup::var("LARP_OPT_FEED_KEEP_UPLOAD").is_ok_and(|v| v.trim() == "1"))
 }
 
 const KEPT_ONE_MOST: u64 = 32 << 20;

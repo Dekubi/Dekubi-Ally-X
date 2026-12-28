@@ -211,7 +211,7 @@ fn supported(hash: &str) -> bool {
 /// # Safety
 /// The mapped title image, before any of its threads runs.
 pub(crate) unsafe fn install(hash: &str, base: usize) -> anyhow::Result<bool> {
-    if !std::env::var("LARP_TREE_DISTANCE_FIX").is_ok_and(|v| v.trim() == "1") {
+    if !larp_gpu::startup::var("LARP_TREE_DISTANCE_FIX").is_ok_and(|v| v.trim() == "1") {
         return Ok(false);
     }
     if !supported(hash) {

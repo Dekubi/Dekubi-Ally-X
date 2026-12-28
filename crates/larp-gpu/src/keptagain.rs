@@ -16,7 +16,7 @@ const MOST_NAMES: usize = 65_536;
 /// which kept mip goes first.
 pub(crate) fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| wanted(std::env::var("LARP_KEPT_AGAIN").ok().as_deref()))
+    *ON.get_or_init(|| wanted(crate::startup::var("LARP_KEPT_AGAIN").ok().as_deref()))
 }
 
 fn wanted(var: Option<&str>) -> bool {

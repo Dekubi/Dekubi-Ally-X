@@ -1144,7 +1144,7 @@ fn wait_until_ready(p: &Arc<Pending>, frame: u64) {
 fn graphics_wait_budget() -> Option<Duration> {
     static BUDGET: OnceLock<Option<Duration>> = OnceLock::new();
     *BUDGET.get_or_init(|| {
-        let budget = parse_wait_ms(std::env::var("LARP_PIPELINE_WAIT_MS").ok().as_deref());
+        let budget = parse_wait_ms(crate::startup::var("LARP_PIPELINE_WAIT_MS").ok().as_deref());
         if let Some(budget) = budget {
             tracing::info!(?budget, "pipelines: a frame's draws wait at most this long for graphics pipelines");
         }

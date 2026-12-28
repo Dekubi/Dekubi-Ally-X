@@ -500,6 +500,9 @@ mod insertq_thunk;
 /// Reads this module's switches; call once before running title code.
 #[cfg(windows)]
 pub(crate) fn configure() {
+    if let Ok(v) = std::env::var("LARP_PATCH_WAITS") {
+        set_patch_waits(v.trim() == "1");
+    }
     insertq_thunk::configure();
 }
 
@@ -817,6 +820,15 @@ fn next_page_readable(rip: u64) -> bool {
     readable
 }
 
+#[cfg(windows)]
+static PATCH_WAITS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Set before running the title. No allocation or environment lookup in the fault handler.
+#[cfg(windows)]
+pub fn set_patch_waits(enabled: bool) {
+    PATCH_WAITS.store(enabled, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// `LARP_PATCH_WAITS=1` (off here, on in Larp More Better 0.9.0 where the processor lacks them): a `monitorx` or
 /// `mwaitx` that faulted is replaced by what its emulation does, so that it does not fault again. The title's waits
 /// then turn faster than they do through an exception each.
@@ -825,10 +837,9 @@ fn next_page_readable(rip: u64) -> bool {
 /// The bytes from `at` to `next` are that instruction, in code of the process.
 #[cfg(windows)]
 unsafe fn patch_wait(at: u64, next: u64, new: [u8; 3]) {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     // A prefixed one is longer, and left to the emulation.
     if next.wrapping_sub(at) == 3
-        && *ON.get_or_init(|| std::env::var("LARP_PATCH_WAITS").is_ok_and(|v| v.trim() == "1"))
+        && PATCH_WAITS.load(std::sync::atomic::Ordering::Relaxed)
     {
         // SAFETY: the caller's promise.
         unsafe { overwrite(at, new) };

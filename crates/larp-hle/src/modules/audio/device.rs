@@ -74,7 +74,7 @@ fn parse_device_ms(value: Option<&str>) -> i64 {
 /// `LARP_AUDIO_DEVICE_MS`, in 100 ns units (`0`: off).
 fn raise_to() -> i64 {
     static AT: OnceLock<i64> = OnceLock::new();
-    *AT.get_or_init(|| parse_device_ms(std::env::var("LARP_AUDIO_DEVICE_MS").ok().as_deref()) * HNS_PER_MS)
+    *AT.get_or_init(|| parse_device_ms(larp_gpu::startup::var("LARP_AUDIO_DEVICE_MS").ok().as_deref()) * HNS_PER_MS)
 }
 
 /// The buffer duration to ask: `raise` for a shared-mode stream (`mode == 0`)

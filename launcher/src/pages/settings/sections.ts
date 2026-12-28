@@ -30,13 +30,13 @@ export const groups: Partial<Record<SettingsTab, Group[]>> = {
     ['DualSense', ['controller_connection', 'controller_vibration_strength', 'controller_haptics_boost', 'controller_trigger_strength', 'controller_trigger_aim', 'controller_trigger_shoot', 'controller_trigger_brake', 'controller_trigger_gas', 'controller_trigger_stiffness']],
     ['Sound and light', ['controller_speaker', 'controller_speaker_volume', 'controller_mute_button', 'controller_speaker_phone', 'controller_cop_scanner', 'controller_light_bar', 'controller_light_bar_color', 'controller_light_bar_jason', 'controller_light_bar_lucia', 'controller_wanted_stars']],
     ['Touchpad', ['controller_touchpad', 'controller_touchpad_sensitivity', 'controller_touchpad_invert', 'controller_swipe_up', 'controller_swipe_up_hold', 'controller_swipe_down', 'controller_swipe_down_hold', 'controller_swipe_left', 'controller_swipe_left_hold', 'controller_swipe_right', 'controller_swipe_right_hold']],
-    ['Controller', ['buttons', 'dsInput', 'dsTriggers', 'dsTriggerStrength', 'dsHaptics', 'dsLightbar', 'left_stick_sensitivity', 'left_stick_curve', 'right_stick_sensitivity', 'right_stick_curve']],
+    ['Controller', ['pad_first_person', 'pad_partial_trigger', 'buttons', 'dsInput', 'dsTriggers', 'dsTriggerStrength', 'dsHaptics', 'dsLightbar', 'left_stick_sensitivity', 'left_stick_curve', 'right_stick_sensitivity', 'right_stick_curve']],
   ],
   buttons: controllerGroups.map(({ label, keys }): Group => [label, keys]),
   game: [
     ['General', ['gameLanguage', 'skipIntro']],
     ['Camera', ['first_person', 'first_person_fov']],
-    ['Fixes', ['audio_pacer_hires', 'exit_game', 'audio_51_remap', 'steadierSound', 'weatherFix', 'variedWeather', 'rainFix', 'rain_fix']],
+    ['Fixes', ['audio_lock', 'audio_device_ms', 'audio_pacer_hires', 'exit_game', 'audio_51_remap', 'steadierSound', 'weatherFix', 'variedWeather', 'rainFix', 'rain_fix']],
     ['Owned content', ['ultimateEdition', 'viceCityPack']],
   ],
   launcher: [
@@ -45,10 +45,10 @@ export const groups: Partial<Record<SettingsTab, Group[]>> = {
     ['Folders', ['gameDir', 'larpExe', 'dataDir', 'cacheDir', 'bindings']],
   ],
   advanced: [
-    ['Rendering', ['rr_raw_glass_albedo', 'rt_paint_bounded', 'dlssInt8', 'frame_warp_reach', 'scaling_mode', 'taa', 'motion_blur_scale', 'motion_blur_limit']],
-    ['Performance', ['menu_fg_pause', 'reflex_min_queue', 'shadow_wait', 'constants_once', 'job_futex', 'asyncCompute', 'subrenderWorkers', 'prepareMode', 'lazyPipelines', 'gpuCrashDiagnostics', 'gpuCrashAuto']],
-    ['Memory', ['vram_trim', 'dstorage_low_io_prio', 'dstorage_status_wait', 'dstorage_cache_two_hit', 'gpu_record_pool', 'cardBudget', 'streamBudget', 'keptMipsMb', 'mipBias', 'dstorageCacheGb']],
-    ['Presentation', ['allowTearing', 'sync_interval']],
+    ['Rendering', ['trees_above_retail', 'thin_light_above_retail', 'tree_distance_fix', 'amd_leave_out', 'fsr_auto_exposure', 'dlss_jitter_32', 'dlss_jitter_seq', 'gather_barriers', 'fsr_pre_exposure', 'rt_hold_frames', 'rr_raw_glass_albedo', 'rt_paint_bounded', 'dlssInt8', 'frame_warp_reach', 'scaling_mode', 'taa', 'motion_blur_scale', 'motion_blur_limit']],
+    ['Performance', ['patch_waits', 'pipeline_wait_ms', 'buffer_ahead', 'join_wake', 'menu_fg_pause', 'reflex_min_queue', 'shadow_wait', 'constants_once', 'job_futex', 'asyncCompute', 'subrenderWorkers', 'prepareMode', 'lazyPipelines', 'gpuCrashDiagnostics', 'gpuCrashAuto']],
+    ['Memory', ['opt_feed_keep_upload', 'allocator_trim', 'xmem_lazy_commit', 'card_pool', 'kept_again', 'commit_give_back', 'rt_spare_slabs', 'card_budget_percent', 'kept_mip_ttl_s', 'tex_upload_bound_mb', 'wc_keep', 'vram_trim', 'dstorage_low_io_prio', 'dstorage_status_wait', 'dstorage_cache_two_hit', 'gpu_record_pool', 'cardBudget', 'streamBudget', 'keptMipsMb', 'mipBias', 'dstorageCacheGb']],
+    ['Presentation', ['present_interval', 'allowTearing', 'sync_interval']],
     ['Overrides', ['experimental', 'mfgUnlocker', 'shaderReplace', 'driverProfile']],
   ],
 }
@@ -70,6 +70,14 @@ export function settingsSections(definitions: Iterable<Definition>, overrides: r
 // Only When::Start settings must wait for another launch. When::Reset
 // settings can also take effect when the game recreates its renderer.
 export const startOnly = new Set([
+  'opt_feed_keep_upload', 'allocator_trim', 'xmem_lazy_commit', 'card_pool',
+  'kept_again', 'audio_lock', 'trees_above_retail', 'thin_light_above_retail',
+  'tree_distance_fix', 'patch_waits', 'commit_give_back', 'amd_leave_out',
+  'fsr_auto_exposure', 'present_interval', 'dlss_jitter_32', 'dlss_jitter_seq',
+  'gather_barriers', 'fsr_pre_exposure', 'pipeline_wait_ms', 'rt_hold_frames',
+  'rt_spare_slabs', 'card_budget_percent', 'kept_mip_ttl_s', 'buffer_ahead',
+  'tex_upload_bound_mb', 'wc_keep', 'join_wake', 'audio_device_ms',
+  'pad_first_person', 'pad_partial_trigger',
   'resolution', 'hdr', 'depth_of_field', 'vignette', 'aim_vignette', 'dark_edges',
   'heat_haze', 'reflection_quality', 'rt_local_shadows', 'enabled', 'prompts', 'texture_sharpness',
   'anisotropic_filtering', 'full_reflections', 'raw_reflections',
