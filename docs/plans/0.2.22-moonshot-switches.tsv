@@ -160,8 +160,6 @@ LARP_FRAME_RING_PAGES	apps/larp/src/baked_v2.rs	open
 LARP_FRAME_RING_PAGE_KB	apps/larp/src/baked_v2.rs	open	
 LARP_FRAME_WARP_BACKEND	crates/larp-gpu/src/framewarp.rs	open	
 LARP_FRAME_WARP_PARALLAX	crates/larp-gpu/src/framewarp.rs	open	
-LARP_FSR_AUTO_EXPOSURE	crates/larp-gpu/src/fsr.rs	open	
-LARP_FSR_PRE_EXPOSURE	crates/larp-gpu/src/fsr.rs	open	
 LARP_GANTT_FRAME	crates/larp-core/src/phase.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_GATHER_BARRIERS	crates/larp-gpu/src/bvh.rs	open	
 LARP_GFX_ROOT_STATS	crates/larp-gpu/src/pipeline/gfx_canon.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
@@ -500,7 +498,6 @@ LARP_RT_Q3_PROBES_UNSAFE	crates/larp-gpu/src/indirect.rs	open
 LARP_RT_RECORD_SCRATCH	crates/larp-gpu/src/rt/scratch.rs	open	
 LARP_RT_SANITIZE	crates/larp-gpu/src/rt.rs	open	
 LARP_RT_SKIP_PROCEDURAL	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
-LARP_RT_SPARE_SLABS	crates/larp-gpu/src/rt.rs	open	
 LARP_RT_SUN_ABOVE_LOW	crates/larp-hle/src/settings.rs	open	
 LARP_RT_TELEMETRY	apps/larp/src/native/pt_frontdoor.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_RT_TEST_OUT	crates/larp-shader/src/emit/rayquery.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch

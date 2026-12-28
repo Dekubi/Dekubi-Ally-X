@@ -99,6 +99,35 @@ const DISPLAY_RESOLUTION_MV: u32 = 1 << 1;
 const MV_JITTERED: u32 = 1 << 2;
 const DEPTH_INVERTED: u32 = 1 << 3;
 
+const AUTO_EXPOSURE: u32 = 1 << 5;
+
+/// `LARP_FSR_AUTO_EXPOSURE=0`: FSR's own exposure is off, whatever the title asks. From Larp More Better 0.9.0.
+fn context_flags(title: u32, auto_exposure: Option<&str>) -> u32 {
+    if auto_exposure.is_some_and(|v| v.trim() == "0") { title & !AUTO_EXPOSURE } else { title }
+}
+
+/// `LARP_FSR_PRE_EXPOSURE=<x>`, over zero: in place of the title's pre-exposure. From Larp More Better 0.9.0.
+fn asked_pre_exposure() -> Option<f32> {
+    static ASKED: OnceLock<Option<f32>> = OnceLock::new();
+    *ASKED.get_or_init(|| parse_pre_exposure(std::env::var("LARP_FSR_PRE_EXPOSURE").ok().as_deref()))
+}
+
+fn parse_pre_exposure(asked: Option<&str>) -> Option<f32> {
+    asked?.trim().parse().ok().filter(|v: &f32| v.is_finite() && *v > 0.0)
+}
+
+#[cfg(test)]
+#[test]
+fn exposure_overrides_touch_only_what_they_name() {
+    assert_eq!(context_flags(0x2F, None), 0x2F);
+    assert_eq!(context_flags(0x2F, Some("1")), 0x2F);
+    assert_eq!(context_flags(0x2F, Some("0")), 0x0F);
+    assert_eq!(parse_pre_exposure(Some(" 0.25 ")), Some(0.25));
+    for bad in ["0", "-1", "NaN", "inf", "x"] {
+        assert_eq!(parse_pre_exposure(Some(bad)), None);
+    }
+}
+
 /// The runtime's answer, at the first ask.
 static PREPARED: OnceLock<Result<String, String>> = OnceLock::new();
 
@@ -264,7 +293,7 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
     }
     let mut create = CreateUpscale {
         header: Header { kind: ffx::CREATE_UPSCALE, next: &mut backend.header },
-        flags: title.flags,
+        flags: context_flags(title.flags, std::env::var("LARP_FSR_AUTO_EXPOSURE").ok().as_deref()),
         max_render: title.max_render,
         max_upscale: title.max_upscale,
         message: Some(message as Message),
@@ -440,6 +469,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                     }
                     d.sharpen = u8::from(sharpness > 0.0);
                     d.sharpness = sharpness;
+                    d.pre_exposure = asked_pre_exposure().unwrap_or(d.pre_exposure);
                     let mut context = runtime.context.lock().unwrap_or_else(|e| e.into_inner());
                     // A mark of its own, as DLSS and XeSS take: else the runtime's
                     // passes are summed under the title's draw or dispatch ahead of

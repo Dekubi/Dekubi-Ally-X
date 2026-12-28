@@ -3067,6 +3067,24 @@ struct Slabs {
     title: u64,
 }
 
+/// `LARP_RT_SPARE_SLABS=<n>` (0 here, 4 in Larp More Better 0.9.0, at most 32): so many empty slabs stay for the next
+/// structures, for fewer buffers made and let go while the title streams. At 2 or 4 MiB each they need no trimming.
+fn spare_slabs() -> usize {
+    static MOST: OnceLock<usize> = OnceLock::new();
+    *MOST.get_or_init(|| {
+        std::env::var("LARP_RT_SPARE_SLABS").ok().and_then(|v| v.trim().parse().ok()).map_or(0, |n: usize| n.min(32))
+    })
+}
+
+impl Slabs {
+    /// Whether the slab `id`, now empty, stays as one of `most` spares.
+    fn keeps_empty(&self, id: u64, most: usize) -> bool {
+        most > 0
+            && self.by_id.get(&id).is_some_and(|b| !b.own)
+            && self.by_id.values().filter(|b| b.used == 0 && !b.own).count() <= most
+    }
+}
+
 // SAFETY: D3D12 objects are free-threaded.
 unsafe impl Send for Slabs {}
 
@@ -3182,7 +3200,7 @@ impl Drop for Lease {
                 Some(b) => {
                     b.free.give(self.at, self.len);
                     b.used -= self.len;
-                    if b.used == 0 { s.by_id.remove(&self.slab) } else { None }
+                    if b.used == 0 && !s.keeps_empty(self.slab, spare_slabs()) { s.by_id.remove(&self.slab) } else { None }
                 }
                 None => None,
             }
@@ -10018,6 +10036,17 @@ mod prebuilt_tests {
     fn lease(device: &ID3D12Device, size: u64, title: bool) -> Arc<Lease> {
         let make = |bytes, _| warp_buffer_of(device, bytes);
         Arc::new(Lease::take_with(size, title, false, true, slab_size(false), make).unwrap())
+    }
+
+    #[test]
+    fn an_empty_slab_stays_only_as_an_asked_spare() {
+        with_slabs(|device| {
+            let held = lease(device, 256, false);
+            let used = std::mem::replace(&mut slabs().by_id.get_mut(&held.slab).unwrap().used, 0);
+            assert!(!slabs().keeps_empty(held.slab, 0));
+            assert!(slabs().keeps_empty(held.slab, 1));
+            slabs().by_id.get_mut(&held.slab).unwrap().used = used;
+        });
     }
 
     #[test]
