@@ -49,8 +49,8 @@ crates/larp-hle/src/settings/share.rs	adapted	Compiled settings/menu/exchange.rs
 crates/larp-loader/src/fault_notes.rs	not adopted	never declared, in 0.2.19 either; log only
 crates/larp-loader/src/ps5_rumble.rs	superseded	larp-hle modules/gameinput/ps5_rumble.rs, identical to VODKA
 LARP_ADS_SENS	adapted	crates/larp-hle/src/modules/gameinput/mnk.rs. Look multiplier while aiming a confirmed weapon on foot. Unknown or unarmed states use normal sensitivity. AdsSensitivity in bindings.ini takes priority.
-LARP_AGILITY	documented, not read by live code	row removed from docs/environment-variables.md
-LARP_ALLOW_NO_RT	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_AGILITY	unfinished	apps/larp/src/agility.rs. main.rs links agility.rs and build.rs exports fixed SDK 620 and the D3D12 path. The earlier choose() depended on a delayed d3d12.dll import. No delay-load flag here. System fallback and missing-runtime behavior are unresolved. Keep the SDK pin.
+LARP_ALLOW_NO_RT	unfinished	crates/larp-gpu/src/rt.rs. rt.rs make_ready checks OPTIONS5 and returns None below DXR 1.1. This does not establish whether the title can start safely. Trace callers, shader requirements and capability failures before adapting the old override.
 LARP_BYTE_VIEWS	adapted	crates/larp-gpu/src/byteviews.rs. descriptor/host.rs calls byteviews::srv. Element override only through the measured safe end offset 0xffffffc0. Keep Device15 when required and available for large copies.
 LARP_COPY_MEMO	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_CVV	reattached	cvv in launcher and F10, legacy nvapi_cvv accepted by HLE, experimental and off by default
@@ -72,7 +72,7 @@ LARP_MFG_UNLOCKER_DLL	documented, not read by live code	row removed from docs/en
 LARP_MOUSE_CAMERA	adapted	crates/larp-hle/src/modules/gameinput/mnk.rs. Choose the native camera or emulated stick for this run. Requires keyboard and mouse input.
 LARP_MOUSE_INVERT_Y	adapted	crates/larp-hle/src/modules/gameinput/mnk.rs. Vertical camera inversion when InvertY is absent from bindings.ini.
 LARP_MOUSE_SENS	adapted	crates/larp-hle/src/modules/gameinput/mnk.rs. Scale native or stick camera motion independently of the radial wheel.
-LARP_NVIDIA_SHADOW_REPLACE	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_NVIDIA_SHADOW_REPLACE	unfinished	crates/larp-gpu/src/shader_replace.rs. shader_replace.rs uses host::shadow_od for both selection and cache identity. The live path is vendor policy, not pipeline/precompile.rs, which is absent. Compare legacy opt-out and variant choices without changing translator output or pins.
 LARP_OPT_COPY_BATCH	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_OPT_LIST_REUSE	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_PIPELINE_BLOBS	documented, not read by live code	row removed from docs/environment-variables.md
@@ -82,8 +82,8 @@ LARP_REFLEX_SLEEP	adapted	crates/larp-gpu/src/reflex.rs. LARP_REFLEX_CPU_SLEEP t
 LARP_RESIDENCY_PRIORITY	adapted	crates/larp-gpu/src/residency.rs. Fallback for LARP_RESIDENCY_ALIAS_POOL. Opt out of heap and committed target priority requests. Vendor rules and the separate opt-in idle texture policy remain. No calls on placed resources.
 LARP_STACKS_AT_KILL	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_STICK_DRAG_RANGE	adapted	crates/larp-hle/src/modules/gameinput/mnk.rs. StickDragRange or the environment selects 50–5000 counts to full tilt. With zero or unset, dedicated left and right drag use 400 and regular puzzle and manual stick retain current sensitivity. Radial wheel unchanged.
-LARP_STREAMLINE_LOG	documented, not read by live code	row removed from docs/environment-variables.md
-LARP_STREAMLINE_VERIFY	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_STREAMLINE_LOG	unfinished	crates/larp-gpu/src/streamline.rs. lib.rs links streamline.rs. Preferences use log level 1, a callback and a null log directory. Only uncompiled slfg.rs reads this directory option. Reconcile local-only opt-in diagnostics without widening sharing.
+LARP_STREAMLINE_VERIFY	not adopted	crates/larp-gpu/src/streamline.rs. lib.rs links streamline.rs. The compiled loader verifies the interposer before loading it. The legacy bypass is in uncompiled slfg.rs. Retain signature verification.
 LARP_STRETCH	adapted	Borderless picture fit is owned by host.rs. The legacy switch and launcher/F10 setting request full-monitor fit alongside LARP_BORDERLESS_STRETCH. Preserve Wine behavior. No duplicate shader adjustment. Windowed behavior and runtime comparison pending.
 LARP_TITLE_MEMORY	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_TRAINER	reattached	gameinput.rs and gameinput/menu_share.rs. In-process Z-ROX page with one-second heartbeat cutoff, disabled by default. Includes routed HID before remap.

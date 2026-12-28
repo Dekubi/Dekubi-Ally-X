@@ -2,7 +2,7 @@ switch	read in (upstream)	disposition	evidence
 LARP_191ECAED_WAVE32	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_ACHIEVEMENTS	apps/larp/src/startup_settings.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
 LARP_ADS_SENS	crates/larp-hle/src/modules/gameinput/mnk.rs	adapted	Look multiplier while aiming a confirmed weapon on foot. Unknown or unarmed states use normal sensitivity. AdsSensitivity in bindings.ini takes priority.
-LARP_AGILITY	apps/larp/src/agility.rs	verified equivalent	apps/larp/src/agility.rs exports SDK 620
+LARP_AGILITY	apps/larp/src/agility.rs	unfinished	main.rs links agility.rs and build.rs exports fixed SDK 620 and the D3D12 path. The earlier choose() depended on a delayed d3d12.dll import. No delay-load flag here. System fallback and missing-runtime behavior are unresolved. Keep the SDK pin.
 LARP_ALLOCATOR_AFFINE	crates/larp-gpu/src/allocators.rs	superseded	allocators.rs: one free list a device, but a thread keeps its allocators for the frame (Taken), so its lock is taken once an allocator, not once a list; not measured against per-thread lists
 LARP_ALLOCATOR_POOL_OPT	crates/larp-gpu/src/allocators.rs	verified equivalent	allocators.rs SPIKE_LISTS 512 and FREE_MOST 96, with LARP_ALLOCATOR_TRIM
 LARP_ALLOW_LOW_NV_HEAP	apps/larp/src/nvprofile.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
@@ -288,7 +288,7 @@ LARP_NO_UI	crates/larp-gpu/src/overlay/ingame.rs	not adopted	options of upstream
 LARP_NO_VIGNETTE	crates/larp-gpu/src/hdr.rs	verified equivalent	LARP_VIGNETTE, LARP_HDR_VIGNETTE and LARP_AIM_VIGNETTE (larp-game settings.rs)
 LARP_NVDS_PACK	apps/larp/src/direct.rs	inapplicable: baked build only	needs the baked shader pack or its path tracing passes
 LARP_NVDS_RECORD	crates/larp-hle/src/modules/dstorage.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
-LARP_NVIDIA_SHADOW_REPLACE	crates/larp-gpu/src/pipeline/precompile.rs	blocked	changes emitted or replaced shaders, which v072_cache_compat pins; owner decision
+LARP_NVIDIA_SHADOW_REPLACE	crates/larp-gpu/src/shader_replace.rs	unfinished	shader_replace.rs uses host::shadow_od for both selection and cache identity. The live path is vendor policy, not pipeline/precompile.rs, which is absent. Compare legacy opt-out and variant choices without changing translator output or pins.
 LARP_NVTEX_RECORD	crates/larp-gpu/src/nvtex_store.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
 LARP_NVTEX_STORE	crates/larp-gpu/src/nvtex_store.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
 LARP_NV_PROFILE_RELAUNCHED	apps/larp/src/nvprofile.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
@@ -559,8 +559,8 @@ LARP_STATIC_VIEW_PROMO	crates/larp-shader-abi/src/emit/roots.rs	blocked	Pinned t
 LARP_STICK_DRAG_RANGE	crates/larp-hle/src/modules/gameinput/mnk.rs	adapted	StickDragRange or the environment selects 50–5000 counts to full tilt. With zero or unset, dedicated left and right drag use 400 and regular puzzle and manual stick retain current sensitivity. Radial wheel unchanged.
 LARP_STOP_AFTER_S	apps/larp/src/direct.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_STORE_PROVENANCE	crates/larp-gpu/src/perf_flags.rs	unfinished	off by default upstream too (perf_flags.rs, w4.rs): an experiment, not ported
-LARP_STREAMLINE_LOG	crates/larp-gpu/src/slfg.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
-LARP_STREAMLINE_VERIFY	crates/larp-gpu/src/slfg.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
+LARP_STREAMLINE_LOG	crates/larp-gpu/src/streamline.rs	unfinished	lib.rs links streamline.rs. Preferences use log level 1, a callback and a null log directory. Only uncompiled slfg.rs reads this directory option. Reconcile local-only opt-in diagnostics without widening sharing.
+LARP_STREAMLINE_VERIFY	crates/larp-gpu/src/streamline.rs	not adopted	lib.rs links streamline.rs. The compiled loader verifies the interposer before loading it. The legacy bypass is in uncompiled slfg.rs. Retain signature verification.
 LARP_STREAM_BIT_TEST_OR	crates/larp-recomp/src/tupdate.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_STREAM_OUTPUT_MIPS	crates/larp-gpu/src/sampler.rs	inapplicable: baked build only	Only caller is apps/larp/src/native/stream_tick.rs
 LARP_STREAM_POOL_12G	crates/larp-gpu/src/pager.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
