@@ -49,7 +49,6 @@ LARP_BVH_P3_CAP	apps/larp/src/native/rt_scene.rs	inapplicable: baked build only	
 LARP_BVH_TIER_FORCE	apps/larp/src/native/rt_scene.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_BYPASS_GAME_TAA	crates/larp-hle/src/settings.rs	open	
 LARP_BYTE_VIEWS	crates/larp-gpu/src/byteviews.rs	open	
-LARP_CARD_BUDGET_PERCENT	crates/larp-game/src/settings.rs	open	
 LARP_CARD_HEAP_HOLD_S	crates/larp-gpu/src/heaps.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
 LARP_CARD_SUBHEAPS	crates/larp-gpu/src/perf_flags.rs	inapplicable: larger cards only	Acts above the split size
 LARP_CAS_SHARPEN	crates/larp-gpu/src/sharpen.rs	open	
@@ -293,7 +292,7 @@ LARP_NOT_A_SWITCH	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v
 LARP_NO_ADVISOR	apps/larp/src/advisor.rs	open	
 LARP_NO_SPAWN_SPOT_HOOK	apps/larp/src/native/spawn_spot.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
 LARP_NO_UI	crates/larp-gpu/src/overlay/ingame.rs	open	
-LARP_NO_VIGNETTE	crates/larp-gpu/src/hdr.rs	open	
+LARP_NO_VIGNETTE	crates/larp-gpu/src/hdr.rs	verified equivalent	LARP_VIGNETTE, LARP_HDR_VIGNETTE and LARP_AIM_VIGNETTE (larp-game settings.rs)
 LARP_NVDS_PACK	apps/larp/src/direct.rs	open	
 LARP_NVDS_RECORD	crates/larp-hle/src/modules/dstorage.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
 LARP_NVIDIA_SHADOW_REPLACE	crates/larp-gpu/src/pipeline/precompile.rs	open	
@@ -467,13 +466,13 @@ LARP_RR_EXPOSURE_KNEE	crates/larp-gpu/src/rr_frontdoor.rs	inapplicable: baked bu
 LARP_RR_FULL_RATE	crates/larp-hle/src/settings/inbox.rs	open	
 LARP_RR_GLASS_CUT	crates/larp-gpu/src/rrhit.rs	open	
 LARP_RR_HASHED_RAYS	crates/larp-gpu/src/shader_cache.rs	blocked	Needs changed translator output, replacement shaders or pipeline keys, all pinned by v072_cache_compat; needs the owner
-LARP_RR_HIT_DISTANCE	crates/larp-gpu/src/rrhit.rs	open	
+LARP_RR_HIT_DISTANCE	crates/larp-gpu/src/rrhit.rs	verified equivalent	LARP_RR_HIT (rr.rs hit_off, rr/hit.rs)
 LARP_RR_HIT_FILTER	crates/larp-gpu/src/rrdecode.rs	open	
-LARP_RR_REFLECTION_CUT	crates/larp-gpu/src/rrhit.rs	open	
+LARP_RR_REFLECTION_CUT	crates/larp-gpu/src/rrhit.rs	superseded	LARP_RR_RAW: raw reflections in place of the denoised (rrraw/)
 LARP_RR_RT_BLEND	crates/larp-shader-abi/src/emit/rr.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_RR_SANITIZE_COLOR	crates/larp-gpu/src/upscaler/control.rs	verified equivalent	rr/convert.rs, always on
 LARP_RR_TOKSVIG	crates/larp-gpu/src/rrdecode.rs	open	
-LARP_RR_WATER_CUT	crates/larp-gpu/src/rrhit.rs	open	
+LARP_RR_WATER_CUT	crates/larp-gpu/src/rrhit.rs	verified equivalent	LARP_RR_WATER (rr.rs), and the raw guides with their own water
 LARP_RTAO_HALF_RES	crates/larp-gpu/src/pt/switches.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_RT_DISTANT_FULL	crates/larp-hle/src/rt_distant.rs	open	
 LARP_RT_DISTANT_LOG	apps/larp/src/native/rt_distant.rs	inapplicable: baked build only	Only read by modules of the baked direct boot

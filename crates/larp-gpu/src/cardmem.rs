@@ -260,7 +260,31 @@ pub(crate) fn pressure_figures(card: Option<Figures>) -> Option<Figures> {
 
 /// The system's local-memory budget as limited by the launch setting.
 pub(crate) fn effective_budget(system: u64) -> u64 {
-    capped_budget(system, ASKED.load(Relaxed))
+    capped_budget(capped_budget(system, ASKED.load(Relaxed)), percent_cap())
+}
+
+/// `LARP_CARD_BUDGET_PERCENT=<50 to 95>` (off unless set, from Larp More
+/// Better 0.9.0): the most of the card's own memory the budget may be, for
+/// room left to other programs. Zero: no such limit.
+fn percent_cap() -> u64 {
+    static PERCENT: OnceLock<u64> = OnceLock::new();
+    let percent = *PERCENT.get_or_init(|| parse_percent(std::env::var("LARP_CARD_BUDGET_PERCENT").ok().as_deref()));
+    if percent == 0 {
+        return 0;
+    }
+    crate::host::host().map_or(0, |h| h.adapter_memory() / 100 * percent)
+}
+
+fn parse_percent(asked: Option<&str>) -> u64 {
+    asked.and_then(|v| v.trim().trim_end_matches('%').parse::<u64>().ok()).filter(|&p| p != 0).map_or(0, |p| p.clamp(50, 95))
+}
+
+#[cfg(test)]
+#[test]
+fn a_share_of_the_card_is_clamped_and_off_unless_asked() {
+    for (asked, percent) in [(None, 0), (Some("0"), 0), (Some("x"), 0), (Some("80%"), 80), (Some("10"), 50), (Some("100"), 95)] {
+        assert_eq!(parse_percent(asked), percent, "{asked:?}");
+    }
 }
 
 fn capped_budget(system: u64, asked: u64) -> u64 {
