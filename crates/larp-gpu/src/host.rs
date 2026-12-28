@@ -2288,6 +2288,7 @@ fn sweep() {
     crate::poolheap::trim_layouts();
     crate::heaps::trim_idle_card_spare();
     crate::ownedslab::sweep();
+    crate::card_pool::trim(2);
     trim_idle_bind_spares();
     let finished = finished();
     crate::shadow::trim_uploads(finished, now);
@@ -15553,7 +15554,9 @@ impl Host {
         let mut whole: Vec<Arc<crate::shadow::Shadow>> = Vec::new();
         for (shadow, _) in &declared {
             if shadow.card_make_before(|size| {
-                let before = self.uav_buffer(Pool::Copies, crate::shadow::card_hash_bytes(size))?;
+                let bytes = crate::shadow::card_hash_bytes(size);
+                let before = crate::card_pool::buffer(&self.device, bytes)
+                    .or_else(|| self.uav_buffer(Pool::Copies, bytes))?;
                 name(&before, || "title buffer on the card, hashes of its pieces".into());
                 Some(before)
             }) {

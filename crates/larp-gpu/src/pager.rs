@@ -1955,9 +1955,7 @@ impl FreedSlots {
 /// title's pager lock (`larpcity/larp#3746`).
 struct FreeSignal<const N: usize> {
     generations: [AtomicU64; N],
-    #[cfg(test)]
     waiters: [AtomicUsize; N],
-    #[cfg(test)]
     wait: (Mutex<u64>, Condvar),
 }
 
@@ -1965,9 +1963,7 @@ impl<const N: usize> FreeSignal<N> {
     const fn new() -> Self {
         Self {
             generations: [const { AtomicU64::new(0) }; N],
-            #[cfg(test)]
             waiters: [const { AtomicUsize::new(0) }; N],
-            #[cfg(test)]
             wait: (Mutex::new(0), Condvar::new()),
         }
     }
@@ -1984,7 +1980,6 @@ impl<const N: usize> FreeSignal<N> {
         for g in &self.generations[..limit] {
             g.fetch_add(1, Ordering::SeqCst);
         }
-        #[cfg(test)]
         if self.waiters[..limit].iter().any(|w| w.load(Ordering::SeqCst) != 0) {
             let mut guard = self.wait.0.lock().unwrap_or_else(|e| e.into_inner());
             *guard = self.epoch(limit - 1);
@@ -1992,7 +1987,6 @@ impl<const N: usize> FreeSignal<N> {
         }
     }
 
-    #[cfg(test)]
     fn wait_timeout_with_hook(
         &self,
         idx: usize,
@@ -2061,7 +2055,6 @@ impl RefusalKind {
         }
     }
 
-    #[cfg(test)]
     fn wait_timeout_with_hook(self, epoch: u64, backoff: Duration, on_enter_wait: impl FnOnce()) {
         match self {
             Self::Budget => BUDGET_FREE.wait_timeout_with_hook(0, epoch, backoff, on_enter_wait),
@@ -2083,11 +2076,21 @@ enum RefusalBackoff {
     Spin,
     Yield,
     Sleep(Duration),
+    /// Until a free that may answer it, at most this long.
+    Park(Duration),
 }
 
-fn refusal_backoff(streak: u32) -> RefusalBackoff {
+/// `LARP_REFUSAL_PARK=1`: past the first burst of refusals a thread waits for
+/// the next free instead of yielding and then sleeping.
+fn refusal_park() -> bool {
+    static PARK: OnceLock<bool> = OnceLock::new();
+    *PARK.get_or_init(|| std::env::var("LARP_REFUSAL_PARK").is_ok_and(|v| v.trim() == "1"))
+}
+
+fn refusal_backoff(streak: u32, park: bool) -> RefusalBackoff {
     match streak {
         ..=REFUSAL_SPIN_THRESHOLD => RefusalBackoff::Spin,
+        _ if park => RefusalBackoff::Park(Duration::from_millis(1)),
         ..=REFUSAL_YIELD_THRESHOLD => RefusalBackoff::Yield,
         _ => RefusalBackoff::Sleep(Duration::from_millis(1)),
     }
@@ -2127,10 +2130,8 @@ fn reset_refusal_spin() {
     }
 }
 
-#[cfg(test)]
 struct WaiterGuard<'a>(&'a AtomicUsize);
 
-#[cfg(test)]
 impl<'a> WaiterGuard<'a> {
     fn enter(waiters: &'a AtomicUsize) -> Self {
         waiters.fetch_add(1, Ordering::SeqCst);
@@ -2138,7 +2139,6 @@ impl<'a> WaiterGuard<'a> {
     }
 }
 
-#[cfg(test)]
 impl Drop for WaiterGuard<'_> {
     fn drop(&mut self) {
         self.0.fetch_sub(1, Ordering::Release);
@@ -2183,10 +2183,12 @@ fn backoff_refusal_with(kind: RefusalKind, backoff: Duration) {
 /// Keep the short burst and yield from RussianSanta12's larpcity/larp#6659.
 /// Sleep only on sustained pressure, after releasing both locks.
 fn backoff_refusal(kind: RefusalKind) {
-    match refusal_backoff(note_refusal(kind, kind.epoch())) {
+    let epoch = kind.epoch();
+    match refusal_backoff(note_refusal(kind, epoch), refusal_park()) {
         RefusalBackoff::Spin => {}
         RefusalBackoff::Yield => std::thread::yield_now(),
         RefusalBackoff::Sleep(delay) => std::thread::sleep(delay),
+        RefusalBackoff::Park(delay) => kind.wait_timeout_with_hook(epoch, delay, || {}),
     }
 }
 
@@ -5120,21 +5122,25 @@ mod tests {
         reset_refusal_spin();
         let kind = RefusalKind::CpuSlots(2);
         for _ in 0..REFUSAL_SPIN_THRESHOLD {
-            assert_eq!(refusal_backoff(note_refusal(kind, 4)), RefusalBackoff::Spin);
+            assert_eq!(refusal_backoff(note_refusal(kind, 4), false), RefusalBackoff::Spin);
         }
-        assert_eq!(refusal_backoff(note_refusal(kind, 4)), RefusalBackoff::Yield);
+        assert_eq!(refusal_backoff(note_refusal(kind, 4), false), RefusalBackoff::Yield);
         assert_eq!(note_refusal(kind, 5), 1);
         reset_refusal_spin();
     }
 
     #[test]
     fn sustained_refusal_sleep_is_bounded() {
-        assert_eq!(refusal_backoff(16), RefusalBackoff::Spin);
+        assert_eq!(refusal_backoff(16, false), RefusalBackoff::Spin);
         for count in [17, 64] {
-            assert_eq!(refusal_backoff(count), RefusalBackoff::Yield);
+            assert_eq!(refusal_backoff(count, false), RefusalBackoff::Yield);
         }
         for count in [65, 100_000, u32::MAX] {
-            assert_eq!(refusal_backoff(count), RefusalBackoff::Sleep(Duration::from_millis(1)));
+            assert_eq!(refusal_backoff(count, false), RefusalBackoff::Sleep(Duration::from_millis(1)));
+        }
+        assert_eq!(refusal_backoff(16, true), RefusalBackoff::Spin);
+        for count in [17, 64, u32::MAX] {
+            assert_eq!(refusal_backoff(count, true), RefusalBackoff::Park(Duration::from_millis(1)));
         }
     }
 
