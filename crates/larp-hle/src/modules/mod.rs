@@ -19,6 +19,7 @@ pub mod files;
 pub mod gameinput;
 pub mod kernel;
 pub mod lifecycle;
+mod theme;
 pub mod media;
 pub mod net;
 pub mod placement;

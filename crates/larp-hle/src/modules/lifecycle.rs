@@ -163,6 +163,7 @@ fn hook(hwnd: HWND) {
         title_procs().insert(hwnd as usize, title);
         wm::SetWindowLongPtrW(hwnd, wm::GWLP_WNDPROC, window_proc as *const () as isize);
     }
+    super::theme::apply(hwnd);
     detach_ime(hwnd);
 }
 
@@ -223,6 +224,9 @@ extern "system" fn window_proc(
     // monitor, or goes back.
     if larp_gpu::alt_enter(hwnd, message, wparam, lparam) {
         return 0;
+    }
+    if message == wm::WM_SETTINGCHANGE {
+        super::theme::apply_for_setting(hwnd, lparam);
     }
     if message == wm::WM_SETFOCUS {
         detach_ime(hwnd);
