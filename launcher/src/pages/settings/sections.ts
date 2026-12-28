@@ -25,7 +25,7 @@ export const groups: Partial<Record<SettingsTab, Group[]>> = {
   ],
   controls: [
     ['General', ['enabled']],
-    ['Mouse', ['nativeAim', 'aimSensitivity', 'sensitivity', 'invertY', 'menuMouse', 'wheelWeaponSwitch']],
+    ['Mouse', ['nativeAim', 'aimSensitivity', 'sensitivity', 'stickDragRange', 'invertY', 'menuMouse', 'wheelWeaponSwitch', 'wheelInvert']],
     ['Keyboard', ['prompt_handbrake', 'ime_detach', 'keybinds', 'prompts', 'nativeActions', 'aircraftBumperYaw', 'aircraftTenkeyless', 'autoPadLayout', 'keyboardDriving', 'vehicleAutoCenter', 'gasRiseMs', 'sprintMode']],
     ['DualSense', ['controller_connection', 'controller_vibration_strength', 'controller_haptics_boost', 'controller_trigger_strength', 'controller_trigger_aim', 'controller_trigger_shoot', 'controller_trigger_brake', 'controller_trigger_gas', 'controller_trigger_stiffness']],
     ['Sound and light', ['controller_speaker', 'controller_speaker_volume', 'controller_mute_button', 'controller_speaker_phone', 'controller_cop_scanner', 'controller_light_bar', 'controller_light_bar_color', 'controller_light_bar_jason', 'controller_light_bar_lucia', 'controller_wanted_stars']],

@@ -331,8 +331,20 @@ test('binding row defaults match Rust and resetting individual keys preserves th
   assert.deepEqual(defaultKeys, expected)
   const props = Object.fromEntries([...defaults.matchAll(/^\s+(\w+): ("[^"]+"|true|false|[\d.]+)(?:\.to_owned\(\))?,/gm)]
     .map(m => [m[1].replace(/_(.)/g, (_, c) => c.toUpperCase()), JSON.parse(m[2])]))
+  const optional = [...defaults.matchAll(/^\s+(\w+): None,/gm)]
+    .map(m => m[1].replace(/_(.)/g, (_, c) => c.toUpperCase()))
+  assert.deepEqual(optional.sort(), ['stickDragRange', 'wheelInvert'])
+  for (const key of optional) props[key] = null
   assert.deepEqual(bindingDefaults, props)
   const b = { ...bindingDefaults, enabled: false, keys: structuredClone(defaultKeys) }
+  b.stickDragRange = 725
+  b.wheelInvert = true
+  for (const key of ['stickDragRange', 'wheelInvert']) {
+    assert.equal(bindingChanged(b, key), true)
+    resetBinding(b, key)
+    assert.equal(b[key], null)
+    assert.equal(bindingChanged(b, key), false)
+  }
   b.keys.A.reverse()
   b.invertY = true
   for (const key of ['A', 'invertY']) {

@@ -252,6 +252,8 @@ export const settingCopy: Record<string, SettingCopy> = {
   },
   invertY: { label: 'Invert Y axis' },
   menuMouse: { label: 'Mouse cursor in menus', description: 'Click menus and drag the map with the mouse.' },
+  stickDragRange: { label: 'Puzzle drag range' },
+  wheelInvert: { label: 'Reverse gameplay scrolling' },
   wheelWeaponSwitch: { label: 'Scroll wheel switches weapons' },
   keybinds: { label: 'Key bindings' },
   buttons: { label: 'Controller buttons' },

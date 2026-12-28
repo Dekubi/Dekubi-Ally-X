@@ -556,7 +556,7 @@ LARP_STACKS_AT_KILL	crates/larp-loader/src/crash.rs	not ported: diagnostics or b
 LARP_STAGE_FAST	crates/larp-gpu/src/descriptor/stage.rs	superseded	descriptor/stage.rs touch: written once a frame and never backwards; upstream lets a used view look 8 frames old to the sweep
 LARP_STANDALONE_RTAO	crates/larp-gpu/src/pt/frontdoor.rs	inapplicable: baked build only	needs the baked shader pack or its path tracing passes
 LARP_STATIC_VIEW_PROMO	crates/larp-shader-abi/src/emit/roots.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
-LARP_STICK_DRAG_RANGE	crates/larp-hle/src/modules/gameinput/mouse.rs	unfinished	not ported and not shown equivalent; needs its own comparison
+LARP_STICK_DRAG_RANGE	crates/larp-hle/src/modules/gameinput/mnk.rs	adapted	StickDragRange in bindings.ini or environment fallback. Manual and locked-camera right stick use 50 to 5000 counts per full tilt. Zero retains current sensitivity. Radial wheel unchanged. Separate left-stick drag bindings not yet reconciled.
 LARP_STOP_AFTER_S	apps/larp/src/direct.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_STORE_PROVENANCE	crates/larp-gpu/src/perf_flags.rs	unfinished	off by default upstream too (perf_flags.rs, w4.rs): an experiment, not ported
 LARP_STREAMLINE_LOG	crates/larp-gpu/src/slfg.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
@@ -667,7 +667,7 @@ LARP_WAVE_SCALAR_TESTS	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translat
 LARP_WCDEMAND_FAST	crates/larp-gpu/src/wcdemand.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
 LARP_WCDEMAND_LAZY_TAKEN	apps/larp/src/native/pieces.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
 LARP_WDDM_BATCH	crates/larp-gpu/src/perf_flags.rs	verified equivalent	host.rs PreludeSends
-LARP_WHEEL_SCROLL_INVERT	crates/larp-hle/src/modules/gameinput/mouse.rs	unfinished	not ported and not shown equivalent; needs its own comparison
+LARP_WHEEL_SCROLL_INVERT	crates/larp-hle/src/modules/gameinput/mnk.rs	adapted	WheelInvert in bindings.ini or environment fallback. Gameplay wheel deltas feed native actions and bound keys with the same sign. Menu scrolling, map zoom and touchpad are separate.
 LARP_WHOLE_ATOMIC	crates/larp-gpu/src/perf_flags.rs	not adopted	Rejected by upstream itself: docs/merge-instructions.md section 3 (measured slower or unsafe)
 LARP_WIDE_JOINS_ANY_GROUP	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_WORKER_POLL_MAX_SPINNERS	apps/larp/src/native/worker_poll.rs	inapplicable: baked build only	Only read by modules of the baked direct boot

@@ -488,6 +488,17 @@ function renderKeybindsTab(bindingsOnly = true): string {
           </div>
         </div>
 
+        <div class="setting-row" data-row-key="stickDragRange">
+          <div class="setting-info">
+            <div class="setting-label-row"><label class="setting-label" for="kb-num-stickDragRange">${tx('Puzzle drag range')}</label></div>
+            <p class="setting-desc">${tx('Mouse counts to reach full stick tilt in puzzles and manual stick mode. Use 50 to 5000, or 0 for weapon wheel sensitivity.')}</p>
+          </div>
+          <div class="setting-control-cell">
+            <input type="number" class="input num" id="kb-num-stickDragRange" data-kb-num="stickDragRange"
+              min="0" max="5000" step="any" value="${b.stickDragRange ?? 0}">
+          </div>
+        </div>
+
         ${renderBindingSwitch('invertY', 'Invert Y axis')}
 
         ${renderBindingSwitch('menuMouse', 'Mouse cursor in menus',
@@ -495,6 +506,9 @@ function renderKeybindsTab(bindingsOnly = true): string {
 
         ${renderBindingSwitch('wheelWeaponSwitch', 'Scroll wheel switches weapons',
           'Scroll wheel cycles weapons on foot and in the Weapon Wheel.')}
+
+        ${renderBindingSwitch('wheelInvert', 'Reverse gameplay scrolling',
+          'Swap wheel up and down during gameplay. Menu scrolling and map zoom stay the same.')}
 
       </div>
     </div>
@@ -609,8 +623,16 @@ function handleBindingChange(target: HTMLInputElement | HTMLSelectElement): bool
       | 'aircraftTenkeyless'
       | 'autoPadLayout'
       | 'wheelWeaponSwitch'
+      | 'wheelInvert'
     state.bindingsState[key] = (target as HTMLInputElement).checked
     void persistBindings(t('Saved'))
+  } else if (target.dataset.kbNum === 'stickDragRange' && state.bindingsState) {
+    const counts = Number.parseFloat(target.value)
+    if (Number.isFinite(counts) && counts >= 0) {
+      state.bindingsState.stickDragRange = counts === 0 ? 0 : Math.max(50, Math.min(5000, counts))
+      void persistBindings(t('Saved'))
+    }
+    target.value = String(state.bindingsState.stickDragRange ?? 0)
   } else if (target.dataset.kbNum && state.bindingsState) {
     const key = target.dataset.kbNum as 'aimSensitivity' | 'sensitivity'
     const parsed = Number.parseFloat(target.value)

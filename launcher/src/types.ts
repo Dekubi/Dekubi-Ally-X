@@ -281,6 +281,8 @@ export interface Bindings {
   aircraftTenkeyless: boolean
   autoPadLayout: boolean
   wheelWeaponSwitch: boolean
+  wheelInvert: boolean | null
+  stickDragRange: number | null
   sprintMode: SprintMode
   keys: Record<string, string[]>
 }

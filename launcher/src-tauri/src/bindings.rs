@@ -127,6 +127,9 @@ pub struct Bindings {
     pub aircraft_tenkeyless: bool,
     pub auto_pad_layout: bool,
     pub wheel_weapon_switch: bool,
+    // Absence preserves the runtime environment fallback when another binding is edited.
+    pub wheel_invert: Option<bool>,
+    pub stick_drag_range: Option<f32>,
     pub sprint_mode: String,
     pub keys: BTreeMap<String, Vec<String>>,
 }
@@ -201,6 +204,8 @@ impl Default for Bindings {
             aircraft_tenkeyless: false,
             auto_pad_layout: true,
             wheel_weapon_switch: true,
+            wheel_invert: None,
+            stick_drag_range: None,
             sprint_mode: "tap".to_owned(),
             keys,
         }
@@ -506,6 +511,8 @@ fn parse_with_extras(text: &str, mut keep: impl FnMut(&str)) -> Result<Bindings>
         aircraft_tenkeyless: defaults.aircraft_tenkeyless,
         auto_pad_layout: defaults.auto_pad_layout,
         wheel_weapon_switch: defaults.wheel_weapon_switch,
+        wheel_invert: None,
+        stick_drag_range: None,
         sprint_mode: "tap".to_owned(),
         keys: ACTION_KEYS
             .iter()
@@ -622,6 +629,17 @@ fn parse_with_extras(text: &str, mut keep: impl FnMut(&str)) -> Result<Bindings>
                 .with_context(|| format!("bindings.ini line {line_no}: invalid AircraftTenkeyless"))?;
             continue;
         }
+        if key.eq_ignore_ascii_case("WheelInvert") || key.eq_ignore_ascii_case("wheel_invert") {
+            b.wheel_invert = Some(parse_flag(val)
+                .with_context(|| format!("bindings.ini line {line_no}: invalid WheelInvert"))?);
+            continue;
+        }
+        if key.eq_ignore_ascii_case("StickDragRange") || key.eq_ignore_ascii_case("stick_drag_range") {
+            let n = val.parse::<f32>().ok().filter(|v| v.is_finite() && *v >= 0.0)
+                .with_context(|| format!("bindings.ini line {line_no}: invalid StickDragRange"))?;
+            b.stick_drag_range = Some(if n == 0.0 { 0.0 } else { n.clamp(50.0, 5000.0) });
+            continue;
+        }
         if key.eq_ignore_ascii_case("WheelWeaponSwitch") || key.eq_ignore_ascii_case("wheel_weapon_switch") {
             b.wheel_weapon_switch = parse_flag(val)
                 .with_context(|| format!("bindings.ini line {line_no}: invalid WheelWeaponSwitch"))?;
@@ -726,6 +744,10 @@ fn parse_with_extras(text: &str, mut keep: impl FnMut(&str)) -> Result<Bindings>
 
 pub fn validate_and_normalize(mut b: Bindings) -> Result<Bindings> {
     ensure!(
+        b.stick_drag_range.is_none_or(|v| v == 0.0 || (50.0..=5000.0).contains(&v)),
+        "Puzzle drag range must be 0 or between 50 and 5000"
+    );
+    ensure!(
         b.sensitivity.is_finite() && b.sensitivity > 0.0 && b.sensitivity <= 5.0,
         "Stick sensitivity must be between 0.005 and 5.0"
     );
@@ -806,6 +828,12 @@ pub fn format_ini(b: &Bindings) -> String {
         out.push_str("AircraftTenkeyless = 1\n");
     }
     out.push_str(&format!("AutoPadLayout = {}\n", u8::from(b.auto_pad_layout)));
+    if let Some(invert) = b.wheel_invert {
+        out.push_str(&format!("WheelInvert = {}\n", u8::from(invert)));
+    }
+    if let Some(counts) = b.stick_drag_range {
+        out.push_str(&format!("StickDragRange = {counts}\n"));
+    }
     out.push_str(&format!("WheelWeaponSwitch = {}\n", u8::from(b.wheel_weapon_switch)));
 
     let write_action = |out: &mut String, action: &str, write_none: bool| {
@@ -1095,6 +1123,21 @@ mod tests {
         assert_eq!(edit(&path, &broken.source, None).unwrap_err().to_string(), CHANGED);
         assert!(!reset(&path).unwrap().bindings.unwrap().enabled);
         assert!(load(&path).unwrap().error.is_none());
+    }
+
+    #[test]
+    fn puzzle_and_wheel_overrides_are_optional_and_round_trip() {
+        let original = format_ini(&Bindings::default());
+        assert!(!original.contains("WheelInvert"));
+        assert!(!original.contains("StickDragRange"));
+        let b = parse(&format!("{original}\nwheel_invert = 0\nstick_drag_range = 725.5")).unwrap();
+        assert_eq!(b.wheel_invert, Some(false));
+        assert_eq!(b.stick_drag_range, Some(725.5));
+        let parsed = parse(&format_ini(&b)).unwrap();
+        assert_eq!(parsed.stick_drag_range, b.stick_drag_range);
+        assert_eq!(parsed.wheel_invert, b.wheel_invert);
+        assert!(parse("StickDragRange = NaN").is_err());
+        assert!(parse("WheelInvert = bad").is_err());
     }
 
     #[test]

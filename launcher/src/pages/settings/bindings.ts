@@ -5,7 +5,8 @@ import type { Bindings } from '../../types'
 export const bindingDefaults: Omit<Bindings, 'keys'> = {
   enabled: true, sensitivity: 0.135, nativeAim: true, aimSensitivity: 0.0015, invertY: false,
   menuMouse: true, prompts: 'auto', keyboardDriving: true, vehicleAutoCenter: 'auto', gasRiseMs: 0,
-  nativeActions: true, aircraftBumperYaw: false, aircraftTenkeyless: false, autoPadLayout: true, wheelWeaponSwitch: true, sprintMode: 'tap',
+  nativeActions: true, aircraftBumperYaw: false, aircraftTenkeyless: false, autoPadLayout: true, wheelWeaponSwitch: true,
+  wheelInvert: null, stickDragRange: null, sprintMode: 'tap',
 }
 
 export const defaultKeys: Bindings['keys'] = {

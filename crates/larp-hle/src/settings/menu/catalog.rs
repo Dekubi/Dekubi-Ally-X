@@ -141,6 +141,8 @@ const CONTROLS: &[Group] = &[
     group("Mouse", &[
         Item::Control(Id::AimSensitivity),
         Item::Control(Id::StickSensitivity),
+        Item::Control(Id::StickDragRange),
+        Item::Control(Id::WheelInvert),
         Item::Control(Id::InvertY),
         Item::Control(Id::WheelWeaponSwitch),
     ]),
@@ -946,7 +948,7 @@ mod tests {
         all.extend([
             Id::AimSensitivity, Id::StickSensitivity, Id::InvertY, Id::SprintMode, Id::KeyboardDriving,
             Id::VehicleAutoCenter, Id::GasRamp, Id::NativeActions, Id::AircraftBumperYaw, Id::AircraftTenkeyless,
-            Id::WheelWeaponSwitch, Id::AutoPadLayout,
+            Id::WheelWeaponSwitch, Id::StickDragRange, Id::WheelInvert, Id::AutoPadLayout,
             Id::PromptStyle, Id::ResetDefaults,
         ].map(Item::Control));
         all.extend((0..mnk::CONTROLS.len()).map(|i| Item::Control(Id::Bind(i))));

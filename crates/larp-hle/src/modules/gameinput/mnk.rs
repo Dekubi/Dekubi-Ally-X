@@ -303,6 +303,9 @@ fn clear_wheel_inputs() {
 /// and keyboard is on, the window has the focus and F10 is closed.
 pub(crate) fn wheel_scroll(hwnd: HWND, delta: i32) {
     if enabled() && !MENU_OPEN.load(Relaxed) && unsafe { wm::GetForegroundWindow() } == hwnd {
+        // Menu scrolling and map zoom have already been consumed by menumouse.
+        // Both gameplay consumers must see the same direction, including partial notches.
+        let delta = if wheel_invert() { delta.saturating_neg() } else { delta };
         wheel().scroll(delta);
         crate::native_actions::note_wheel(delta);
     }
@@ -738,6 +741,11 @@ fn pilot_native_settings(b: &Bindings, cfg: NativeActionSettings, seat: Seat, he
     cfg
 }
 
+fn drag_counts(input: &str) -> Option<f32> {
+    let counts = input.trim().parse::<f32>().ok().filter(|n| n.is_finite() && *n >= 0.0)?;
+    Some(if counts == 0.0 { 0.0 } else { counts.clamp(50.0, 5000.0) })
+}
+
 fn flag(input: &str) -> Option<bool> {
     match input.trim().to_ascii_lowercase().as_str() {
         "1" | "on" | "true" | "yes" => Some(true),
@@ -769,6 +777,9 @@ struct Bindings {
     auto_pad_layout: bool,
     lmb_melee: Option<bool>,
     flight_mouse: Option<bool>,
+    // Absent values inherit the environment. Zero keeps the current sensitivity curve.
+    stick_drag_range: Option<f32>,
+    wheel_invert: Option<bool>,
     /// 1-button Focus / Special (`LS + RS` simultaneously; default CapsLock).
     focus: Vec<u8>,
     /// Land-vehicle handbrake key (`Seat::Driver` -> `A`; default Space; yields to `X`
@@ -1358,6 +1369,8 @@ fn decode_bindings(file: &str) -> Result<(Bindings, bool, bool), String> {
         auto_pad_layout: true,
         lmb_melee: None,
         flight_mouse: None,
+        stick_drag_range: None,
+        wheel_invert: None,
         focus: vec![0x14],
         handbrake: 0x20,
         land_literals: Vec::new(),
@@ -1421,6 +1434,14 @@ fn decode_bindings(file: &str) -> Result<(Bindings, bool, bool), String> {
         }
         if out.eq_ignore_ascii_case("Prompts") {
             b.prompts = PromptMode::parse(input).ok_or_else(err)?;
+            continue;
+        }
+        if out.eq_ignore_ascii_case("StickDragRange") || out.eq_ignore_ascii_case("stick_drag_range") {
+            b.stick_drag_range = Some(drag_counts(input).ok_or_else(err)?);
+            continue;
+        }
+        if out.eq_ignore_ascii_case("WheelInvert") || out.eq_ignore_ascii_case("wheel_invert") {
+            b.wheel_invert = Some(flag(input).ok_or_else(err)?);
             continue;
         }
         if out.eq_ignore_ascii_case("FlightMouse") || out.eq_ignore_ascii_case("flight_mouse") {
@@ -2284,6 +2305,33 @@ pub(super) fn aircraft_bumper_yaw_requested(keys: &[KeyState]) -> bool {
     })
 }
 
+fn configured_drag_range(b: &Bindings) -> f32 {
+    static ENV: OnceLock<f32> = OnceLock::new();
+    b.stick_drag_range.unwrap_or_else(|| *ENV.get_or_init(|| {
+        std::env::var("LARP_STICK_DRAG_RANGE").ok().as_deref().and_then(drag_counts).unwrap_or(0.0)
+    }))
+}
+
+pub(crate) fn stick_drag_range() -> f32 {
+    load_bindings().as_deref().map_or(0.0, configured_drag_range)
+}
+
+pub(crate) fn set_stick_drag_range(counts: f32) -> Result<PathBuf, String> {
+    mutate_key("StickDragRange", &["stick_drag_range"], &counts.to_string())
+}
+
+pub(crate) fn wheel_invert() -> bool {
+    static ENV: OnceLock<bool> = OnceLock::new();
+    load_bindings().and_then(|b| b.wheel_invert).unwrap_or_else(|| *ENV.get_or_init(|| {
+        std::env::var("LARP_WHEEL_SCROLL_INVERT").or_else(|_| std::env::var("DARNER_WHEEL_SCROLL_INVERT"))
+            .ok().as_deref().and_then(flag).unwrap_or(false)
+    }))
+}
+
+pub(crate) fn set_wheel_invert(on: bool) -> Result<PathBuf, String> {
+    mutate_key("WheelInvert", &["wheel_invert"], if on { "1" } else { "0" })
+}
+
 pub(crate) fn wheel_weapon_switch_enabled() -> bool {
     load_bindings().is_some_and(|b| b.native_actions.wheel_weapon_switch)
 }
@@ -2325,6 +2373,7 @@ const SHARED_PREFS: &[SharedKey] = &[
     ("GasFallMs", &["gas_fall_ms"]), ("WheelWeaponSwitch", &["wheel_weapon_switch"]),
     ("AircraftBumperYaw", &[]), ("AircraftTenkeyless", &[]), ("NativeActions", &["native_actions"]),
     ("FlightMouse", &["flight_mouse"]), ("LmbMelee", &["lmb_melee"]),
+    ("StickDragRange", &["stick_drag_range"]), ("WheelInvert", &["wheel_invert"]),
 ];
 
 fn shared_key(name: &str) -> Option<SharedKey> {
@@ -2858,7 +2907,20 @@ impl Mouse {
     /// Positional 360-degree virtual thumbstick: integrates mouse counts inside the
     /// unit circle and holds exact angle & deflection steady when the mouse stops.
     fn update_positional_stick(&mut self, delta: [i32; 2], sensitivity: f32) {
-        let scale = sensitivity * 0.06;
+        self.integrate_stick(delta, sensitivity * 0.06);
+    }
+
+    fn update_puzzle_drag(&mut self, delta: [i32; 2], b: &Bindings) {
+        // The radial weapon wheel keeps its own sensitivity even while Alt is held.
+        let counts = configured_drag_range(b);
+        if matches!(self.pos_mode, 2 | 3) && counts > 0.0 {
+            self.integrate_stick(delta, counts.recip());
+        } else {
+            self.update_positional_stick(delta, b.sensitivity);
+        }
+    }
+
+    fn integrate_stick(&mut self, delta: [i32; 2], scale: f32) {
         let mut x = self.pos_stick[0] + (delta[0] as f32) * scale;
         let mut y = self.pos_stick[1] - (delta[1] as f32) * scale;
         let r = x.hypot(y);
@@ -3411,7 +3473,7 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
         } else {
             [0, 0]
         };
-        m.update_positional_stick(delta, b.sensitivity);
+        m.update_puzzle_drag(delta, b);
     } else {
         m.sample_cursor(hwnd, unlocked, now, elapsed, b.sensitivity);
     }
@@ -6995,6 +7057,34 @@ pub(crate) mod tests {
             assert_eq!(vk_name(vk), canonical);
         }
         assert!(parse("B = MB6").is_err());
+    }
+
+    #[test]
+    fn puzzle_drag_is_independent_of_the_weapon_wheel_and_holds_position() {
+        let b = parse("A = Shift\nstick_drag_range = 400\nwheel_invert = yes").unwrap();
+        assert_eq!(b.wheel_invert, Some(true));
+        assert_eq!(drag_counts("49"), Some(50.0));
+        assert_eq!(drag_counts("5100"), Some(5000.0));
+        assert_eq!(drag_counts("0"), Some(0.0));
+        for bad in ["-1", "NaN", "inf", "oops"] {
+            assert_eq!(drag_counts(bad), None);
+        }
+        for pos_mode in [2, 3] {
+            let mut m = Mouse { pos_mode, ..Mouse::default() };
+            m.update_puzzle_drag([100, -100], &b);
+            assert_eq!(m.stick, [0.25, 0.25]);
+            m.update_puzzle_drag([0, 0], &b);
+            assert_eq!(m.stick, [0.25, 0.25]);
+            m.update_puzzle_drag([400, 400], &b);
+            assert!((m.stick[0].hypot(m.stick[1]) - 1.0).abs() < 1e-5);
+        }
+        let mut radial = Mouse { pos_mode: 1, ..Mouse::default() };
+        radial.update_puzzle_drag([20, 0], &b);
+        assert!((radial.stick[0] - 20.0 * b.sensitivity * 0.06).abs() < 1e-5);
+        let exchanged = shared_values("wheel_invert = off\nstick_drag_range = 200");
+        assert_eq!(exchanged["WheelInvert"], "off");
+        assert_eq!(exchanged["StickDragRange"], "200");
+        assert!(decode_bindings("WheelInvert = bogus").is_err());
     }
 
     #[test]
