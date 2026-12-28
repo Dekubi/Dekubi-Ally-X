@@ -4880,8 +4880,10 @@ bool BlockMetadata_TLSF::CreateAllocationRequest(
     else
         sizeForNextList += smallSizeStep;
 
-    UINT32 nextListIndex = 0;
-    UINT32 prevListIndex = 0;
+    // larp: a failed lookup leaves the index untouched. Use the end of the
+    // lists so a miss cannot restart the fallback search at the beginning.
+    UINT32 nextListIndex = m_ListsCount;
+    UINT32 prevListIndex = m_ListsCount;
     Block* nextListBlock = NULL;
     Block* prevListBlock = NULL;
 

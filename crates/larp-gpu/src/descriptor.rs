@@ -833,11 +833,21 @@ struct Views {
     shapes: usize,
     /// Table entries that have no resource to release them, oldest first.
     ownerless: std::collections::VecDeque<(u32, u32)>,
+    /// One bit an entry: an entry of `ownerless` asked for again since it
+    /// was queued, passed over once when it comes up to be freed.
+    asked_again: Vec<u64>,
 }
 
 /// Bound constant and placed views that do not fit in a compact record.
-const fn ownerless_cap() -> usize {
-    1 << 20
+/// `LARP_OWNERLESS_VIEWS=<n>` keeps `n` of them (0: all).
+fn ownerless_cap() -> usize {
+    static CAP: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *CAP.get_or_init(|| {
+        std::env::var("LARP_OWNERLESS_VIEWS")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(1 << 20)
+    })
 }
 
 static VIEWS: std::sync::Mutex<Views> = std::sync::Mutex::new(Views {
@@ -848,6 +858,7 @@ static VIEWS: std::sync::Mutex<Views> = std::sync::Mutex::new(Views {
     free: Vec::new(),
     shapes: 0,
     ownerless: std::collections::VecDeque::new(),
+    asked_again: Vec::new(),
 });
 const VIEW_TAG: u32 = u32::from_le_bytes(*b"vVIE");
 
@@ -1283,9 +1294,19 @@ impl Views {
         self.entry_kept(view, ownerless_cap())
     }
 
+    /// [`entry`](Self::entry), keeping at most `cap` entries of views
+    /// without a resource (0: all). Past the cap the oldest goes, unless the
+    /// title asked for its view again since it was queued: that one is
+    /// queued again and the next oldest is looked at. Freeing by creation
+    /// alone dropped views still in use, whose slots then read as no view.
     fn entry_kept(&mut self, view: View, cap: usize) -> [u32; 2] {
         let i = match self.index.get(&view) {
-            Some(&i) => i,
+            Some(&i) => {
+                if matches!(view, View::Constant(..) | View::Placed(..)) {
+                    self.asked_again[i as usize / 64] |= 1 << (i % 64);
+                }
+                i
+            }
             None => {
                 let i = match self.free.pop() {
                     Some(i) => {
@@ -1304,12 +1325,23 @@ impl Views {
                 self.index.insert(view, i);
                 self.mark_live(i, self.list[i as usize].1);
                 if ownerless {
-                    self.ownerless.push_back((i, self.list[i as usize].1));
-                    if self.ownerless.len() > cap
-                        && let Some((old, generation)) = self.ownerless.pop_front()
-                    {
-                        self.free_ownerless(old, generation);
+                    if self.asked_again.len() <= i as usize / 64 {
+                        self.asked_again.resize(i as usize / 64 + 1, 0);
                     }
+                    self.asked_again[i as usize / 64] &= !(1 << (i % 64));
+                    // Room is made before the new entry is queued, so it is
+                    // never the one passed over to.
+                    while cap != 0 && self.ownerless.len() >= cap {
+                        let Some((old, generation)) = self.ownerless.pop_front() else { break };
+                        let (word, bit) = (old as usize / 64, 1 << (old % 64));
+                        if self.list[old as usize].1 == generation && self.asked_again[word] & bit != 0 {
+                            self.asked_again[word] &= !bit;
+                            self.ownerless.push_back((old, generation));
+                        } else {
+                            self.free_ownerless(old, generation);
+                        }
+                    }
+                    self.ownerless.push_back((i, self.list[i as usize].1));
                     FILL[1].store(self.ownerless.len() as u64, std::sync::atomic::Ordering::Relaxed);
                 }
                 i
@@ -3651,6 +3683,7 @@ mod placed_view_tests {
             free: Default::default(),
             shapes: 0,
             ownerless: Default::default(),
+            asked_again: Vec::new(),
         }
     }
 
@@ -3695,6 +3728,25 @@ mod placed_view_tests {
         assert!(!views.index.contains_key(&a) && !views.index.contains_key(&b));
         assert_eq!(first[0], third[0]);
         assert_ne!(first[1], third[1]);
+    }
+
+    #[test]
+    fn an_ownerless_view_asked_for_again_outlives_an_older_unused_one() {
+        let mut views = empty_views();
+        let [a, b, c, d] = [16, 32, 48, 64].map(|at| View::Constant(at, 16));
+        let first = views.entry_kept(a.clone(), 2);
+        views.entry_kept(b.clone(), 2);
+        assert_eq!(views.entry_kept(a.clone(), 2), first);
+        views.entry_kept(c, 2);
+        assert!(views.index.contains_key(&a) && !views.index.contains_key(&b));
+        // One pass for one ask: next time it goes.
+        views.entry_kept(d.clone(), 2);
+        views.entry_kept(b, 2);
+        assert!(!views.index.contains_key(&a) && views.index.contains_key(&d));
+        for at in 0..8 {
+            views.entry_kept(View::Constant(1024 + at * 16, 16), 0);
+        }
+        assert_eq!(views.index.len(), 10, "0 keeps all");
     }
 
     #[test]
