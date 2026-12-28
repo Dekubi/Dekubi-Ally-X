@@ -160,6 +160,18 @@ static NAME_TABLE: [u8; NAME_STRIDE * FEATURE_COUNT] = name_table();
 static HEADER: [u8; REQUIRED.header().len() + 1] = nul_terminated(REQUIRED.header());
 static FOOTER: [u8; REQUIRED.footer().len() + 1] = nul_terminated(REQUIRED.footer());
 
+/// `larp_cpu_guard_entry` builds its text in the last 1024 bytes of its stack
+/// space (`0x460 - 96`): it has to fit with every feature missing.
+const _: () = {
+    let mut text = HEADER.len() + FOOTER.len();
+    let mut i = 0;
+    while i < FEATURE_COUNT {
+        text += FEATURE_NAMES[i].len() + 2;
+        i += 1;
+    }
+    assert!(text <= 0x460 - 96);
+};
+
 core::arch::global_asm!(
     ".text",
     ".p2align 4",

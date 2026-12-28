@@ -39,7 +39,7 @@ crates/larp-gpu/src/slfg/abi.rs	superseded	streamline.rs holds its own ABI types
 crates/larp-hle/src/mapmouse.rs	superseded	modules/gameinput/menumouse.rs: drag pans, wheel zooms, click sets a waypoint; its invert and speed knobs are gone
 crates/larp-hle/src/modules/dsp/convolution.rs	superseded	modules/dsp.rs; speed not compared
 crates/larp-hle/src/modules/dsp/fft.rs	superseded	modules/dsp.rs; speed not compared
-crates/larp-hle/src/modules/dstorage/destinations.rs	unfinished	index of queued read destinations (shorter scheduler lock); no live counterpart found
+crates/larp-hle/src/modules/dstorage/destinations.rs	superseded	dstorage.rs Destinations keeps block ranges per lane; in_flight is tested against a full scan
 crates/larp-hle/src/modules/dstorage/submit_bench.rs	test only	never declared, in 0.2.19 either
 crates/larp-hle/src/modules/gameinput/mouse.rs	superseded	mnk.rs controls file: sensitivity, aim, invert, walk, driving, auto-center. Mouse flight, LMB melee, puzzle drag range and wheel invert have no counterpart: unfinished
 crates/larp-hle/src/mousehook.rs	superseded	mouselook.rs
