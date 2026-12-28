@@ -51,7 +51,7 @@ crates/larp-loader/src/ps5_rumble.rs	superseded	larp-hle modules/gameinput/ps5_r
 LARP_ADS_SENS	adapted	crates/larp-hle/src/modules/gameinput/mnk.rs. Look multiplier while aiming a confirmed weapon on foot. Unknown or unarmed states use normal sensitivity. AdsSensitivity in bindings.ini takes priority.
 LARP_AGILITY	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_ALLOW_NO_RT	documented, not read by live code	row removed from docs/environment-variables.md
-LARP_BYTE_VIEWS	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_BYTE_VIEWS	adapted	crates/larp-gpu/src/byteviews.rs. descriptor/host.rs calls byteviews::srv. Element override only through the measured safe end offset 0xffffffc0. Keep Device15 when required and available for large copies.
 LARP_COPY_MEMO	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_CVV	reattached	cvv in launcher and F10, legacy nvapi_cvv accepted by HLE, experimental and off by default
 LARP_DESCRIPTOR_STRIPES	reattached	renderopt.rs, LARP_VIEW_STRIPES=0 still wins
@@ -79,7 +79,7 @@ LARP_PIPELINE_BLOBS	documented, not read by live code	row removed from docs/envi
 LARP_PIPELINE_BLOBS_MEMORY_MB	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_QUAD_PREWARM	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_REFLEX_SLEEP	adapted	crates/larp-gpu/src/reflex.rs. LARP_REFLEX_CPU_SLEEP takes priority. Legacy on or off selects always or never for NVAPI only. Frame generation or a driver limiter can still require sleep. Streamline markers and its sleep policy are independent.
-LARP_RESIDENCY_PRIORITY	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_RESIDENCY_PRIORITY	adapted	crates/larp-gpu/src/residency.rs. Fallback for LARP_RESIDENCY_ALIAS_POOL. Opt out of heap and committed target priority requests. Vendor rules and the separate opt-in idle texture policy remain. No calls on placed resources.
 LARP_STACKS_AT_KILL	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_STICK_DRAG_RANGE	adapted	crates/larp-hle/src/modules/gameinput/mnk.rs. StickDragRange or the environment selects 50–5000 counts to full tilt. With zero or unset, dedicated left and right drag use 400 and regular puzzle and manual stick retain current sensitivity. Radial wheel unchanged.
 LARP_STREAMLINE_LOG	documented, not read by live code	row removed from docs/environment-variables.md

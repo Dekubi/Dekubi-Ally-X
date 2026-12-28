@@ -105,6 +105,15 @@ fn by_offset(device: &ID3D12Device) -> Option<&'static ByOffset> {
         .as_ref()
 }
 
+/// The legacy element-view switch must not put large views back on the
+/// device-removal path. Keep the proven upper bound from this module's
+/// measurements, including the last partial cache line below 4 GiB.
+fn element_view_safe(first: u64, count: u32, element: u64) -> bool {
+    element != 0 && first.checked_add(u64::from(count))
+        .and_then(|end| end.checked_mul(element))
+        .is_some_and(|end| end <= 0xffff_ffc0)
+}
+
 /// The buffer view `desc` (dimension BUFFER) of `buffer` into the slot `at`:
 /// by byte offset where the device has it, else by element. `element` is the
 /// bytes of one of its elements (4 for a raw view, the stride of a
@@ -117,14 +126,17 @@ pub(crate) fn srv(
     element: u64,
     at: D3D12_CPU_DESCRIPTOR_HANDLE,
 ) -> bool {
-    let Some(by_offset) = by_offset(device).filter(|_| element > 0) else {
+    static PREFER_BYTES: OnceLock<bool> = OnceLock::new();
+    let prefer_bytes = *PREFER_BYTES.get_or_init(|| crate::enabled_by_default("LARP_BYTE_VIEWS"));
+    // SAFETY: the caller supplies a buffer SRV description.
+    let view = unsafe { desc.Anonymous.Buffer };
+    let need_bytes = prefer_bytes || !element_view_safe(view.FirstElement, view.NumElements, element);
+    let Some(by_offset) = by_offset(device).filter(|_| element > 0 && need_bytes) else {
         // SAFETY: a live buffer and a slot of a heap of ours.
         unsafe { device.CreateShaderResourceView(buffer, Some(desc), at) };
         crate::shows::wrote(at, Some(buffer), "as a buffer view");
         return true;
     };
-    // SAFETY: the caller's view is a buffer's.
-    let view = unsafe { desc.Anonymous.Buffer };
     let by_bytes = Desc {
         format: desc.Format,
         dimension: BYTE_OFFSET,
@@ -155,4 +167,20 @@ pub(crate) fn srv(
         });
     }
     made.is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_element_override_cannot_force_a_view_across_the_runtime_limit() {
+        assert!(element_view_safe(0, 256, 16));
+        assert!(element_view_safe(0, 0x3fff_fff0, 4));
+        assert!(!element_view_safe(0, 0x3fff_fff1, 4));
+        assert!(!element_view_safe(0x4000_0000, 1, 4));
+        assert!(!element_view_safe(u64::MAX, 1, 4));
+        assert!(!element_view_safe(u64::MAX / 2, 1, 16));
+        assert!(!element_view_safe(0, 10, 0));
+    }
 }

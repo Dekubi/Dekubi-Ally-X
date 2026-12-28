@@ -48,7 +48,7 @@ LARP_BUG_REPORTS	crates/larp-gpu/src/bug_bundle.rs	not ported: diagnostics or be
 LARP_BVH_P3_CAP	apps/larp/src/native/rt_scene.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_BVH_TIER_FORCE	apps/larp/src/native/rt_scene.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_BYPASS_GAME_TAA	crates/larp-hle/src/settings.rs	superseded	larp-hle settings.rs protect_jitter, LARP_ALLOW_TAA_OFF
-LARP_BYTE_VIEWS	crates/larp-gpu/src/byteviews.rs	verified equivalent	byteviews.rs: byte-offset views wherever the device has them; no switch to turn them off
+LARP_BYTE_VIEWS	crates/larp-gpu/src/byteviews.rs	adapted	descriptor/host.rs calls byteviews::srv. Element override only through the measured safe end offset 0xffffffc0. Keep Device15 when required and available for large copies.
 LARP_CARD_HEAP_HOLD_S	crates/larp-gpu/src/heaps.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
 LARP_CARD_SUBHEAPS	crates/larp-gpu/src/perf_flags.rs	inapplicable: larger cards only	Acts above the split size
 LARP_CAS_SHARPEN	crates/larp-gpu/src/sharpen.rs	superseded	LARP_SHARPENER: rcas, cas or nis
@@ -448,7 +448,7 @@ LARP_REFLEX_SLEEP	crates/larp-gpu/src/reflex.rs	adapted	LARP_REFLEX_CPU_SLEEP ta
 LARP_REFLEX_USE_MARKERS	crates/larp-gpu/src/reflex.rs	verified equivalent	LARP_SL_REFLEX_MARKERS_OPT
 LARP_REGIONS_SEQLOCK	crates/larp-gpu/src/regions.rs	verified equivalent	regions.rs OwnedFast, EXEC_READ and GRAPHICS_HEAP_FAST: sequence-checked snapshots with the lock as fallback
 LARP_REJECT_INDIRECT_RANGES	crates/larp-gpu/src/indirect.rs	verified equivalent	indirect.rs records checks the full maximum and the counter, always
-LARP_RESIDENCY_PRIORITY	crates/larp-gpu/src/residency.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
+LARP_RESIDENCY_PRIORITY	crates/larp-gpu/src/residency.rs	adapted	Fallback for LARP_RESIDENCY_ALIAS_POOL. Opt out of heap and committed target priority requests. Vendor rules and the separate opt-in idle texture policy remain. No calls on placed resources.
 LARP_RETAIL_PE	crates/larp-recomp/src/xbox_rip_w8a.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_REUSABLE_SLAB	crates/larp-gpu/src/perf_flags.rs	inapplicable: baked build only	pc_bindless / M6 contract or no caller in upstream
 LARP_REUSABLE_SLAB_BUDGET	crates/larp-gpu/src/perf_flags.rs	inapplicable: baked build only	pc_bindless / M6 contract or no caller in upstream

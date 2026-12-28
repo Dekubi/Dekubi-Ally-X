@@ -57,9 +57,19 @@ const T_GATE_BUSY: usize = 2;
 const T_PEAK_PENDING: usize = 3;
 
 // Keep the original override for both ways of backing frame targets.
+fn target_priority_enabled(current: Option<&str>, legacy: Option<&str>) -> bool {
+    if let Some(value) = current {
+        return value.trim() != "0" && !value.trim().eq_ignore_ascii_case("off");
+    }
+    !legacy.is_some_and(|s| matches!(s.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
+}
+
 fn priority_enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| crate::enabled_by_default("LARP_RESIDENCY_ALIAS_POOL"))
+    *ON.get_or_init(|| target_priority_enabled(
+        std::env::var("LARP_RESIDENCY_ALIAS_POOL").ok().as_deref(),
+        std::env::var("LARP_RESIDENCY_PRIORITY").ok().as_deref(),
+    ))
 }
 
 fn priority(
@@ -353,6 +363,16 @@ pub(crate) fn timing_counts() -> [u64; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_target_priority_does_not_override_the_alias_pool_setting() {
+        assert!(target_priority_enabled(None, None));
+        for off in ["0", " OFF ", "false", "no"] {
+            assert!(!target_priority_enabled(None, Some(off)));
+            assert!(target_priority_enabled(Some("1"), Some(off)));
+        }
+        assert!(!target_priority_enabled(Some("Off"), Some("1")));
+    }
 
     #[test]
     fn nvidia_wine_keeps_high_priority_on_the_shared_heap_only() {
