@@ -43,7 +43,7 @@ crates/larp-hle/src/modules/dstorage/destinations.rs	superseded	dstorage.rs Dest
 crates/larp-hle/src/modules/dstorage/submit_bench.rs	test only	never declared, in 0.2.19 either
 crates/larp-hle/src/modules/gameinput/mouse.rs	superseded	mnk.rs controls file: sensitivity, aim, invert, walk, driving, auto-center. puzzle drag range and wheel invert have no counterpart: unfinished
 crates/larp-hle/src/mousehook.rs	superseded	mouselook.rs
-crates/larp-hle/src/settings/extra.rs	superseded	settings/menu/catalog.rs and settings/panels.rs handle corner and opacity. Borderless stretch now uses host.rs. Reconcile the old panel aliases and colour options with the single emerald overlay.
+crates/larp-hle/src/settings/extra.rs	superseded	settings/menu/catalog.rs and settings/panels.rs handle corner and opacity. Borderless stretch now uses host.rs. Corner and opacity aliases restored within the 40–100% opacity range. Launcher exposure, panel colour and small detail still need reconciliation with the single emerald overlay.
 crates/larp-hle/src/settings/look.rs	superseded	settings/menu.rs draws the F10 menu
 crates/larp-hle/src/settings/share.rs	adapted	Compiled settings/menu/exchange.rs and gameinput/mnk.rs. One v1 export, separate atomic settings and controls imports. No device, budget, shortcut, startup override or obsolete menu-theme import. Runtime and rollback tests pending.
 crates/larp-loader/src/fault_notes.rs	not adopted	never declared, in 0.2.19 either; log only

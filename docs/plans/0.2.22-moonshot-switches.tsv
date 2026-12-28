@@ -313,8 +313,8 @@ LARP_P3_DIRTY_WRITEBACK	crates/larp-gpu/src/heapfeed.rs	unfinished	copy helper t
 LARP_PACKFILE_CACHE	crates/larp-pipeline/src/packfile.rs	blocked	changes the pipeline blob files on disk, which v072_cache_compat pins (BLOBS section)
 LARP_PACK_SMALL_TAKEN	crates/larp-gpu/src/perf_flags.rs	inapplicable: larger cards only	directslab select_packing: cards of 16 GiB and more; smaller ones pack everything (LARP_FED_DIRECT)
 LARP_PANEL_COLOR	apps/larp/src/startup_settings.rs	not adopted	options of upstream own overlay, advisor or launcher; one emerald overlay is kept here (CLAUDE.md)
-LARP_PANEL_CORNER	apps/larp/src/startup_settings.rs	superseded	our single overlay: panel_position, overlay_opacity, panel_scale and perf_overlay
-LARP_PANEL_OPACITY	apps/larp/src/startup_settings.rs	superseded	our single overlay: panel_position, overlay_opacity, panel_scale and perf_overlay
+LARP_PANEL_CORNER	crates/larp-hle/src/settings/panels.rs	adapted	Used when LARP_PANEL_POSITION is absent. Existing F10 position control and single Dekubi overlay. Legacy right and left select the top corners.
+LARP_PANEL_OPACITY	crates/larp-hle/src/settings/panels.rs	adapted	Used when LARP_OVERLAY_OPACITY is absent. Legacy integer percent uses the current overlay range of 40 to 100. Does not replace the current opacity default.
 LARP_PANEL_SMALL_DETAIL	apps/larp/src/startup_settings.rs	not adopted	options of upstream own overlay, advisor or launcher; one emerald overlay is kept here (CLAUDE.md)
 LARP_PARITY_PHASE	apps/larp/src/native/subrender.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
 LARP_PASS_STATS	crates/larp-shader/src/emit/bitcode/pass.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch

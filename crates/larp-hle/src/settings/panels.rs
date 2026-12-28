@@ -48,6 +48,28 @@ pub(super) const EXTRA: &[Setting] = &[
     },
 ];
 
+/// Only in the absence of the current name. Keep the shared overlay's
+/// readability floor and report the effective value.
+pub(super) fn legacy_override(def: &Setting, read: impl FnOnce(&str) -> Option<String>) -> Option<(String, f64)> {
+    match def.key {
+        "panel_position" => {
+            let raw = read("LARP_PANEL_CORNER")?;
+            let text = match raw.trim() {
+                "right" => "top-right",
+                "left" => "top-left",
+                other => other,
+            };
+            let choice = def.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text))?;
+            Some((choice.text.to_owned(), choice.value))
+        }
+        "overlay_opacity" => {
+            let percent = read("LARP_PANEL_OPACITY")?.trim().parse::<u32>().ok()?.clamp(40, 100);
+            Some((format!("{percent}%"), f64::from(percent) / 100.0))
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn apply(def: &Setting, value: Option<f64>) {
     let value = value.unwrap_or_else(|| {
         def.choices.iter().find(|c| Some(c.text) == layer_default(def)).unwrap().value
@@ -69,6 +91,25 @@ pub(super) fn apply(def: &Setting, value: Option<f64>) {
 mod tests {
     use super::*;
     use crate::settings::{parse, parse_panel_scale_env};
+
+    #[test]
+    fn legacy_panel_names_use_the_current_corner_indices_and_opacity_floor() {
+        let setting = |key: &str| EXTRA.iter().find(|s| s.key == key).unwrap();
+        let position = setting("panel_position");
+        let current = legacy_override(position, |key| {
+            assert_eq!(key, "LARP_PANEL_CORNER");
+            Some("right".into())
+        });
+        assert_eq!(current, Some(("top-right".into(), PanelPosition::TopRight as u32 as f64)));
+        assert!(legacy_override(position, |_| Some("unknown".into())).is_none());
+        for (raw, percent) in [("0", 40), ("25", 40), ("75", 75), ("200", 100)] {
+            let current = legacy_override(setting("overlay_opacity"), |key| {
+                assert_eq!(key, "LARP_PANEL_OPACITY");
+                Some(raw.into())
+            });
+            assert_eq!(current, Some((format!("{percent}%"), f64::from(percent) / 100.0)));
+        }
+    }
 
     #[test]
     fn panel_key_file_choices_exclude_the_settings_key() {

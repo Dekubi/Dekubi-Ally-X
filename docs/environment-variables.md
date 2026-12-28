@@ -51,6 +51,8 @@ The bundled `series-s.cmd` / `series-x.cmd` launchers clear inherited `LARP_*` v
 | `LARP_EXPERIMENTAL_VIRTUAL_HUD` | `1` | off | Experimental whole-HUD layout on retail b99f876b. Requires an explicit resolution. Select Screen edges on wide screens. Restart to change the layout. Dedicated map plane takes priority. Unsupported sizes keep the normal policy. |
 | `LARP_INDEPENDENT_OUTPUT` | `1` | off | Experimental. Keep explicit output dimensions across scene and UI changes. Auto uses the largest plane dimensions, capped at 1920×1080 for Series S. XeSS frame generation keeps scene sizing. |
 | `LARP_STRETCH` | `1` | off | Stretch borderless output across the whole monitor. Wine and `LARP_BORDERLESS_STRETCH` can also request this. Restart required. |
+| `LARP_PANEL_CORNER` | `top-left`, `top-right`, `bottom-left`, `bottom-right` | unset | Legacy fallback for `LARP_PANEL_POSITION`. `left` and `right` select the top corners. |
+| `LARP_PANEL_OPACITY` | integer percent | unset | Legacy fallback for `LARP_OVERLAY_OPACITY`. Clamped to 40–100% for the current overlay. |
 | `LARP_DARK_TITLE` | `auto`, `1`, `0` | `auto` | Applies Windows 10/11 dark title bar (`auto` follows system theme). |
 | `LARP_SKIP_INTRO` | `0`, `1` | `0` | Skips the intro movie at start (the 3840x2160, 450-frame first movie), straight to the menu. No later movie is skipped. |
 | `LARP_SKIP_BINK` | `0`, `1`, `all` | `0` | Skips Bink movies: `1` those that play once (logos, intros), `all` the looping ones too (menu backgrounds, which then stay dark). Movies looked up by `GetProcAddress` are not wrapped. |

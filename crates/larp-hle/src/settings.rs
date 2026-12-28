@@ -422,6 +422,9 @@ fn parse_output_size_env(s: &Setting, text: &str) -> Option<f64> {
 /// The environment's value for `s`, if a variable fixes it.
 fn env(s: &Setting) -> Option<(String, f64)> {
     let var = s.env?;
+    if matches!(s.key, "panel_position" | "overlay_opacity") && std::env::var_os(var).is_none() {
+        return panels::legacy_override(s, |name| std::env::var(name).ok());
+    }
     let text = std::env::var(var).ok().or_else(|| std::env::var(s.legacy_env()?).ok())?;
     let value = match s.target {
         Target::UpscalerScale => parse_upscaler_scale_env(s, &text),
