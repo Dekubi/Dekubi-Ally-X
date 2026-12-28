@@ -1112,6 +1112,11 @@ fn wait_until_ready(p: &Arc<Pending>, frame: u64) {
         wait_for(p, frame);
     } else if p.slow.load(Ordering::Relaxed) {
         wait(p, frame);
+    } else if let Some(budget) = graphics_wait_budget().filter(|_| !p.lasting()) {
+        // A quad mask variant has its base pipeline to draw with meanwhile.
+        if p.base.is_none() {
+            wait_budgeted(p, frame, budget);
+        }
     } else if waits_for_all() {
         // Non-lasting quad mask variants seamlessly fall back to their base
         // pipeline (`draw::State::quad_pipeline`) while workers finish building
@@ -1125,6 +1130,74 @@ fn wait_until_ready(p: &Arc<Pending>, frame: u64) {
         if p.made.get().is_none() && p.lasting() && p.asked.load(Ordering::Relaxed) == frame {
             wait_lasting(p, frame);
         }
+    }
+}
+
+/// `LARP_PIPELINE_WAIT_MS=<ms>` (off unless set, as in Larp More Better
+/// 0.9.0): the most a frame's draws wait, together, for graphics pipelines
+/// the workers are making. Past it such a draw is left out for that frame:
+/// a shorter hitch for something missing for a moment. Pipelines whose loss
+/// would last, and the culling's, are waited for as before.
+fn graphics_wait_budget() -> Option<Duration> {
+    static BUDGET: OnceLock<Option<Duration>> = OnceLock::new();
+    *BUDGET.get_or_init(|| {
+        let budget = parse_wait_ms(std::env::var("LARP_PIPELINE_WAIT_MS").ok().as_deref());
+        if let Some(budget) = budget {
+            tracing::info!(?budget, "pipelines: a frame's draws wait at most this long for graphics pipelines");
+        }
+        budget
+    })
+}
+
+fn parse_wait_ms(asked: Option<&str>) -> Option<Duration> {
+    asked?.trim().parse().ok().filter(|&ms| ms > 0).map(Duration::from_millis)
+}
+
+/// What is left of `budget` in `frame`, `spent` starting over with each frame.
+fn left_of(spent: &mut (u64, Duration), frame: u64, budget: Duration) -> Duration {
+    if spent.0 != frame {
+        *spent = (frame, Duration::ZERO);
+    }
+    budget.saturating_sub(spent.1)
+}
+
+fn wait_budgeted(p: &Pending, frame: u64, budget: Duration) {
+    let _zone = larp_tracy::zone!("pipeline: wait in the graphics budget");
+    static SPENT: Mutex<(u64, Duration)> = Mutex::new((u64::MAX, Duration::ZERO));
+    let left = {
+        let mut spent = SPENT.lock().unwrap_or_else(|e| e.into_inner());
+        let left = left_of(&mut spent, frame, budget);
+        // Taken now, so that threads waiting at once share one budget.
+        spent.1 += left;
+        left
+    };
+    if left.is_zero() {
+        return;
+    }
+    let started = Instant::now();
+    until_made(p, left);
+    let unused = left.saturating_sub(started.elapsed());
+    let mut spent = SPENT.lock().unwrap_or_else(|e| e.into_inner());
+    if spent.0 == frame {
+        spent.1 = spent.1.saturating_sub(unused);
+    }
+}
+
+#[cfg(test)]
+mod wait_ms_tests {
+    use super::{Duration, left_of, parse_wait_ms};
+
+    #[test]
+    fn the_budget_is_asked_for_and_starts_over_each_frame() {
+        assert_eq!(parse_wait_ms(None), None);
+        assert_eq!(parse_wait_ms(Some("0")), None);
+        assert_eq!(parse_wait_ms(Some("x")), None);
+        let budget = parse_wait_ms(Some(" 8 ")).unwrap();
+        let mut spent = (u64::MAX, Duration::ZERO);
+        assert_eq!(left_of(&mut spent, 1, budget), Duration::from_millis(8));
+        spent.1 = Duration::from_millis(9);
+        assert_eq!(left_of(&mut spent, 1, budget), Duration::ZERO);
+        assert_eq!(left_of(&mut spent, 2, budget), Duration::from_millis(8));
     }
 }
 

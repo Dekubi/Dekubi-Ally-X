@@ -35,7 +35,7 @@ LARP_BENCH_ROUTE	apps/larp/src/bench_route.rs	not ported: diagnostics or benchma
 LARP_BENCH_W4_EXE	crates/larp-gpu/src/host.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_BINDINGS_INI	crates/larp-hle/src/modules/gameinput/mouse.rs	open	
 LARP_BIND_PLAN	crates/larp-gpu/src/perf_flags.rs	open	
-LARP_BIND_POOL	crates/larp-gpu/src/host.rs	open	
+LARP_BIND_POOL	crates/larp-gpu/src/host.rs	verified equivalent	host.rs global spare pool for Pool::Bind slabs
 LARP_BINK_POOL	crates/larp-gpu/src/texevents.rs	open	
 LARP_BINK_SOUND	crates/larp-hle/src/modules/bink_native.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_BINK_TELEMETRY	crates/larp-hle/src/modules/bink.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
@@ -56,7 +56,7 @@ LARP_CARD_HEAP_HOLD_S	crates/larp-gpu/src/heaps.rs	superseded	pager.rs, heaps.rs
 LARP_CARD_SUBHEAPS	crates/larp-gpu/src/perf_flags.rs	inapplicable: larger cards only	Acts above the split size
 LARP_CAS_SHARPEN	crates/larp-gpu/src/sharpen.rs	open	
 LARP_CHARGRAPH_FUSE	apps/larp/src/native/char_graph.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
-LARP_COMPILE_BANNER	crates/larp-gpu/src/pipeline/make.rs	open	
+LARP_COMPILE_BANNER	crates/larp-gpu/src/pipeline/make.rs	verified equivalent	LARP_PIPELINE_BANNER and LARP_HIDE_PIPELINE_BANNER
 LARP_CONFIG	crates/larp-hle/src/settings/lmb_config.rs	open	
 LARP_CONSTANTS_ONCE	crates/larp-gpu/src/host.rs	open	
 LARP_CONST_RAW_SRV_CACHE	crates/larp-gpu/src/perf_flags.rs	verified equivalent	draw.rs table_raw_at, table_const_raw_srv and raw_view
@@ -120,14 +120,14 @@ LARP_DXCACHE_MAX_AGE_S	crates/larp-gpu/src/drivercache.rs	superseded	drivercache
 LARP_DXCACHE_PROBE	crates/larp-gpu/src/perf_flags.rs	superseded	drivercache.rs LARP_DRIVER_CACHE_TRIM, pressure looks and inventory
 LARP_DXCACHE_WS_TRIM	crates/larp-gpu/src/drivercache.rs	superseded	drivercache.rs LARP_DRIVER_CACHE_TRIM, pressure looks and inventory
 LARP_DXC_JOBS	apps/larp/build.rs	open	
-LARP_DYNAMIC_DEPTH_BIAS	crates/larp-gpu/src/host.rs	open	
+LARP_DYNAMIC_DEPTH_BIAS	crates/larp-gpu/src/host.rs	not adopted	Off upstream; changes every raster state and with it the pipeline keys
 LARP_E3_DEMAND_SINK	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_E3_FMAD_CONTRACT	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_E3_LOAD_VEC_WIDE	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_E3_MESH_FOLD_DYN	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_E3_NATIVE_F16_EXT	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_E3_UNIFORM_VIEWID	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
-LARP_ENDED_VIEW_SWEEP	crates/larp-gpu/src/host.rs	open	
+LARP_ENDED_VIEW_SWEEP	crates/larp-gpu/src/host.rs	verified equivalent	descriptor.rs ended_in, used by the heap pass in draw.rs
 LARP_ENFORCE_PIPELINE	apps/larp/src/startup_settings.rs	open	
 LARP_EVICT_PIECES	crates/larp-gpu/src/pieces.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
 LARP_EXIT_GAME	crates/larp-hle/src/native_pause/exitgame.rs	open	
@@ -206,7 +206,7 @@ LARP_HEAP_HELD_SNAP	crates/larp-gpu/src/draw.rs	open
 LARP_HEAP_HOLD_S	crates/larp-gpu/src/heaps.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
 LARP_HEAP_PASS_CLAIM	crates/larp-gpu/src/perf_flags.rs	not adopted	Rejected by upstream itself: docs/merge-instructions.md section 3 (measured slower or unsafe)
 LARP_HEAP_SPARES	crates/larp-gpu/src/heaps.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
-LARP_HELD_LATELY_64	crates/larp-gpu/src/host.rs	open	
+LARP_HELD_LATELY_64	crates/larp-gpu/src/host.rs	verified equivalent	host.rs HELD_LATELY_SETS is 64
 LARP_HOST_BOUNDED_REAP	crates/larp-gpu/src/perf_flags.rs	superseded	host.rs release_later and release_each: a bounded queue on a thread of its own
 LARP_HOST_NAME	apps/larp/src/host_name.rs	open	
 LARP_HOST_NATIVE_16BIT	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
@@ -223,14 +223,14 @@ LARP_HUD_SPECS	crates/larp-gpu/src/overlay/ingame.rs	open
 LARP_INLINE_GFX_PIECES	crates/larp-gpu/src/perf_flags.rs	open	
 LARP_INPUT_SCRIPT_ANCHOR	crates/larp-hle/src/modules/gameinput/script.rs	open	
 LARP_INPUT_SCRIPT_ISOLATE_HOST_PAD	crates/larp-hle/src/modules/gameinput/script.rs	open	
-LARP_IN_PLAY_WORKERS	crates/larp-gpu/src/pipeline/make.rs	open	
+LARP_IN_PLAY_WORKERS	crates/larp-gpu/src/pipeline/make.rs	verified equivalent	LARP_IN_WORLD_PIPELINE_WORKERS
 LARP_JOBPOOL_LOG	apps/larp/src/jobpool.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_JOBPOOL_SCALE	apps/larp/src/baked_v2.rs	open	
 LARP_JOB_FUTEX	apps/larp/src/hooks.rs	not adopted	Rejected by upstream itself: docs/merge-instructions.md section 3 (measured slower or unsafe)
 LARP_JOB_PRIO	crates/larp-hle/src/modules/placement.rs	open	
-LARP_KEEP_DRAWN_PIPELINES	crates/larp-gpu/src/pipeline/make.rs	open	
+LARP_KEEP_DRAWN_PIPELINES	crates/larp-gpu/src/pipeline/make.rs	superseded	LARP_KEEP_GRAPHICS_PIPELINES with LARP_KEEP_MIN_FREE_MB (make.rs extra_retention), off by default here
 LARP_KEEP_GAME_TAA	crates/larp-hle/src/settings.rs	open	
-LARP_KEEP_LASTING_PIPELINES	crates/larp-gpu/src/pipeline/make.rs	open	
+LARP_KEEP_LASTING_PIPELINES	crates/larp-gpu/src/pipeline/make.rs	superseded	LARP_KEEP_GRAPHICS_PIPELINES with LARP_KEEP_MIN_FREE_MB (make.rs extra_retention), off by default here
 LARP_KEPT_FLOOR_MB	crates/larp-gpu/src/mips.rs	superseded	mips.rs kept_limit, LARP_KEPT_MIP_TTL_S, LARP_KEPT_MIPS_MB; no floor, no large cache here
 LARP_KEPT_RAM_GATE	crates/larp-gpu/src/mips.rs	superseded	mips.rs kept_limit, LARP_KEPT_MIP_TTL_S, LARP_KEPT_MIPS_MB; no floor, no large cache here
 LARP_KEYBOARD_DRIVING	crates/larp-hle/src/modules/gameinput/mouse.rs	open	
@@ -238,7 +238,7 @@ LARP_LANE_BRANCHES	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: 
 LARP_LANE_GUARD_DEMAND	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_LARGE_PAGES	apps/larp/src/lib.rs	open	
 LARP_LARGE_PAGES_GUEST_LOG	crates/larp-hle/src/modules/xmem.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
-LARP_LEAVE_OUT	crates/larp-gpu/src/pipeline/make.rs	open	
+LARP_LEAVE_OUT	crates/larp-gpu/src/pipeline/make.rs	verified equivalent	LARP_SKIP_PIPELINES, pipeline.rs
 LARP_LEGACY_MUL_ZERO_SIGN	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_LICM_CBUF	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_LIGHTING_4WAY_A1_FIRST	apps/larp/src/native/subrender.rs	open	
@@ -364,11 +364,10 @@ LARP_PIECES_RECLAIM	crates/larp-gpu/src/pieces.rs	superseded	pager.rs, heaps.rs,
 LARP_PIPELINE_BLOBS	crates/larp-gpu/src/pipeline/blobs.rs	open	
 LARP_PIPELINE_BLOBS_MEMORY_MB	crates/larp-gpu/src/pipeline/blobs.rs	open	
 LARP_PIPELINE_DEMAND_ONLY	crates/larp-gpu/src/descriptor/host/identity/rig.rs	open	
-LARP_PIPELINE_DONATE_BOOST	crates/larp-gpu/src/pipeline/make.rs	open	
-LARP_PIPELINE_IN_PLAY_BOOST	crates/larp-gpu/src/pipeline/make.rs	open	
+LARP_PIPELINE_DONATE_BOOST	crates/larp-gpu/src/pipeline/make.rs	verified equivalent	make.rs donate_priority
+LARP_PIPELINE_IN_PLAY_BOOST	crates/larp-gpu/src/pipeline/make.rs	verified equivalent	make.rs sync_worker_priority: below normal in play, normal in bulk builds
 LARP_PIPELINE_READY_FAST	crates/larp-gpu/src/perf_flags.rs	verified equivalent	pipeline/make.rs ready, the drawn cell
 LARP_PIPELINE_WAIT	crates/larp-gpu/src/pipeline/make.rs	open	
-LARP_PIPELINE_WAIT_MS	crates/larp-gpu/src/pipeline/make.rs	open	
 LARP_PLACED_BUFFER_FAST	crates/larp-gpu/src/perf_flags.rs	open	
 LARP_PLACED_RT	crates/larp-gpu/src/placedrt.rs	open	
 LARP_PLACED_TEX_EVICT	crates/larp-gpu/src/resource.rs	superseded	resource.rs evicts on pager unmap and last release (LARP_PLACED_UNMAP_EVICT, LARP_PLACED_DROP_EVICT)
@@ -400,12 +399,12 @@ LARP_PT_CONFIG	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	O
 LARP_PT_CONTACT_MASK	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_PT_DIAG_DUMP	apps/larp/src/native/pt_frontdoor.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_PT_DIAG_KILL_XBOX_GI	apps/larp/src/native/pt_frontdoor.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
-LARP_PT_ENABLE_GI	apps/larp/src/startup_settings.rs	open	
-LARP_PT_ENABLE_GUIDE_FILL	apps/larp/src/startup_settings.rs	open	
-LARP_PT_ENABLE_SUN	apps/larp/src/startup_settings.rs	open	
+LARP_PT_ENABLE_GI	apps/larp/src/startup_settings.rs	inapplicable: baked build only	Settings rows of the path tracer, which only the baked build draws
+LARP_PT_ENABLE_GUIDE_FILL	apps/larp/src/startup_settings.rs	inapplicable: baked build only	Settings rows of the path tracer, which only the baked build draws
+LARP_PT_ENABLE_SUN	apps/larp/src/startup_settings.rs	inapplicable: baked build only	Settings rows of the path tracer, which only the baked build draws
 LARP_PT_GI_BOUNCE_ALBEDO	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_PT_GI_BOUNCE_RADIUS	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
-LARP_PT_GI_BOUNCE_STRENGTH	apps/larp/src/startup_settings.rs	open	
+LARP_PT_GI_BOUNCE_STRENGTH	apps/larp/src/startup_settings.rs	inapplicable: baked build only	Settings rows of the path tracer, which only the baked build draws
 LARP_PT_GI_ONLY	crates/larp-gpu/src/pt/switches.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_PT_GI_OVERRIDE	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_PT_GI_RADIUS	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
@@ -414,8 +413,8 @@ LARP_PT_GI_STRENGTH	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build o
 LARP_PT_GUIDE_ROUGHNESS	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_PT_HIT_PROBE	crates/larp-gpu/src/pt/scene.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_PT_HIT_PROBE_MODE	crates/larp-gpu/src/pt/scene.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
-LARP_PT_LITE	apps/larp/src/startup_settings.rs	open	
-LARP_PT_LIVE_SHADERS_DIR	crates/larp-hle/src/settings/inbox.rs	open	
+LARP_PT_LITE	apps/larp/src/startup_settings.rs	inapplicable: baked build only	Settings rows of the path tracer, which only the baked build draws
+LARP_PT_LIVE_SHADERS_DIR	crates/larp-hle/src/settings/inbox.rs	inapplicable: baked build only	Settings rows of the path tracer, which only the baked build draws
 LARP_PT_MODE	crates/larp-gpu/src/pt/config.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_PT_RADIANCE_CACHE	crates/larp-gpu/src/pt/radiance_cache.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_PT_REAL_BOUNCE	crates/larp-gpu/src/pt/switches.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
