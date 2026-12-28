@@ -60,6 +60,8 @@ const RECORD: usize = 32;
 /// runtime knobs, logging, UI/presentation toggles, stall and crash
 /// diagnostics, and this switch itself.
 const RUNTIME_ONLY: &[&str] = &[
+    "LARP_DSTORAGE_STAGING_MB",
+    "LARP_DSTORAGE_LOW_IO_PRIO",
     "LARP_CHILD_GUARD",
     "LARP_RECSET_GUARD",
     "LARP_JOIN_WAKE",
@@ -1516,6 +1518,7 @@ mod tests {
             "LARP_DSTORAGE_ZLIB_ROTATE",
             "LARP_FRAME_BATCH_POOL",
             "LARP_FRAME_BATCH_RECOVERY",
+            "LARP_DSTORAGE_STAGING_MB", "LARP_DSTORAGE_LOW_IO_PRIO",
             "LARP_CHILD_GUARD",
             "LARP_RECSET_GUARD",
             "LARP_JOIN_WAKE",

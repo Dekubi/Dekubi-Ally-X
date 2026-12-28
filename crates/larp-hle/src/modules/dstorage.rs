@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::ffi::{CStr, c_char, c_void};
 use std::os::windows::fs::FileExt;
 use std::os::windows::io::FromRawHandle;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -250,9 +250,19 @@ fn staging_floor(ram_gib: Option<u64>) -> u64 {
     }
 }
 
+/// `LARP_DSTORAGE_STAGING_MB` (16 to 512) replaces the floor and the title's own size.
+fn staging_override() -> Option<u64> {
+    static BYTES: OnceLock<Option<u64>> = OnceLock::new();
+    *BYTES.get_or_init(|| parse_staging(std::env::var("LARP_DSTORAGE_STAGING_MB").ok().as_deref()))
+}
+
+fn parse_staging(value: Option<&str>) -> Option<u64> {
+    value.and_then(|v| v.trim().parse::<u64>().ok()).map(|mb| mb.clamp(16, 512) << 20)
+}
+
 /// The title asks for 32 MiB and stops if this fails.
 extern "system" fn set_staging_buffer_size(_: Factory, size: u32) -> HRESULT {
-    let effective = u64::from(size).max(staging_floor(total_ram_gib()));
+    let effective = staging_override().unwrap_or_else(|| u64::from(size).max(staging_floor(total_ram_gib())));
     tracing::debug!(size, effective, "dstorage: staging buffer size");
     if let Some(scheduler) = scheduler() {
         scheduler.set_staging(effective);
@@ -296,6 +306,37 @@ static FACTORY_VTABLE: Methods<16> = Methods([
 // immediately, even when the worker stays parked indefinitely.
 thread_local! {
     static READER_SLOT: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 1)) };
+    /// This worker's read goes to a mip buffer, which no title thread waits on by address.
+    static BULK_READ: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// `LARP_DSTORAGE_LOW_IO_PRIO=1` reads mip buffers through handles of low I/O
+/// priority, so they give way to the title's own reads. From Larp More Better
+/// 0.9.0, where it is on; off here until measured.
+fn low_io_priority() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| storage_opt_in(std::env::var("LARP_DSTORAGE_LOW_IO_PRIO").ok().as_deref()))
+}
+
+fn set_low_io_priority(reader: &std::fs::File) -> std::io::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_IO_PRIORITY_HINT_INFO, FileIoPriorityHintInfo, IoPriorityHintLow, SetFileInformationByHandle,
+    };
+    // The call wants an eight-byte-aligned address for its four-byte payload.
+    #[repr(C, align(8))]
+    struct Hint(FILE_IO_PRIORITY_HINT_INFO);
+    let hint = Hint(FILE_IO_PRIORITY_HINT_INFO { PriorityHint: IoPriorityHintLow });
+    // SAFETY: the reader and the aligned input live through this synchronous call.
+    let ok = unsafe {
+        SetFileInformationByHandle(
+            reader.as_raw_handle(),
+            FileIoPriorityHintInfo,
+            (&raw const hint.0).cast(),
+            size_of::<FILE_IO_PRIORITY_HINT_INFO>() as u32,
+        )
+    };
+    if ok == 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) }
 }
 
 struct File {
@@ -307,6 +348,8 @@ struct File {
     /// Per-worker reopened handles so concurrent `seek_read` calls don't
     /// serialize on Windows' kernel `FILE_OBJECT` lock (#3951, ~4x faster).
     slots: OnceLock<Box<[OnceLock<Option<std::fs::File>>]>>,
+    /// The same, of low I/O priority ([`low_io_priority`]).
+    bulk_slots: OnceLock<Box<[OnceLock<Option<std::fs::File>>]>>,
     // inflate_cache tests inject a damaged first read and retry on the original.
     #[cfg(test)]
     readers: Mutex<Vec<std::fs::File>>,
@@ -324,6 +367,7 @@ impl File {
             length: file.metadata().ok().map(|m| m.len()),
             file,
             slots: OnceLock::new(),
+            bulk_slots: OnceLock::new(),
             #[cfg(test)]
             readers: Mutex::new(Vec::new()),
             no_readers: AtomicBool::new(false),
@@ -333,12 +377,25 @@ impl File {
 
     fn reader(&self) -> &std::fs::File {
         let (slot, count) = READER_SLOT.get();
-        let slots = self
-            .slots
+        let bulk = BULK_READ.get() && low_io_priority();
+        let slots = if bulk { &self.bulk_slots } else { &self.slots }
             .get_or_init(|| (0..count).map(|_| OnceLock::new()).collect());
         slots
             .get(slot)
-            .and_then(|reader| reader.get_or_init(|| self.reopen()).as_ref())
+            .and_then(|reader| {
+                reader
+                    .get_or_init(|| {
+                        let file = self.reopen()?;
+                        if bulk && let Err(error) = set_low_io_priority(&file) {
+                            static WARNED: std::sync::Once = std::sync::Once::new();
+                            WARNED.call_once(|| {
+                                tracing::warn!(%error, "dstorage: low I/O priority refused; normal priority kept");
+                            });
+                        }
+                        Some(file)
+                    })
+                    .as_ref()
+            })
             .unwrap_or(&self.file)
     }
 
@@ -848,7 +905,7 @@ fn scheduler() -> Option<&'static Scheduler> {
                 next_id: 0,
                 next_seq: 0,
                 staged: 0,
-                staging: staging_floor(ram_gib),
+                staging: staging_override().unwrap_or_else(|| staging_floor(ram_gib)),
                 starved: false,
                 clock: [0; 4],
                 now: 0,
@@ -1153,7 +1210,9 @@ fn work(scheduler: &'static Scheduler, burst: bool, reader: usize, guard: bool) 
             current = base;
             shield::raise()
         });
+        BULK_READ.set(matches!(job.into, Some(Destination::Buffer(_))));
         let result = execute(&job.request, job.into.as_ref());
+        BULK_READ.set(false);
         let timing = read.map(|r| (r, Instant::now()));
         // Larger hosts keep their existing boosts. On shared cores protect
         // only an actual promotion. Track failed OS changes for the retry
@@ -1705,11 +1764,16 @@ struct QueuedRequest {
     request: Request,
 }
 
+/// Queued requests alive: from before they reach a queue until after their
+/// last write, so at 0 none has a destination in flight.
+static QUEUED_REQUESTS: AtomicUsize = AtomicUsize::new(0);
+
 impl QueuedRequest {
     fn new(request: Request) -> Self {
         if let Some(file) = request.file_source() {
             add_ref_instance(file);
         }
+        QUEUED_REQUESTS.fetch_add(1, Ordering::AcqRel);
         Self { request }
     }
 
@@ -1726,6 +1790,7 @@ impl QueuedRequest {
 impl Drop for QueuedRequest {
     fn drop(&mut self) {
         self.release_file();
+        QUEUED_REQUESTS.fetch_sub(1, Ordering::Release);
     }
 }
 
@@ -1745,6 +1810,10 @@ pub fn destination_in_flight(at: usize, len: usize) -> bool {
     let Some(scheduler) = scheduler() else {
         return false;
     };
+    // Skips every lane's lock when nothing is queued (after Larp More Better 0.9.0).
+    if QUEUED_REQUESTS.load(Ordering::Acquire) == 0 {
+        return false;
+    }
     in_flight(&scheduler.lock(), at, len)
 }
 
@@ -3408,6 +3477,21 @@ mod queue_tests {
             let priority = active_priority(-1, true, true, ReadBoost::Urgent, false, reader);
             assert_eq!(priority, THREAD_PRIORITY_NORMAL);
         }
+    }
+
+    #[test]
+    fn staging_override_is_clamped_and_ignores_nonsense() {
+        assert_eq!(parse_staging(None), None);
+        assert_eq!(parse_staging(Some("lots")), None);
+        assert_eq!(parse_staging(Some(" 48 ")), Some(48 << 20));
+        assert_eq!(parse_staging(Some("1")), Some(16 << 20));
+        assert_eq!(parse_staging(Some("9999")), Some(512 << 20));
+    }
+
+    #[test]
+    fn windows_accepts_the_low_io_priority_hint() {
+        let file = std::fs::File::open(std::env::current_exe().unwrap()).unwrap();
+        set_low_io_priority(&file).unwrap();
     }
 
     #[test]

@@ -568,11 +568,14 @@ impl RetryError {
 }
 
 fn finish_record(source: &mut Vec<u8>, out: &mut [u8], tail: &[u8]) -> Result<usize, RetryError> {
-    let tail = &tail[..tail.len().min(4)];
+    finish_window(source, out, &tail[..tail.len().min(4)])
+}
+
+fn finish_window(source: &mut Vec<u8>, out: &mut [u8], tail: &[u8]) -> Result<usize, RetryError> {
     if source.len() > MAX_RECORD_BYTES - tail.len() {
         return Err(RetryError::Other("record size outside archive retry limits"));
     }
-    // A normal Vec growth here can double the buffer for just four bytes.
+    // A normal Vec growth here can double the buffer for just a few bytes.
     source.try_reserve_exact(tail.len()).map_err(|_| "no memory for retry")?;
     source.extend_from_slice(tail);
     let n = super::inflate_zlib(source, out).map_err(RetryError::Decode)?;
@@ -581,6 +584,9 @@ fn finish_record(source: &mut Vec<u8>, out: &mut [u8], tail: &[u8]) -> Result<us
     }
     Ok(n)
 }
+
+/// How far past its declared source a small page's stream may run.
+const SMALL_PAGE_WINDOW: usize = 4096;
 
 // #820: distinguish transient reads from a reproducibly invalid stream.
 // Bypass the pool of reopened handles. Only a complete, checksum-verified
@@ -624,19 +630,31 @@ fn retry_archive(
     let result = super::inflate_zlib(&fresh, &mut decoded).or_else(|why| {
         // #827: some 64 KiB RPF records omit the end of the four-byte
         // Adler-32 trailer from source_size. Never read beyond EOF.
-        if output.len() != 65536 || !archive.is_some_and(|name| name.ends_with(".rpf")) {
+        // Smaller pages can be cut further: a body mod's 2400-byte page
+        // declares 418 bytes and needs 423 (Larp More Better 0.9.0).
+        let window = match output.len() {
+            _ if !archive.is_some_and(|name| name.ends_with(".rpf")) => 0,
+            65536 => 4,
+            n if n <= 1 << 20 => SMALL_PAGE_WINDOW.min(MAX_RECORD_BYTES - source.len()),
+            _ => 0,
+        };
+        if window == 0 {
             return Err(RetryError::Decode(why));
         }
         let at = offset.checked_add(source.len() as u64).ok_or("record offset overflow")?;
         let available = length.ok_or("archive length unknown")?.saturating_sub(at);
-        let tail = available.min(4) as usize;
+        let tail = available.min(window as u64) as usize;
         if tail == 0 {
             return Err(RetryError::Decode(why));
         }
-        let mut extra = [0; 4];
+        let mut extra = [0; SMALL_PAGE_WINDOW];
         read_part(&mut extra[..tail], at, "trailer")?;
         trailer_read = tail;
-        finish_record(&mut fresh, &mut decoded, &extra[..tail])
+        if window == 4 {
+            finish_record(&mut fresh, &mut decoded, &extra[..tail])
+        } else {
+            finish_window(&mut fresh, &mut decoded, &extra[..tail])
+        }
     });
     tracing::warn!(
         archive, offset, requested = source.len(), read = read_len, trailer_read,
@@ -1412,6 +1430,28 @@ pub(super) mod tests {
             assert!(finish_record(&mut head.to_vec(), &mut out, &[0; 4]).is_err());
             assert!(finish_record(&mut head.to_vec(), &mut [0; 4097], tail).is_err());
         }
+    }
+
+    #[test]
+    fn a_small_rpf_page_cut_by_five_bytes_is_recovered() {
+        let page: Vec<u8> = (0..2400u32).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect();
+        let mut packed = vec![0; zlib_rs::compress_bound(page.len())];
+        let (disk, state) = zlib_rs::compress_slice(&mut packed, &page, Default::default());
+        assert_eq!(state, zlib_rs::ReturnCode::Ok);
+        let retry = |name| {
+            let mut out = vec![0xa5; page.len()];
+            let end = 40 + disk.len() as u64;
+            let got = retry_archive(&disk[..disk.len() - 5], &mut out, Some(name), 40, Some(end), |buf, at| {
+                let at = at as usize - 40;
+                buf.copy_from_slice(&disk[at..at + buf.len()]);
+                Ok(())
+            });
+            (got, out)
+        };
+        assert_eq!(retry("packs.rpf"), (Ok(page.len()), page.clone()));
+        let (other, untouched) = retry("other.bin");
+        assert!(other.is_err());
+        assert!(untouched.iter().all(|&b| b == 0xa5));
     }
 
     #[test]
