@@ -119,7 +119,7 @@ pub(crate) fn is_managed_larp_env(upper_name: &str) -> bool {
     MANAGED_LARP_ENV_KEYS.contains(&upper_name)
         || SETTINGS
             .iter()
-            .filter_map(|def| def.env)
+            .flat_map(|def| def.env.into_iter().chain(def.legacy_env()))
             .any(|key| key.eq_ignore_ascii_case(upper_name))
 }
 

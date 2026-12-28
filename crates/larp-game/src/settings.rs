@@ -702,6 +702,15 @@ pub struct Setting {
 }
 
 impl Setting {
+    /// Use old command-line spellings only when the canonical key is absent.
+    pub fn legacy_env(&self) -> Option<&'static str> {
+        match self.target {
+            Target::ScreenEffect(ScreenEffect::DepthOfField) => Some("LARP_DOF"),
+            Target::DarkTitle => Some("DARNER_DARK_TITLE"),
+            _ => None,
+        }
+    }
+
     /// Shared by settings.ini readers in the launcher and runtime. Aliases
     /// resolve only to declared choices, never an arbitrary virtual key.
     pub fn choice_index(&self, value: &str) -> Option<usize> {

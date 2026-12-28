@@ -9,7 +9,7 @@ crates/larp-gpu/src/background.rs	superseded	host.rs parse_bg_mode (LARP_D3D12_B
 crates/larp-gpu/src/copyheaps.rs	superseded	small device-local buffers are packed by ownedslab.rs and card_pool.rs; memory use not compared
 crates/larp-gpu/src/descriptor/host/stripes.rs	unfinished	lock striping switch, original 64 locks by default; no live counterpart
 crates/larp-gpu/src/descriptor/read_tests.rs	test only	tests of a module that has changed; not attached
-crates/larp-gpu/src/dof.rs	unfinished	LARP_DOF switch; no live counterpart found
+crates/larp-gpu/src/dof.rs	superseded	Data table only. LARP_DOF now aliases LARP_DEPTH_OF_FIELD in settings and evidence, feeding existing shader_cache::ask_depth_of_field.
 crates/larp-gpu/src/frame/gate.rs	superseded	frame/cadence.rs GATE_ARMED, LARP_PRESENT_GATE
 crates/larp-gpu/src/gbuffer.rs	superseded	rr/gbuffer.rs, identical to VODKA
 crates/larp-gpu/src/host/neutral.rs	superseded	descriptor/host.rs neutral_for

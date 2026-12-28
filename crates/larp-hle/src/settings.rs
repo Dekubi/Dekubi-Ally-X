@@ -418,9 +418,7 @@ fn parse_output_size_env(s: &Setting, text: &str) -> Option<f64> {
 /// The environment's value for `s`, if a variable fixes it.
 fn env(s: &Setting) -> Option<(String, f64)> {
     let var = s.env?;
-    let text = std::env::var(var).ok().or_else(|| {
-        (s.target == Target::DarkTitle).then(|| std::env::var("DARNER_DARK_TITLE").ok()).flatten()
-    })?;
+    let text = std::env::var(var).ok().or_else(|| std::env::var(s.legacy_env()?).ok())?;
     let value = match s.target {
         Target::UpscalerScale => parse_upscaler_scale_env(s, &text),
         Target::Field { .. } => parse_frame_rate_env(&text),

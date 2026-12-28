@@ -111,6 +111,19 @@ fn override_value(s: &Setting, text: &str) -> Option<f64> {
 }
 
 #[test]
+fn depth_override_prefers_the_current_name() {
+    let read = |current: Option<&str>, legacy: Option<&str>| {
+        Settings::resolve("", Console::SeriesX, |key| match key {
+            "LARP_DEPTH_OF_FIELD" => current.map(str::to_owned),
+            "LARP_DOF" => legacy.map(str::to_owned),
+            _ => None,
+        }).unwrap().fields["overrides"].clone()
+    };
+    assert_ne!(read(None, Some("0")), read(None, Some("1")));
+    assert_eq!(read(None, Some("0")), read(Some("0"), Some("1")));
+}
+
+#[test]
 fn numeric_nis_override_matches_named_sharpener() {
     let resolve = |value: &str| {
         Settings::resolve("", Console::SeriesX, |key| {
@@ -213,7 +226,10 @@ impl Settings {
             ) {
                 continue;
             }
-            let from_env = s.env.and_then(&env).and_then(|v| override_value(s, &v));
+            let from_env = s.env
+                .and_then(&env)
+                .or_else(|| s.legacy_env().and_then(&env))
+                .and_then(|v| override_value(s, &v));
             let value = if let Some(v) = from_env {
                 v
             } else if let Some(&t) = file.get(s.key).filter(|t| !s.is_default_value(t)) {
