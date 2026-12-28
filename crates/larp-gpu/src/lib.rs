@@ -25,6 +25,7 @@ mod askwhy;
 mod bgidle;
 mod texheap;
 mod tdr;
+mod hags;
 #[path = "pipeline/catalog.rs"]
 pub(crate) mod pipeline_catalog;
 mod barriers;

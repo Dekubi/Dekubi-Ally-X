@@ -217,6 +217,7 @@ fn dlss_cause(nvidia: bool, xess_chosen: bool, cause: Option<Cause>, hooked: boo
         Some(Cause::Files) => Blocked::NotInstalled,
         Some(Cause::Unsupported(2)) => Blocked::Unsupported("DLSS needs a newer NVIDIA driver. Update it, then restart the game."),
         Some(Cause::Unsupported(3)) => Blocked::Unsupported("DLSS needs a newer Windows. Update it, then restart the PC."),
+        Some(Cause::Scheduling(hint)) => Blocked::Unsupported(hint),
         Some(Cause::Unsupported(4)) => {
             Blocked::Unsupported("Turn on hardware-accelerated GPU scheduling in Windows, then restart the PC.")
         }

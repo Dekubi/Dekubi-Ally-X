@@ -239,7 +239,7 @@ crates/larp-gpu/src/framewarp/ngx.rs	new path	unfinished	new module not ported; 
 crates/larp-gpu/src/framewarp/pose.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
 crates/larp-gpu/src/fsr.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
 crates/larp-gpu/src/gbuffer.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/hags.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-gpu/src/hags.rs	new path	local variant	Live Streamline result 4 consults the selected GPU via D3DKMT, distinguishes restart from active and unsupported. No inferred OS version default.
 crates/larp-gpu/src/halves.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
 crates/larp-gpu/src/hdr.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
 crates/larp-gpu/src/hdrauto.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long

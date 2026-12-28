@@ -340,6 +340,7 @@ pub(crate) enum Cause {
     Files,
     /// `slIsFeatureSupported` refused DLSS-G with this result.
     Unsupported(i32),
+    Scheduling(&'static str),
     Other,
 }
 
@@ -779,6 +780,15 @@ fn load(device: &ID3D12Device) -> Result<Api, Refused> {
         // SAFETY: an adapter description of the SDK's layout, alive for the call.
         let result = unsafe { supported(FEATURE_DLSS_G, &adapter) };
         if result != 0 {
+            if result == 4 && !crate::host::on_wine()
+                && !std::env::var("LARP_HAGS_HINT").is_ok_and(|v| v.trim() == "0")
+            {
+                let hint = crate::hags::advice(luid);
+                return Err(Refused {
+                    cause: Cause::Scheduling(hint),
+                    why: format!("{SUPPORT_RESULT}{result} - {hint}"),
+                });
+            }
             return Err(Refused { cause: Cause::Unsupported(result), why: support_error(result) });
         }
         // SAFETY: the host device, which lives as long as the process.

@@ -159,6 +159,7 @@ Most come from Larp More Better 0.9.0. Those marked off have not been measured h
 | `LARP_CVV` | `0`, `1` | off | Experimental NVIDIA CPU-visible buffers on native Windows. Requires an expanded BAR over 256 MiB. Native GPU upload support takes priority. The launcher and F10 use `cvv`. |
 | `LARP_DESCRIPTOR_STRIPES` | `0`, `1`, `2` | unset | Legacy descriptor lock mappings. Mode 0 selects 64 low-bit locks, 1 hashes into up to 1024 and 2 into up to 16384. Leave unset for the current mapping (up to 4096). `LARP_VIEW_STRIPES=0` forces a single lock. |
 | `LARP_DEPTH_OF_FIELD` | `0`, `1` | game | Set to 0 to suppress depth-of-field blur. The legacy `LARP_DOF` alias applies only if the current variable is absent. |
+| `LARP_HAGS_HINT` | `0`, `1` | on | On native Windows, use the current adapter scheduling state to explain Streamline result 4. Read-only. |
 | `LARP_GROUP_KNOWN_SHADERS` | `0`, `1` | off | Summarize missing DXIL warnings for 29 listed compute programs. Draws that depend on them are still dropped. |
 | `LARP_LARGE_PAGES` | `0`, `1`, `auto` | off | Play or direct CLI execution requests one 256 MiB mimalloc arena. Requires a token with Lock pages in memory, 2 MiB pages, at least 23 GiB RAM and 4.25 GiB free physical and commit headroom. Explicit mimalloc large page variables win. Excludes guest memory. |
 | `LARP_LMB_MELEE` | `0`, `1` | off | Add X to primary mouse clicks when confirmed unarmed on foot in build 1.0.2.1. `LmbMelee` in bindings.ini takes priority. |
