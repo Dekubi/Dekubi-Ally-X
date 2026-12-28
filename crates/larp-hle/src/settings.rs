@@ -90,6 +90,30 @@ fn jitter_required(external: bool, allow_off: Option<&str>) -> bool {
     external && !allow_off.is_some_and(|v| v.trim() == "1")
 }
 
+/// Whether `key` stays at the title's own level when asked for more: trees
+/// vanish and faces fill with coloured noise above it (Larp More Better
+/// 0.9.0). `LARP_TREES_ABOVE_RETAIL=1`, `LARP_TREE_DISTANCE_FIX=1` and
+/// `LARP_THIN_LIGHT_ABOVE_RETAIL=1` let them go higher.
+fn held_at_title(key: &str) -> bool {
+    static FREE: std::sync::OnceLock<(bool, bool)> = std::sync::OnceLock::new();
+    let on = |name: &str| std::env::var(name).is_ok_and(|v| v.trim() == "1");
+    let (trees, thin) = *FREE.get_or_init(|| {
+        (on("LARP_TREES_ABOVE_RETAIL") || on("LARP_TREE_DISTANCE_FIX"), on("LARP_THIN_LIGHT_ABOVE_RETAIL"))
+    });
+    match key {
+        "tree_quality" | "imposter_quality" => !trees,
+        "alpha_transmission" => !thin,
+        _ => false,
+    }
+}
+
+fn hold_level(held: bool, value: Option<f64>, title: Option<f64>) -> Option<f64> {
+    match (value, title) {
+        (Some(v), Some(t)) if held && v > t => Some(t),
+        _ => value,
+    }
+}
+
 // The upscaler itself bypasses the title's settings manager. Re-submit
 // an explicit Off when switching either way, respecting pending edits.
 fn queue_taa_for_switch(opts: &mut [Opt]) -> bool {
@@ -126,7 +150,15 @@ impl Opt {
             ));
             return Some(title.filter(|&v| v > 0.0).unwrap_or(1.0));
         }
-        value
+        let level = hold_level(held_at_title(self.def.key), value, title);
+        if level != value {
+            static NOTE: std::sync::Once = std::sync::Once::new();
+            NOTE.call_once(|| tracing::warn!(
+                key = self.def.key, asked = ?value, used = ?level,
+                "settings: held at the game's own level, the picture breaks above it (said once)"
+            ));
+        }
+        level
     }
 
     /// Why the menu cannot change it in this run: raw reflections go on needing it.
@@ -2147,6 +2179,16 @@ mod tests {
             assert_eq!(opts[0].queued.take(), Some(saved));
         }
         assert_eq!(file.text(), "taa = 0\n");
+    }
+
+    #[test]
+    fn a_held_level_never_rises_above_the_titles_own() {
+        assert_eq!(hold_level(true, Some(3.0), Some(1.0)), Some(1.0));
+        assert_eq!(hold_level(true, Some(0.0), Some(1.0)), Some(0.0));
+        assert_eq!(hold_level(false, Some(3.0), Some(1.0)), Some(3.0));
+        assert_eq!(hold_level(true, Some(3.0), None), Some(3.0));
+        assert_eq!(hold_level(true, None, Some(1.0)), None);
+        assert!(!held_at_title("shadow_soft_shadows"));
     }
 
     #[test]
