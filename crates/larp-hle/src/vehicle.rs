@@ -817,38 +817,40 @@ unsafe fn ped_comp(base: usize, ped_handle: u32, comp_id: usize) -> Option<u64> 
 
 /// Build 1.0.2.1 weapon component used by the old mouse controls. Never
 /// infer an unarmed character from a missing weapon or unknown vehicle.
-pub(crate) fn unarmed_on_foot() -> bool {
+pub(crate) fn unarmed_on_foot() -> Option<bool> {
     const WEAPON: usize = 0x4b;
     const HASH: u64 = 0x1714;
     const UNARMED: u32 = 0xa271_9263;
     let base = BASE.load(Ordering::Acquire);
     if base == 0 || !in_play(base) {
-        return false;
+        return None;
     }
     // SAFETY: install_for gates BASE by build. Use the same player and
     // component checks as in_vehicle and require space for the full hash.
     unsafe {
         if !matches!(in_vehicle(base), Ok(false)) {
-            return false;
+            return None;
         }
         let player = ((base + LOCAL_PLAYER) as *const u64).read_unaligned();
         if !ptr_ok(player) || ((player + 0x30) as *const u8).read() != ENTITY_TYPE_PED {
-            return false;
+            return None;
         }
         let handle = ((player + 0x9c) as *const u32).read_unaligned();
         if handle & 0x003e_0000 != 0x0006_0000 {
-            return false;
+            return None;
         }
-        let Some((at, len)) = ecs_slot_with_size(
+        let (at, len) = ecs_slot_with_size(
             (handle & INVALID_HANDLE_IDX) as usize,
             ((base + PED_COMP_STRIDE) as *const u32).read_unaligned() as usize,
             ((base + PED_COMP_MAP) as *const u64).read_unaligned(),
             ((base + PED_COMP_POOLS) as *const u64).read_unaligned(),
             WEAPON,
-        ) else {
-            return false;
-        };
-        len >= HASH + 4 && ((at + HASH) as *const u32).read_unaligned() == UNARMED
+        )?;
+        if len < HASH + 4 {
+            return None;
+        }
+        let hash = ((at + HASH) as *const u32).read_unaligned();
+        (hash != 0 && hash != u32::MAX).then_some(hash == UNARMED)
     }
 }
 

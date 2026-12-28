@@ -1,7 +1,7 @@
 switch	read in (upstream)	disposition	evidence
 LARP_191ECAED_WAVE32	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_ACHIEVEMENTS	apps/larp/src/startup_settings.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
-LARP_ADS_SENS	crates/larp-hle/src/modules/gameinput/mouse.rs	superseded	gameinput/mnk.rs: the ini key of the same function
+LARP_ADS_SENS	crates/larp-hle/src/modules/gameinput/mnk.rs	adapted	Look multiplier while aiming a confirmed weapon on foot. Unknown or unarmed states use normal sensitivity. AdsSensitivity in bindings.ini takes priority.
 LARP_AGILITY	apps/larp/src/agility.rs	verified equivalent	apps/larp/src/agility.rs exports SDK 620
 LARP_ALLOCATOR_AFFINE	crates/larp-gpu/src/allocators.rs	superseded	allocators.rs: one free list a device, but a thread keeps its allocators for the frame (Taken), so its lock is taken once an allocator, not once a list; not measured against per-thread lists
 LARP_ALLOCATOR_POOL_OPT	crates/larp-gpu/src/allocators.rs	verified equivalent	allocators.rs SPIKE_LISTS 512 and FREE_MOST 96, with LARP_ALLOCATOR_TRIM
@@ -219,7 +219,7 @@ LARP_KEEP_GAME_TAA	crates/larp-hle/src/settings.rs	superseded	larp-hle settings.
 LARP_KEEP_LASTING_PIPELINES	crates/larp-gpu/src/pipeline/make.rs	superseded	LARP_KEEP_GRAPHICS_PIPELINES with LARP_KEEP_MIN_FREE_MB (make.rs extra_retention), off by default here
 LARP_KEPT_FLOOR_MB	crates/larp-gpu/src/mips.rs	superseded	mips.rs kept_limit, LARP_KEPT_MIP_TTL_S, LARP_KEPT_MIPS_MB; no floor, no large cache here
 LARP_KEPT_RAM_GATE	crates/larp-gpu/src/mips.rs	superseded	mips.rs kept_limit, LARP_KEPT_MIP_TTL_S, LARP_KEPT_MIPS_MB; no floor, no large cache here
-LARP_KEYBOARD_DRIVING	crates/larp-hle/src/modules/gameinput/mouse.rs	superseded	gameinput/mnk.rs: the ini key of the same function
+LARP_KEYBOARD_DRIVING	crates/larp-hle/src/modules/gameinput/mnk.rs	adapted	Fallback when KeyboardDriving is absent from bindings.ini.
 LARP_LANE_BRANCHES	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_LANE_GUARD_DEMAND	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_LARGE_PAGES	apps/larp/src/lib.rs	local variant	apps/larp/src/large_pages.rs limits CLI and Windows Play to a 256 MiB arena, after memory and privilege checks. Guest arenas excluded.
@@ -263,11 +263,11 @@ LARP_MIPS_FAST_EMPTY_DRAIN	crates/larp-gpu/src/mips.rs	verified equivalent	mips.
 LARP_MIPS_FRAME_BUDGET_US	apps/larp/src/native/mips.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_MIPS_PRECREATE	crates/larp-gpu/src/mips.rs	verified equivalent	mips.rs made_ahead makes the texture on the detiling thread
 LARP_MIXED_INPUT	crates/larp-hle/src/modules/gameinput.rs	verified equivalent	gameinput and larp-game prompts.rs follow the device last used
-LARP_MOUSE_CAMERA	apps/larp/src/baked_v2.rs	unfinished	not ported and not shown equivalent; needs its own comparison
-LARP_MOUSE_CAMERA_SENS	crates/larp-hle/src/mousehook.rs	unfinished	not ported and not shown equivalent; needs its own comparison
+LARP_MOUSE_CAMERA	crates/larp-hle/src/modules/gameinput/mnk.rs	adapted	Choose the native camera or emulated stick for this run. Requires keyboard and mouse input.
+LARP_MOUSE_CAMERA_SENS	crates/larp-hle/src/mouselook.rs	adapted	Override native camera radians per count before look multipliers. Final sensitivity stays within the same range.
 LARP_MOUSE_DIAG	crates/larp-hle/src/mousehook.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
-LARP_MOUSE_INVERT_Y	crates/larp-hle/src/modules/gameinput/mouse.rs	superseded	gameinput/mnk.rs: the ini key of the same function
-LARP_MOUSE_SENS	crates/larp-hle/src/modules/gameinput/mouse.rs	superseded	gameinput/mnk.rs: the ini key of the same function
+LARP_MOUSE_INVERT_Y	crates/larp-hle/src/modules/gameinput/mnk.rs	adapted	Vertical camera inversion when InvertY is absent from bindings.ini.
+LARP_MOUSE_SENS	crates/larp-hle/src/modules/gameinput/mnk.rs	adapted	Scale native or stick camera motion independently of the radial wheel.
 LARP_MOUSE_SMOOTH	crates/larp-hle/src/mousehook.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_MV_FLICKER	crates/larp-gpu/src/mv_flicker.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
 LARP_MV_FLICKER_LOG	crates/larp-gpu/src/mv_flicker.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
@@ -637,7 +637,7 @@ LARP_V2_ALLOC_RECYCLE	crates/larp-gpu/src/allocators.rs	verified equivalent	allo
 LARP_V2_BIND_DEDUP	crates/larp-gpu/src/list/v2_bind.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
 LARP_V2_DESC_FAST	crates/larp-gpu/src/descriptor/v2_fast.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
 LARP_V2_NARROW_RT_BARRIERS	crates/larp-gpu/src/rt.rs	verified equivalent	rt.rs scoped_uav_barriers, uav_barriers_or_global
-LARP_VEHICLE_AUTO_CENTER	crates/larp-hle/src/modules/gameinput/mouse.rs	superseded	gameinput/mnk.rs: the ini key of the same function
+LARP_VEHICLE_AUTO_CENTER	crates/larp-hle/src/modules/gameinput/mnk.rs	adapted	Fallback when VehicleAutoCenter is absent from bindings.ini.
 LARP_VERIFY	crates/larp-shader-abi/src/pack_alias.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_VIGNETTE_RUNTIME	crates/larp-gpu/src/hdr.rs	blocked	Needs changed translator output, replacement shaders or pipeline keys, all pinned by v072_cache_compat; needs the owner
 LARP_VOICE_LOG	crates/larp-hle/src/modules/audio.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
@@ -659,8 +659,8 @@ LARP_W4_STAGE_ELIDE	crates/larp-gpu/src/w4.rs	unfinished	saves lookups per draw 
 LARP_W4_STATS	crates/larp-gpu/src/w4.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_W4_TABLE_SPAN	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_W4_TEST_CHILD	crates/larp-shader/src/emit/mod.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
-LARP_WALK_KEY	crates/larp-hle/src/modules/gameinput/mouse.rs	superseded	gameinput/mnk.rs: the ini key of the same function
-LARP_WALK_SCALE	crates/larp-hle/src/modules/gameinput/mouse.rs	superseded	gameinput/mnk.rs: the ini key of the same function
+LARP_WALK_KEY	crates/larp-hle/src/modules/gameinput/mnk.rs	adapted	Fallback when Walk is absent from bindings.ini. One key. Uses the existing walk and manual stick modifier conflict rules.
+LARP_WALK_SCALE	crates/larp-hle/src/modules/gameinput/mnk.rs	adapted	Walking deflection when WalkScale is absent from bindings.ini. The file still accepts percentages and full deflection.
 LARP_WAVEC_BARRIERS	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_WAVEC_OPT	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_WAVE_SCALAR_TESTS	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner

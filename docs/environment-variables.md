@@ -64,6 +64,15 @@ The bundled `series-s.cmd` / `series-x.cmd` launchers clear inherited `LARP_*` v
 | `LARP_MAP_DRAG_SENS` | 0.05–50 | 2.5 | Map pan sensitivity. At 2.5 the map follows a mouse drag at the current scale. |
 | `LARP_MAP_DRAG_INVERT` | `0`, `1` | off | Reverse mouse dragging on the map. |
 | `LARP_MAP_WHEEL_INVERT` | `0`, `1` | off | Reverse mouse wheel zoom on the map, including trigger fallback. |
+| `LARP_ADS_SENS` | 0.1–2 | 1 | Look multiplier while aiming a confirmed weapon on foot. Unknown or unarmed states use normal sensitivity. AdsSensitivity in bindings.ini takes priority. |
+| `LARP_MOUSE_CAMERA` | direct, stick | NativeAim setting | Choose the native camera or emulated stick for this run. Requires keyboard and mouse input. |
+| `LARP_MOUSE_CAMERA_SENS` | 0.00005–0.05 | AimSensitivity setting | Override native camera radians per count before look multipliers. Final sensitivity stays within the same range. |
+| `LARP_MOUSE_SENS` | >0.05 to 32 | 1 | Scale native or stick camera motion independently of the radial wheel. |
+| `LARP_MOUSE_INVERT_Y` | 0, 1 | off | Vertical camera inversion when InvertY is absent from bindings.ini. |
+| `LARP_KEYBOARD_DRIVING` | 0, 1 | on | Fallback when KeyboardDriving is absent from bindings.ini. |
+| `LARP_VEHICLE_AUTO_CENTER` | auto, off, on | auto | Fallback when VehicleAutoCenter is absent from bindings.ini. |
+| `LARP_WALK_KEY` | key name | unbound | Fallback when Walk is absent from bindings.ini. One key. Uses the existing walk and manual stick modifier conflict rules. |
+| `LARP_WALK_SCALE` | 0.1–0.95 | 0.3 | Walking deflection when WalkScale is absent from bindings.ini. The file still accepts percentages and full deflection. |
 | `LARP_DARK_TITLE` | `auto`, `1`, `0` | `auto` | Applies Windows 10/11 dark title bar (`auto` follows system theme). |
 | `LARP_SKIP_INTRO` | `0`, `1` | `0` | Skips the intro movie at start (the 3840x2160, 450-frame first movie), straight to the menu. No later movie is skipped. |
 | `LARP_SKIP_BINK` | `0`, `1`, `all` | `0` | Skips Bink movies: `1` those that play once (logos, intros), `all` the looping ones too (menu backgrounds, which then stay dark). Movies looked up by `GetProcAddress` are not wrapped. |

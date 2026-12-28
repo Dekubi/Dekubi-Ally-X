@@ -146,6 +146,7 @@ static SCREENS: AtomicUsize = AtomicUsize::new(0);
 static BASE: AtomicUsize = AtomicUsize::new(0);
 static AFTER: AtomicUsize = AtomicUsize::new(0);
 static SENS_BITS: AtomicU32 = AtomicU32::new(0);
+static LOOK_GAIN: AtomicU32 = AtomicU32::new(1.0f32.to_bits());
 static INVERT_Y: AtomicBool = AtomicBool::new(false);
 static CAPTURED: AtomicBool = AtomicBool::new(false);
 static RIGHT_STICK_OVERRIDE: AtomicBool = AtomicBool::new(false);
@@ -343,7 +344,7 @@ unsafe extern "C" fn look_returned(_rax: u64, slot: *mut u64) {
         return;
     }
 
-    let sens = f32::from_bits(SENS_BITS.load(Ordering::Relaxed));
+    let sens = effective_sensitivity(sensitivity(), f32::from_bits(LOOK_GAIN.load(Ordering::Relaxed)));
     // SAFETY: these are the two look scales in the live LookInputBlock.
     let zoom = |at: usize| {
         let z = unsafe { (block as *const u8).add(at).cast::<f32>().read_unaligned() };
@@ -504,6 +505,19 @@ pub(crate) fn clear_motion() {
     STICK_DELTA.clear();
 }
 
+/// Never compound a temporary weapon or process multiplier into the saved base sensitivity.
+pub(crate) fn set_look_gain(gain: f32) {
+    LOOK_GAIN.store(gain.to_bits(), Ordering::Relaxed);
+}
+
+fn effective_sensitivity(base: f32, gain: f32) -> f32 {
+    static OVERRIDE: std::sync::LazyLock<Option<f32>> = std::sync::LazyLock::new(|| {
+        std::env::var("LARP_MOUSE_CAMERA_SENS").ok()?.trim().parse::<f32>().ok()
+            .filter(|s| (0.00005..=0.05).contains(s))
+    });
+    (OVERRIDE.unwrap_or(base) * gain).clamp(0.00005, 0.05)
+}
+
 /// Returns the current live 1:1 `AimSensitivity` (radians per mouse count).
 pub(crate) fn sensitivity() -> f32 {
     let bits = SENS_BITS.load(Ordering::Relaxed);
@@ -545,6 +559,7 @@ pub(crate) fn set_mouse_capture(hwnd: *mut std::ffi::c_void, look: bool, wheel_m
     let on = allowed && look;
     CAPTURED.store(on, Ordering::Relaxed);
     if !on {
+        set_look_gain(1.0);
         discard_raw();
         STICK_DELTA.clear();
     }

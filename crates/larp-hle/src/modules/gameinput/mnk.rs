@@ -704,7 +704,13 @@ LookRight = L
 
 /// The native look's settings; `None` while mouse and keyboard is off.
 pub(crate) fn aim_settings() -> Option<AimSettings> {
-    load_bindings().map(|b| b.aim)
+    load_bindings().map(|b| {
+        let mut aim = b.aim;
+        if let Some(native) = std::env::var("LARP_MOUSE_CAMERA").ok().as_deref().and_then(camera_mode) {
+            aim.native = native;
+        }
+        aim
+    })
 }
 
 /// Vehicle driving and camera auto-center settings; `None` while mouse and keyboard is off.
@@ -780,6 +786,8 @@ struct Bindings {
     // Absent values inherit the environment. Zero keeps the current sensitivity curve.
     stick_drag_range: Option<f32>,
     wheel_invert: Option<bool>,
+    look_gain: f32,
+    ads_gain: f32,
     /// 1-button Focus / Special (`LS + RS` simultaneously; default CapsLock).
     focus: Vec<u8>,
     /// Land-vehicle handbrake key (`Seat::Driver` -> `A`; default Space; yields to `X`
@@ -1351,6 +1359,50 @@ fn primary_key(input: &str) -> Option<u8> {
     parts.all(|part| key(part).is_some()).then_some(first)
 }
 
+fn finite_number(text: &str) -> Option<f32> {
+    text.trim().parse::<f32>().ok().filter(|v| v.is_finite())
+}
+
+/// Defaults for older, partial binding files. Parse the environment separately
+/// from the INI so a value cannot inject another assignment or be saved to disk.
+fn input_defaults(b: &mut Bindings, env: impl Fn(&str) -> Option<String>) {
+    let boolean = |key| env(key).as_deref().and_then(flag);
+    let number = |key| env(key).as_deref().and_then(finite_number);
+    if let Some(v) = boolean("LARP_KEYBOARD_DRIVING") {
+        b.vehicle.keyboard_driving = v;
+    }
+    if let Some(mode) = env("LARP_VEHICLE_AUTO_CENTER").or_else(|| env("DARNER_VEHICLE_AUTO_CENTER"))
+        .as_deref().and_then(AutoCenterMode::parse)
+    {
+        b.vehicle.auto_center = mode;
+    }
+    b.walk = env("LARP_WALK_KEY").as_deref().and_then(primary_key).unwrap_or(0);
+    if let Some(scale) = number("LARP_WALK_SCALE") {
+        b.walk_scale = scale.clamp(0.1, 0.95);
+    }
+    b.aim.invert_y = boolean("LARP_MOUSE_INVERT_Y").or_else(|| boolean("DARNER_MOUSE_INVERT_Y")).unwrap_or(false);
+    b.look_gain = number("LARP_MOUSE_SENS").or_else(|| number("DARNER_MOUSE_SENS"))
+        .filter(|v| *v > 0.05).unwrap_or(1.0).min(32.0);
+    b.ads_gain = number("LARP_ADS_SENS").unwrap_or(1.0).clamp(0.1, 2.0);
+}
+
+/// Camera selection is scoped to this run. Never use it to enable a disabled keyboard.
+fn camera_mode(value: &str) -> Option<bool> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "direct" | "native" => Some(true),
+        "stick" | "emulated" => Some(false),
+        _ => flag(value),
+    }
+}
+
+fn look_gain(b: &Bindings, aiming: bool, weapon: impl FnOnce() -> Option<bool>) -> f32 {
+    if aiming && b.ads_gain != 1.0 && weapon() == Some(false) {
+        b.look_gain * b.ads_gain
+    } else {
+        b.look_gain
+    }
+}
+
 fn decode_bindings(file: &str) -> Result<(Bindings, bool, bool), String> {
     let mut has_actions = false;
     let mut explicit_layout = false;
@@ -1371,6 +1423,8 @@ fn decode_bindings(file: &str) -> Result<(Bindings, bool, bool), String> {
         flight_mouse: None,
         stick_drag_range: None,
         wheel_invert: None,
+        look_gain: 1.0,
+        ads_gain: 1.0,
         focus: vec![0x14],
         handbrake: 0x20,
         land_literals: Vec::new(),
@@ -1390,6 +1444,7 @@ fn decode_bindings(file: &str) -> Result<(Bindings, bool, bool), String> {
         walk: 0,
         walk_scale: 0.3,
     };
+    input_defaults(&mut b, |key| std::env::var(key).ok());
     let mut focus_explicit = false;
     let mut horn_explicit = false;
     let mut pitch_explicit = false;
@@ -1428,7 +1483,11 @@ fn decode_bindings(file: &str) -> Result<(Bindings, bool, bool), String> {
             b.sprint_mode = SprintMode::parse(input).ok_or_else(err)?;
             continue;
         }
-        if out.eq_ignore_ascii_case("InvertY") {
+        if out.eq_ignore_ascii_case("AdsSensitivity") || out.eq_ignore_ascii_case("ads_sensitivity") {
+            b.ads_gain = finite_number(input).ok_or_else(err)?.clamp(0.1, 2.0);
+            continue;
+        }
+        if out.eq_ignore_ascii_case("InvertY") || out.eq_ignore_ascii_case("invert_y") {
             b.aim.invert_y = flag(input).ok_or_else(err)?;
             continue;
         }
@@ -2367,6 +2426,7 @@ type SharedKey = (&'static str, &'static [&'static str]);
 const SHARED_PREFS: &[SharedKey] = &[
     ("Sensitivity", &[]), ("AimSensitivity", &["MouseSensitivity"]), ("WalkScale", &["walk_scale"]),
     ("NativeAim", &[]), ("MenuMouse", &[]),
+    ("AdsSensitivity", &["ads_sensitivity"]), ("Walk", &[]),
     ("InvertY", &["invert_y"]), ("Prompts", &[]), ("SprintMode", &["sprint_mode"]),
     ("AutoPadLayout", &["auto_pad_layout"]), ("KeyboardDriving", &["keyboard_driving"]),
     ("VehicleAutoCenter", &["vehicle_auto_center"]), ("GasRiseMs", &["gas_rise_ms"]),
@@ -2413,7 +2473,7 @@ fn merge_controls(old: &str, updates: &[(String, String)]) -> Result<String, Str
         if value.is_empty() || value.len() > 256 || value.contains(['/', '\\', ':', ';', '#', '=', '\r', '\n', '\0']) {
             return Err("Invalid control value. No controls changed.".into());
         }
-        if CONTROLS.iter().any(|c| c.key == key_name) && !is_unbound(value) {
+        if (key_name == "Walk" || CONTROLS.iter().any(|c| c.key == key_name)) && !is_unbound(value) {
             for part in value.split(',') {
                 let vk = key(part).ok_or("Unknown binding. No controls changed.")?;
                 if super::shortcut(vk) {
@@ -3438,6 +3498,13 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
         }));
     crate::mouselook::set_stick_routed(native_eligible && (positional_stick || flight_mouse));
     let native = native_eligible && !positional_stick && !flight_mouse;
+    let gain = look_gain(
+        b,
+        b.ads_gain != 1.0 && aiming && in_world && actual_seat == Seat::None && !any_cinematic && !positional_stick && !unlocked
+            && !radial_wheel && !larp_gpu::pipeline::holding_input(),
+        crate::vehicle::unarmed_on_foot,
+    );
+    crate::mouselook::set_look_gain(if native { gain } else { 1.0 });
     let elapsed = m.last.map_or(Duration::from_millis(8), |last| now.duration_since(last));
     if flight_mouse && native_eligible {
         if m.pos_mode != 0 {
@@ -3477,7 +3544,7 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
         };
         m.update_puzzle_drag(delta, b);
     } else {
-        m.sample_cursor(hwnd, unlocked, now, elapsed, b.sensitivity);
+        m.sample_cursor(hwnd, unlocked, now, elapsed, b.sensitivity * gain);
     }
 
     // A stalled camera or an unknown stick mapping cannot establish that
@@ -3542,7 +3609,13 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
         ui,
         ui_pad,
         sprint_buttons,
-        if flight_mouse { [0.0; 2] } else { m.stick },
+        if flight_mouse {
+            [0.0; 2]
+        } else if b.aim.invert_y && !positional_stick && !native {
+            [m.stick[0], -m.stick[1]]
+        } else {
+            m.stick
+        },
         gameplay_controls,
         &mut m.gas,
         now,
@@ -3555,7 +3628,7 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
         let enabled = b.lmb_melee.unwrap_or_else(|| *MELEE.get_or_init(|| {
             std::env::var("LARP_LMB_MELEE").ok().as_deref().and_then(flag).unwrap_or(false)
         }));
-        if enabled && crate::vehicle::unarmed_on_foot() {
+        if enabled && crate::vehicle::unarmed_on_foot() == Some(true) {
             pad.buttons |= super::X;
         }
     }
@@ -7059,6 +7132,38 @@ pub(crate) mod tests {
             assert_eq!(vk_name(vk), canonical);
         }
         assert!(parse("B = MB6").is_err());
+    }
+
+    #[test]
+    fn legacy_input_settings_are_bounded_and_ads_requires_a_known_weapon() {
+        let mut b = parse("A = Shift").unwrap();
+        input_defaults(&mut b, |name| Some(match name {
+            "LARP_WALK_KEY" => "LAlt",
+            "LARP_WALK_SCALE" => "8",
+            "LARP_MOUSE_INVERT_Y" => "1",
+            "LARP_MOUSE_SENS" => "1.5",
+            "LARP_ADS_SENS" => "0.5",
+            "LARP_KEYBOARD_DRIVING" => "off",
+            "LARP_VEHICLE_AUTO_CENTER" => "on",
+            _ => return None,
+        }.into()));
+        assert_eq!((b.walk, b.walk_scale), (0xa4, 0.95));
+        assert!(b.aim.invert_y);
+        assert!(!b.vehicle.keyboard_driving);
+        assert_eq!(b.vehicle.auto_center, AutoCenterMode::On);
+        assert_eq!(look_gain(&b, true, || Some(false)), 0.75);
+        assert_eq!(look_gain(&b, true, || Some(true)), 1.5);
+        assert_eq!(look_gain(&b, true, || None), 1.5);
+        assert_eq!(look_gain(&b, false, || panic!()), 1.5);
+        b.ads_gain = 1.0;
+        assert_eq!(look_gain(&b, true, || panic!()), 1.5);
+        assert_eq!(camera_mode("emulated"), Some(false));
+        assert_eq!(camera_mode("direct"), Some(true));
+        assert_eq!(camera_mode("unknown"), None);
+        let b = parse("A = Shift\ninvert_y = yes\nads_sensitivity = 0.01").unwrap();
+        assert_eq!(b.ads_gain, 0.1);
+        assert!(b.aim.invert_y);
+        assert!(decode_bindings("AdsSensitivity = NaN").is_err());
     }
 
     #[test]
