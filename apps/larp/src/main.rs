@@ -309,6 +309,8 @@ enum Command {
     // VILauncher reports the hyphenated spelling (#668).
     #[command(visible_alias = "nv-profile")]
     Nvprofile,
+    /// Check the NVIDIA application profile without writing it. Exit 4 if absent or below 1 GiB.
+    NvprofileStatus,
 }
 
 impl Command {
@@ -564,6 +566,7 @@ fn main() -> Result<()> {
             run::run(&exe, unimplemented, strict, execute, console, stream_budget, card_budget, &title_args)
         }
         Command::Config => show_config(),
+        Command::NvprofileStatus => std::process::exit(larp_hle::nvprofile::probe()),
         Command::Nvprofile => {
             let status = larp_hle::nvprofile::command();
             larp_core::logging::flush();
@@ -654,6 +657,7 @@ mod tests {
             &["inspect", "game.exe"],
             &["config"],
             &["nvprofile"],
+            &["nvprofile-status"],
             &["--version"],
             &["--help"],
             &["run", "--execute"],

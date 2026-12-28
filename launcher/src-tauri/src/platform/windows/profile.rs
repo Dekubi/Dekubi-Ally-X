@@ -33,7 +33,7 @@ pub(crate) fn run_nvprofile_elevated(exe: &Path, root: &Path) -> bool {
             &script,
         ])
         .status()
-        .is_ok_and(|s| s.success() || s.code() == Some(3))
+        .is_ok_and(|s| s.success())
 }
 
 pub(crate) fn nvprofile_probe(gpu: Option<&str>, exe: &Path, root: &Path) -> Option<Command> {

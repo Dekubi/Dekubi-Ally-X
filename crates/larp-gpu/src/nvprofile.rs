@@ -15,7 +15,7 @@
 //!   and used. With none, the program's file name is put into a profile of
 //!   our own ([`PROFILE`]), made if it is not there, so a renamed program
 //!   gets its own entry in the same profile.
-//! - The bit is added to the value the profile has, and the database is
+//! - Below 1 GiB the bit is added to the value the profile has. The database is
 //!   saved only when the profile or the value changed: every start after
 //!   the first reads and writes nothing more.
 //! - The change is the user's driver configuration: it stays when the
@@ -128,6 +128,7 @@ struct Api {
     create_application: unsafe extern "C" fn(Handle, Handle, *mut Application) -> i32,
     find_application_by_name: unsafe extern "C" fn(Handle, *mut u16, *mut Handle, *mut Application) -> i32,
     set_setting: unsafe extern "C" fn(Handle, Handle, *mut Setting) -> i32,
+    base_profile: Option<unsafe extern "C" fn(Handle, *mut Handle) -> i32>,
     get_setting: unsafe extern "C" fn(Handle, Handle, u32, *mut Setting) -> i32,
 }
 
@@ -235,6 +236,10 @@ fn load() -> Result<Api, String> {
             set_setting: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(Handle, Handle, *mut Setting) -> i32>(
                 find(SET_SETTING, "NvAPI_DRS_SetSetting")?,
             ),
+            // Optional for older drivers. Larp More Better 0.9.0, nvprofile::effective_heap.
+            base_profile: find(0xDA84_66A0, "NvAPI_DRS_GetBaseProfile").ok().map(|p| {
+                std::mem::transmute::<*mut c_void, unsafe extern "C" fn(Handle, *mut Handle) -> i32>(p)
+            }),
             get_setting: std::mem::transmute::<
                 *mut c_void,
                 unsafe extern "C" fn(Handle, Handle, u32, *mut Setting) -> i32,
@@ -249,13 +254,10 @@ fn ok(status: i32, call: &str) -> Result<(), Refused> {
     if status == 0 { Ok(()) } else { Err(Refused { why: format!("{call}: status {status}"), status }) }
 }
 
-/// Has the bit in the setting of this program's profile (the module's
-/// comment), through `api`.
-fn write(api: &Api) -> Result<Done, Refused> {
+fn application(api: &Api) -> Result<(Session<'_>, Handle, bool, Box<Text>), Refused> {
     let path = std::env::current_exe().map_err(|e| format!("the program's path: {e}"))?;
     let file = path.file_name().and_then(|n| n.to_str()).ok_or("the program's file name is not text")?;
     let mut full = path.to_str().and_then(text).ok_or("the program's path does not fit an NVAPI string")?;
-    let name = text(file).ok_or("the program's file name does not fit an NVAPI string")?;
 
     let mut handle: Handle = std::ptr::null_mut();
     // SAFETY: an out pointer for the session's handle.
@@ -264,16 +266,79 @@ fn write(api: &Api) -> Result<Done, Refused> {
     // SAFETY: the session.
     ok(unsafe { (api.load_settings)(session.handle) }, "NvAPI_DRS_LoadSettings")?;
 
-    // The profile the driver has for this program, else ours with the
-    // program put into it.
     let mut profile: Handle = std::ptr::null_mut();
     let mut application = zeroed::<Application>();
     application.version = crate::reflex::version::<Application>();
-    // SAFETY: the session, a terminated string of NVAPI's length, and out
-    // pointers for the profile and the application's record.
-    let found =
+    let name = text(file).ok_or("the program's file name does not fit an NVAPI string")?;
+    // SAFETY: a terminated NVAPI path and writable profile and application outputs.
+    let mut found =
         unsafe { (api.find_application_by_name)(session.handle, full.as_mut_ptr(), &mut profile, &mut *application) };
+    if found == EXECUTABLE_NOT_FOUND {
+        let mut leaf = name.clone();
+        application.version = crate::reflex::version::<Application>();
+        // SAFETY: same output buffers and a terminated executable file name.
+        found = unsafe { (api.find_application_by_name)(session.handle, leaf.as_mut_ptr(), &mut profile, &mut *application) };
+    }
     let added = found == EXECUTABLE_NOT_FOUND;
+    if !added {
+        ok(found, "NvAPI_DRS_FindApplicationByName")?;
+    }
+    Ok((session, profile, added, name))
+}
+
+fn current(api: &Api, session: &Session<'_>, profile: Handle) -> Result<Option<u32>, Refused> {
+    let mut setting = zeroed::<Setting>();
+    setting.version = crate::reflex::version::<Setting>();
+    // SAFETY: the session, the profile and an out structure.
+    let status = unsafe { (api.get_setting)(session.handle, profile, SETTING, &mut *setting) };
+    let before = match status {
+        0 if setting.kind == 0 => setting.current.dword,
+        0 => return Err(format!("the setting is of type {}, not a DWORD", setting.kind).into()),
+        SETTING_NOT_FOUND => return Ok(None),
+        _ => return Err(Refused { why: format!("NvAPI_DRS_GetSetting: status {status}"), status }),
+    };
+    Ok(Some(before))
+}
+
+// A 2 GiB heap also meets the 1 GiB minimum. Never use clap's usage-error code 2.
+fn probe_code(bytes: u32) -> i32 {
+    if bytes >= BIT { 0 } else { 4 }
+}
+
+/// Read the application profile without creating one or saving driver settings.
+pub fn probe() -> i32 {
+    if cfg!(test) || crate::host::on_wine() {
+        return 3;
+    }
+    let Ok(api) = load() else { return 3 };
+    let Ok((session, profile, missing, _)) = application(&api) else { return 1 };
+    if !missing {
+        match current(&api, &session, profile) {
+            Ok(Some(bytes)) => return probe_code(bytes),
+            Ok(None) => {}
+            Err(_) => return 1,
+        }
+    }
+    let Some(base_profile) = api.base_profile else { return 3 };
+    let mut base = std::ptr::null_mut();
+    // SAFETY: the loaded session remains alive and base is a writable handle.
+    if unsafe { base_profile(session.handle, &mut base) } != 0 || base.is_null() {
+        return 1;
+    }
+    current(&api, &session, base).map_or(1, |v| probe_code(v.unwrap_or(0)))
+}
+
+#[test]
+fn probe_distinguishes_missing_small_and_raised_heaps() {
+    assert_eq!(probe_code(0), 4);
+    assert_eq!(probe_code(512 << 20), 4);
+    assert_eq!(probe_code(1024 << 20), 0);
+    assert_eq!(probe_code(2048 << 20), 0);
+    assert_eq!(probe(), 3);
+}
+
+fn write(api: &Api) -> Result<Done, Refused> {
+    let (session, mut profile, added, name) = application(api)?;
     if added {
         let mut ours = text(PROFILE).expect("a short name");
         // SAFETY: the session, a terminated string and an out pointer.
@@ -295,21 +360,9 @@ fn write(api: &Api) -> Result<Done, Refused> {
             unsafe { (api.create_application)(session.handle, profile, &mut *application) },
             "NvAPI_DRS_CreateApplication",
         )?;
-    } else {
-        ok(found, "NvAPI_DRS_FindApplicationByName")?;
     }
-
-    let mut setting = zeroed::<Setting>();
-    setting.version = crate::reflex::version::<Setting>();
-    // SAFETY: the session, the profile and an out structure.
-    let status = unsafe { (api.get_setting)(session.handle, profile, SETTING, &mut *setting) };
-    let before = match status {
-        0 if setting.kind == 0 => setting.current.dword,
-        0 => return Err(format!("the setting is of type {}, not a DWORD", setting.kind).into()),
-        SETTING_NOT_FOUND => 0,
-        _ => return Err(Refused { why: format!("NvAPI_DRS_GetSetting: status {status}"), status }),
-    };
-    let now = before | BIT;
+    let before = current(api, &session, profile)?.unwrap_or(0);
+    let now = if before >= BIT { before } else { before | BIT };
     if now != before {
         let mut setting = zeroed::<Setting>();
         setting.version = crate::reflex::version::<Setting>();

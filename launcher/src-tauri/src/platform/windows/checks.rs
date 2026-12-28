@@ -218,7 +218,8 @@ pub(crate) fn check_nvprofile(facts: &Facts, exe: &Path, root: &Path) -> Option<
         return None;
     }
     let result = crate::instance::probe(exe.parent()?, || {
-        command(exe).current_dir(root).arg("nvprofile").status().ok()?.code()
+        let code = command(exe).current_dir(root).arg("nvprofile-status").status().ok()?.code()?;
+        profile_status(code)
     });
     Some(match result {
         Err(error) if error.is::<crate::instance::InstallBusy>() => Check::new(
@@ -229,11 +230,29 @@ pub(crate) fn check_nvprofile(facts: &Facts, exe: &Path, root: &Path) -> Option<
     })
 }
 
+// Older runners reject the new command with exit 2. That is not evidence of a low heap.
+fn profile_status(code: i32) -> Option<i32> {
+    match code {
+        0 => Some(0),
+        4 => Some(2),
+        _ => None,
+    }
+}
+
+#[test]
+fn unsupported_profile_status_never_prompts_for_a_write() {
+    assert_eq!(profile_status(0), Some(0));
+    assert_eq!(profile_status(4), Some(2));
+    for code in [1, 2, 3] {
+        assert_eq!(profile_status(code), None);
+    }
+}
+
 pub(crate) fn nvprofile_check(code: Option<i32>) -> Check {
     let title = "NVIDIA shader cache profile";
     match code {
-        Some(0) => Check::new("nvprofile", title, Status::Ok, "The driver's shader heap is raised for Dekubi X.exe (fewer 0x887A0005 device resets)."),
-        Some(2) => Check::new("nvprofile", title, Status::Warn, "The driver's shader heap is at its default 512 MB: 8 GB cards can hit 0x887A0005 device resets.")
+        Some(0) => Check::new("nvprofile", title, Status::Ok, "The NVIDIA shader heap setting is at least 1 GiB."),
+        Some(2) => Check::new("nvprofile", title, Status::Warn, "The NVIDIA shader heap setting is unset or below 1 GiB.")
             .fix("Apply NVIDIA profile", true, false),
         _ => Check::new("nvprofile", title, Status::Info, "Could not be checked."),
     }
