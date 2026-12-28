@@ -910,6 +910,7 @@ pub(crate) fn trim_uploads(finished: u64, now: u64) {
         released.extend(trim_unlocked(shard, |shard| shard.staging.trim(finished, now)).unwrap_or_default());
     }
     released.extend(trim_unlocked(&SUBMIT_COALESCE, |sc| sc.staging.trim(finished, now)).unwrap_or_default());
+    released.extend(crate::staging::trim_kept(finished, now));
     if !released.is_empty() {
         tracing::debug!(arenas = released.len(), "fed graphics heap: released idle upload arenas");
         // SAFETY: plain queries of live buffers.
@@ -4212,12 +4213,12 @@ pub(crate) fn send(number: u64, send: impl FnOnce(&[CopyUp<&ID3D12Resource>])) {
     // queue ran behind the copy); an arena's piece by its arena.
     for q in queued.drain(..) {
         if q.arena.is_none() && q.pieces > 0 && let Upload::Direct { buffer, .. } = q.source {
-            crate::host::retire(buffer);
+            crate::staging::release_own(buffer, number, crate::host::now_ms());
         }
     }
     for chunk in chunks.drain(..) {
         if chunk.arena.is_none() {
-            crate::host::retire(chunk.buffer);
+            crate::staging::release_own(chunk.buffer, number, crate::host::now_ms());
         }
     }
     CHUNKS.set(chunks);

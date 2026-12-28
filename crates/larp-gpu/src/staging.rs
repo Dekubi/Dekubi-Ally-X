@@ -310,7 +310,21 @@ impl Want {
     /// call may wait). `None` if the host made no upload buffer.
     pub(crate) fn make(self) -> Option<Made> {
         let host = host()?;
-        let bytes = self.bytes();
+        let mut bytes = self.bytes();
+        if self.own && keep_uploads() {
+            let kept = KEPT.lock().unwrap_or_else(|e| e.into_inner()).take(bytes, crate::host::finished());
+            if let Some((buffer, len)) = kept {
+                let mut data = std::ptr::null_mut();
+                // SAFETY: a live upload buffer, mapped since it was made; no submission reads it any more.
+                if unsafe { buffer.Map(0, None, Some(&mut data)) }.is_ok() {
+                    return Some(Made { buffer, data: data.cast(), own: true, len });
+                }
+            }
+            if bytes <= KEPT_ONE_MOST {
+                // Room to serve a slightly longer piece next time.
+                bytes = (bytes + bytes / 8).next_multiple_of(1 << 20).min(KEPT_ONE_MOST);
+            }
+        }
         let (buffer, data) = host.upload_buffer(crate::hostmem::Pool::Upload, bytes)?;
         if !self.own {
             let name = self.name;
@@ -319,6 +333,90 @@ impl Want {
         (self.made)(!self.own, bytes);
         Some(Made { buffer, data, own: self.own, len: bytes })
     }
+}
+
+/// `LARP_OPT_FEED_KEEP_UPLOAD=1` (off here, on in Larp More Better 0.9.0):
+/// the fed heap's upload buffers of their own are kept for its next long
+/// pieces, not made and released every frame (a card without Resizable BAR).
+fn keep_uploads() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LARP_OPT_FEED_KEEP_UPLOAD").is_ok_and(|v| v.trim() == "1"))
+}
+
+const KEPT_ONE_MOST: u64 = 32 << 20;
+const KEPT_MOST: u64 = 64 << 20;
+const KEPT_COUNT: usize = 4;
+
+struct KeptBuffer<B> {
+    buffer: B,
+    len: u64,
+    /// The last submission that may read it.
+    sent_in: u64,
+    at_ms: u64,
+}
+
+struct KeptUploads<B>(Vec<KeptBuffer<B>>);
+
+static KEPT: std::sync::Mutex<KeptUploads<ID3D12Resource>> = std::sync::Mutex::new(KeptUploads(Vec::new()));
+
+impl<B> KeptUploads<B> {
+    /// The shortest one of at least `len` bytes that no submission reads.
+    fn take(&mut self, len: u64, finished: u64) -> Option<(B, u64)> {
+        let fits = |k: &KeptBuffer<B>| k.len >= len && k.sent_in <= finished;
+        let i = (0..self.0.len()).filter(|&i| fits(&self.0[i])).min_by_key(|&i| self.0[i].len)?;
+        let kept = self.0.swap_remove(i);
+        Some((kept.buffer, kept.len))
+    }
+
+    /// `Err`: no room, for the caller to retire.
+    fn put(&mut self, kept: KeptBuffer<B>) -> Result<(), B> {
+        let held: u64 = self.0.iter().map(|k| k.len).sum();
+        if kept.len > KEPT_ONE_MOST || self.0.len() >= KEPT_COUNT || held + kept.len > KEPT_MOST {
+            return Err(kept.buffer);
+        }
+        self.0.push(kept);
+        Ok(())
+    }
+
+    fn trim(&mut self, finished: u64, now: u64) -> Vec<B> {
+        let expired = |k: &mut KeptBuffer<B>| k.sent_in <= finished && now.saturating_sub(k.at_ms) >= IDLE_MS;
+        self.0.extract_if(.., expired).map(|k| k.buffer).collect()
+    }
+}
+
+/// Lets go of an upload buffer of its own, its copy on a queue for submission `number`.
+pub(crate) fn release_own(buffer: ID3D12Resource, number: u64, now: u64) {
+    if !keep_uploads() {
+        return crate::host::retire(buffer);
+    }
+    // SAFETY: a live buffer.
+    let len = unsafe { buffer.GetDesc() }.Width;
+    let kept = KeptBuffer { buffer, len, sent_in: number.max(crate::host::started()), at_ms: now };
+    let refused = KEPT.lock().unwrap_or_else(|e| e.into_inner()).put(kept);
+    if let Err(buffer) = refused {
+        crate::host::retire(buffer);
+    }
+}
+
+/// Takes the kept buffers no piece has wanted for [`IDLE_MS`], for the caller to release.
+pub(crate) fn trim_kept(finished: u64, now: u64) -> Vec<ID3D12Resource> {
+    KEPT.lock().unwrap_or_else(|e| e.into_inner()).trim(finished, now)
+}
+
+#[cfg(test)]
+#[test]
+fn a_kept_upload_waits_for_its_submission_and_leaves_when_idle() {
+    let kept = |buffer, mb: u64, sent_in| KeptBuffer { buffer, len: mb << 20, sent_in, at_ms: 0 };
+    let mut pool = KeptUploads(Vec::new());
+    assert!(pool.put(kept(1, 20, 5)).is_ok());
+    assert!(pool.put(kept(2, 13, 6)).is_ok());
+    assert_eq!(pool.put(kept(3, 33, 6)), Err(3));
+    assert_eq!(pool.put(kept(4, 32, 6)), Err(4));
+    assert_eq!(pool.take(12 << 20, 4), None);
+    assert_eq!(pool.take(12 << 20, 5), Some((1, 20 << 20)));
+    assert!(pool.trim(5, IDLE_MS).is_empty());
+    assert!(pool.trim(6, IDLE_MS - 1).is_empty());
+    assert_eq!(pool.trim(6, IDLE_MS), [2]);
 }
 
 /// Upload memory made for a [`Want`], for [`Staging::cut_with`].
