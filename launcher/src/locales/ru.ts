@@ -56,6 +56,8 @@ export default {
   "Above the original quality, trees may disappear. Restart to apply.": "При превышении исходного качества деревья могут исчезать. Требуется перезапуск.",
   "Above the original quality, colored noise may appear on faces. Restart to apply.": "При превышении исходного качества на лицах возможен цветной шум. Требуется перезапуск.",
   "Experimental. Ray tracing is skipped for this many frames when a world loads. Restart to apply.": "Экспериментально. При загрузке мира трассировка лучей пропускает указанное число кадров. Требуется перезапуск.",
+  "Large pages": "Большие страницы",
+  "Windows only. Request large pages for the game allocator at launch. Requires Lock pages in memory in System. Pinned RAM cannot be paged out.": "Только Windows. Запрашивает большие страницы при запуске игры. Требуется разрешение на блокировку страниц в разделе «Система». Заблокированную память нельзя выгрузить на диск.",
   "F11 screenshot": "Снимок экрана по F11",
   "Save a screenshot with F11. The key still dismisses performance alerts.": "F11 сохраняет снимок экрана и по-прежнему скрывает предупреждения о производительности.",
   "Dark title bar": "Тёмная строка заголовка",

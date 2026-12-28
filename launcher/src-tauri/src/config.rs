@@ -98,6 +98,8 @@ pub struct LaunchOptions {
     /// Zero lets the runtime choose based on the available CPU threads.
     pub subrender_workers: u8,
     pub lazy_pipelines: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub large_pages: bool,
     pub prepare_mode: String,
     // Older profiles encode Full here. Only settings.ini controls the active mode.
     #[serde(rename = "perfOverlay", skip_serializing_if = "Option::is_none")]
@@ -153,6 +155,7 @@ impl LaunchOptions {
         Self {
             mfg_unlocker: defaults.mfg_unlocker,
             ultimate_edition: defaults.ultimate_edition,
+            large_pages: defaults.large_pages,
             vice_city_pack: defaults.vice_city_pack,
             game_language: defaults.game_language,
             disable_native_mods: defaults.disable_native_mods,
@@ -174,6 +177,7 @@ impl LaunchOptions {
         Self {
             mfg_unlocker: local.mfg_unlocker.clone(),
             ultimate_edition: local.ultimate_edition,
+            large_pages: local.large_pages,
             vice_city_pack: local.vice_city_pack,
             game_language: local.game_language.clone(),
             disable_native_mods: local.disable_native_mods,
@@ -207,6 +211,7 @@ impl Default for LaunchOptions {
             mip_bias: None,
             subrender_workers: 0,
             lazy_pipelines: false,
+            large_pages: false,
             prepare_mode: "full".into(),
             legacy_perf_overlay: None,
             hide_pipeline_banner: false,

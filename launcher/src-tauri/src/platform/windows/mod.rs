@@ -9,6 +9,7 @@ mod approval;
 mod driver_cache;
 mod dxr;
 mod launch;
+pub(crate) mod large_pages;
 mod pagefile;
 pub(crate) mod review;
 pub(crate) use review::{apply as setup_apply, preview as setup_preview};

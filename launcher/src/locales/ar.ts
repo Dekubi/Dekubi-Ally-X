@@ -55,6 +55,8 @@ export default {
   "Above the original quality, trees may disappear. Restart to apply.": "قد تختفي الأشجار عند تجاوز الجودة الأصلية. أعد التشغيل للتطبيق.",
   "Above the original quality, colored noise may appear on faces. Restart to apply.": "قد تظهر ضوضاء لونية على الوجوه عند تجاوز الجودة الأصلية. أعد التشغيل للتطبيق.",
   "Experimental. Ray tracing is skipped for this many frames when a world loads. Restart to apply.": "تجريبي. عند تحميل العالم يتوقف تتبع الأشعة لهذا العدد من الإطارات. أعد التشغيل للتطبيق.",
+  "Large pages": "صفحات ذاكرة كبيرة",
+  "Windows only. Request large pages for the game allocator at launch. Requires Lock pages in memory in System. Pinned RAM cannot be paged out.": "لنظام Windows فقط. يطلب صفحات كبيرة عند بدء اللعبة. يتطلب حق تثبيت الصفحات في الذاكرة ضمن النظام. لا يمكن نقل الذاكرة المثبتة إلى القرص.",
   "F11 screenshot": "لقطة شاشة بمفتاح F11",
   "Save a screenshot with F11. The key still dismisses performance alerts.": "يحفظ F11 لقطة شاشة ويظل بإمكانه إخفاء تنبيهات الأداء.",
   "Dark title bar": "شريط عنوان داكن",

@@ -207,6 +207,7 @@ pub(super) fn build(
     if kind == Kind::Play {
         let mut child = command;
         crate::dekubi::apply(&mut child)?;
+        crate::platform::large_pages::configure(&mut child, config.launch.large_pages);
         return Ok(child);
     }
     Ok(command)

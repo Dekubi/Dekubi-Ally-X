@@ -57,6 +57,8 @@ export default {
   "Above the original quality, trees may disappear. Restart to apply.": "超過原始品質時樹木可能消失。重新啟動後生效。",
   "Above the original quality, colored noise may appear on faces. Restart to apply.": "超過原始品質時臉部可能出現彩色雜訊。重新啟動後生效。",
   "Experimental. Ray tracing is skipped for this many frames when a world loads. Restart to apply.": "實驗選項。載入世界時將略過指定畫格數的光線追蹤。重新啟動後生效。",
+  "Large pages": "大型記憶體分頁",
+  "Windows only. Request large pages for the game allocator at launch. Requires Lock pages in memory in System. Pinned RAM cannot be paged out.": "僅限 Windows。啟動遊戲時要求大型分頁。需要在系統中取得鎖定記憶體分頁權限。鎖定的記憶體無法換出至磁碟。",
   "F11 screenshot": "F11 螢幕擷取",
   "Save a screenshot with F11. The key still dismisses performance alerts.": "按 F11 儲存螢幕擷取畫面。此鍵仍可關閉效能警示。",
   "Dark title bar": "深色標題列",

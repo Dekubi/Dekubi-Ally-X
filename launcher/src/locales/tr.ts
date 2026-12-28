@@ -55,6 +55,8 @@ export default {
   "Above the original quality, trees may disappear. Restart to apply.": "Özgün kalite aşılırsa ağaçlar kaybolabilir. Yeniden başlatın.",
   "Above the original quality, colored noise may appear on faces. Restart to apply.": "Özgün kalite aşılırsa yüzlerde renkli parazit oluşabilir. Yeniden başlatın.",
   "Experimental. Ray tracing is skipped for this many frames when a world loads. Restart to apply.": "Deneysel. Dünya yüklenirken ışın izleme bu kadar kare atlanır. Yeniden başlatın.",
+  "Large pages": "Büyük sayfalar",
+  "Windows only. Request large pages for the game allocator at launch. Requires Lock pages in memory in System. Pinned RAM cannot be paged out.": "Yalnızca Windows. Oyun başlarken büyük sayfalar ister. Sistem bölümünde bellekte sayfa kilitleme hakkı gerekir. Kilitli RAM diske taşınamaz.",
   "F11 screenshot": "F11 ile ekran görüntüsü",
   "Save a screenshot with F11. The key still dismisses performance alerts.": "F11 ekran görüntüsünü kaydeder ve performans uyarılarını kapatmaya devam eder.",
   "Dark title bar": "Koyu başlık çubuğu",

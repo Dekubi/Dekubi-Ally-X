@@ -56,6 +56,8 @@ export default {
   "Above the original quality, trees may disappear. Restart to apply.": "Cây có thể biến mất khi vượt chất lượng gốc. Khởi động lại để áp dụng.",
   "Above the original quality, colored noise may appear on faces. Restart to apply.": "Mặt nhân vật có thể bị nhiễu màu khi vượt chất lượng gốc. Khởi động lại để áp dụng.",
   "Experimental. Ray tracing is skipped for this many frames when a world loads. Restart to apply.": "Thử nghiệm. Khi tải thế giới, tính năng dò tia sẽ bỏ qua số khung hình này. Khởi động lại để áp dụng.",
+  "Large pages": "Trang bộ nhớ lớn",
+  "Windows only. Request large pages for the game allocator at launch. Requires Lock pages in memory in System. Pinned RAM cannot be paged out.": "Chỉ Windows. Yêu cầu trang lớn khi khởi động trò chơi. Cần quyền khóa trang trong bộ nhớ ở mục Hệ thống. RAM bị khóa không thể chuyển ra đĩa.",
   "F11 screenshot": "Chụp màn hình bằng F11",
   "Save a screenshot with F11. The key still dismisses performance alerts.": "F11 lưu ảnh màn hình và vẫn đóng cảnh báo hiệu năng.",
   "Dark title bar": "Thanh tiêu đề tối",

@@ -175,6 +175,22 @@ fn elevate(verb: &str, token: &str, operation: &str, exe: Option<&str>) -> Eleva
 
 const ERROR_INVALID_DATA: u32 = 13;
 
+// This additive account right is never part of the bulk fixes or an imported profile.
+pub(super) fn grant_large_pages() -> Result<String> {
+    use super::large_pages::{LargePageStatus, detect_status};
+    if detect_status() != LargePageStatus::NeedsPrivilege {
+        bail!("Recheck the current Windows account before granting this right.");
+    }
+    let sid = approval::current_sid().context("Cannot identify the current Windows user")?;
+    let operation = approval::random_hex(8).context("Cannot create an approval")?;
+    match elevate("large-pages-grant", &approval::sha256_hex(&sid), &operation, None) {
+        Elevation::Exited(0) => Ok("Right granted. Sign out and back in, then check Large pages again.".into()),
+        Elevation::Cancelled => bail!("Large pages setup cancelled."),
+        Elevation::TimedOut => bail!("Setup timed out. Recheck after signing out before trying again."),
+        Elevation::LaunchFailed(code) | Elevation::Exited(code) => bail!("Large pages setup failed ({code})."),
+    }
+}
+
 /// Runs the approved change through one UAC prompt and reports the outcome.
 pub(crate) fn apply(id: &str, restore: bool, token: &str, config: &Config) -> Result<Outcome> {
     if !redeem(id, restore, token) {
@@ -309,6 +325,7 @@ struct Request<'a> {
 fn parse<'a>(args: &[&'a str]) -> Option<Request<'a>> {
     let [verb, token, operation, nonce, sid, rest @ ..] = args else { return None };
     let exe = match (*verb, rest) {
+        ("large-pages-grant", []) if approval::sha256_hex(sid) == *token => None,
         ("pagefile-apply" | "pagefile-restore", []) => None,
         ("dxr-apply" | "dxr-restore", [exe]) => Some(*exe),
         _ => return None,
@@ -349,6 +366,9 @@ pub(crate) fn helper_main(args: &[OsString]) -> i32 {
     if !approved {
         return HelperCode::NotApproved as i32;
     }
+    if request.verb == "large-pages-grant" {
+        return super::large_pages::apply_elevated_grant_exit_code(request.sid) as i32;
+    }
     run_helper(request.verb, request.token, request.operation, request.exe.as_slice()) as i32
 }
 
@@ -387,6 +407,17 @@ mod tests {
         issue("dxr", true, "two");
         assert!(!redeem("dxr", true, "one"));
         assert!(redeem("dxr", true, "two"));
+    }
+
+    #[test]
+    fn large_page_grant_is_bound_to_the_approved_account() {
+        let sid = "S-1-5-21-1-2-3-1001";
+        let token = approval::sha256_hex(sid);
+        let op = "0123456789abcdef";
+        let nonce = "b".repeat(64);
+        assert!(parse(&["large-pages-grant", &token, op, &nonce, sid]).is_some());
+        assert!(parse(&["large-pages-grant", &token, op, &nonce, "S-1-5-21-1-2-3-1002"]).is_none());
+        assert!(parse(&["large-pages-grant", &token, op, &nonce, sid, "extra"]).is_none());
     }
 
     #[test]

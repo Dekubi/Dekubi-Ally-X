@@ -57,6 +57,8 @@ export default {
   "Above the original quality, trees may disappear. Restart to apply.": "기본 품질을 넘으면 나무가 사라질 수 있습니다. 다시 시작하면 적용됩니다.",
   "Above the original quality, colored noise may appear on faces. Restart to apply.": "기본 품질을 넘으면 얼굴에 색상 노이즈가 생길 수 있습니다. 다시 시작하면 적용됩니다.",
   "Experimental. Ray tracing is skipped for this many frames when a world loads. Restart to apply.": "실험 기능입니다. 월드 로딩 시 지정한 프레임 수만큼 레이 트레이싱을 생략합니다. 다시 시작하면 적용됩니다.",
+  "Large pages": "대형 페이지",
+  "Windows only. Request large pages for the game allocator at launch. Requires Lock pages in memory in System. Pinned RAM cannot be paged out.": "Windows 전용입니다. 게임 시작 시 대형 페이지를 요청합니다. 시스템에서 메모리 페이지 잠금 권한이 필요합니다. 잠긴 RAM은 디스크로 내보낼 수 없습니다.",
   "F11 screenshot": "F11 스크린샷",
   "Save a screenshot with F11. The key still dismisses performance alerts.": "F11로 스크린샷을 저장합니다. 기존처럼 성능 경고도 닫습니다.",
   "Dark title bar": "어두운 제목 표시줄",

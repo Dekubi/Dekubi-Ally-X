@@ -55,6 +55,8 @@ export default {
   "Above the original quality, trees may disappear. Restart to apply.": "Oltre la qualità originale gli alberi possono sparire. Riavvia per applicare.",
   "Above the original quality, colored noise may appear on faces. Restart to apply.": "Oltre la qualità originale può apparire rumore colorato sui volti. Riavvia per applicare.",
   "Experimental. Ray tracing is skipped for this many frames when a world loads. Restart to apply.": "Sperimentale. Al caricamento del mondo il ray tracing viene saltato per questi fotogrammi. Riavvia per applicare.",
+  "Large pages": "Pagine grandi",
+  "Windows only. Request large pages for the game allocator at launch. Requires Lock pages in memory in System. Pinned RAM cannot be paged out.": "Solo Windows. Richiede pagine grandi all’avvio del gioco. Serve il diritto di bloccare pagine in memoria in Sistema. La RAM bloccata non può essere paginata.",
   "F11 screenshot": "Screenshot con F11",
   "Save a screenshot with F11. The key still dismisses performance alerts.": "F11 salva una schermata e continua a nascondere gli avvisi sulle prestazioni.",
   "Dark title bar": "Barra del titolo scura",

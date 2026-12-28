@@ -864,7 +864,7 @@ function renderPathSettingRow(key: keyof Paths): string {
 function renderFieldByKey(key: string): string {
   if (key === 'aspectRatio') return renderAspectRatioRow()
   // The Linux launcher cannot list displays.
-  if (key === 'gameDisplay' && state.config.linux) return ''
+  if ((key === 'gameDisplay' || key === 'largePages') && state.config.linux) return ''
   const def = state.definitions.get(key)
   if (def) return renderTitleSettingRow(def)
   const lf = launchFields.find(f => f.key === key)
@@ -892,7 +892,7 @@ function replaceContent(host: HTMLElement, html: string | DocumentFragment): voi
 // Opening links and removing files require an explicit click on their own row.
 // Pagefile and DXR changes are reviewed one by one in their own preview.
 function isBulkSetupFix(check: SetupCheck): boolean {
-  return Boolean(check.fix) && !['gpu', 'driver', 'shaders', 'shader-folder', 'pagefile', 'dxr'].includes(check.id)
+  return Boolean(check.fix) && !['gpu', 'driver', 'shaders', 'shader-folder', 'pagefile', 'dxr', 'large-pages'].includes(check.id)
 }
 
 // Shader files from an older release in the folder chosen in Settings.

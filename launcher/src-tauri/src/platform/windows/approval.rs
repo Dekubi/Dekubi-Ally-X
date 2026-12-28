@@ -50,7 +50,7 @@ pub(crate) struct Approval {
     pub(crate) expires: u64,
 }
 
-fn sha256_hex(text: &str) -> String {
+pub(super) fn sha256_hex(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
 

@@ -47,7 +47,7 @@ export const groups: Partial<Record<SettingsTab, Group[]>> = {
   advanced: [
     ['Rendering', ['trees_above_retail', 'thin_light_above_retail', 'tree_distance_fix', 'amd_leave_out', 'fsr_auto_exposure', 'dlss_jitter_32', 'dlss_jitter_seq', 'gather_barriers', 'fsr_pre_exposure', 'rt_hold_frames', 'rr_raw_glass_albedo', 'rt_paint_bounded', 'dlssInt8', 'frame_warp_reach', 'scaling_mode', 'taa', 'motion_blur_scale', 'motion_blur_limit']],
     ['Performance', ['patch_waits', 'pipeline_wait_ms', 'buffer_ahead', 'join_wake', 'menu_fg_pause', 'reflex_min_queue', 'shadow_wait', 'constants_once', 'job_futex', 'asyncCompute', 'subrenderWorkers', 'prepareMode', 'lazyPipelines', 'gpuCrashDiagnostics', 'gpuCrashAuto']],
-    ['Memory', ['opt_feed_keep_upload', 'allocator_trim', 'xmem_lazy_commit', 'card_pool', 'kept_again', 'commit_give_back', 'rt_spare_slabs', 'card_budget_percent', 'kept_mip_ttl_s', 'tex_upload_bound_mb', 'wc_keep', 'vram_trim', 'dstorage_low_io_prio', 'dstorage_status_wait', 'dstorage_cache_two_hit', 'gpu_record_pool', 'cardBudget', 'streamBudget', 'keptMipsMb', 'mipBias', 'dstorageCacheGb']],
+    ['Memory', ['largePages', 'opt_feed_keep_upload', 'allocator_trim', 'xmem_lazy_commit', 'card_pool', 'kept_again', 'commit_give_back', 'rt_spare_slabs', 'card_budget_percent', 'kept_mip_ttl_s', 'tex_upload_bound_mb', 'wc_keep', 'vram_trim', 'dstorage_low_io_prio', 'dstorage_status_wait', 'dstorage_cache_two_hit', 'gpu_record_pool', 'cardBudget', 'streamBudget', 'keptMipsMb', 'mipBias', 'dstorageCacheGb']],
     ['Presentation', ['present_interval', 'allowTearing', 'sync_interval']],
     ['Overrides', ['experimental', 'mfgUnlocker', 'shaderReplace', 'driverProfile']],
   ],

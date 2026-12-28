@@ -662,6 +662,7 @@ pub(crate) fn run_checks(config: &Config, root: &Path, console: &str, texture: &
     checks.extend(check_dxr(&facts, setup_runner(&config.paths.larp_exe).ok()));
     checks.extend(check_preset(&facts, console, texture));
     checks.push(check_pagefile());
+    checks.push(super::large_pages::check(super::large_pages::detect_status()));
     if let Ok(exe) = setup_runner(&config.paths.larp_exe) {
         if let Some(reason) = crate::cpu::incompatibility(exe) {
             checks.push(cpu_check(reason));
@@ -682,6 +683,7 @@ pub(crate) fn run_checks(config: &Config, root: &Path, console: &str, texture: &
 }
 
 pub(crate) enum SetupFix<'a> {
+    LargePages,
     Hags,
     NvProfile(&'a Path),
     GpuPref(&'a Path),
@@ -693,6 +695,7 @@ pub(crate) fn setup_fix<'a>(id: &str, exe: &'a Path) -> Result<SetupFix<'a>> {
     match id {
         // Only through its reviewed preview (pc_setup_preview / pc_setup_apply).
         "pagefile" | "dxr" => bail!("Review this change in System first."),
+        "large-pages" => Ok(SetupFix::LargePages),
         "hags" => Ok(SetupFix::Hags),
         "nvprofile" => Ok(SetupFix::NvProfile(setup_runner(exe)?)),
         "gpupref" => Ok(SetupFix::GpuPref(setup_runner(exe)?)),
@@ -705,6 +708,7 @@ pub(crate) fn setup_fix<'a>(id: &str, exe: &'a Path) -> Result<SetupFix<'a>> {
 pub(crate) fn apply(id: &str, config: &Config, root: &Path) -> Result<String> {
     let _installation = crate::instance::lock_setup(id, root, config)?;
     match setup_fix(id, &config.paths.larp_exe)? {
+        SetupFix::LargePages => super::review::grant_large_pages(),
         SetupFix::Hags => {
             elevated_powershell(
                 "Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers' -Name HwSchMode -Type DWord -Value 2",

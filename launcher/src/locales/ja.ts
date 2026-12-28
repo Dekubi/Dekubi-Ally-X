@@ -57,6 +57,8 @@ export default {
   "Above the original quality, trees may disappear. Restart to apply.": "元の品質を超えると木が消える場合があります。再起動で適用します。",
   "Above the original quality, colored noise may appear on faces. Restart to apply.": "元の品質を超えると顔に色ノイズが出る場合があります。再起動で適用します。",
   "Experimental. Ray tracing is skipped for this many frames when a world loads. Restart to apply.": "試験機能。ワールド読み込み時に指定フレーム数だけレイトレーシングを省きます。再起動で適用します。",
+  "Large pages": "ラージページ",
+  "Windows only. Request large pages for the game allocator at launch. Requires Lock pages in memory in System. Pinned RAM cannot be paged out.": "Windows 専用。ゲーム起動時にラージページを要求します。システムでメモリ内のページのロック権限が必要です。固定したメモリはディスクに退避できません。",
   "F11 screenshot": "F11 でスクリーンショット",
   "Save a screenshot with F11. The key still dismisses performance alerts.": "F11 で画面を保存します。パフォーマンス警告も従来どおり閉じます。",
   "Dark title bar": "暗いタイトルバー",
