@@ -487,9 +487,23 @@ fn parse_cpu_sleep(value: &str) -> CpuSleep {
     }
 }
 
+fn resolve_cpu_sleep(current: Option<&str>, legacy: Option<&str>) -> CpuSleep {
+    if let Some(value) = current {
+        return parse_cpu_sleep(value);
+    }
+    match legacy.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+        Some("0" | "off" | "false" | "no") => CpuSleep::Never,
+        Some("1" | "on" | "true" | "yes") => CpuSleep::Always,
+        _ => CpuSleep::Auto,
+    }
+}
+
 fn cpu_sleep_policy() -> CpuSleep {
     static POLICY: OnceLock<CpuSleep> = OnceLock::new();
-    *POLICY.get_or_init(|| parse_cpu_sleep(&std::env::var("LARP_REFLEX_CPU_SLEEP").unwrap_or_default()))
+    *POLICY.get_or_init(|| resolve_cpu_sleep(
+        std::env::var("LARP_REFLEX_CPU_SLEEP").ok().as_deref(),
+        std::env::var("LARP_REFLEX_SLEEP").ok().as_deref(),
+    ))
 }
 
 /// Whether a tick sleeps through NVAPI. `held`: frame generation or a limit
@@ -1807,6 +1821,21 @@ mod tests {
         assert!(should_sl_sleep(SlSleep::Always, true, true, false));
         assert!(!should_sl_sleep(SlSleep::Off, false, false, false));
         assert!(!should_sl_sleep(SlSleep::Off, true, false, true));
+    }
+
+    #[test]
+    fn legacy_reflex_sleep_only_changes_unheld_nvapi_ticks_without_a_current_policy() {
+        for off in ["0", " OFF ", "false", "No"] {
+            let policy = resolve_cpu_sleep(None, Some(off));
+            assert_eq!(policy, CpuSleep::Never);
+            assert!(should_sleep(policy, true, true));
+            assert!(!should_sleep(policy, false, false));
+            assert_eq!(resolve_cpu_sleep(Some("auto"), Some(off)), CpuSleep::Auto);
+        }
+        assert_eq!(resolve_cpu_sleep(None, None), CpuSleep::Auto);
+        assert_eq!(resolve_cpu_sleep(None, Some("unknown")), CpuSleep::Auto);
+        assert_eq!(resolve_cpu_sleep(None, Some("1")), CpuSleep::Always);
+        assert_eq!(resolve_cpu_sleep(Some("never"), Some("yes")), CpuSleep::Never);
     }
 
     #[test]

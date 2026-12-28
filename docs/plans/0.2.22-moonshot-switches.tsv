@@ -444,7 +444,7 @@ LARP_RECORDER_LEASE_FAST	crates/larp-gpu/src/perf_flags.rs	unfinished	off by def
 LARP_RECORDER_WORKERS	apps/larp/src/subrender.rs	unfinished	title scheduling: not ported
 LARP_REFLEX2	crates/larp-gpu/src/framewarp.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_REFLEX_CPU_BYPASS	crates/larp-gpu/src/reflex.rs	verified equivalent	LARP_REFLEX_CPU_SLEEP
-LARP_REFLEX_SLEEP	crates/larp-gpu/src/reflex.rs	verified equivalent	LARP_REFLEX_CPU_SLEEP
+LARP_REFLEX_SLEEP	crates/larp-gpu/src/reflex.rs	adapted	LARP_REFLEX_CPU_SLEEP takes priority. Legacy on or off selects always or never for NVAPI only. Frame generation or a driver limiter can still require sleep. Streamline markers and its sleep policy are independent.
 LARP_REFLEX_USE_MARKERS	crates/larp-gpu/src/reflex.rs	verified equivalent	LARP_SL_REFLEX_MARKERS_OPT
 LARP_REGIONS_SEQLOCK	crates/larp-gpu/src/regions.rs	verified equivalent	regions.rs OwnedFast, EXEC_READ and GRAPHICS_HEAP_FAST: sequence-checked snapshots with the lock as fallback
 LARP_REJECT_INDIRECT_RANGES	crates/larp-gpu/src/indirect.rs	verified equivalent	indirect.rs records checks the full maximum and the counter, always
