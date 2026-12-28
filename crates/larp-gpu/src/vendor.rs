@@ -174,6 +174,10 @@ pub(crate) struct HostPolicy {
     pub compute_run_limit: u32,
     pub adaptive_driver_cache: bool,
     pub skip_amd_glass_prepass: bool,
+    /// The explosion mesh pipeline that makes AMD's Windows driver reset the
+    /// card (0x887A0006) on RDNA 3 and 4 is left out. From Larp More Better
+    /// 0.9.0. `LARP_AMD_LEAVE_OUT=off` keeps it.
+    pub skip_amd_explosion: bool,
     glass_setting: &'static str,
     pub compiler_guard: bool,
     pub pipeline_worker_cap: Option<usize>,
@@ -270,6 +274,9 @@ impl HostPolicy {
             },
             adaptive_driver_cache: native_nvidia,
             skip_amd_glass_prepass: amd && !glass.unwrap_or(family == GpuFamily::Rdna3),
+            skip_amd_explosion: amd
+                && !wine
+                && !setting("LARP_AMD_LEAVE_OUT").is_some_and(|v| matches!(v.trim(), "off" | "0")),
             glass_setting,
             compiler_guard: cfg!(all(windows, target_env = "msvc", target_arch = "x86_64"))
                 && compiler_guard(amd, wine, setting("LARP_COMPILER_GUARD").as_deref()),
@@ -336,6 +343,10 @@ impl HostPolicy {
         self.skip_amd_glass_prepass && hash.eq_ignore_ascii_case("cad3ecfdcdcf2a7d")
     }
 
+    pub(crate) fn skip_explosion(&self, hash: &str) -> bool {
+        self.skip_amd_explosion && hash.eq_ignore_ascii_case("06a8af4c912176a2")
+    }
+
     /// Adapted from @lysergia25's larpcity/larp #6204 and @dekrom's #4021.
     /// On NVIDIA under vkd3d-proton, refitting a compacted structure can fault
     /// the GPU (Xid 13/109). The size answer and the copy must agree.
@@ -361,6 +372,7 @@ impl HostPolicy {
             (self.sampler_priming == SamplerPriming::WinePipelines, "sampler-pipelines"),
             (self.adaptive_driver_cache, "adaptive-cache"),
             (self.skip_amd_glass_prepass, "skip-glass"),
+            (self.skip_amd_explosion, "skip-explosion"),
             (self.compiler_guard, "compiler-guard"),
             (!self.probe_large_heap, "portable-heap"),
             (self.radeon_descriptor_holds, "descriptor-holds"),
@@ -801,6 +813,20 @@ mod tests {
         for id in [0, 0x164E, 0x731F, 0x73A4, 0x7408, 0x74A1, 0x74FF, 0x7550, 0x7590] {
             assert!(defaults(AMD, id, false).skip_amd_glass_prepass, "{id:#06x}");
         }
+    }
+
+    #[test]
+    fn the_explosion_mesh_is_left_out_on_amd_under_windows_only() {
+        let hash = "06A8AF4C912176A2";
+        assert!(defaults(AMD, 0x7550, false).skip_explosion(hash));
+        assert!(!defaults(AMD, 0x7550, false).skip_explosion("06a8af4c912176a3"));
+        assert!(!defaults(AMD, 0x7550, true).skip_explosion(hash));
+        assert!(!defaults(NVIDIA, 0x7550, false).skip_explosion(hash));
+        let kept = HostPolicy::detect(Vendor::Amd, 0x7550, "", false, || None, |key| match key {
+            "LARP_AMD_LEAVE_OUT" => Ok("off".into()),
+            _ => Err(VarError::NotPresent),
+        });
+        assert!(!kept.skip_explosion(hash));
     }
 
     #[test]

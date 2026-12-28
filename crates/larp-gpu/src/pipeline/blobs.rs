@@ -172,6 +172,27 @@ pub(crate) fn save_created() {
 /// pipelines in the application's library.
 const APP_CACHE: &str = "pipeline_library_app_cache";
 
+/// `LARP_VKD3D_NO_HEAP_ROBUSTNESS=1` (off here, on in Larp More Better 0.9.0):
+/// vkd3d-proton does not clamp descriptor heap indices itself. The
+/// translations clamp them already ([`larp_shader::emit::set_view_heap_limit`]).
+fn without_heap_robustness(config: &str) -> Option<String> {
+    const OPTION: &str = "no_default_heap_robustness";
+    let named = |name| config.split([',', ';']).any(|o| o.trim() == name);
+    if named(OPTION) || named("descriptor_heap_robustness") {
+        return None;
+    }
+    Some(if config.trim().is_empty() { OPTION.to_owned() } else { format!("{config},{OPTION}") })
+}
+
+#[cfg(test)]
+#[test]
+fn heap_robustness_is_dropped_once_and_not_against_a_request() {
+    assert_eq!(without_heap_robustness("").as_deref(), Some("no_default_heap_robustness"));
+    assert_eq!(without_heap_robustness("fault").as_deref(), Some("fault,no_default_heap_robustness"));
+    assert_eq!(without_heap_robustness("fault; no_default_heap_robustness"), None);
+    assert_eq!(without_heap_robustness("descriptor_heap_robustness"), None);
+}
+
 /// Called before the host device is made: under Wine (vkd3d-proton), with
 /// pipelines kept on disk, asks vkd3d-proton to keep no cache of its own,
 /// so that a pipeline's cached blob holds what it is made from.
@@ -204,6 +225,12 @@ pub(crate) fn prepare_host() {
             "vkd3d-proton: with fault or breadcrumbs in VKD3D_CONFIG it gives up on a wait for the card \
              after 5 s and reports the device lost; keep it for a capture run, not for play"
         );
+    }
+    if std::env::var("LARP_VKD3D_NO_HEAP_ROBUSTNESS").is_ok_and(|v| v.trim() == "1")
+        && let Some(config) = without_heap_robustness(&std::env::var("VKD3D_CONFIG").unwrap_or_default())
+    {
+        // SAFETY: as below.
+        unsafe { std::env::set_var("VKD3D_CONFIG", &config) };
     }
     if DIR.get().is_none() {
         return;

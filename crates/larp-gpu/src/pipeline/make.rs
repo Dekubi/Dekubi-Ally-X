@@ -554,7 +554,7 @@ impl Pending {
         }
         let build = || match &self.base {
             _ if self.shaders.iter().any(|shader| left_out_on_amd(&shader.hash)) => {
-                tracing::info!(pipeline = %self.key, "skipping AMD glass prepass (LARP_AMD_GLASS_PREPASS=1 forces compilation)");
+                tracing::info!(pipeline = %self.key, "skipping a pipeline AMD's driver fails on (LARP_AMD_GLASS_PREPASS=1 or LARP_AMD_LEAVE_OUT=off forces compilation)");
                 None
             }
             None => HostPipeline::new(&self.shaders, self.graphics.as_deref(), false),
@@ -3696,7 +3696,8 @@ fn total_ram_gib() -> Option<u64> {
 }
 
 pub(crate) fn left_out_on_amd(hash: &str) -> bool {
-    crate::vendor::policy().skip_glass(hash)
+    let policy = crate::vendor::policy();
+    policy.skip_glass(hash) || policy.skip_explosion(hash)
 }
 
 /// The most pipeline workers a PC's physical memory lets compile concurrently
