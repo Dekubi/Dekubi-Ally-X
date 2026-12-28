@@ -335,6 +335,14 @@ pub fn run(
     let settings = larp_hle::runtime::title().settings_file();
     let evidence = crate::evidence::begin(&settings, false)?;
     larp_hle::settings::load(settings);
+    struct HdrAuto;
+    impl Drop for HdrAuto {
+        fn drop(&mut self) {
+            larp_gpu::hdrauto::restore();
+        }
+    }
+    let _hdr_auto = HdrAuto;
+    larp_gpu::hdrauto::start();
     larp_gpu::windowplace::remember_in(larp_hle::runtime::title().window_file());
     larp_loader::report_crashes();
     if std::env::var_os("LARP_PARACHUTE_GUARD").is_some_and(|value| value == "1") {

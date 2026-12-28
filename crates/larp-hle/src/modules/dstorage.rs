@@ -142,7 +142,7 @@ extern "system" fn open_file(_: Factory, path: *const u16, iid: *const Guid, out
         return E_INVALIDARG;
     }
     // Goes through `files`, so paths on our virtual drives work too.
-    let handle = super::files::CreateFileW(
+    let handle = super::files::open_w_as_given(
         path,
         GENERIC_READ,
         FILE_SHARE_READ,

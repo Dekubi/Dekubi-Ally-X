@@ -553,6 +553,11 @@ pub fn target() -> Option<Target> {
     Some(Target { device: display.device.clone(), size: physical_size(&display.device)? })
 }
 
+/// The GDI name of the display the game opens on: the chosen or remembered one, else the primary.
+pub(crate) fn device() -> Option<String> {
+    target().map(|t| t.device).or_else(|| displays().into_iter().find(|d| d.primary()).map(|d| d.device))
+}
+
 /// A display's current mode: unlike its rectangle, not scaled for a thread
 /// that is not DPI aware.
 fn physical_size(device: &str) -> Option<(u32, u32)> {

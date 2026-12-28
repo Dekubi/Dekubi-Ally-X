@@ -1573,7 +1573,13 @@ pub extern "system" fn AcpHalCreate(out: *mut *mut Acp) -> HRESULT {
     S_OK
 }
 
+#[cfg(windows)]
+#[path = "audio/device.rs"]
+mod device;
+
 pub(crate) fn module() -> HleModule {
+    #[cfg(windows)]
+    device::install();
     HleModule {
         name: "audio",
         dlls: &["acphal.dll"],
