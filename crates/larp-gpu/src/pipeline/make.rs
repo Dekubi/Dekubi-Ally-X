@@ -796,6 +796,10 @@ impl Pending {
     fn lasting(&self) -> bool {
         self.computes()
             || self.shaders.iter().any(|s| crate::draw::BAKE_PIXEL_SHADERS.contains(&s.hash.as_str()))
+            // shortcut: reads the name each time, only while the pipeline is unmade;
+            // keep it with the shader if this shows in a profile.
+            || (crate::cullfirst::shadow_wait()
+                && self.shaders.iter().any(|s| crate::cullfirst::shadow_container(&s.container)))
     }
 
     /// Graphics state of this pipeline, following `base` for quad-mask

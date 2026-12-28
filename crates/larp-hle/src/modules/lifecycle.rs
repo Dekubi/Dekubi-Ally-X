@@ -163,6 +163,25 @@ fn hook(hwnd: HWND) {
         title_procs().insert(hwnd as usize, title);
         wm::SetWindowLongPtrW(hwnd, wm::GWLP_WNDPROC, window_proc as *const () as isize);
     }
+    detach_ime(hwnd);
+}
+
+/// Takes the input method (IME) off the game's window, so a Chinese,
+/// Japanese or Korean one does not catch WASD and Shift or open its
+/// candidate box over the game (Larp More Better 0.9.0).
+/// `LARP_IME_DETACH=0` leaves it on.
+fn detach_ime(hwnd: HWND) {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var("LARP_IME_DETACH").map_or(true, |v| v.trim() != "0")) {
+        return;
+    }
+    #[link(name = "imm32")]
+    unsafe extern "system" {
+        fn ImmAssociateContextEx(hwnd: HWND, himc: *mut c_void, flags: u32) -> i32;
+    }
+    // SAFETY: a window of this thread; a null context with no flags takes
+    // the input method off this window alone.
+    unsafe { ImmAssociateContextEx(hwnd, std::ptr::null_mut(), 0) };
 }
 
 /// A later subclass gets first refusal on cursor and mouse messages.
@@ -204,6 +223,9 @@ extern "system" fn window_proc(
     // monitor, or goes back.
     if larp_gpu::alt_enter(hwnd, message, wparam, lparam) {
         return 0;
+    }
+    if message == wm::WM_SETFOCUS {
+        detach_ime(hwnd);
     }
     // Mouse and keyboard (`gameinput::mnk`): buttons, the wheel, the cursor.
     if let Some(handled) = larp_gpu::window_input(hwnd, message, wparam, lparam) {

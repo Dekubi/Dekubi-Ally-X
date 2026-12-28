@@ -77,6 +77,8 @@ struct Pooled {
     recording: AtomicBool,
     /// Its resets since it was made ([`retire_after`]).
     resets: AtomicU32,
+    /// Lists recorded on it since its last reset ([`trims`]).
+    lists: AtomicU32,
     state: Mutex<State>,
 }
 
@@ -211,11 +213,29 @@ fn retires(pooled: &Pooled) -> bool {
     claim_retirement(&RETIRED_AT, crate::queue::presented())
 }
 
+/// Lists on one allocator past which it is a spike's, and idle allocators of a
+/// kind past which no more are kept.
+const SPIKE_LISTS: u32 = 512;
+const FREE_MOST: usize = 96;
+
+fn over(lists: u32, free: usize) -> bool {
+    lists > SPIKE_LISTS || free >= FREE_MOST
+}
+
+/// `LARP_ALLOCATOR_TRIM=1` (off here, on in Larp More Better 0.9.0): an
+/// allocator that grew in a heavy loading frame, or one of too many idle ones,
+/// is released, so the driver gives its RAM back.
+fn trims(pooled: &Pooled) -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LARP_ALLOCATOR_TRIM").is_ok_and(|v| v.trim() == "1"))
+        && over(pooled.lists.load(Relaxed), pooled.home.free()[pooled.kind].len())
+}
+
 /// Resets an allocator no lease and no thread holds and keeps it for reuse,
 /// or lets it go where it is due ([`retires`]).
 /// (Nothing else can reach it: no thread takes it, no list is on it.)
 fn free(pooled: Arc<Pooled>) {
-    if retires(&pooled) {
+    if retires(&pooled) || trims(&pooled) {
         // Every list recorded from it has landed (no lease is out), which is
         // all D3D12 asks before an allocator's release. The last reference
         // goes with `pooled` here or with the lease that called.
@@ -228,6 +248,7 @@ fn free(pooled: Arc<Pooled>) {
         crate::host::fail(format_args!("a command allocator did not reset ({e})"));
     }
     COUNTS[RESET].fetch_add(1, Relaxed);
+    pooled.lists.store(0, Relaxed);
     let kind = pooled.kind;
     let home = pooled.home;
     home.free()[kind].push(pooled);
@@ -249,6 +270,13 @@ fn drain_preserving_capacity<T>(items: &mut Vec<T>, mut consume: impl FnMut(T)) 
 mod tests {
     use super::carrier::{Carrier, Landing, Recorded};
     use super::*;
+
+    #[test]
+    fn only_spiked_or_surplus_allocators_are_released() {
+        assert!(!over(SPIKE_LISTS, FREE_MOST - 1));
+        assert!(over(SPIKE_LISTS + 1, 0));
+        assert!(over(0, FREE_MOST));
+    }
 
     #[test]
     fn retirement_defaults_to_wine_and_respects_explicit_limits() {
@@ -862,6 +890,7 @@ fn record_on<T>(
 ) -> windows::core::Result<(Lease, T)> {
     let lease = Lease { pooled, recording: AtomicBool::new(true) };
     COUNTS[LISTS].fetch_add(1, Relaxed);
+    lease.pooled.lists.fetch_add(1, Relaxed);
     let made = with(&lease.pooled.allocator)?;
     Ok((lease, made))
 }
@@ -913,6 +942,7 @@ fn take_from(
                 home,
                 recording: AtomicBool::new(false),
                 resets: AtomicU32::new(0),
+                lists: AtomicU32::new(0),
                 state: Mutex::default(),
             })
         }

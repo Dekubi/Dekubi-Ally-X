@@ -62,6 +62,8 @@ struct Block {
     size: usize,
     apu: u32,
     layout: Layout,
+    /// Held in RAM ([`lock_audio_pages`]).
+    locked: bool,
     /// Pinned packet ranges. Also serializes short writes to this allocation
     /// with pin registration and with each other, even for aliased rings.
     inputs: Mutex<Vec<Range<usize>>>,
@@ -69,6 +71,9 @@ struct Block {
 
 impl Drop for Block {
     fn drop(&mut self) {
+        if self.locked {
+            unlock_audio_pages(self.host, self.size);
+        }
         // SAFETY: heap_alloc owns this allocation. Unmapping drops the heap's
         // Arc, but the storage survives until the last frame copy ends.
         unsafe { std::alloc::dealloc(self.host as *mut u8, self.layout) };
@@ -210,6 +215,56 @@ impl Heap {
     }
 }
 
+/// `LARP_AUDIO_LOCK=1` (off unless asked, Larp More Better 0.9.0): the audio
+/// heap's blocks of a page or more stay in RAM. When Windows has paged much of
+/// the process out, a burst of new voices otherwise waits on those pages and
+/// the mixer misses its deadline, heard as crackle. At most 1 GiB is locked.
+const AUDIO_LOCK_MIN: usize = 4096;
+const AUDIO_LOCK_MOST: usize = 1 << 30;
+static AUDIO_LOCKED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn lock_audio_pages(ptr: *mut u8, size: usize) -> bool {
+    use windows_sys::Win32::System::Memory::VirtualLock;
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentProcess, GetProcessWorkingSetSize, SetProcessWorkingSetSize,
+    };
+    static ON: OnceLock<bool> = OnceLock::new();
+    if size < AUDIO_LOCK_MIN || !*ON.get_or_init(|| std::env::var("LARP_AUDIO_LOCK").is_ok_and(|v| v.trim() == "1")) {
+        return false;
+    }
+    let room = AUDIO_LOCKED.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |held| {
+        held.checked_add(size).filter(|&all| all <= AUDIO_LOCK_MOST)
+    });
+    if room.is_err() {
+        return false;
+    }
+    // SAFETY: this process's quota, two outputs, and a live block of `size`
+    // bytes. The quota must hold what is locked, so it grows by the block.
+    let locked = unsafe {
+        let process = GetCurrentProcess();
+        let (mut min, mut max) = (0usize, 0usize);
+        if GetProcessWorkingSetSize(process, &mut min, &mut max) != 0 {
+            let min = min.saturating_add(size + (64 << 10));
+            SetProcessWorkingSetSize(process, min, max.max(min.saturating_add(64 << 20)));
+        }
+        VirtualLock(ptr.cast(), size) != 0
+    };
+    if !locked {
+        AUDIO_LOCKED.fetch_sub(size, Ordering::Relaxed);
+        static SAID: std::sync::Once = std::sync::Once::new();
+        SAID.call_once(|| {
+            tracing::warn!(size, error = %std::io::Error::last_os_error(), "audio heap: a block could not be locked in RAM");
+        });
+    }
+    locked
+}
+
+fn unlock_audio_pages(ptr: usize, size: usize) {
+    AUDIO_LOCKED.fetch_sub(size, Ordering::Relaxed);
+    // SAFETY: a block `lock_audio_pages` locked, not freed yet.
+    unsafe { windows_sys::Win32::System::Memory::VirtualUnlock(ptr as *const c_void, size) };
+}
+
 /// Zeroed host memory and its device address.
 fn heap_alloc(size: usize, align: usize) -> Option<(*mut u8, u32)> {
     let layout = Layout::from_size_align(size.max(1), align.max(16)).ok()?;
@@ -218,6 +273,7 @@ fn heap_alloc(size: usize, align: usize) -> Option<(*mut u8, u32)> {
     // Large allocations must not block the mixer's mapping lookups.
     // SAFETY: non-zero size.
     let ptr = unsafe { std::alloc::alloc_zeroed(layout) };
+    let locked = !ptr.is_null() && lock_audio_pages(ptr, size);
     let mut heap = HEAP.write().unwrap_or_else(|e| e.into_inner());
     if ptr.is_null() {
         heap.give_back(apu, apu + bytes);
@@ -228,6 +284,7 @@ fn heap_alloc(size: usize, align: usize) -> Option<(*mut u8, u32)> {
         size,
         apu,
         layout,
+        locked,
         inputs: Mutex::new(Vec::new()),
     });
     heap.blocks.insert(block.host, block);

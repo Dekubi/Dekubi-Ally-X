@@ -30,6 +30,20 @@ pub(crate) fn program_name(container: &[u8]) -> Option<&str> {
     (at - start >= 4).then(|| std::str::from_utf8(&container[start..at]).ok()).flatten()
 }
 
+/// Whether a container's program draws the title's shadows, by its name.
+pub(crate) fn shadow_container(container: &[u8]) -> bool {
+    program_name(container).is_some_and(|n| n.contains("Shadow"))
+}
+
+/// `LARP_SHADOW_WAIT=1` (off here, on in Larp More Better 0.9.0): a shadow
+/// draw waits for its pipeline instead of being skipped while it is made. A
+/// skipped caster stays missing from the cached far cascades until they are
+/// drawn again, seen as flicker; the wait can lengthen a frame instead.
+pub(crate) fn shadow_wait() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LARP_SHADOW_WAIT").is_ok_and(|v| v.trim() == "1"))
+}
+
 /// A program name without its group (`group:`) and its hash suffix (`_445ed429`).
 fn bare(name: &str) -> &str {
     let name = name.rsplit(':').next().unwrap_or(name);
@@ -76,6 +90,13 @@ pub(crate) fn on() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shadow_programs_are_known_by_name() {
+        assert!(shadow_container(b"\0Shadows:CS_CachedShadowDraw_445ed429_Wrapped\0"));
+        assert!(!shadow_container(b"\0World:PS_Road_445ed429_Wrapped\0"));
+        assert!(!shadow_container(b"Shadow"));
+    }
 
     #[test]
     fn names_are_read_from_the_container() {

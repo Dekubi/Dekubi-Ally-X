@@ -5127,21 +5127,29 @@ fn describe(g: u64, stand_in: u64) -> Result<Described, Refusal> {
 /// inflates their size by ~1.47x on NVIDIA, causing BLAS copies into the title's fixed
 /// pool slots to be refused and leaving holes in RT shadows (issue #66). Set
 /// `LARP_RT_FAST_TRACE=all` to opt back into BLAS promotion or `0`/`off` to disable.
+/// `build` asks for the quickest TLAS build instead, as Larp More Better 0.9.0 does.
 fn fast_trace_flags(top: bool, flags: u32) -> u32 {
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum Mode {
         Off,
         TlasOnly,
+        TlasBuild,
         All,
     }
     static MODE: std::sync::OnceLock<Mode> = std::sync::OnceLock::new();
     let mode = *MODE.get_or_init(|| match std::env::var("LARP_RT_FAST_TRACE").ok().as_deref().map(str::trim) {
         Some("0" | "off") => Mode::Off,
         Some("all" | "blas") => Mode::All,
+        Some("build") => Mode::TlasBuild,
         _ => Mode::TlasOnly,
     });
+    if mode == Mode::TlasBuild && top {
+        let fast_build = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_BUILD.0 as u32;
+        let fast_trace = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE.0 as u32;
+        return (flags & !fast_trace) | fast_build;
+    }
     let promote = match mode {
-        Mode::Off => false,
+        Mode::Off | Mode::TlasBuild => false,
         Mode::TlasOnly => top,
         Mode::All => top || flags & ALLOW_UPDATE == 0,
     };
