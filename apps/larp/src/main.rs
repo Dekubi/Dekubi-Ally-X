@@ -20,6 +20,8 @@ mod heap_events;
 mod hooks;
 mod host_name;
 mod inspect;
+#[cfg(windows)]
+mod large_pages;
 mod mips;
 mod mods;
 mod phone_exposure;
@@ -427,6 +429,8 @@ fn main() -> Result<()> {
     );
     if let Some(low_memory) = low_memory {
         low_memory.log("at the start");
+        #[cfg(windows)]
+        large_pages::configure();
     }
     larp_tracy::thread_name("larp-main");
     larp_tracy::wait_for_profiler();

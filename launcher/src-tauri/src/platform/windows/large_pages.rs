@@ -261,15 +261,15 @@ pub(super) fn check(status: LargePageStatus) -> crate::pcsetup::Check {
 }
 
 pub(crate) fn configure(child: &mut std::process::Command, requested: bool) {
-    const KEY: &str = "MIMALLOC_ALLOW_LARGE_OS_PAGES";
-    if std::env::var_os(KEY).is_some() || std::env::var_os("MIMALLOC_LARGE_OS_PAGES").is_some()
-        || child.get_envs().any(|(name, _)| name.eq_ignore_ascii_case(KEY))
+    // Request the same bounded arena as the CLI, never unbounded allocator-wide
+    // large pages. Leave explicit overrides (including an explicit off) alone.
+    const KEY: &str = "LARP_LARGE_PAGES";
+    if requested
+        && std::env::var_os(KEY).is_none()
+        && !child.get_envs().any(|(name, _)| name.eq_ignore_ascii_case(KEY))
+        && detect_status() == LargePageStatus::Available
     {
-        return;
-    }
-    let enabled = std::env::var("LARP_LARGE_PAGES").map_or(requested, |v| matches!(v.trim(), "1" | "auto"));
-    if enabled && detect_status() == LargePageStatus::Available {
-        child.env(KEY, "1");
+        child.env(KEY, "auto");
     }
 }
 

@@ -160,7 +160,7 @@ Most come from Larp More Better 0.9.0. Those marked off have not been measured h
 | `LARP_DESCRIPTOR_STRIPES` | `0`, `1`, `2` | unset | Legacy descriptor lock mappings. Mode 0 selects 64 low-bit locks, 1 hashes into up to 1024 and 2 into up to 16384. Leave unset for the current mapping (up to 4096). `LARP_VIEW_STRIPES=0` forces a single lock. |
 | `LARP_DEPTH_OF_FIELD` | `0`, `1` | game | Set to 0 to suppress depth-of-field blur. The legacy `LARP_DOF` alias applies only if the current variable is absent. |
 | `LARP_GROUP_KNOWN_SHADERS` | `0`, `1` | off | Summarize missing DXIL warnings for 29 listed compute programs. Draws that depend on them are still dropped. |
-| `LARP_LARGE_PAGES` | `0`, `1`, `auto` | off | Windows launcher Play requests mimalloc large pages with 1 or auto if the account has the right. An explicit mimalloc override wins. Excludes guest memory. |
+| `LARP_LARGE_PAGES` | `0`, `1`, `auto` | off | Play or direct CLI execution requests one 256 MiB mimalloc arena. Requires a token with Lock pages in memory, 2 MiB pages, at least 23 GiB RAM and 4.25 GiB free physical and commit headroom. Explicit mimalloc large page variables win. Excludes guest memory. |
 | `LARP_LMB_MELEE` | `0`, `1` | off | Add X to primary mouse clicks when confirmed unarmed on foot in build 1.0.2.1. `LmbMelee` in bindings.ini takes priority. |
 | `LARP_FLIGHT_MOUSE` | `0`, `1` | off | Route aircraft pilot mouse movement to pitch and roll. `FlightMouse` in bindings.ini takes priority. |
 | `LARP_TRAINER` | `0`, `1` | off | Enable the in-process Z-ROX controller page. Navigation buttons stay with the open menu until it closes or its heartbeat expires. `DARNER_TRAINER=1` also enables it. |
