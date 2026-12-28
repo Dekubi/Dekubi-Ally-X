@@ -86,7 +86,7 @@ LARP_STREAMLINE_LOG	documented, not read by live code	row removed from docs/envi
 LARP_STREAMLINE_VERIFY	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_STRETCH	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_TITLE_MEMORY	documented, not read by live code	row removed from docs/environment-variables.md
-LARP_TRAINER	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_TRAINER	reattached	gameinput.rs and gameinput/menu_share.rs. In-process Z-ROX page with one-second heartbeat cutoff, disabled by default. Includes routed HID before remap.
 LARP_VEHICLE_AUTO_CENTER	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_WALK_KEY	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_WALK_SCALE	documented, not read by live code	row removed from docs/environment-variables.md

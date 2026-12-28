@@ -605,7 +605,7 @@ LARP_TLS_ELIDE	crates/larp-loader/src/tls.rs	unfinished	not ported; no counterpa
 LARP_TLS_KEEP_INDEX	crates/larp-loader/src/tls.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
 LARP_TLS_LEGACY_47118ED	crates/larp-loader/src/tls.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
 LARP_TOOLS	crates/larp-shader/build.rs	inapplicable: build script only	Read by their build script; ours has its own
-LARP_TRAINER	crates/larp-hle/src/modules/mod.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
+LARP_TRAINER	crates/larp-hle/src/modules/mod.rs	reattached	gameinput.rs and gameinput/menu_share.rs. In-process Z-ROX page with one-second heartbeat cutoff, disabled by default. Includes routed HID before remap.
 LARP_TRANSLATE_ONLY	apps/larp/src/main.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
 LARP_TREE_TESS	crates/larp-gpu/src/bug_bundle.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
 LARP_TRUEKEYS	crates/larp-hle/src/modules/gameinput/mouse.rs	partly equivalent	LARP_MNK=0 and the launcher's TrueKeys detection; other native input mods are not detected

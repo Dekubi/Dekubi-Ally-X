@@ -38,6 +38,7 @@ mod engine_haptics;
 mod feedback;
 mod haptics;
 pub(crate) mod menumouse;
+mod menu_share;
 pub mod mnk;
 pub mod options;
 pub mod playstation;
@@ -3125,7 +3126,19 @@ impl Hub {
         stats::host_pads(&pads, now());
         #[cfg(feature = "diagnostics")]
         let keys = record_keys(keys);
-        let host_pad = joined_input(mode, &pads, hid_ps_pad);
+        // Mask before remapping. Later joins must not bring menu presses
+        // back through a second controller path. Keyboard input stays separate.
+        let mut host_pad = joined_input(mode, &pads, hid_ps_pad);
+        let held = menu_share::exchange(if focused { host_pad.buttons } else { 0 });
+        if held != 0 {
+            host_pad.buttons &= !held;
+            for pad in pads.iter_mut().flatten() {
+                pad.buttons &= !held;
+            }
+            if let Some((_, pad)) = &mut hid {
+                pad.buttons &= !held;
+            }
+        }
         let back = if host_pad.buttons & B != 0 {
             menu_back(&pads, host_ids, hid, physical_zero, script_b)
         } else {
