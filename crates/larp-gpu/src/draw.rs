@@ -5505,10 +5505,14 @@ fn table_constants(
     if crate::regions::touches_owned(address as usize, size as usize) {
         crate::regions::refused(crate::regions::Refused::Constants, address as usize, size as usize);
     }
+    if let Some((buffer, offset)) = list.constants_once(address, size) {
+        return Ok(Some(Constants::At(buffer, offset, None)));
+    }
     let Some((buffer, offset, _, to)) = list.scratch_view(u64::from(size)) else {
         return Ok(None);
     };
     list.defer_fill(to, address as *const u8, size as usize, crate::host::StepFrom::FillTable);
+    list.constants_filled(address, size, &buffer, offset);
     #[cfg(feature = "diagnostics")]
     drawstat::add(drawstat::CONSTANTS_FILLED, 1);
     Ok(Some(Constants::At(buffer.to_owned(), offset, None)))

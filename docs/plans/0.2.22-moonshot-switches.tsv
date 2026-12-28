@@ -55,7 +55,6 @@ LARP_CAS_SHARPEN	crates/larp-gpu/src/sharpen.rs	open
 LARP_CHARGRAPH_FUSE	apps/larp/src/native/char_graph.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_COMPILE_BANNER	crates/larp-gpu/src/pipeline/make.rs	verified equivalent	LARP_PIPELINE_BANNER and LARP_HIDE_PIPELINE_BANNER
 LARP_CONFIG	crates/larp-hle/src/settings/lmb_config.rs	open	
-LARP_CONSTANTS_ONCE	crates/larp-gpu/src/host.rs	open	
 LARP_CONST_RAW_SRV_CACHE	crates/larp-gpu/src/perf_flags.rs	verified equivalent	draw.rs table_raw_at, table_const_raw_srv and raw_view
 LARP_COPY_BATCH_BARRIERS	crates/larp-gpu/src/perf_flags.rs	open	
 LARP_COPY_ENHANCED_BARRIER	crates/larp-gpu/src/host.rs	open	

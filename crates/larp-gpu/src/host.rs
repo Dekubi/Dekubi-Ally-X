@@ -9855,6 +9855,9 @@ struct Deferred {
     /// Buffer ranges refreshed since the last title copy (host copy,
     /// address, bytes): refreshing them again would find the same bytes.
     refreshed: FastSet<(usize, usize, usize)>,
+    /// Table constants filled from title memory since then (address, bytes),
+    /// and where in the list's upload memory ([`HostList::constants_once`]).
+    table_constants: std::collections::HashMap<(u64, u32), (ID3D12Resource, u64)>,
     /// Textures the list has used ([`HostList::first_use`]).
     textures: FastSet<usize>,
     /// Bottom-of-pipe writes, done once the list has run: address, what,
@@ -10034,6 +10037,7 @@ impl Deferred {
             copies_held,
             held,
             refreshed,
+            table_constants,
             textures,
             writes,
             backs,
@@ -10061,6 +10065,7 @@ impl Deferred {
         copies_held.reuse();
         held.reuse();
         refreshed.reuse();
+        table_constants.clear();
         textures.reuse();
         writes.reuse();
         backs.reuse();
@@ -19945,7 +19950,25 @@ impl HostList {
             .copies
             .push(Step::Copy(dst as usize, src as usize, len, from));
         deferred.refreshed.clear();
+        deferred.table_constants.clear();
         self.refresh_epoch.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// `LARP_CONSTANTS_ONCE=1` (off here, on in Larp More Better 0.9.0):
+    /// constants of the same title memory, filled for one table of the list,
+    /// serve its next tables too, until the list writes title memory. Both
+    /// fills would read that memory at the same place in the submission.
+    pub(crate) fn constants_once(&self, address: u64, size: u32) -> Option<(ID3D12Resource, u64)> {
+        if !constants_once_on() {
+            return None;
+        }
+        self.deferred().table_constants.get(&(address, size)).cloned()
+    }
+
+    pub(crate) fn constants_filled(&self, address: u64, size: u32, buffer: &ID3D12Resource, at: u64) {
+        if constants_once_on() {
+            self.deferred().table_constants.insert((address, size), (buffer.clone(), at));
+        }
     }
 
     /// `len` bytes of the host copy `shadow` from title
@@ -20889,6 +20912,7 @@ impl HostList {
         let mut deferred = self.deferred();
         deferred.copies.push(Step::Run(Box::new(work)));
         deferred.refreshed.clear();
+        deferred.table_constants.clear();
         self.refresh_epoch.fetch_add(1, Ordering::Relaxed);
     }
 
@@ -28328,4 +28352,9 @@ mod fault_address_tests {
         let va = sign_extended_fault(raw).unwrap_or(raw);
         assert_eq!(fault_in(va, source), " (fault at source +0x40000)");
     }
+}
+
+fn constants_once_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LARP_CONSTANTS_ONCE").is_ok_and(|v| v.trim() == "1"))
 }
