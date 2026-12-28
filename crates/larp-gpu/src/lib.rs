@@ -120,6 +120,7 @@ pub mod cheats_feed;
 mod perf_flags;
 pub mod pipeline;
 mod primitive;
+mod probes;
 pub mod query;
 pub mod queue;
 mod queues;

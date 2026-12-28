@@ -891,12 +891,20 @@ impl Plan {
                     half_dwords,
                     slot_bits: {
                         let mut bits = Vec::new();
-                        for v in host.slot_views.iter().filter(|v| v.0 == slot && v.1 != larp_shader::emit::EVERY_ENTRY) {
-                            let at = v.1 as usize / 64;
+                        let slots = host.slot_views.iter()
+                            .filter(|v| v.0 == slot && v.1 != larp_shader::emit::EVERY_ENTRY)
+                            .map(|v| v.1);
+                        // Views with an end for the records a ray tracing resolve reads past.
+                        let paint = (host.stage == larp_shader::HwStage::Cs && crate::probes::rt_paint_bounded_enabled())
+                            .then(|| crate::probes::ended_entries(&table_used, slot))
+                            .into_iter()
+                            .flatten();
+                        for k in slots.chain(paint) {
+                            let at = k as usize / 64;
                             if bits.len() <= at {
                                 bits.resize(at + 1, 0u64);
                             }
-                            bits[at] |= 1 << (v.1 % 64);
+                            bits[at] |= 1 << (k % 64);
                         }
                         bits
                     },
