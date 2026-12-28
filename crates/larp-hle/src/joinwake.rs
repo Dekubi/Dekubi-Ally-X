@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use larp_loader::callhook::{self, Regs};
 
-const KNOWN_BLAKE3: &str = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
+pub(crate) const KNOWN_BLAKE3: &str = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {

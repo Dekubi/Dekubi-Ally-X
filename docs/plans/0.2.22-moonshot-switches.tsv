@@ -217,7 +217,7 @@ LARP_INPUT_SCRIPT_ISOLATE_HOST_PAD	crates/larp-hle/src/modules/gameinput/script.
 LARP_IN_PLAY_WORKERS	crates/larp-gpu/src/pipeline/make.rs	verified equivalent	LARP_IN_WORLD_PIPELINE_WORKERS
 LARP_JOBPOOL_LOG	apps/larp/src/jobpool.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_JOBPOOL_SCALE	apps/larp/src/baked_v2.rs	open	
-LARP_JOB_FUTEX	apps/larp/src/hooks.rs	not adopted	Rejected by upstream itself: docs/merge-instructions.md section 3 (measured slower or unsafe)
+LARP_JOB_FUTEX	apps/larp/src/hooks.rs	open	
 LARP_JOB_PRIO	crates/larp-hle/src/modules/placement.rs	superseded	LARP_TITLE_PRIORITY_MAX, LARP_RECORD_PRIORITY, LARP_MAIN_PRIO and LARP_SUBRENDER_BOOST_PRIORITY set the same threads
 LARP_KEEP_DRAWN_PIPELINES	crates/larp-gpu/src/pipeline/make.rs	superseded	LARP_KEEP_GRAPHICS_PIPELINES with LARP_KEEP_MIN_FREE_MB (make.rs extra_retention), off by default here
 LARP_KEEP_GAME_TAA	crates/larp-hle/src/settings.rs	open	
@@ -241,7 +241,7 @@ LARP_LIST_OWNER_CELL	crates/larp-gpu/src/list.rs	open
 LARP_LMB_MELEE	crates/larp-hle/src/modules/gameinput/mouse.rs	open	
 LARP_LOADING_FPS	crates/larp-gpu/src/frame.rs	not ported: no signal here	No loading-screen detection
 LARP_LOCK_ENV	crates/larp-hle/src/settings/extra.rs	open	
-LARP_LOCK_SHARD	crates/larp-gpu/src/shadow.rs	not adopted	Rejected by upstream itself: docs/merge-instructions.md section 3 (measured slower or unsafe)
+LARP_LOCK_SHARD	crates/larp-gpu/src/shadow.rs	open	
 LARP_LOD_SCALE_DEFAULT	crates/larp-hle/src/settings.rs	open	
 LARP_LOG_SYNC	crates/larp-core/src/logging.rs	open	
 LARP_LOW_MEMORY	crates/larp-gpu/src/pipeline.rs	superseded	what it switches on is the default here: LARP_SHED_DXIL on, LARP_KEEP_GRAPHICS_PIPELINES off
@@ -346,7 +346,7 @@ LARP_PERF_OVERLAY_STYLE	apps/larp/src/startup_settings.rs	open
 LARP_PER_SLOT_VIEW_SWEEP	crates/larp-gpu/src/host.rs	open	
 LARP_PGO_RESET_AFTER_COMPILE	crates/larp-gpu/src/host.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_PGO_STOP_FILE	crates/larp-hle/src/modules/lifecycle.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
-LARP_PHASE_AWARE_SPIN	apps/larp/src/thread_policy.rs	open	
+LARP_PHASE_AWARE_SPIN	apps/larp/src/thread_policy.rs	unfinished	jobwait.rs has the address wait with a fixed 16-turn spin and an exact claim; the event and hybrid waits, the queue wake (off upstream) and the spin by phase are not here
 LARP_PHASE_LOG	crates/larp-core/src/phase.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_PHASE_TIMING	apps/larp/src/native/subrender/phase_timing.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_PIECES_RECLAIM	crates/larp-gpu/src/pieces.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
@@ -451,7 +451,7 @@ LARP_REFLEX2	crates/larp-gpu/src/framewarp.rs	open
 LARP_REFLEX_CPU_BYPASS	crates/larp-gpu/src/reflex.rs	verified equivalent	LARP_REFLEX_CPU_SLEEP
 LARP_REFLEX_SLEEP	crates/larp-gpu/src/reflex.rs	verified equivalent	LARP_REFLEX_CPU_SLEEP
 LARP_REFLEX_USE_MARKERS	crates/larp-gpu/src/reflex.rs	verified equivalent	LARP_SL_REFLEX_MARKERS_OPT
-LARP_REGIONS_SEQLOCK	crates/larp-gpu/src/regions.rs	not adopted	Rejected by upstream itself: docs/merge-instructions.md section 3 (measured slower or unsafe)
+LARP_REGIONS_SEQLOCK	crates/larp-gpu/src/regions.rs	open	
 LARP_REJECT_INDIRECT_RANGES	crates/larp-gpu/src/indirect.rs	verified equivalent	indirect.rs records checks the full maximum and the counter, always
 LARP_RESIDENCY_PRIORITY	crates/larp-gpu/src/residency.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
 LARP_RETAIL_PE	crates/larp-recomp/src/xbox_rip_w8a.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
@@ -583,19 +583,19 @@ LARP_SUN_LEAF_MIP0	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: 
 LARP_SUN_RR	crates/larp-shader-abi/src/emit/sites.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_SUN_SHADOWS_ABOVE_MEDIUM	crates/larp-hle/src/settings.rs	open	
 LARP_SUN_SHADOWS_MEDIUM	crates/larp-hle/src/settings.rs	open	
-LARP_SYSDEP_EXACT_WAKE	apps/larp/src/thread_policy.rs	open	
-LARP_SYSDEP_LINKED_RECHECK	apps/larp/src/thread_policy.rs	open	
+LARP_SYSDEP_EXACT_WAKE	apps/larp/src/thread_policy.rs	unfinished	jobwait.rs has the address wait with a fixed 16-turn spin and an exact claim; the event and hybrid waits, the queue wake (off upstream) and the spin by phase are not here
+LARP_SYSDEP_LINKED_RECHECK	apps/larp/src/thread_policy.rs	verified equivalent	part of larp-hle jobwait.rs, always on with LARP_JOB_FUTEX=1
 LARP_SYSDEP_QUEUE_CAP	apps/larp/src/native/hooks.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
-LARP_SYSDEP_QUEUE_WAKE	apps/larp/src/thread_policy.rs	open	
-LARP_SYSDEP_RENDER_PARK	apps/larp/src/thread_policy.rs	open	
+LARP_SYSDEP_QUEUE_WAKE	apps/larp/src/thread_policy.rs	unfinished	jobwait.rs has the address wait with a fixed 16-turn spin and an exact claim; the event and hybrid waits, the queue wake (off upstream) and the spin by phase are not here
+LARP_SYSDEP_RENDER_PARK	apps/larp/src/thread_policy.rs	unfinished	jobwait.rs has the address wait with a fixed 16-turn spin and an exact claim; the event and hybrid waits, the queue wake (off upstream) and the spin by phase are not here
 LARP_SYSDEP_SPIN_CAP_LINKED	apps/larp/src/native/hooks.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_SYSDEP_SPIN_CAP_RENDER	apps/larp/src/native/hooks.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_SYSDEP_SPIN_CAP_UPDATE	apps/larp/src/native/hooks.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
-LARP_SYSDEP_SPIN_ITERS	apps/larp/src/hooks.rs	open	
+LARP_SYSDEP_SPIN_ITERS	apps/larp/src/hooks.rs	unfinished	jobwait.rs has the address wait with a fixed 16-turn spin and an exact claim; the event and hybrid waits, the queue wake (off upstream) and the spin by phase are not here
 LARP_SYSDEP_SPIN_US_LINKED	apps/larp/src/native/hooks.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_SYSDEP_SPIN_US_RENDER	apps/larp/src/native/hooks.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_SYSDEP_SPIN_US_UPDATE	apps/larp/src/native/hooks.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
-LARP_SYSDEP_WAIT_MODE	apps/larp/src/hooks.rs	open	
+LARP_SYSDEP_WAIT_MODE	apps/larp/src/hooks.rs	unfinished	jobwait.rs has the address wait with a fixed 16-turn spin and an exact claim; the event and hybrid waits, the queue wake (off upstream) and the spin by phase are not here
 LARP_T4_P78_BUILDS	crates/larp-gpu/src/t4.rs	open	
 LARP_TABLE_MEMO	crates/larp-gpu/src/draw.rs	verified equivalent	draw.rs LARP_TRANSIENT_TABLE_CACHE, with its probe mode
 LARP_TABLE_MEMO_PROBE	crates/larp-gpu/src/draw.rs	verified equivalent	draw.rs LARP_TRANSIENT_TABLE_CACHE, with its probe mode

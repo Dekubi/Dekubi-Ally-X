@@ -13,6 +13,7 @@
 
 pub mod beer;
 pub mod crashguard;
+pub mod jobwait;
 pub mod joinwake;
 pub mod recguard;
 pub mod online;

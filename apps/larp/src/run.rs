@@ -399,6 +399,9 @@ pub fn run(
     // Off unless LARP_JOIN_WAKE asks. It checks the stock wake entry, so it goes before reflex detours it.
     // SAFETY: the mapped title image; no title thread runs yet.
     unsafe { larp_hle::joinwake::install(&hash, image.base(), image.info().size_of_image as usize, None) };
+    // After the join wake, which checks the stock wake entry.
+    // SAFETY: the mapped title image; no title thread runs yet.
+    unsafe { larp_hle::jobwait::install(&hash, image.base()) };
     crate::hooks::render_phases(&hash, image.base());
     crate::hooks::render_phases_create(&hash, image.base());
     crate::hooks::reflex(&hash, image.base());
