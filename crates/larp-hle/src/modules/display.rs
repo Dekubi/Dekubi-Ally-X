@@ -4,6 +4,7 @@
 
 use std::ffi::{c_char, c_void};
 use std::io::Write;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::xgameruntime::{
@@ -194,6 +195,36 @@ fn screenshot_with(
     }
 }
 
+/// `LARP_F11_SCREENSHOT=1`: F11 in the game's window saves a picture as photo
+/// mode does, on a thread: the capture waits for the next frame. Off here, on
+/// in Larp More Better 0.9.0: the key already puts away a performance notice.
+pub(super) fn screenshot_key(message: u32, wparam: usize, lparam: isize) {
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !is_screenshot_key(message, wparam, lparam)
+        || !*ON.get_or_init(|| std::env::var("LARP_F11_SCREENSHOT").is_ok_and(|v| v.trim() == "1"))
+        || BUSY.swap(true, Ordering::AcqRel)
+    {
+        return;
+    }
+    let started = std::thread::Builder::new().name("larp-screenshot".into()).spawn(|| {
+        if let Err(e) = save_screenshot() {
+            tracing::warn!(error = %e, "screenshot (F11): not saved");
+        }
+        BUSY.store(false, Ordering::Release);
+    });
+    if started.is_err() {
+        BUSY.store(false, Ordering::Release);
+    }
+}
+
+/// A first press of F11, not one the keyboard repeats.
+fn is_screenshot_key(message: u32, wparam: usize, lparam: isize) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::WM_KEYDOWN;
+    const F11: usize = 0x7a;
+    message == WM_KEYDOWN && wparam == F11 && lparam & (1 << 30) == 0
+}
+
 fn save_screenshot() -> Screenshot {
     let folder = larp_core::config::Config::load()?.data_subdir("screenshots")?;
     let (id, png) = larp_gpu::capture::photo::capture_png()?;
@@ -254,6 +285,13 @@ mod tests {
     use super::*;
     use std::ptr::{null, null_mut};
     use windows_sys::Win32::Foundation::E_FAIL;
+
+    #[test]
+    fn only_the_first_press_of_f11_takes_a_screenshot() {
+        assert!(is_screenshot_key(0x100, 0x7a, 0x0057_0001));
+        assert!(!is_screenshot_key(0x100, 0x7a, 0x4057_0001));
+        assert!(!is_screenshot_key(0x101, 0x7a, 1) && !is_screenshot_key(0x100, 0x79, 1));
+    }
 
     #[test]
     fn screenshot_layout_and_sdr_id_are_exact() {

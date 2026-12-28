@@ -126,13 +126,12 @@ LARP_ENFORCE_PIPELINE	apps/larp/src/startup_settings.rs	open
 LARP_EVICT_PIECES	crates/larp-gpu/src/pieces.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
 LARP_EXPERIMENTAL_VIRTUAL_HUD	crates/larp-gpu/src/hud_layout.rs	open	
 LARP_EXPOSURE	crates/larp-game/src/settings.rs	open	
-LARP_F11_SCREENSHOT	crates/larp-gpu/src/hdrshot.rs	open	
 LARP_F16_SSA	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_F1_FAST_SCAN	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_FAST_BIND	crates/larp-gpu/src/draw.rs	superseded	draw.rs LARP_PROMOTED_STAGE_CACHE and LARP_STAGED_MEMO: stages replayed one by one, not only the whole bind
 LARP_FAST_FP	crates/larp-shader-abi/src/lib.rs	not adopted	Rejected by upstream itself: docs/merge-instructions.md section 3 (measured slower or unsafe)
 LARP_FAST_HEAP_PASS	crates/larp-gpu/src/draw.rs	verified equivalent	draw.rs Picks: spans kept from pass to pass and published as one shared slice, once a frame
-LARP_FAST_HEAP_TABLES	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_FAST_HEAP_TABLES	crates/larp-gpu/src/perf_flags.rs	unfinished	saves lookups per draw over what draw.rs heap_tables, stand and LARP_VIEW_CACHE_HOST_KEY already keep; needs a measured gain before the hot path takes it
 LARP_FAST_VALUE_WATCH	crates/larp-gpu/src/perf_flags.rs	open	
 LARP_FG_BACKEND	apps/larp/src/mods.rs	open	
 LARP_FG_CAMERA	apps/larp/src/startup_settings.rs	open	
@@ -167,8 +166,8 @@ LARP_GI_FG_CLEAN	crates/larp-shader/src/emit/by_hash/gi_probes.rs	open
 LARP_GI_PROBE_LATCH	apps/larp/src/native/gi_probe_latch.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_GI_STABLE_PROBES	crates/larp-shader/src/emit/by_hash/gi_probes.rs	open	
 LARP_GI_STEADY	crates/larp-gpu/src/shader_replace.rs	blocked	Needs changed translator output, replacement shaders or pipeline keys, all pinned by v072_cache_compat; needs the owner
-LARP_GPU_UNTILE_BG	crates/larp-gpu/src/untile_sw4kb.rs	open	
-LARP_GPU_UNTILE_SW4KB	crates/larp-gpu/src/untile_sw4kb.rs	open	
+LARP_GPU_UNTILE_BG	crates/larp-gpu/src/untile_sw4kb.rs	superseded	detile_gpu.rs LARP_GPU_DETILE, on by default; off upstream
+LARP_GPU_UNTILE_SW4KB	crates/larp-gpu/src/untile_sw4kb.rs	superseded	detile_gpu.rs LARP_GPU_DETILE, on by default; off upstream
 LARP_GUEST_LARGE_PAGES	crates/larp-core/src/large_pages.rs	not adopted	Large pages lock RAM and need a user right; against the 16 GB goal. The alignment and watch options serve them only
 LARP_GUEST_SHADER_MMAP	crates/larp-gpu/src/pipeline/created.rs	verified equivalent	pipeline/catalog.rs LARP_CATALOG_MMAP, on
 LARP_HAIR_SHADOWS	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
@@ -182,14 +181,14 @@ LARP_HDR_JOIN	crates/larp-gpu/src/hdr.rs	blocked	Needs changed translator output
 LARP_HDR_PER_CHANNEL	crates/larp-game/src/settings.rs	blocked	Read only by newer replacement shaders; replacement_inputs pins shaders/replace
 LARP_HDR_RENODX_UPGRADE	crates/larp-game/src/settings.rs	blocked	Read only by newer replacement shaders; replacement_inputs pins shaders/replace
 LARP_HDR_SATURATION_CORRECTION	crates/larp-game/src/settings.rs	blocked	Read only by newer replacement shaders; replacement_inputs pins shaders/replace
-LARP_HDR_SHOTS	crates/larp-gpu/src/hdrshot.rs	open	
+LARP_HDR_SHOTS	crates/larp-gpu/src/hdrshot.rs	unfinished	an HDR frame is saved as a tone-mapped PNG; the HDR file format of hdrshot.rs and its folder choice are not here
 LARP_HDR_WHITE_CLIP	crates/larp-game/src/settings.rs	blocked	Read only by newer replacement shaders; replacement_inputs pins shaders/replace
 LARP_HEAPFEED_COALESCE	crates/larp-gpu/src/heapfeed.rs	verified equivalent	small writes gathered per shard and joined at the submission (heapfeed.rs flush_sharded_batch, coalesce_gap)
-LARP_HEAPFEED_FAST	crates/larp-gpu/src/heapfeed.rs	open	
-LARP_HEAPFEED_FAST_COPY	crates/larp-gpu/src/heapfeed/fastcopy.rs	open	
-LARP_HEAPFEED_FAST_COPY_MIN	crates/larp-gpu/src/heapfeed/fastcopy.rs	open	
-LARP_HEAPFEED_FAST_COPY_SPIN_US	crates/larp-gpu/src/heapfeed/fastcopy.rs	open	
-LARP_HEAPFEED_FAST_COPY_THREADS	crates/larp-gpu/src/heapfeed/fastcopy.rs	open	
+LARP_HEAPFEED_FAST	crates/larp-gpu/src/heapfeed.rs	unfinished	per-thread feed counters and fewer dirty stores; ours adds to shared relaxed counters
+LARP_HEAPFEED_FAST_COPY	crates/larp-gpu/src/heapfeed/fastcopy.rs	unfinished	copy helper threads for a card without resizable BAR: opt-in upstream, not here
+LARP_HEAPFEED_FAST_COPY_MIN	crates/larp-gpu/src/heapfeed/fastcopy.rs	unfinished	copy helper threads for a card without resizable BAR: opt-in upstream, not here
+LARP_HEAPFEED_FAST_COPY_SPIN_US	crates/larp-gpu/src/heapfeed/fastcopy.rs	unfinished	copy helper threads for a card without resizable BAR: opt-in upstream, not here
+LARP_HEAPFEED_FAST_COPY_THREADS	crates/larp-gpu/src/heapfeed/fastcopy.rs	unfinished	copy helper threads for a card without resizable BAR: opt-in upstream, not here
 LARP_HEAPFEED_SHARD_INFLIGHT	crates/larp-gpu/src/heapfeed.rs	verified equivalent	heapfeed.rs shards() with writers_done(generation)
 LARP_HEAP_AHEAD	crates/larp-gpu/src/heapahead.rs	open	
 LARP_HEAP_HELD_SNAP	crates/larp-gpu/src/draw.rs	verified equivalent	draw.rs Picks: spans kept from pass to pass and published as one shared slice, once a frame
@@ -300,7 +299,7 @@ LARP_OCCLUSION_AVX512	crates/larp-recomp/src/lib.rs	inapplicable: baked build on
 LARP_OPT_ACTIVE	apps/larp-shader-baker/src/profile.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
 LARP_OPT_BISECT	crates/larp-shader-abi/src/lib.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_OPT_COPY_BATCH	crates/larp-gpu/src/perf_flags.rs	verified equivalent	host/copy_stream.rs emit merges adjacent copies
-LARP_OPT_FEED_MERGE	crates/larp-gpu/src/heapfeed.rs	open	
+LARP_OPT_FEED_MERGE	crates/larp-gpu/src/heapfeed.rs	not adopted	off upstream; its own comment says bridging a gap may copy stale bytes
 LARP_OPT_LIST_REUSE	crates/larp-gpu/src/perf_flags.rs	verified equivalent	list.rs recycle, fresh_list, spare_list
 LARP_OPT_RT_KEPT_PLACE	crates/larp-gpu/src/rt/opt.rs	verified equivalent	rt.rs in-place builds, the X_IN_PLACE count
 LARP_OPT_RT_LIVE_LEAN	crates/larp-gpu/src/rt.rs	verified equivalent	rt.rs LiveSlab and live_with: one pass, buffers deduplicated
@@ -312,7 +311,7 @@ LARP_OVERLAY_HINT	crates/larp-gpu/src/overlay/ingame.rs	open
 LARP_OVERLAY_LEGACY	crates/larp-gpu/src/overlay/ingame.rs	open	
 LARP_OVERLAY_PAD_CHORD	crates/larp-hle/src/settings/overlay.rs	open	
 LARP_OVERLAY_STYLE	crates/larp-hle/src/settings.rs	open	
-LARP_P3_DIRTY_WRITEBACK	crates/larp-gpu/src/heapfeed.rs	open	
+LARP_P3_DIRTY_WRITEBACK	crates/larp-gpu/src/heapfeed.rs	unfinished	copy helper threads for a card without resizable BAR: opt-in upstream, not here
 LARP_PACKFILE_CACHE	crates/larp-pipeline/src/packfile.rs	open	
 LARP_PACK_SMALL_TAKEN	crates/larp-gpu/src/perf_flags.rs	inapplicable: larger cards only	directslab select_packing: cards of 16 GiB and more; smaller ones pack everything (LARP_FED_DIRECT)
 LARP_PANEL_COLOR	apps/larp/src/startup_settings.rs	open	
@@ -359,7 +358,7 @@ LARP_PLACED_BUFFER_FAST	crates/larp-gpu/src/perf_flags.rs	open
 LARP_PLACED_RT	crates/larp-gpu/src/placedrt.rs	verified equivalent	placedrt.rs, LARP_COMMITTED_RT_PLACED_TEST (off here; on for discrete NVIDIA upstream)
 LARP_PLACED_TEX_EVICT	crates/larp-gpu/src/resource.rs	superseded	resource.rs evicts on pager unmap and last release (LARP_PLACED_UNMAP_EVICT, LARP_PLACED_DROP_EVICT)
 LARP_PLACED_WORDS_FAST	crates/larp-gpu/src/perf_flags.rs	verified equivalent	descriptor.rs placed_record uses words_for_placed_normalized always
-LARP_PLAIN_VIEWS	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_PLAIN_VIEWS	crates/larp-gpu/src/perf_flags.rs	unfinished	saves lookups per draw over what draw.rs heap_tables, stand and LARP_VIEW_CACHE_HOST_KEY already keep; needs a measured gain before the hot path takes it
 LARP_PLANE_MAIN_HEAP	crates/larp-gpu/src/perf_flags.rs	open	
 LARP_PLUGIN_HOST	apps/larp/src/mods.rs	open	
 LARP_PRECISE_COPY_WAIT	crates/larp-gpu/src/perf_flags.rs	open	
@@ -502,7 +501,7 @@ LARP_RT_VERIFY_SITES	crates/larp-shader/src/emit/sites.rs	blocked	Pinned transla
 LARP_SAFECOPY_AVX512	crates/larp-gpu/src/perf_flags.rs	open	
 LARP_SAFECOPY_MISS_LOG	crates/larp-gpu/src/safecopy.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_SAFECOPY_SITES	crates/larp-gpu/src/safecopy.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
-LARP_SCREENSHOTS	crates/larp-gpu/src/hdrshot.rs	open	
+LARP_SCREENSHOTS	crates/larp-gpu/src/hdrshot.rs	unfinished	an HDR frame is saved as a tone-mapped PNG; the HDR file format of hdrshot.rs and its folder choice are not here
 LARP_SEED_PIPELINES	crates/larp-gpu/src/pipeline/created.rs	open	
 LARP_SEED_PIPELINES_DIR	crates/larp-gpu/src/pipeline/created.rs	open	
 LARP_SETTINGS_AUDIT_PATH	crates/larp-hle/src/settings/audit.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
@@ -526,7 +525,7 @@ LARP_SHADOW_CENSUS	crates/larp-gpu/src/perf_flags.rs	not ported: diagnostics or 
 LARP_SHADOW_FAST_LOOKUP	crates/larp-gpu/src/perf_flags.rs	open	
 LARP_SHARPEN_MODE	crates/larp-gpu/src/sharpen.rs	open	
 LARP_SIM_VRAM_MB	crates/larp-gpu/src/cardmem.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
-LARP_SINGLE_READ_STAND	crates/larp-gpu/src/draw.rs	open	
+LARP_SINGLE_READ_STAND	crates/larp-gpu/src/draw.rs	unfinished	saves lookups per draw over what draw.rs heap_tables, stand and LARP_VIEW_CACHE_HOST_KEY already keep; needs a measured gain before the hot path takes it
 LARP_SINK_CERTAIN_LOADS	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_SITES_DERIVE	apps/larp/src/main.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_SITES_DERIVE_ALL_OUTPUTS	crates/larp-shader/src/emit/sites/derive.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
@@ -658,10 +657,10 @@ LARP_W42_PS_ULDC_PRESERVE	crates/larp-gpu/src/pipeline/host.rs	blocked	changes w
 LARP_W4_BYTE_LOOP	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_W4_CLIFF	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_W4_EARLY_COUNTS	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
-LARP_W4_GUEST_READ_FAST	crates/larp-gpu/src/safecopy.rs	open	
+LARP_W4_GUEST_READ_FAST	crates/larp-gpu/src/safecopy.rs	verified equivalent	safecopy.rs larp_read_in_place_avx2_compact above LARP_SAFECOPY_SSE2_CUTOFF
 LARP_W4_MEMO_V2	crates/larp-gpu/src/w4.rs	open	
-LARP_W4_PLACED_SRV_CACHE	crates/larp-gpu/src/texevents.rs	open	
-LARP_W4_STAGE_ELIDE	crates/larp-gpu/src/w4.rs	open	
+LARP_W4_PLACED_SRV_CACHE	crates/larp-gpu/src/texevents.rs	unfinished	saves lookups per draw over what draw.rs heap_tables, stand and LARP_VIEW_CACHE_HOST_KEY already keep; needs a measured gain before the hot path takes it
+LARP_W4_STAGE_ELIDE	crates/larp-gpu/src/w4.rs	unfinished	saves lookups per draw over what draw.rs heap_tables, stand and LARP_VIEW_CACHE_HOST_KEY already keep; needs a measured gain before the hot path takes it
 LARP_W4_STATS	crates/larp-gpu/src/w4.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_W4_TABLE_SPAN	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_W4_TEST_CHILD	crates/larp-shader/src/emit/mod.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
@@ -679,12 +678,12 @@ LARP_WIDE_JOINS_ANY_GROUP	crates/larp-shader-abi/src/lib.rs	blocked	Pinned trans
 LARP_WORKER_POLL_MAX_SPINNERS	apps/larp/src/native/worker_poll.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_WORKER_POLL_POOLS	apps/larp/src/native/worker_poll.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_WORKER_POLL_US	apps/larp/src/native/worker_poll.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
-LARP_WRITEBACK_CHUNK_BYTES	crates/larp-gpu/src/heapfeed/fastcopy.rs	open	
+LARP_WRITEBACK_CHUNK_BYTES	crates/larp-gpu/src/heapfeed/fastcopy.rs	unfinished	copy helper threads for a card without resizable BAR: opt-in upstream, not here
 LARP_WRITEBACK_FAST	apps/larp/src/native/heap_events.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_WRITEBACK_INLINE	apps/larp/src/native/heap_events.rs	open	
-LARP_WRITEBACK_MIN_BYTES	crates/larp-gpu/src/heapfeed/fastcopy.rs	open	
-LARP_WRITEBACK_SPIN_US	crates/larp-gpu/src/heapfeed/fastcopy.rs	open	
-LARP_WRITEBACK_THREADS	crates/larp-gpu/src/heapfeed/fastcopy.rs	open	
+LARP_WRITEBACK_MIN_BYTES	crates/larp-gpu/src/heapfeed/fastcopy.rs	unfinished	copy helper threads for a card without resizable BAR: opt-in upstream, not here
+LARP_WRITEBACK_SPIN_US	crates/larp-gpu/src/heapfeed/fastcopy.rs	unfinished	copy helper threads for a card without resizable BAR: opt-in upstream, not here
+LARP_WRITEBACK_THREADS	crates/larp-gpu/src/heapfeed/fastcopy.rs	unfinished	copy helper threads for a card without resizable BAR: opt-in upstream, not here
 LARP_WRITEBACK_TIMING	apps/larp/src/native/heap_events.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_WRITE_ONLY_LDS_STRIP	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_WRITE_WINDOW_CHECK	apps/larp/src/native/pieces.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
