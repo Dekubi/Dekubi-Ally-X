@@ -6795,6 +6795,7 @@ pub fn recording_threads(blake3_hex: &str, base: usize) {
         return;
     };
     // Eight at most: a recording thread's context takes a bit of a byte.
+    larp_hle::spin_floor::set_recorders(BUILT as u32);
     let Some(threads) = asked((BUILT + s.added.len().min(larp_loader::MAX_ADDED)).min(8)) else {
         install_lpt_scheduler(blake3_hex, s, base, BUILT);
         return;
@@ -6833,6 +6834,7 @@ pub fn recording_threads(blake3_hex: &str, base: usize) {
 
     match place(s, base, tls, threads) {
         Ok(replayed) => {
+            larp_hle::spin_floor::set_recorders(threads as u32);
             install_lpt_scheduler(blake3_hex, s, base, threads);
             tracing::info!(
                 "recording threads: {threads} (index bytes {added:?} for the added ones), {replayed} setters reach each; async compute off"

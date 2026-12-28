@@ -146,6 +146,7 @@ pub fn run(
     // and their patched copy are not read again, and were held for the
     // whole run (two blocks of 114.7 MB each for the title, in
     // physical memory: one run's memory map).
+    let original_hash = prepared.original_hash;
     drop(prepared);
     drop(original);
     larp_hle::runtime::set_main_image(image.base());
@@ -156,6 +157,8 @@ pub fn run(
         image.base(),
         image.info().image_base
     );
+    // Off unless LARP_CS_SPIN_FLOOR asks; before the imports are bound.
+    larp_hle::spin_floor::configure();
     let resolver = HleResolver::new(if strict {
         HostPolicy::none()
     } else {
@@ -465,6 +468,16 @@ pub fn run(
     larp_hle::runtime::set_title_dll_loader(Box::new(move |file| {
         late.load(file, show).map_err(|e| format!("{e:#}"))
     }));
+    // Off unless asked. After every hook that checks these entries' stock bytes.
+    // SAFETY: the mapped title image for this hash; no title thread runs yet.
+    unsafe {
+        crate::tree_quality::install(&hash, image.base())?;
+        crate::spin_fixes::spin_fixes(&hash, image.base());
+    }
+    crate::blas_levers::dyn_compaction(&hash, image.base());
+    crate::blas_levers::tlas_audit(&hash, image.base());
+    crate::title_opt::install(&hash, image.base(), image.info());
+    larp_loader::report_fixup_misses(image.base(), &original_hash);
     // SAFETY: imports are bound; from here on we run title code.
     let main = unsafe { Arc::new(image).spawn_main(dlls, larp_hle::modules::placement::title_main_thread)? };
     let code = main

@@ -566,6 +566,8 @@ pub(crate) unsafe extern "system" fn handler(info: *mut EXCEPTION_POINTERS) -> i
         return -1; // EXCEPTION_CONTINUE_EXECUTION
     }
     if is_fatal(fault.ExceptionCode) {
+        // SAFETY: as above.
+        unsafe { crate::fixup_miss::report(&*(*info).ExceptionRecord, &*(*info).ContextRecord) };
         match first_chance_verdict(&FIRST_CHANCE_SITES, fault.ExceptionCode, fault.ExceptionAddress as usize) {
             // SAFETY: as above.
             FirstChance::Report => unsafe { report("first-chance exception", info, false, None) },
@@ -1291,6 +1293,42 @@ fn module_of(address: usize) -> Option<Text<820>> {
     }
     let _ = write!(text, "+{:#x}", address.wrapping_sub(module as usize));
     Some(text)
+}
+
+/// Whether `len` bytes at `address` are committed memory that reads do not
+/// fault on (no guard page, some access), by the address space's
+/// bookkeeping: nothing at `address` is read.
+pub(crate) fn readable(address: usize, len: usize) -> bool {
+    use windows_sys::Win32::System::Memory::{
+        MEM_COMMIT, MEMORY_BASIC_INFORMATION, PAGE_GUARD, PAGE_NOACCESS, VirtualQuery,
+    };
+    let Some(end) = address.checked_add(len) else {
+        return false;
+    };
+    let mut at = address;
+    while at < end {
+        // SAFETY: a zeroed MEMORY_BASIC_INFORMATION is valid.
+        let mut info: MEMORY_BASIC_INFORMATION = unsafe { std::mem::zeroed() };
+        // SAFETY: reads the address space's bookkeeping, not `at` itself.
+        let n = unsafe { VirtualQuery(at as *const _, &mut info, size_of_val(&info)) };
+        if n == 0
+            || info.State != MEM_COMMIT
+            || info.Protect & (PAGE_GUARD | PAGE_NOACCESS) != 0
+            || info.Protect & 0xff == 0
+        {
+            return false;
+        }
+        let next = (info.BaseAddress as usize).saturating_add(info.RegionSize);
+        if next <= at {
+            return false;
+        }
+        at = next;
+    }
+    true
+}
+
+pub(crate) fn default_on(value: Option<&str>) -> bool {
+    !value.is_some_and(|v| ["0", "off", "false", "no"].iter().any(|off| v.trim().eq_ignore_ascii_case(off)))
 }
 
 /// What is at `address`, for an access violation there: nothing, memory

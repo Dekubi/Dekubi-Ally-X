@@ -1238,6 +1238,42 @@ pub struct SpatialAudioInit {
     pub force_stereo_rva: usize,
 }
 
+/// Hot spinlock, MPMC job-queue pop, and transient-heap contention fixes
+/// (`LARP_TTAS_SPINFIX` / `W5-TTAS-SPINFIX`, off unless set).
+#[derive(Debug, Clone, Copy)]
+pub struct SpinFixes {
+    /// `sysCriticalSectionToken::Lock` (`0x4B40`): global recursive critical
+    /// section with a raw 1,000-iteration `LOCK CMPXCHG` spinloop.
+    pub critical_lock: Function,
+    /// Slow waiter helper (`0xA7_C330`) called once spin budget expires.
+    pub critical_slow_wait: usize,
+    /// `GetCurrentThreadId` IAT thunk (`0x10D_65A0`) and TLS cache offset (`0x1454`).
+    pub get_current_tid: usize,
+    pub tls_tid_at: usize,
+    /// Bounded 2048-slot MPMC job-queue pop (`0x4D9_DA60`) missing `PAUSE` on retries.
+    pub mpmc_pop: Function,
+    /// `g_frameheap` bump allocator (`0x3_1E30`) running 64-bit `DIV` GCD/modulo loops.
+    pub frameheap_alloc: Function,
+    pub frameheap_align_table: usize,
+    pub frameheap_bias: usize,
+    pub frameheap_base: usize,
+    pub frameheap_buffers: usize,
+    pub frameheap_buffer_stride: usize,
+    pub frameheap_state: usize,
+}
+
+/// The per-partition TLAS create in the title's per-frame scene loop, for `LARP_TLAS_AUDIT=1`.
+/// At `site` (`call create`), `rcx` is the create description and `rdx` the scene's partition lists.
+#[derive(Debug, Clone, Copy)]
+pub struct TlasAudit {
+    pub site: usize,
+    pub create: usize,
+    pub scenes: usize,
+    pub scene_count: usize,
+    pub scene_stride: usize,
+    pub scene_partitions: usize,
+}
+
 /// The hooks of one build.
 #[derive(Debug, Clone, Copy)]
 pub struct Hooks {
@@ -1357,6 +1393,10 @@ pub struct Hooks {
     /// The aim and speed vignette's two blocks (`apps/larp` `hooks.rs` `aim_vignette`).
     pub aim_vignette: Option<AimVignette>,
     pub pool_full: Option<PoolFull>,
+    pub spin_fixes: Option<SpinFixes>,
+    /// The title's startup store that turns on dynamic BLAS compaction; `new` makes it a nop.
+    pub dyn_compaction: Option<Load>,
+    pub tlas_audit: Option<TlasAudit>,
     pub veh_free_list: Option<VehFreeList>,
     /// The title counts these buffer waits in frames; the hooks count milliseconds.
     pub buffer_request: Option<BufferRequest>,
@@ -2260,6 +2300,57 @@ const HOOKS: &[Hooks] = &[Hooks {
             (0x63F7_F2EB, 1, 0),
             (0x0161_2DBB, 0, 1),
         ],
+    }),
+    spin_fixes: Some(SpinFixes {
+        // push r15, r14, rsi, rdi, rbp, rbx; sub rsp, 28h.
+        critical_lock: Function {
+            rva: 0x4B40,
+            entry: &[0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x28],
+            rip_relative: &[],
+        },
+        critical_slow_wait: 0xA7_C330,
+        get_current_tid: 0x10D_65A0,
+        tls_tid_at: 0x1454,
+        // mov eax, [rcx+4]; mov r8d, eax; mov edx, eax.
+        mpmc_pop: Function {
+            rva: 0x4D9_DA60,
+            entry: &[0x8B, 0x41, 0x04, 0x41, 0x89, 0xC0, 0x89, 0xC2],
+            rip_relative: &[],
+        },
+        // push r15..rbx; sub rsp, 38h.
+        frameheap_alloc: Function {
+            rva: 0x3_1E30,
+            entry: &[
+                0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48,
+                0x83, 0xEC, 0x38,
+            ],
+            rip_relative: &[],
+        },
+        frameheap_align_table: 0x620_85C0,
+        frameheap_bias: 0x77A_E2A0,
+        frameheap_base: 0x77A_E310,
+        frameheap_buffers: 0x77A_E1D0,
+        frameheap_buffer_stride: 0x18,
+        frameheap_state: 0x77A_E340,
+    }),
+    dyn_compaction: Some(Load {
+        rva: 0xCC_552C,
+        old: &[
+            0x66, 0x89, 0x05, 0xD5, 0x85, 0x74, 0x07, 0x88, 0x1D, 0x77, 0x83, 0x74, 0x07, 0x88, 0x1D, 0x72, 0x83, 0x74,
+            0x07, 0xE8, 0x2C, 0x8A, 0x91, 0x00,
+        ],
+        new: &[
+            0x66, 0x89, 0x05, 0xD5, 0x85, 0x74, 0x07, 0x88, 0x1D, 0x77, 0x83, 0x74, 0x07, 0x66, 0x0F, 0x1F, 0x44, 0x00,
+            0x00, 0xE8, 0x2C, 0x8A, 0x91, 0x00,
+        ],
+    }),
+    tlas_audit: Some(TlasAudit {
+        site: 0x16E_FB58,
+        create: 0x4EE_1860,
+        scenes: 0x840_A500,
+        scene_count: 0x840_A4F4,
+        scene_stride: 0x460,
+        scene_partitions: 0x68,
     }),
     pool_full: Some(PoolFull {
         take: Function {

@@ -30,6 +30,7 @@ mod script_guard;
 mod script_report;
 mod detour;
 pub mod vehicle_notch;
+mod fixup_miss;
 mod hooks;
 pub mod prepare;
 mod after;
@@ -62,6 +63,7 @@ pub use detour::{DetourError, call_site, call_stub, detour, jmp_site, jump_site,
 pub use prepare::{PrepareError, PreparedImage, prepare};
 pub use relocate::{MoveError, Moved, function_ends, move_data};
 pub use replay::{MAX_ADDED, detour_found, replay_bytes, replay_dirty, replay_for, replay_install, replayed};
+pub use fixup_miss::report_fixup_misses;
 pub use hooks::watchdog_heartbeat;
 pub use resolve::{ImportResolver, Provenance, Resolution};
 pub use stacks::{dump_stacks, dump_stacks_on_schedule};
