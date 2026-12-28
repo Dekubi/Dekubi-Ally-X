@@ -70,15 +70,11 @@ struct Opt {
 }
 
 fn definitions() -> impl Iterator<Item = &'static Setting> {
-    SETTINGS.iter().chain(panels::EXTRA)
+    SETTINGS.iter()
 }
 
 fn layer_default(def: &Setting) -> Option<&'static str> {
-    match def.key {
-        "panel_position" => Some("top-left"),
-        "overlay_opacity" => Some("80%"),
-        _ => def.target.layer_default(),
-    }
+    def.target.layer_default()
 }
 
 // Adapted from larp-more-better v0.8.0 b72e757d06 (GPL-3.0-or-later).
@@ -542,7 +538,13 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         }
         Target::HudPlacement | Target::HudScale => s.choices.iter()
             .find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
-        Target::PanelScale => match s.key {
+        Target::PanelScale | Target::PanelStyle(_) => match s.key {
+            "panel_color" => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
+            "panel_small_detail" => match text.trim().to_ascii_lowercase().as_str() {
+                "off" | "false" | "0" => Some(0.0),
+                "on" | "true" | "1" => Some(1.0),
+                _ => None,
+            },
             "panel_position" => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
             "menu_scale" => parse_panel_scale_env(&text, 75, 115),
             "overlay_opacity" => parse_panel_scale_env(&text, 40, 100),
@@ -679,7 +681,7 @@ fn ours(def: &Setting, value: Option<f64>) {
         Target::ScreenshotKey => SCREENSHOT_KEY.store(value == Some(1.0), Ordering::Relaxed),
         Target::DarkTitle => DARK_TITLE.store(value.unwrap_or(2.0) as u8, Ordering::Relaxed),
         Target::RainFix => RAIN_FIX.store(value.map_or(0, |v| if v == 0.0 { 1 } else { 2 }), Ordering::Relaxed),
-        Target::PanelKey(_) | Target::PanelScale => panels::apply(def, value),
+        Target::PanelKey(_) | Target::PanelScale | Target::PanelStyle(_) => panels::apply(def, value),
         Target::StickSensitivity(stick) => sticks::set_sensitivity(stick, value.unwrap_or(1.0)),
         Target::StickCurve(stick) => sticks::set_quadratic(stick, value == Some(1.0)),
         Target::PerfOverlay => {
@@ -770,6 +772,7 @@ fn ours_status(def: &Setting) -> String {
         | Target::ScreenEffect(_)
         | Target::DrawScale
         | Target::PanelScale
+        | Target::PanelStyle(_)
         | Target::PerfOverlay
         | Target::PanelKey(_)
         | Target::Controller(_)
@@ -1391,6 +1394,7 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::TrafficDensity
             | Target::ColorFilter
             | Target::PanelScale
+            | Target::PanelStyle(_)
             | Target::PerfOverlay
             | Target::PanelKey(_)
             | Target::SunShadowSharpness
@@ -1467,6 +1471,7 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::TrafficDensity
             | Target::ColorFilter
             | Target::PanelScale
+            | Target::PanelStyle(_)
             | Target::PerfOverlay
             | Target::PanelKey(_)
             | Target::SunShadowSharpness

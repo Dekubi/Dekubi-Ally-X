@@ -704,16 +704,17 @@ mod sampler {
 
         fn view_with(&self, fg: FrameGen, diagnosis: Option<advisor::Diagnosis>) -> PerfView {
             let full = Size::of(self.toggles) == Size::Full;
+            let details = full || crate::overlay::small_detail();
             let rate = self.rate();
             PerfView {
                 version: overlay::version().into(),
                 fps: rate.map(|(fps, _)| fps as f32),
                 latency_ms: crate::reflex::latency_ms(),
-                frame_ms: rate.map(|(_, ms)| ms),
+                frame_ms: rate.filter(|_| details).map(|(_, ms)| ms),
                 frames_ms: self.times.iter().copied().collect(),
                 frame_generation: rate.and_then(|(fps, _)| self.generated(fg, fps)),
                 render: crate::dlss::dispatch_sizes().map(|[rw, rh, ow, oh]| ([rw, rh], [ow, oh])),
-                lows: super::frame_lows(self.minute.iter().copied()),
+                lows: if details { super::frame_lows(self.minute.iter().copied()) } else { None },
                 limiter: diagnosis.filter(|d| full || d.is_memory()).and_then(|d| d.limiter()),
                 full: full.then(|| Box::new(self.full())),
             }

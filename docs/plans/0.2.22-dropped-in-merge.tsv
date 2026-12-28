@@ -20,13 +20,13 @@ crates/larp-gpu/src/latewarp/predict.rs	superseded	framewarp.rs; prediction was 
 crates/larp-gpu/src/mfg.rs	superseded	streamline.rs and dekubi/play.rs read LARP_MFG_UNLOCKER; not compared case by case
 crates/larp-gpu/src/nvapi.rs	reattached	host.rs mapped_buffer enables NVAPI CVV only by request on native Windows NVIDIA with expanded BAR and no native GPU upload support. Separate heapfeed path stays native.
 crates/larp-gpu/src/output_mode.rs	reattached	Independent output size, off by default. settings.rs settles output. host.rs samples the scene when output differs and keeps post-processing at scene size. XeFG, copy-only resources and unavailable sampling use scene dimensions. Separate UI resolution and map budgets remain in hooks.rs. Runtime and frame generation unverified.
-crates/larp-gpu/src/overlay/font.rs	superseded	the single overlay is larp-overlay and host/panel.rs
-crates/larp-gpu/src/overlay/painted.rs	superseded	the single overlay is larp-overlay and host/panel.rs
-crates/larp-gpu/src/overlay/painted/canvas.rs	superseded	the single overlay is larp-overlay and host/panel.rs
-crates/larp-gpu/src/overlay/painted/paint.rs	superseded	the single overlay is larp-overlay and host/panel.rs
-crates/larp-gpu/src/overlay/painted/small.rs	superseded	the single overlay is larp-overlay and host/panel.rs
-crates/larp-gpu/src/overlay/panels.rs	superseded	the single overlay is larp-overlay and host/panel.rs
-crates/larp-gpu/src/overlay/theme.rs	superseded	the single overlay is larp-overlay and host/panel.rs
+crates/larp-gpu/src/overlay/font.rs	superseded	the single overlay uses larp-gpu/src/overlay/{copy,places,perf}.rs and larp-overlay/src/{perf,theme}.rs
+crates/larp-gpu/src/overlay/painted.rs	superseded	the single overlay uses larp-gpu/src/overlay/{copy,places,perf}.rs and larp-overlay/src/{perf,theme}.rs
+crates/larp-gpu/src/overlay/painted/canvas.rs	superseded	the single overlay uses larp-gpu/src/overlay/{copy,places,perf}.rs and larp-overlay/src/{perf,theme}.rs
+crates/larp-gpu/src/overlay/painted/paint.rs	superseded	the single overlay uses larp-gpu/src/overlay/{copy,places,perf}.rs and larp-overlay/src/{perf,theme}.rs
+crates/larp-gpu/src/overlay/painted/small.rs	superseded	the single overlay uses larp-gpu/src/overlay/{copy,places,perf}.rs and larp-overlay/src/{perf,theme}.rs
+crates/larp-gpu/src/overlay/panels.rs	adapted	overlay.rs, overlay/{copy,places,perf}.rs and larp-overlay/src/theme.rs. Ten legacy background colours use their top-left samples as single tints. Simple detail controls frame time and 1% low. Emerald accents, current theme default and full telemetry remain.
+crates/larp-gpu/src/overlay/theme.rs	superseded	the single overlay uses larp-gpu/src/overlay/{copy,places,perf}.rs and larp-overlay/src/{perf,theme}.rs
 crates/larp-gpu/src/pipeline/blobs/hardware_test.rs	test only	tests of a module that has changed; not attached
 crates/larp-gpu/src/pipeline/blobs/tests.rs	test only	tests of a module that has changed; not attached
 crates/larp-gpu/src/pipeline/created/retry_tests.rs	test only	tests of a module that has changed; not attached
@@ -43,7 +43,7 @@ crates/larp-hle/src/modules/dstorage/destinations.rs	superseded	dstorage.rs Dest
 crates/larp-hle/src/modules/dstorage/submit_bench.rs	test only	never declared, in 0.2.19 either
 crates/larp-hle/src/modules/gameinput/mouse.rs	superseded	mnk.rs controls file: sensitivity, aim, invert, walk, driving, auto-center. puzzle drag range and wheel invert have no counterpart: unfinished
 crates/larp-hle/src/mousehook.rs	superseded	mouselook.rs
-crates/larp-hle/src/settings/extra.rs	superseded	settings/menu/catalog.rs and settings/panels.rs handle corner and opacity. Borderless stretch now uses host.rs. Corner and opacity aliases restored within the 40–100% opacity range. Launcher exposure, panel colour and small detail still need reconciliation with the single emerald overlay.
+crates/larp-hle/src/settings/extra.rs	adapted	Shared larp-game settings and HLE settings/{panels,menu/catalog}.rs expose position, menu scale, opacity, tint and simple details in F10 and the launcher. Legacy corner and opacity aliases use current bounds. Borderless stretch uses host.rs. Other start options tracked per switch.
 crates/larp-hle/src/settings/look.rs	superseded	settings/menu.rs draws the F10 menu
 crates/larp-hle/src/settings/share.rs	adapted	Compiled settings/menu/exchange.rs and gameinput/mnk.rs. One v1 export, separate atomic settings and controls imports. No device, budget, shortcut, startup override or obsolete menu-theme import. Runtime and rollback tests pending.
 crates/larp-loader/src/fault_notes.rs	not adopted	never declared, in 0.2.19 either; log only

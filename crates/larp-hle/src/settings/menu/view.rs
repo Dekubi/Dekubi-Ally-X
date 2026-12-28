@@ -123,7 +123,7 @@ fn value(opt: &Opt, number: Option<f64>) -> String {
     if opt.def.target == OptionTarget::ColorFilter {
         return format!("{v:.0}%");
     }
-    if opt.def.target == OptionTarget::PanelScale {
+    if opt.def.target == OptionTarget::PanelScale || matches!(opt.def.key, "menu_scale" | "overlay_opacity") {
         return format!("{:.0}%", v * 100.0);
     }
     opt.number(v).replace('x', "×")

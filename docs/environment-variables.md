@@ -53,6 +53,11 @@ The bundled `series-s.cmd` / `series-x.cmd` launchers clear inherited `LARP_*` v
 | `LARP_STRETCH` | `1` | off | Stretch borderless output across the whole monitor. Wine and `LARP_BORDERLESS_STRETCH` can also request this. Restart required. |
 | `LARP_PANEL_CORNER` | `top-left`, `top-right`, `bottom-left`, `bottom-right` | unset | Legacy fallback for `LARP_PANEL_POSITION`. `left` and `right` select the top corners. |
 | `LARP_PANEL_OPACITY` | integer percent | unset | Legacy fallback for `LARP_OVERLAY_OPACITY`. Clamped to 40–100% for the current overlay. |
+| `LARP_PANEL_POSITION` | `top-left`, `top-right`, `bottom-left`, `bottom-right` | `top-left` | Performance overlay corner. |
+| `LARP_MENU_SCALE` | 75–115% | 100% | Scale the centered F10 menu. |
+| `LARP_OVERLAY_OPACITY` | 40–100% | 80% | Background opacity for the menu, performance panel and notices. |
+| `LARP_PANEL_COLOR` | `theme`, `black`, `plum`, `graphite`, `navy`, `petrol`, `forest`, `wine`, `violet`, `brown`, `midnight` | `theme` | Tint the performance background. The menu and accent colours stay the same. |
+| `LARP_PANEL_SMALL_DETAIL` | `on`, `off` | `on` | Show frame time and 1% low alongside FPS in simple mode. |
 | `LARP_DARK_TITLE` | `auto`, `1`, `0` | `auto` | Applies Windows 10/11 dark title bar (`auto` follows system theme). |
 | `LARP_SKIP_INTRO` | `0`, `1` | `0` | Skips the intro movie at start (the 3840x2160, 450-frame first movie), straight to the menu. No later movie is skipped. |
 | `LARP_SKIP_BINK` | `0`, `1`, `all` | `0` | Skips Bink movies: `1` those that play once (logos, intros), `all` the looping ones too (menu backgrounds, which then stay dark). Movies looked up by `GetProcAddress` are not wrapped. |

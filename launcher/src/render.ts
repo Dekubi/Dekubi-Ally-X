@@ -34,6 +34,10 @@ import { type Definition, type LaunchOptions, type Paths, type SetupCheck, type 
 import { esc, renderChoices, renderSwitch } from './ui'
 
 const TITLE_CASE: Values = {
+  'top-left': 'Top left',
+  'top-right': 'Top right',
+  'bottom-left': 'Bottom left',
+  'bottom-right': 'Bottom right',
   default: 'Auto',
   pageup: 'Page Up',
   pagedown: 'Page Down',
@@ -665,7 +669,7 @@ function renderTitleSettingRow(def: Definition): string {
     const opts: [string, string][] = [
       ['default', defaultLabel],
       ...def.choices.filter(choice => !isAutoDefault(def, choice))
-        .map(choice => [choice, decoration?.choices[choice] ?? formatChoiceLabel(choice)] as [string, string]),
+        .map(choice => [choice, decoration?.choices[choice] ?? (def.key === 'panel_color' && choice === 'wine' ? 'Burgundy' : formatChoiceLabel(choice))] as [string, string]),
     ]
     const attr = `data-setting="${esc(def.key)}"`
     controlHtml = `

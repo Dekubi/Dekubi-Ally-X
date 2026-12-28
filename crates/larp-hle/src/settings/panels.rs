@@ -1,52 +1,7 @@
-//! Host-only overlay settings. Launcher-visible definitions live in larp-game.
+//! Apply the launcher's shared overlay settings to the in-game display.
 
-use super::{Setting, Target, When, layer_default};
-use larp_game::settings::{Choice, Page};
+use super::{Setting, layer_default};
 use larp_gpu::overlay::{self, PanelPosition};
-
-macro_rules! percentages {
-    ($($n:literal),+) => {
-        &[$(Choice { text: concat!(stringify!($n), "%"), value: $n as f64 / 100.0 }),+]
-    };
-}
-
-pub(super) const EXTRA: &[Setting] = &[
-    Setting {
-        key: "panel_position",
-        page: Page::Picture,
-        label: "Performance overlay position",
-        about: "Choose which corner of the screen shows the performance overlay.",
-        target: Target::PanelScale,
-        choices: &[
-            Choice { text: "top-left", value: PanelPosition::TopLeft as u32 as f64 },
-            Choice { text: "top-right", value: PanelPosition::TopRight as u32 as f64 },
-            Choice { text: "bottom-left", value: PanelPosition::BottomLeft as u32 as f64 },
-            Choice { text: "bottom-right", value: PanelPosition::BottomRight as u32 as f64 },
-        ],
-        when: When::Now,
-        env: Some("LARP_PANEL_POSITION"),
-    },
-    Setting {
-        key: "menu_scale",
-        page: Page::Picture,
-        label: "Settings menu size",
-        about: "Resize the F10 menu and its text. The menu stays centered.",
-        target: Target::PanelScale,
-        choices: percentages!(75, 80, 85, 90, 95, 100, 105, 110, 115),
-        when: When::Now,
-        env: Some("LARP_MENU_SCALE"),
-    },
-    Setting {
-        key: "overlay_opacity",
-        page: Page::Picture,
-        label: "Overlay opacity",
-        about: "Lower values show more of the game behind the performance overlay, settings and notices. Text stays solid.",
-        target: Target::PanelScale,
-        choices: percentages!(40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100),
-        when: When::Now,
-        env: Some("LARP_OVERLAY_OPACITY"),
-    },
-];
 
 /// Only in the absence of the current name. Keep the shared overlay's
 /// readability floor and report the effective value.
@@ -79,6 +34,8 @@ pub(super) fn apply(def: &Setting, value: Option<f64>) {
         "menu_key" => crate::modules::gameinput::set_menu_key(value as u8),
         "first_person_key" => crate::modules::gameinput::set_first_person_key(value as u8),
         "panel_key" => crate::modules::gameinput::set_perf_key(value as u8),
+        "panel_color" => overlay::ask_panel_color((value >= 0.0).then_some(value as u32)),
+        "panel_small_detail" => overlay::ask_small_detail(value != 0.0),
         "panel_position" => overlay::ask_panel_position(PanelPosition::from_index(value as u32)),
         "overlay_opacity" => overlay::ask_overlay_opacity(percent),
         "menu_scale" => overlay::ask_menu_scale(percent),
@@ -92,9 +49,15 @@ mod tests {
     use super::*;
     use crate::settings::{parse, parse_panel_scale_env};
 
+    fn shared_panel_options() -> [&'static Setting; 3] {
+        ["panel_position", "menu_scale", "overlay_opacity"].map(|key| {
+            super::super::definitions().find(|def| def.key == key).unwrap()
+        })
+    }
+
     #[test]
     fn legacy_panel_names_use_the_current_corner_indices_and_opacity_floor() {
-        let setting = |key: &str| EXTRA.iter().find(|s| s.key == key).unwrap();
+        let setting = |key: &str| shared_panel_options().into_iter().find(|s| s.key == key).unwrap();
         let position = setting("panel_position");
         let current = legacy_override(position, |key| {
             assert_eq!(key, "LARP_PANEL_CORNER");
@@ -130,7 +93,7 @@ mod tests {
 
     #[test]
     fn percentage_ranges_and_all_file_choices_are_unambiguous() {
-        for def in EXTRA {
+        for def in shared_panel_options() {
             assert_eq!(parse(def, "default"), Some(None));
             assert_eq!(parse(def, "unknown"), None);
             assert!(def.choices.iter().any(|c| Some(c.text) == layer_default(def)));

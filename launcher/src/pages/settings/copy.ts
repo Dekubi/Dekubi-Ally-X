@@ -209,6 +209,26 @@ export const settingCopy: Record<string, SettingCopy> = {
   hdr_brightness: { label: 'Picture brightness', description: 'Overall picture brightness in HDR.' },
   perf_overlay: { label: 'Performance overlay' },
   panel_scale: { label: 'Performance overlay size' },
+  panel_position: {
+    label: 'Performance overlay position',
+    description: 'Choose which corner of the screen shows the performance overlay.',
+  },
+  menu_scale: {
+    label: 'Settings menu size',
+    description: 'Resize the settings menu and its text. The menu stays centered.',
+  },
+  overlay_opacity: {
+    label: 'Overlay opacity',
+    description: 'Lower values show more of the game behind the performance overlay, settings and notices. Text stays solid.',
+  },
+  panel_color: {
+    label: 'Overlay background',
+    description: 'Tint the performance panel without changing the menu or accent color.',
+  },
+  panel_small_detail: {
+    label: 'Simple overlay details',
+    description: 'Show frame time and the 1% low in the simple performance overlay.',
+  },
   menu_key: { label: 'Settings menu key' },
   first_person_key: { label: 'First-person key' },
   panel_key: { label: 'Performance overlay key' },

@@ -220,6 +220,7 @@ impl Settings {
                     | Target::DarkTitle
                     | Target::PanelKey(_)
                     | Target::PanelScale
+                    | Target::PanelStyle(_)
                     | Target::PerfOverlay
                     | Target::PerfAlerts
                     | Target::RainFix

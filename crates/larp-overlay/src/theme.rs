@@ -89,6 +89,20 @@ impl Theme {
         }
     }
 
+    /// The performance panel can override its background. Keep existing
+    /// accents and blend back toward the original for light themes.
+    pub fn panel_tint(self, tint: Option<u32>) -> Self {
+        let Some(rgb) = tint else { return self };
+        let chosen = Rgb::hex(rgb);
+        for step in 0..8 {
+            let bg = chosen.mix(self.bg, step as f32 / 8.0);
+            if self.fg.contrast(bg) >= 4.5 && self.muted.contrast(bg) >= 3.0 {
+                return Self { bg, ..self };
+            }
+        }
+        self
+    }
+
     pub const EMBER: Self = Self {
         bg: Rgb::hex(0x080f0d),
         panel: Rgb::hex(0x101a17),
@@ -325,6 +339,21 @@ mod tests {
     const PRESETS: [&str; 9] = [
         "ember", "obsidian", "paper", "vice", "ocean", "leonida", "zinc", "chalk", "ink",
     ];
+
+    #[test]
+    fn background_tint_preserves_ink_and_accent_in_each_theme() {
+        for name in PRESETS {
+            let theme = Theme::parse(name);
+            assert_eq!(theme.panel_tint(None), theme);
+            for tint in [0, 0x5a2e63, 0x0a0c1e] {
+                let changed = theme.panel_tint(Some(tint));
+                assert_eq!(changed.accent, theme.accent);
+                assert_eq!(changed.fg, theme.fg);
+                assert!(changed.bg == theme.bg || changed.fg.contrast(changed.bg) >= 4.5);
+            }
+        }
+        assert_eq!(Theme::EMBER.panel_tint(Some(0)).bg, Rgb::hex(0));
+    }
 
     #[test]
     fn secondary_ink_gains_contrast_only_below_default_opacity() {

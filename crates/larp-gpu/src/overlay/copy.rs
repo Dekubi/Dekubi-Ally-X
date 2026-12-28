@@ -18,6 +18,7 @@ pub(super) struct Output {
     pub percent: u32,
     pub position: PanelPosition,
     pub opacity: u32,
+    pub tint: Option<u32>,
 }
 
 impl Output {
@@ -27,7 +28,8 @@ impl Output {
             Place::Middle => (super::menu_scale(), PanelPosition::TopLeft),
             _ => (100, PanelPosition::TopLeft),
         };
-        Self { size, percent, position, opacity: super::overlay_opacity() }
+        let tint = if place == Place::Corner { super::panel_color() } else { None };
+        Self { size, percent, position, opacity: super::overlay_opacity(), tint }
     }
 }
 

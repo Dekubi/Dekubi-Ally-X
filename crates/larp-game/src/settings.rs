@@ -140,6 +140,8 @@ pub enum Target {
     ColorFilter,
     /// Performance overlay size relative to the monitor's text scale.
     PanelScale,
+    /// Local overlay choice, absent from the portable 0.9.1 profile schema.
+    PanelStyle(&'static str),
     /// Host virtual key for cycling the performance overlay. Zero disables it.
     PanelKey(&'static str),
     /// Live override of the launcher rain fix. Default follows LARP_RAIN_FIX.
@@ -261,7 +263,7 @@ impl Target {
             Target::Startup(default) => Some(default),
             Target::DarkTitle => Some("auto"),
             Target::RainFix => Some("launcher"),
-            Target::PanelKey(default) => Some(default),
+            Target::PanelKey(default) | Target::PanelStyle(default) => Some(default),
             Target::PerfAlerts => Some("auto"),
             Target::PerfOverlay => Some("off"),
             Target::ColorFilter => Some("0%"),
@@ -330,6 +332,7 @@ impl Target {
             | Target::DarkTitle
             | Target::RainFix
             | Target::PanelKey(_)
+            | Target::PanelStyle(_)
             | Target::PerfAlerts
             | Target::PerfOverlay
             | Target::StickSensitivity(_)
@@ -815,6 +818,7 @@ impl Setting {
                 self.target,
                 Target::SunShadowSharpness
                     | Target::Exposure
+                    | Target::PanelStyle(_)
                     | Target::HudPlacement
                     | Target::HudScale
                     | Target::ShownCap
@@ -948,6 +952,12 @@ const PANEL_KEYS: &[Choice] = &[
     c("printscreen", 0x2C as f64),
     c("off", 0x00 as f64),
 ];
+macro_rules! panel_percentages {
+    ($($n:literal),+) => {
+        &[$(c(concat!(stringify!($n), "%"), $n as f64 / 100.0)),+]
+    };
+}
+
 const PANEL_SCALES: &[Choice] = &[
     c("75%", 0.75),
     c("100%", 1.0),
@@ -2117,6 +2127,74 @@ pub const SETTINGS: &[Setting] = &[
         choices: PANEL_SCALES,
         when: When::Now,
         env: Some("LARP_PANEL_SCALE"),
+    },
+    Setting {
+        key: "panel_position",
+        page: Page::Picture,
+        label: "Performance overlay position",
+        about: "Choose which corner of the screen shows the performance overlay.",
+        target: Target::PanelStyle("top-left"),
+        choices: &[
+            c("top-left", 0.0),
+            c("top-right", 1.0),
+            c("bottom-left", 2.0),
+            c("bottom-right", 3.0),
+        ],
+        when: When::Now,
+        env: Some("LARP_PANEL_POSITION"),
+    },
+    Setting {
+        key: "menu_scale",
+        page: Page::Picture,
+        label: "Settings menu size",
+        about: "Resize the F10 menu and its text. The menu stays centered.",
+        target: Target::PanelStyle("100%"),
+        choices: panel_percentages!(75, 80, 85, 90, 95, 100, 105, 110, 115),
+        when: When::Now,
+        env: Some("LARP_MENU_SCALE"),
+    },
+    Setting {
+        key: "overlay_opacity",
+        page: Page::Picture,
+        label: "Overlay opacity",
+        about: "Lower values show more of the game behind the performance overlay, settings and notices. Text stays solid.",
+        target: Target::PanelStyle("80%"),
+        choices: panel_percentages!(40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100),
+        when: When::Now,
+        env: Some("LARP_OVERLAY_OPACITY"),
+    },
+    Setting {
+        key: "panel_color",
+        page: Page::Picture,
+        label: "Overlay background",
+        about: "Tint the performance panel without changing the menu or accent color.",
+        target: Target::PanelStyle("theme"),
+        // The top-left background samples from the original Dekubi panel palette.
+        choices: &[
+            c("theme", -1.0),
+            c("black", 0x000000 as f64),
+            c("plum", 0x5a2e63 as f64),
+            c("graphite", 0x26282c as f64),
+            c("navy", 0x0e183a as f64),
+            c("petrol", 0x08323c as f64),
+            c("forest", 0x10341e as f64),
+            c("wine", 0x4c0e1e as f64),
+            c("violet", 0x341a60 as f64),
+            c("brown", 0x402816 as f64),
+            c("midnight", 0x0a0c1e as f64),
+        ],
+        when: When::Now,
+        env: Some("LARP_PANEL_COLOR"),
+    },
+    Setting {
+        key: "panel_small_detail",
+        page: Page::Picture,
+        label: "Simple overlay details",
+        about: "Show frame time and the 1% low in the simple performance overlay.",
+        target: Target::PanelStyle("on"),
+        choices: SWITCH,
+        when: When::Now,
+        env: Some("LARP_PANEL_SMALL_DETAIL"),
     },
     Setting {
         key: "panel_key",
@@ -3613,6 +3691,23 @@ mod tests {
         assert_eq!(def.env, Some("LARP_COLOR_FILTER"));
         assert!(!def.target.in_block() && !def.at_launch() && !def.ini_only());
         assert!(def.label.len() < 32 && lines(def.about, 74) <= 2);
+    }
+
+    #[test]
+    fn overlay_preferences_are_live_and_local_to_the_machine() {
+        for (key, default) in [
+            ("panel_position", "top-left"), ("overlay_opacity", "80%"), ("menu_scale", "100%"),
+            ("panel_color", "theme"), ("panel_small_detail", "on"),
+        ] {
+            let mut rows = SETTINGS.iter().filter(|s| s.key == key);
+            let def = rows.next().unwrap();
+            assert!(rows.next().is_none());
+            assert_eq!(def.page, Page::Picture);
+            assert_eq!(def.target.layer_default(), Some(default));
+            assert!(def.choices.iter().any(|c| c.text == default));
+            assert!(!def.target.in_block() && !def.in_profiles() && !def.ini_only());
+            assert!(matches!(def.when, When::Now));
+        }
     }
 
     #[test]

@@ -182,7 +182,7 @@ impl Job {
         let Some(fit) = fit else { return Ok(None) };
         static THEME: OnceLock<Theme> = OnceLock::new();
         let theme = THEME.get_or_init(|| Theme::parse(&std::env::var("LARP_OVERLAY_THEME").unwrap_or_default()));
-        let theme = &theme.for_opacity(self.output.opacity);
+        let theme = &theme.panel_tint(self.output.tint).for_opacity(self.output.opacity);
         let picture = match &*self.scene {
             Scene::Settings(view) => view.draw_with_opacity(theme, fit.scale, self.output.opacity),
             Scene::Perf(view) => view.draw_with_opacity(theme, fit.scale, self.output.opacity),
@@ -345,7 +345,7 @@ mod tests {
             info: Default::default(), status: None, hints: vec![], hover: None,
         };
         let output = Output {
-            size: (1901, 1067), percent: 85, opacity: 80, position: PanelPosition::TopLeft,
+            size: (1901, 1067), percent: 85, opacity: 80, tint: None, position: PanelPosition::TopLeft,
         };
         let fit = fit::settings(output.size, output.percent).unwrap();
         let cursor = |p: Point| [
@@ -394,7 +394,7 @@ mod tests {
             scene: scene(), pool: Arc::default(), pending: None, drawn: None, presented: None,
         };
         let small = Output {
-            size: (160, 90), percent: 100, opacity: 80, position: PanelPosition::TopLeft,
+            size: (160, 90), percent: 100, opacity: 80, tint: None, position: PanelPosition::TopLeft,
         };
         let room = Room::default();
         let first = slot.request(small, room).unwrap();
@@ -422,9 +422,9 @@ mod tests {
             pending: None, drawn: None, presented: None,
         };
         let room = Room::default();
-        let base = Output { size: (1920, 1080), percent: 100, opacity: 80, position: PanelPosition::TopLeft };
+        let base = Output { size: (1920, 1080), percent: 100, opacity: 80, tint: None, position: PanelPosition::TopLeft };
         for output in [base, Output { percent: 75, ..base }, Output { opacity: 40, ..base },
-            Output { position: PanelPosition::TopRight, ..base }]
+            Output { position: PanelPosition::TopRight, ..base }, Output { tint: Some(0x102030), ..base }]
         {
             let job = slot.request(output, room).unwrap();
             assert!(slot.request(Output { percent: 115, ..output }, room).is_none());

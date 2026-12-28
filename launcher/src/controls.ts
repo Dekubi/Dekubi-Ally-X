@@ -584,6 +584,11 @@ export const graphicsTabFields: string[] = [
   'gamma',
   'perf_overlay',
   'panel_scale',
+  'panel_position',
+  'menu_scale',
+  'overlay_opacity',
+  'panel_color',
+  'panel_small_detail',
   'panel_key',
   'menu_key',
   'first_person_key',
@@ -1245,7 +1250,8 @@ export function renderDimensions(profile: string, resolution: string, mode: stri
 
 // Use the backend's discrete choices. Population steps are intentionally uneven.
 export const percentageKeys = new Set([
-  'draw_scale', 'crowd_density', 'traffic_density', 'panel_scale', 'left_stick_sensitivity', 'right_stick_sensitivity', 'color_filter',
+  'draw_scale', 'crowd_density', 'traffic_density', 'panel_scale', 'menu_scale', 'overlay_opacity',
+  'left_stick_sensitivity', 'right_stick_sensitivity', 'color_filter',
 ])
 
 export function percentageSlider(choices: string[], value: string, fallback = '100%') {

@@ -427,6 +427,9 @@ mod tests {
         let told = serde_json::to_value(definitions()).unwrap();
         let of = |key: &str| told.as_array().unwrap().iter().find(|def| def["key"] == key).unwrap()["inProfiles"].clone();
         assert_eq!((of("frame_rate"), of("controller_speaker"), of("controller_remap_cross")), (true.into(), false.into(), false.into()));
+        for key in ["panel_position", "menu_scale", "overlay_opacity", "panel_color", "panel_small_detail"] {
+            assert_eq!(of(key), false, "{key}");
+        }
         for def in told.as_array().unwrap() {
             assert_eq!(def["inProfiles"], in_profiles(def["key"].as_str().unwrap()), "{}", def["key"]);
         }

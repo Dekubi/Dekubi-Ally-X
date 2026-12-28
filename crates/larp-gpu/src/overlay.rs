@@ -65,6 +65,25 @@ impl PanelPosition {
 static POSITION: AtomicU32 = AtomicU32::new(0);
 static MENU_PERCENT: AtomicU32 = AtomicU32::new(100);
 static OPACITY: AtomicU32 = AtomicU32::new(80);
+static PANEL_COLOR: AtomicU32 = AtomicU32::new(u32::MAX);
+static SMALL_DETAIL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+pub fn ask_panel_color(rgb: Option<u32>) {
+    PANEL_COLOR.store(rgb.unwrap_or(u32::MAX), Ordering::Relaxed);
+}
+
+fn panel_color() -> Option<u32> {
+    let rgb = PANEL_COLOR.load(Ordering::Relaxed);
+    (rgb <= 0xffffff).then_some(rgb)
+}
+
+pub fn ask_small_detail(on: bool) {
+    SMALL_DETAIL.store(on, Ordering::Relaxed);
+}
+
+fn small_detail() -> bool {
+    SMALL_DETAIL.load(Ordering::Relaxed)
+}
 
 pub fn ask_panel_position(position: PanelPosition) {
     POSITION.store(position as u32, Ordering::Relaxed);

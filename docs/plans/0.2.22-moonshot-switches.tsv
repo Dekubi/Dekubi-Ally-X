@@ -312,10 +312,10 @@ LARP_OVERLAY_STYLE	crates/larp-hle/src/settings.rs	superseded	our single overlay
 LARP_P3_DIRTY_WRITEBACK	crates/larp-gpu/src/heapfeed.rs	unfinished	copy helper threads for a card without resizable BAR: opt-in upstream, not here
 LARP_PACKFILE_CACHE	crates/larp-pipeline/src/packfile.rs	blocked	changes the pipeline blob files on disk, which v072_cache_compat pins (BLOBS section)
 LARP_PACK_SMALL_TAKEN	crates/larp-gpu/src/perf_flags.rs	inapplicable: larger cards only	directslab select_packing: cards of 16 GiB and more; smaller ones pack everything (LARP_FED_DIRECT)
-LARP_PANEL_COLOR	apps/larp/src/startup_settings.rs	not adopted	options of upstream own overlay, advisor or launcher; one emerald overlay is kept here (CLAUDE.md)
+LARP_PANEL_COLOR	crates/larp-gpu/src/overlay/places.rs	adapted	HLE settings/panels.rs sets only the performance background. Ten legacy tints, default theme. Cache identity includes tint. No second overlay or new accent palette.
 LARP_PANEL_CORNER	crates/larp-hle/src/settings/panels.rs	adapted	Used when LARP_PANEL_POSITION is absent. Existing F10 position control and single Dekubi overlay. Legacy right and left select the top corners.
 LARP_PANEL_OPACITY	crates/larp-hle/src/settings/panels.rs	adapted	Used when LARP_OVERLAY_OPACITY is absent. Legacy integer percent uses the current overlay range of 40 to 100. Does not replace the current opacity default.
-LARP_PANEL_SMALL_DETAIL	apps/larp/src/startup_settings.rs	not adopted	options of upstream own overlay, advisor or launcher; one emerald overlay is kept here (CLAUDE.md)
+LARP_PANEL_SMALL_DETAIL	crates/larp-gpu/src/overlay/perf.rs	adapted	HLE settings/panels.rs controls the simple panel frame time and 1% low. Default on. Detailed mode is independent.
 LARP_PARITY_PHASE	apps/larp/src/native/subrender.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
 LARP_PASS_STATS	crates/larp-shader/src/emit/bitcode/pass.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_PC_BINDLESS	crates/larp-gpu/src/descriptor/host/identity/rig.rs	inapplicable: baked build only	pc_bindless / M6 contract or no caller in upstream
