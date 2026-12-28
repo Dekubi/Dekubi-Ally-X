@@ -314,12 +314,12 @@ LARP_OPT_COPY_BATCH	crates/larp-gpu/src/perf_flags.rs	verified equivalent	host/c
 LARP_OPT_FEED_KEEP_UPLOAD	crates/larp-gpu/src/heapfeed/keep.rs	open	
 LARP_OPT_FEED_MERGE	crates/larp-gpu/src/heapfeed.rs	open	
 LARP_OPT_LIST_REUSE	crates/larp-gpu/src/perf_flags.rs	verified equivalent	list.rs recycle, fresh_list, spare_list
-LARP_OPT_RT_KEPT_PLACE	crates/larp-gpu/src/rt/opt.rs	open	
+LARP_OPT_RT_KEPT_PLACE	crates/larp-gpu/src/rt/opt.rs	verified equivalent	rt.rs in-place builds, the X_IN_PLACE count
 LARP_OPT_RT_LIVE_LEAN	crates/larp-gpu/src/rt.rs	verified equivalent	rt.rs LiveSlab and live_with: one pass, buffers deduplicated
-LARP_OPT_RT_NO_POSITIONS	crates/larp-gpu/src/rt/opt.rs	open	
-LARP_OPT_RT_ONE_READ	crates/larp-gpu/src/rt/opt.rs	open	
-LARP_OPT_RT_PREBUILD_MEMO	crates/larp-gpu/src/rt/opt.rs	open	
-LARP_OPT_RT_SAID_LOCAL	crates/larp-gpu/src/rt/opt.rs	open	
+LARP_OPT_RT_NO_POSITIONS	crates/larp-gpu/src/rt/opt.rs	inapplicable: replacements off only	Acts only with LARP_SHADER_REPLACE=0; the replacements read the positions
+LARP_OPT_RT_ONE_READ	crates/larp-gpu/src/rt/opt.rs	not adopted	Micro-optimisations of reads that are guarded copies here and of a warning list; no sign of cost in runs 1-20
+LARP_OPT_RT_PREBUILD_MEMO	crates/larp-gpu/src/rt/opt.rs	verified equivalent	rt.rs prebuild::Memo
+LARP_OPT_RT_SAID_LOCAL	crates/larp-gpu/src/rt/opt.rs	not adopted	Micro-optimisations of reads that are guarded copies here and of a warning list; no sign of cost in runs 1-20
 LARP_OVERLAY_HINT	crates/larp-gpu/src/overlay/ingame.rs	open	
 LARP_OVERLAY_LEGACY	crates/larp-gpu/src/overlay/ingame.rs	open	
 LARP_OVERLAY_PAD_CHORD	crates/larp-hle/src/settings/overlay.rs	open	
@@ -487,9 +487,9 @@ LARP_RT_DISTANT_LOG	apps/larp/src/native/rt_distant.rs	inapplicable: baked build
 LARP_RT_DROP_UNBUILT	crates/larp-gpu/src/rt.rs	verified equivalent	LARP_DROP_UNBUILT_RT, on for AMD (vendor.rs)
 LARP_RT_EXPERIMENTAL	crates/larp-hle/src/rtultra.rs	open	
 LARP_RT_FAST_BUILD_TLAS	crates/larp-gpu/src/rt.rs	newly integrated	LARP_RT_FAST_TRACE=build; ours keeps fast trace by default
-LARP_RT_FAST_READ	crates/larp-gpu/src/perf_flags.rs	open	
+LARP_RT_FAST_READ	crates/larp-gpu/src/perf_flags.rs	verified equivalent	rt.rs read: guarded in-place copy first
 LARP_RT_GI_ULTRA	apps/larp/src/startup_settings.rs	open	
-LARP_RT_LEAN_BARRIERS	crates/larp-gpu/src/rt.rs	open	
+LARP_RT_LEAN_BARRIERS	crates/larp-gpu/src/rt.rs	verified equivalent	rt.rs record_jobs makes the size transition, give_sizes none
 LARP_RT_LIVE_CACHE	crates/larp-gpu/src/perf_flags.rs	verified equivalent	rt.rs LiveSlab and live_with: one pass, buffers deduplicated
 LARP_RT_LIVE_CHUNKED	crates/larp-gpu/src/perf_flags.rs	open	
 LARP_RT_LOCAL_SHADOWS_ABOVE_RETAIL	crates/larp-hle/src/settings.rs	open	
@@ -509,8 +509,8 @@ LARP_RT_SPARE_SLABS	crates/larp-gpu/src/rt.rs	open
 LARP_RT_SUN_ABOVE_LOW	crates/larp-hle/src/settings.rs	open	
 LARP_RT_TELEMETRY	apps/larp/src/native/pt_frontdoor.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_RT_TEST_OUT	crates/larp-shader/src/emit/rayquery.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
-LARP_RT_TL_REFIT	crates/larp-gpu/src/rt.rs	open	
-LARP_RT_TL_REFIT_EVERY	crates/larp-gpu/src/rt.rs	open	
+LARP_RT_TL_REFIT	crates/larp-gpu/src/rt.rs	inapplicable: Wine only upstream	Off on Windows upstream; ours refits in place where vendor.rs full_tlas_builds allows
+LARP_RT_TL_REFIT_EVERY	crates/larp-gpu/src/rt.rs	inapplicable: Wine only upstream	Off on Windows upstream; ours refits in place where vendor.rs full_tlas_builds allows
 LARP_RT_ULTRA	apps/larp/src/startup_settings.rs	open	
 LARP_RT_VERIFY_SITES	crates/larp-shader/src/emit/sites.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_SAFECOPY_AVX512	crates/larp-gpu/src/perf_flags.rs	open	
@@ -656,7 +656,7 @@ LARP_USE_RECOMPUTE	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: 
 LARP_V2_ALLOC_RECYCLE	crates/larp-gpu/src/allocators.rs	open	
 LARP_V2_BIND_DEDUP	crates/larp-gpu/src/list/v2_bind.rs	open	
 LARP_V2_DESC_FAST	crates/larp-gpu/src/descriptor/v2_fast.rs	open	
-LARP_V2_NARROW_RT_BARRIERS	crates/larp-gpu/src/rt.rs	open	
+LARP_V2_NARROW_RT_BARRIERS	crates/larp-gpu/src/rt.rs	verified equivalent	rt.rs scoped_uav_barriers, uav_barriers_or_global
 LARP_VEHICLE_AUTO_CENTER	crates/larp-hle/src/modules/gameinput/mouse.rs	open	
 LARP_VERIFY	crates/larp-shader-abi/src/pack_alias.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_VIGNETTE_RUNTIME	crates/larp-gpu/src/hdr.rs	open	
