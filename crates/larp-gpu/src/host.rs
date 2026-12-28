@@ -21374,6 +21374,10 @@ impl Batch {
             // writes that copy and reads title memory, nothing of another's.
             // Publish time and bytes together at the join. A present during
             // the batch must not attribute worker bytes to an earlier frame.
+            let price = crate::shadow::Work::refreshes(
+                self.refreshes.len(),
+                self.refreshes.iter().map(|r| r.to.saturating_sub(r.from)).sum(),
+            );
             let bytes = self.wide_bytes.get_or_insert_with(Default::default);
             let worker_bytes = bytes.clone();
             let copy = move |gathered| Self::update::<true>(gathered, &worker_bytes);
@@ -21387,7 +21391,7 @@ impl Batch {
                 let n = self.refreshes.len() as u64;
                 let items: Vec<_> = self.refreshes.drain(..).collect();
                 let times_work = times.clone();
-                crate::shadow::wide_for_each(items, move |gathered| {
+                crate::shadow::wide_priced(price, items, move |gathered| {
                     let at = std::time::Instant::now();
                     copy(gathered);
                     let us = at.elapsed().as_micros() as u64;
@@ -21408,7 +21412,7 @@ impl Batch {
             #[cfg(not(feature = "diagnostics"))]
             {
                 let items: Vec<_> = std::mem::take(&mut self.refreshes);
-                crate::shadow::wide_for_each(items, copy);
+                crate::shadow::wide_priced(price, items, copy);
             }
             let copied = bytes.swap(0, Ordering::Relaxed);
             PREPARING[0].fetch_add(started.elapsed().as_micros() as u64, Ordering::Relaxed);

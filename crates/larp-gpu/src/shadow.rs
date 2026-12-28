@@ -54,6 +54,8 @@ use crate::host::{HostList, host};
 
 /// `LARP_OBJECT_DIRECT=1` (opt-in, default off): buffer objects written in place.
 mod objdirect;
+mod wide_small;
+pub(crate) use wide_small::Work;
 
 /// `LARP_OBJECT_DIRECT`'s line with the frame line, when in use, and the
 /// lines of the closes' uploads ([`owned_upload`]).
@@ -1566,6 +1568,38 @@ pub(crate) fn wide_for_each<T: Send + 'static, F: Fn(T) + Send + Sync + 'static>
     items: Vec<T>,
     work: F,
 ) {
+    wide_waking(items, work, usize::MAX);
+}
+
+/// [`wide_for_each`], which wakes no more threads than `price` is worth
+/// ([`wide_small`]).
+pub(crate) fn wide_priced<T: Send + 'static, F: Fn(T) + Send + Sync + 'static>(price: Work, items: Vec<T>, work: F) {
+    if !wide_small::on() {
+        return wide_for_each(items, work);
+    }
+    let threads = wide_worker_counts(crate::host::WorkerCpus::current()).1;
+    match wide_small::plan(price, items.len(), threads) {
+        wide_small::Plan::Here => wide_here(items, work),
+        wide_small::Plan::Wake(most) => wide_waking(items, work, most),
+    }
+}
+
+/// Every item on this thread, with the pool's panic rule: all run, then the
+/// first panic goes on.
+fn wide_here<T>(items: Vec<T>, work: impl Fn(T)) {
+    let mut first = None;
+    for item in items {
+        if let Err(panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(item))) {
+            first.get_or_insert(panic);
+        }
+    }
+    if let Some(panic) = first {
+        std::panic::resume_unwind(panic);
+    }
+}
+
+/// [`wide_for_each`], waking `most` threads (`usize::MAX`: all).
+fn wide_waking<T: Send + 'static, F: Fn(T) + Send + Sync + 'static>(items: Vec<T>, work: F, most: usize) {
     let _zone = larp_tracy::zone!("refreshes spread over threads");
     if items.len() < 2 {
         for item in items {
@@ -1582,7 +1616,11 @@ pub(crate) fn wide_for_each<T: Send + 'static, F: Fn(T) + Send + Sync + 'static>
     let batch = Arc::new(WideBatch::new(items, work));
     let task: Arc<dyn WideTask> = batch.clone();
     workers.batches.lock().unwrap_or_else(|e| e.into_inner()).push_back(task.clone());
-    workers.more.notify_all();
+    if most == usize::MAX {
+        workers.more.notify_all();
+    } else {
+        (0..most).for_each(|_| workers.more.notify_one());
+    }
 
     while batch.remaining.load(Ordering::Acquire) > 0 {
         let next = peek_batch(&mut workers.batches.lock().unwrap_or_else(|e| e.into_inner()));
@@ -1644,7 +1682,8 @@ pub(crate) fn take_snapshots() {
     let _timed = Timed(std::time::Instant::now(), 9);
     #[cfg(feature = "diagnostics")]
     SNAP_STATS[8].fetch_add(1, Ordering::Relaxed);
-    wide_for_each(copy_groups(snaps), |group| {
+    let price = Work::bytes(snaps.len(), snaps.iter().map(|s| s.2).sum());
+    wide_priced(price, copy_groups(snaps), |group| {
         for (src, dst, len) in group {
             // SAFETY: the caller's ranges: a host copy's mapping and
             // its snapshot, which do not overlap.
@@ -1783,6 +1822,7 @@ fn find_pieces(scans: Vec<(usize, usize, usize, usize, usize)>) -> Vec<Vec<(usiz
     let mut group: Vec<Part> = Vec::new();
     let mut bytes = 0;
     let count = scans.len();
+    let price = Work::bytes(count, scans.iter().map(|s| s.4.saturating_sub(s.3)).sum());
     for (which, (data, before, start, from, to)) in scans.into_iter().enumerate() {
         let (mut at, mut place) = (from, 0);
         while at < to {
@@ -1810,7 +1850,7 @@ fn find_pieces(scans: Vec<(usize, usize, usize, usize, usize)>) -> Vec<Vec<(usiz
     }
     let found: Arc<Mutex<Found>> = Arc::default();
     let found_work = found.clone();
-    wide_for_each(groups, move |group| {
+    wide_priced(price, groups, move |group| {
         let mut mine: Found = Vec::with_capacity(group.len());
         for (data, before, start, from, to, which, place) in group {
             let mut pieces = Vec::new();
