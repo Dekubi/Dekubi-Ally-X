@@ -390,6 +390,7 @@ fn parse_upscaler_scale_env(s: &Setting, text: &str) -> Option<f64> {
 fn parse_vendor_choice_env(s: &Setting, text: &str) -> Option<f64> {
     match text.trim() {
         "0" if s.target == Target::Upscaler => Some(0.0),
+        t if s.target == Target::Upscaler && t.eq_ignore_ascii_case("dittosr") => Some(2.0),
         "1" => Some(1.0),
         "2" => Some(2.0),
         "3" => Some(3.0),
