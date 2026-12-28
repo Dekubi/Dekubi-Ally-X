@@ -207,6 +207,12 @@ fn setting(s: &State, item: Item) -> Setting {
             let tag = controls::waits_for_start(id, pending).then(|| "Next start".into());
             Setting { label: controls::words(id).0.into(), control, tag, changed }
         }
+        Item::Share(op) => Setting {
+            label: op.words().0.into(),
+            control: Control::Button("Choose file".into()),
+            tag: None,
+            changed: false,
+        },
         Item::Pad(at) => {
             let label = catalog::pad_words(at).label.into();
             let layout = change::Layout::read(s);
@@ -234,7 +240,7 @@ fn fixed_info(title: &str, about: &str, var: &str) -> Info {
 fn info(s: &State, item: Item) -> Info {
     let report = match item {
         Item::Option(key) => framegen::report(s, key),
-        Item::Control(_) | Item::Pad(_) => Default::default(),
+        Item::Control(_) | Item::Pad(_) | Item::Share(_) => Default::default(),
     };
     let mut facts = Vec::new();
     let (title, about, applies, default, reset) = match item {
@@ -279,6 +285,10 @@ fn info(s: &State, item: Item) -> Info {
             let reset = s.menu.shown_index(item).is_some() || !controls::is_default(id);
             (label, about.into(), applies, controls::default_text(id), reset)
         }
+        Item::Share(op) => {
+            let (title, about) = op.words();
+            return Info { title: title.into(), about: about.into(), ..Info::default() };
+        }
         Item::Pad(at) => {
             let words = catalog::pad_words(at);
             let Some(a) = change::pad_action(at) else {
@@ -301,7 +311,7 @@ pub(super) fn status(s: &State, item: Item) -> Option<Status> {
         Item::Pad(_) if !crate::mouselook::pad_screens_supported() => {
             "Button remapping is not active on this game version. Your choices are saved.".into()
         }
-        Item::Pad(_) => return None,
+        Item::Pad(_) | Item::Share(_) => return None,
         Item::Option(key) => {
             let opt = option(s, key)?;
             // Whatever the next start will do: this run needs one.

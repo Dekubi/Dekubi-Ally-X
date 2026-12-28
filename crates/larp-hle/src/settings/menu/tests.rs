@@ -62,6 +62,43 @@ fn menu_with_options() -> State {
 }
 
 #[test]
+fn exchange_preserves_local_settings_and_only_publishes_a_saved_import() {
+    if !isolated(&[]) {
+        return;
+    }
+    let mut s = menu_with_options();
+    let index = s.opts.iter().position(|o| o.def.key == "depth_of_field").unwrap();
+    let startup = s.opts[index].running;
+    let entries = [
+        ("depth_of_field".into(), "off".into()),
+        ("resolution".into(), "1920x1080".into()),
+        ("menu_key".into(), "off".into()),
+        ("hdr".into(), "not-a-choice".into()),
+        ("pipeline_folder".into(), "C:\\private".into()),
+    ];
+    let path = std::env::temp_dir().join(format!("larp-exchange-{}.ini", std::process::id()));
+    drop(std::fs::File::create_new(&path).unwrap());
+    std::fs::write(&path, "; keep this line\n[unknown]\nuntouched = yes\n").unwrap();
+    s.path = path.join("impossible.ini");
+    assert!(exchange::import_settings(&mut s, &entries).is_err());
+    assert_eq!(s.opts[index].wanted, None);
+    assert_eq!(s.opts[index].running, startup);
+    s.path = path;
+    s.opts[index].env = Some(("LARP_DEPTH_OF_FIELD".into(), 1.0));
+    assert!(exchange::import_settings(&mut s, &entries).is_err());
+    s.opts[index].env = None;
+    let summary = exchange::import_settings(&mut s, &entries).unwrap();
+    assert!(summary.contains("1 changed, 4 skipped"), "{summary}");
+    assert_eq!(s.opts[index].wanted, Some(0));
+    assert_eq!(s.opts[index].running, startup);
+    let saved = std::fs::read_to_string(&s.path).unwrap();
+    assert!(saved.contains("depth_of_field = off"), "{saved}");
+    assert!(saved.contains("; keep this line") && saved.contains("untouched = yes"));
+    assert!(!saved.contains("private") && !saved.contains("menu_key"));
+    std::fs::remove_file(&s.path).unwrap();
+}
+
+#[test]
 fn close_returns_gameplay_at_the_deadline_and_tracks_only_the_original_press() {
     for (action, keys) in [(TOGGLE, &[0x79][..]), (BACK, &[0x1b][..]), (PAD_BACK, &[][..])] {
         let mut s = open_menu();

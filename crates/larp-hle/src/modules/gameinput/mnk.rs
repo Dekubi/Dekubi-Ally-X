@@ -2313,6 +2313,90 @@ pub(crate) fn uses_key(vk: u8) -> bool {
             n.switch_shoulder, n.dive, n.vehicle_aim].contains(&vk)
 }
 
+// The F10 exchange format uses stable action names, never raw INI text,
+// comments, device identifiers, file paths or the machine's Enabled flag.
+type SharedKey = (&'static str, &'static [&'static str]);
+const SHARED_PREFS: &[SharedKey] = &[
+    ("Sensitivity", &[]), ("AimSensitivity", &["MouseSensitivity"]), ("WalkScale", &["walk_scale"]),
+    ("NativeAim", &[]), ("MenuMouse", &[]),
+    ("InvertY", &["invert_y"]), ("Prompts", &[]), ("SprintMode", &["sprint_mode"]),
+    ("AutoPadLayout", &["auto_pad_layout"]), ("KeyboardDriving", &["keyboard_driving"]),
+    ("VehicleAutoCenter", &["vehicle_auto_center"]), ("GasRiseMs", &["gas_rise_ms"]),
+    ("GasFallMs", &["gas_fall_ms"]), ("WheelWeaponSwitch", &["wheel_weapon_switch"]),
+    ("AircraftBumperYaw", &[]), ("AircraftTenkeyless", &[]), ("NativeActions", &["native_actions"]),
+    ("FlightMouse", &["flight_mouse"]), ("LmbMelee", &["lmb_melee"]),
+];
+
+fn shared_key(name: &str) -> Option<SharedKey> {
+    CONTROLS.iter().map(|c| (c.key, c.aliases)).chain(SHARED_PREFS.iter().copied())
+        .find(|(key, aliases)| key.eq_ignore_ascii_case(name) || aliases.iter().any(|a| a.eq_ignore_ascii_case(name)))
+}
+
+fn shared_values(text: &str) -> std::collections::BTreeMap<&'static str, String> {
+    let mut out = std::collections::BTreeMap::new();
+    for line in text.trim_start_matches('\u{feff}').lines() {
+        let Some((name, value)) = line.split('#').next().unwrap_or_default().split_once('=') else { continue };
+        let Some((name, _)) = shared_key(name.trim()) else { continue };
+        let value = value.trim();
+        if !value.is_empty() && value.len() <= 256 && !value.contains(['/', '\\', ':', ';', '=', '\r', '\0']) {
+            out.insert(name, value.to_owned());
+        }
+    }
+    out
+}
+
+pub(crate) fn export_controls() -> std::collections::BTreeMap<&'static str, String> {
+    let Some(live) = store() else { return Default::default() };
+    let raw = live.raw_text.lock().unwrap_or_else(|e| e.into_inner());
+    if matches!(decode_bindings(&raw), Ok((_, false, _))) {
+        shared_values(&with_default_keys(&raw))
+    } else {
+        shared_values(&raw)
+    }
+}
+
+fn merge_controls(old: &str, updates: &[(String, String)]) -> Result<String, String> {
+    parse_bindings(old, true)?;
+    let mut text = old.to_owned();
+    let mut count = 0;
+    for (name, value) in updates {
+        let Some((key_name, aliases)) = shared_key(name) else { continue };
+        if value.is_empty() || value.len() > 256 || value.contains(['/', '\\', ':', ';', '#', '=', '\r', '\n', '\0']) {
+            return Err("Invalid control value. No controls changed.".into());
+        }
+        if CONTROLS.iter().any(|c| c.key == key_name) && !is_unbound(value) {
+            for part in value.split(',') {
+                let vk = key(part).ok_or("Unknown binding. No controls changed.")?;
+                if super::shortcut(vk) {
+                    return Err("A binding conflicts with a shortcut. No controls changed.".into());
+                }
+            }
+        }
+        text = upsert_ini_key(&text, key_name, aliases, value);
+        count += 1;
+    }
+    if count == 0 {
+        return Err("No supported controls found.".into());
+    }
+    // The complete result must still pass save_edit's live validation.
+    Ok(text)
+}
+
+pub(crate) fn import_controls(updates: &[(String, String)]) -> Result<(), String> {
+    save_edit(|old| merge_controls(old, updates)).map(|_| ())
+}
+
+#[test]
+fn exchange_preserves_private_binding_fields_and_rejects_injected_lines() {
+    let old = "Enabled = 1\nX = Space\n# private comment\n";
+    let values = shared_values("Enabled = 0\nDLL = secret.dll\nX = Space # local\ninvert_y = 1\n");
+    assert_eq!(values.len(), 2);
+    assert_eq!(values["X"], "Space");
+    let updated = merge_controls(old, &[("Enabled".into(), "0".into()), ("x".into(), "K".into())]).unwrap();
+    assert!(updated.contains("Enabled = 1") && updated.contains("X = K") && updated.contains("# private comment"));
+    assert!(merge_controls(old, &[("X".into(), "K\nEnabled = 0".into())]).is_err());
+}
+
 pub(crate) fn format_binding(control_key: &str) -> String {
     let Some(b) = load_bindings() else {
         return "(off)".to_owned();

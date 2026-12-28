@@ -69,7 +69,7 @@ pub(super) fn default_text(opt: &Opt) -> String {
     crate::settings::layer_default(opt.def).map_or_else(|| "Game".into(), catalog::capital)
 }
 
-fn hidden(def: &Setting, index: usize) -> bool {
+pub(super) fn hidden(def: &Setting, index: usize) -> bool {
     def.target == Target::UpscalerScale && def.choices[index].value == 1.0 && !larp_gpu::dlss::native_available()
 }
 
@@ -182,6 +182,15 @@ pub(super) fn edit(s: &mut State, item: Item, action: Action, now: Instant) -> b
             s.menu.rebind = Some(Rebind { control_idx: i, wait_release: true, ..Default::default() });
             s.menu.repeat = None;
             s.menu.status = None;
+            return true;
+        }
+        Item::Share(op) => {
+            if action != Action::Press {
+                return false;
+            }
+            if flush(s) {
+                exchange::start(s, op);
+            }
             return true;
         }
         Item::Pad(_) => return false,
@@ -456,7 +465,7 @@ fn commit(s: &mut State, item: Item, index: Pick) {
             let Some(o) = s.opts.iter().position(|o| o.def.key == key) else { return };
             change(s, o, index);
         }
-        Item::Pad(_) => {}
+        Item::Pad(_) | Item::Share(_) => {}
     }
 }
 
@@ -487,7 +496,7 @@ pub(super) fn change(s: &mut State, o: usize, to: Pick) {
         s.menu.report(Err("That key is already in use.".into()), "");
         return;
     }
-    let (was, def) = (opt.text(opt.wanted), opt.def);
+    let def = opt.def;
     let text = to.map_or("default", |i| def.choices[i].text);
     if let Err(e) = save_choice(&s.path, &mut s.file, def, text) {
         // Roll back any live preview to the last saved choice.
@@ -503,6 +512,13 @@ pub(super) fn change(s: &mut State, o: usize, to: Pick) {
         }
         return;
     }
+    apply_saved(s, o, to);
+}
+
+/// The single-row and file-import paths publish only after the atomic write.
+pub(super) fn apply_saved(s: &mut State, o: usize, to: Pick) {
+    let opt = &mut s.opts[o];
+    let (was, def) = (opt.text(opt.wanted), opt.def);
     opt.wanted = to;
     if def.target == Target::RawReflections {
         crate::settings::note_raw(opt);

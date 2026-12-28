@@ -45,7 +45,7 @@ crates/larp-hle/src/modules/gameinput/mouse.rs	superseded	mnk.rs controls file: 
 crates/larp-hle/src/mousehook.rs	superseded	mouselook.rs
 crates/larp-hle/src/settings/extra.rs	superseded	settings/menu/catalog.rs; panel colour, corner, opacity and picture stretch have no counterpart: unfinished
 crates/larp-hle/src/settings/look.rs	superseded	settings/menu.rs draws the F10 menu
-crates/larp-hle/src/settings/share.rs	unfinished	export and import of the F10 settings as one .ini; no live counterpart
+crates/larp-hle/src/settings/share.rs	adapted	Compiled settings/menu/exchange.rs and gameinput/mnk.rs. One v1 export, separate atomic settings and controls imports. No device, budget, shortcut, startup override or obsolete menu-theme import. Runtime and rollback tests pending.
 crates/larp-loader/src/fault_notes.rs	not adopted	never declared, in 0.2.19 either; log only
 crates/larp-loader/src/ps5_rumble.rs	superseded	larp-hle modules/gameinput/ps5_rumble.rs, identical to VODKA
 LARP_ADS_SENS	documented, not read by live code	row removed from docs/environment-variables.md

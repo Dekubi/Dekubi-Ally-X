@@ -43,6 +43,7 @@ impl Tab {
 pub(super) enum Item {
     Option(&'static str),
     Control(Id),
+    Share(super::exchange::Action),
     /// One of [`PAD_ACTIONS`], or [`RESET_BUTTONS`].
     Pad(u8),
 }
@@ -114,7 +115,7 @@ pub(super) fn capital(text: &str) -> String {
 pub(super) fn groups(tab: Tab) -> &'static [Group] {
     match tab {
         Tab::Graphics => &[IMAGE, SMOOTHNESS, DETAIL, EFFECTS, EXPERIMENTAL],
-        Tab::Display => &[SCREEN, BRIGHTNESS, CAMERA, OVERLAYS],
+        Tab::Display => &[SCREEN, BRIGHTNESS, CAMERA, OVERLAYS, SHARING],
         Tab::Controls => CONTROLS,
         Tab::KeyBindings => BINDINGS,
         Tab::Controller => BUTTONS,
@@ -122,6 +123,12 @@ pub(super) fn groups(tab: Tab) -> &'static [Group] {
         Tab::Advanced => &[RENDERING, STARTUP, OVERRIDES, SHADOWS, LIGHTING, WATER, TEXTURES, WORLD],
     }
 }
+
+const SHARING: Group = group("Share settings", &[
+    Item::Share(super::exchange::Action::Export),
+    Item::Share(super::exchange::Action::Settings),
+    Item::Share(super::exchange::Action::Controls),
+]);
 
 const OVERRIDES: Group = Group {
     title: "Engine overrides",
@@ -921,6 +928,11 @@ mod tests {
             .filter(|s| !s.key.starts_with("controller_remap_"))
             .map(|s| Item::Option(s.key))
             .collect();
+        all.extend([
+            Item::Share(super::super::exchange::Action::Export),
+            Item::Share(super::super::exchange::Action::Settings),
+            Item::Share(super::super::exchange::Action::Controls),
+        ]);
         all.extend((0..PAD_ACTIONS.len() as u8).chain([RESET_BUTTONS]).map(Item::Pad));
         all.extend([
             Id::AimSensitivity, Id::StickSensitivity, Id::InvertY, Id::SprintMode, Id::KeyboardDriving,
@@ -949,6 +961,7 @@ mod tests {
                             let w = words(key);
                             (w.label, w.about)
                         }
+                        Item::Share(op) => op.words(),
                         Item::Control(id) => controls::words(id),
                         Item::Pad(at) => {
                             let w = pad_words(at);

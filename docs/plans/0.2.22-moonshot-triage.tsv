@@ -575,7 +575,7 @@ crates/larp-hle/src/settings/overlay/contract.rs	new path	superseded: Dekubi lau
 crates/larp-hle/src/settings/overlay/tests.rs	new path	superseded: Dekubi launcher and single overlay	upstream settings store; settings are judged by switch
 crates/larp-hle/src/settings/preset_parity/seed_s.toml	new path	superseded: Dekubi launcher and single overlay	upstream settings store; settings are judged by switch
 crates/larp-hle/src/settings/preset_parity/seed_x.toml	new path	superseded: Dekubi launcher and single overlay	upstream settings store; settings are judged by switch
-crates/larp-hle/src/settings/share.rs	diverged	unfinished	No local module declaration. Launcher profiles do not recover F10 exchange. Adapt to the live store and test import rollback.
+crates/larp-hle/src/settings/share.rs	diverged	adapted	F10 Display > Share settings uses settings/menu/exchange.rs and gameinput/mnk.rs. Single v1 export, separate atomic imports using live stores. Legacy menu themes and machine-specific values excluded. Tests pending.
 crates/larp-hle/src/settings/store.rs	new path	superseded: Dekubi launcher and single overlay	upstream settings store; settings are judged by switch
 crates/larp-hle/src/spin_floor.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
 crates/larp-hle/src/sunreach.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long

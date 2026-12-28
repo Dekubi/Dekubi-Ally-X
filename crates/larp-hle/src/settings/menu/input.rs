@@ -108,6 +108,16 @@ pub(super) fn poll_at(s: &mut State, held: u32, anything: bool, raw_vks: &[u8], 
     }
     s.menu.held = held;
 
+    if s.menu.exchange.is_some() {
+        pointer::cancel();
+        s.menu.repeat = None;
+        if exchange::poll(s) {
+            s.menu.held = !0;
+            view::refresh(s, now, true);
+        }
+        return true;
+    }
+
     // F10 always wins, even during the release wait or a simultaneous click.
     if pressed & TOGGLE != 0 {
         if s.menu.open {

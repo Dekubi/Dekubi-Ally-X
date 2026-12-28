@@ -3,6 +3,7 @@
 
 mod catalog;
 mod change;
+mod exchange;
 mod controls;
 mod framegen;
 mod input;
@@ -123,6 +124,7 @@ pub(super) struct Menu {
     page: usize,
     positions: [Position; Tab::ALL.len()],
     pending: Option<Pending>,
+    exchange: Option<exchange::Job>,
     rebind: Option<Rebind>,
     pad_rebind: Option<PadRebind>,
     /// The pad's buttons held at this poll, before any remap: a bit each in the
