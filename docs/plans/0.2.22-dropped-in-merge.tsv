@@ -41,7 +41,7 @@ crates/larp-hle/src/modules/dsp/convolution.rs	superseded	modules/dsp.rs; speed 
 crates/larp-hle/src/modules/dsp/fft.rs	superseded	modules/dsp.rs; speed not compared
 crates/larp-hle/src/modules/dstorage/destinations.rs	superseded	dstorage.rs Destinations keeps block ranges per lane; in_flight is tested against a full scan
 crates/larp-hle/src/modules/dstorage/submit_bench.rs	test only	never declared, in 0.2.19 either
-crates/larp-hle/src/modules/gameinput/mouse.rs	superseded	mnk.rs controls file: sensitivity, aim, invert, walk, driving, auto-center. Mouse flight, puzzle drag range and wheel invert have no counterpart: unfinished
+crates/larp-hle/src/modules/gameinput/mouse.rs	superseded	mnk.rs controls file: sensitivity, aim, invert, walk, driving, auto-center. puzzle drag range and wheel invert have no counterpart: unfinished
 crates/larp-hle/src/mousehook.rs	superseded	mouselook.rs
 crates/larp-hle/src/settings/extra.rs	superseded	settings/menu/catalog.rs; panel colour, corner, opacity and picture stretch have no counterpart: unfinished
 crates/larp-hle/src/settings/look.rs	superseded	settings/menu.rs draws the F10 menu
@@ -60,7 +60,7 @@ LARP_DXC_JOBS	documented, not read by live code	row removed from docs/environmen
 LARP_FAST_HEAP_TABLES	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_FG_BACKEND	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_FG_PACE_MADE	documented, not read by live code	row removed from docs/environment-variables.md
-LARP_FLIGHT_MOUSE	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_FLIGHT_MOUSE	reattached	mnk.rs optional FlightMouse routes captured aircraft pilot movement to pitch and roll, preserving keyboard look.
 LARP_HUD_PLACEMENT	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_HUD_SCALE	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_KEEP_DRAWN_PIPELINES	documented, not read by live code	row removed from docs/environment-variables.md

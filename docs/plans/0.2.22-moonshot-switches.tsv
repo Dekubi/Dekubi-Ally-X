@@ -143,7 +143,7 @@ LARP_FLICKER_BARRIER_FLUSH	crates/larp-gpu/src/flicker.rs	not ported: diagnostic
 LARP_FLICKER_MARKER	crates/larp-gpu/src/flicker.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
 LARP_FLICKER_MESH_CHECK	crates/larp-gpu/src/flicker_indirect.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
 LARP_FLICKER_RECORDER	crates/larp-gpu/src/flicker.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
-LARP_FLIGHT_MOUSE	crates/larp-hle/src/modules/gameinput/mouse.rs	unfinished	not ported and not shown equivalent; needs its own comparison
+LARP_FLIGHT_MOUSE	crates/larp-hle/src/modules/gameinput/mouse.rs	reattached	mnk.rs optional FlightMouse routes captured aircraft pilot movement to pitch and roll, preserving keyboard look.
 LARP_FLIGHT_RECORDER	crates/larp-core/src/flight.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
 LARP_FLM3	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_FLM3_FAST	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner

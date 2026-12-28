@@ -768,6 +768,7 @@ struct Bindings {
     /// Follow the game's on-foot button layout unless the user mapped it directly.
     auto_pad_layout: bool,
     lmb_melee: Option<bool>,
+    flight_mouse: Option<bool>,
     /// 1-button Focus / Special (`LS + RS` simultaneously; default CapsLock).
     focus: Vec<u8>,
     /// Land-vehicle handbrake key (`Seat::Driver` -> `A`; default Space; yields to `X`
@@ -1356,6 +1357,7 @@ fn decode_bindings(file: &str) -> Result<(Bindings, bool, bool), String> {
         prompts: PromptMode::default(),
         auto_pad_layout: true,
         lmb_melee: None,
+        flight_mouse: None,
         focus: vec![0x14],
         handbrake: 0x20,
         land_literals: Vec::new(),
@@ -1419,6 +1421,10 @@ fn decode_bindings(file: &str) -> Result<(Bindings, bool, bool), String> {
         }
         if out.eq_ignore_ascii_case("Prompts") {
             b.prompts = PromptMode::parse(input).ok_or_else(err)?;
+            continue;
+        }
+        if out.eq_ignore_ascii_case("FlightMouse") || out.eq_ignore_ascii_case("flight_mouse") {
+            b.flight_mouse = Some(flag(input).ok_or_else(err)?);
             continue;
         }
         if out.eq_ignore_ascii_case("LmbMelee") || out.eq_ignore_ascii_case("lmb_melee") {
@@ -3107,6 +3113,21 @@ fn eval_pad_at(
     }
 }
 
+fn fly_with_mouse(pad: &mut PadState, [x, y]: [f32; 2]) {
+    let stronger = |a: f32, b: f32| if a.abs() >= b.abs() { a } else { b };
+    (pad.left_x, pad.left_y) = normalize_unit_circle(stronger(pad.left_x, x), stronger(pad.left_y, y));
+}
+
+#[test]
+fn flight_mouse_keeps_keyboard_authority_and_look_keys() {
+    assert_eq!(decode_bindings("FlightMouse = 1").unwrap().0.flight_mouse, Some(true));
+    assert_eq!(decode_bindings("flight_mouse = 0").unwrap().0.flight_mouse, Some(false));
+    let mut pad = PadState { left_x: -1.0, right_y: 0.5, ..Default::default() };
+    fly_with_mouse(&mut pad, [0.4, 1.0]);
+    assert!(pad.left_x < -0.7 && pad.left_y > 0.7 && pad.left_x.hypot(pad.left_y) <= 1.00001);
+    assert_eq!(pad.right_y, 0.5);
+}
+
 fn positional_mode(wheel: bool, manual: bool, locked: bool, radio: bool) -> u8 {
     if wheel && !radio {
         1
@@ -3256,10 +3277,30 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
         context == StickContext::Radio,
     );
     let positional_stick = pos_mode != 0;
-    crate::mouselook::set_stick_routed(native_eligible && positional_stick);
-    let native = native_eligible && !positional_stick;
+    let any_cinematic = crate::vehicle::is_cinematic_camera_active();
+    let minigame_override = rs_mouse_held || context == StickContext::Minigame;
+    let seat = control_seat(
+        actual_seat, crate::vehicle::keyboard_driving(), force_on_foot_mode() || rs_mouse_held, context,
+    );
+    static FLIGHT: OnceLock<bool> = OnceLock::new();
+    let flight_mouse = seat == Seat::AircraftPilot && in_world && !unlocked && !any_cinematic
+        && !positional_stick && !radial_wheel && !minigame_override
+        && b.flight_mouse.unwrap_or_else(|| *FLIGHT.get_or_init(|| {
+            std::env::var("LARP_FLIGHT_MOUSE").ok().as_deref().and_then(flag).unwrap_or(false)
+        }));
+    crate::mouselook::set_stick_routed(native_eligible && (positional_stick || flight_mouse));
+    let native = native_eligible && !positional_stick && !flight_mouse;
     let elapsed = m.last.map_or(Duration::from_millis(8), |last| now.duration_since(last));
-    if native {
+    if flight_mouse && native_eligible {
+        if m.pos_mode != 0 {
+            m.pos_mode = 0;
+            m.velocity = [0.0; 2];
+            m.stick = [0.0; 2];
+            let _ = crate::mouselook::take_stick_delta();
+        }
+        m.update_look(crate::mouselook::take_stick_delta(), now, elapsed, b.sensitivity);
+        m.last = Some(now);
+    } else if native {
         m.velocity = [0.0; 2];
         m.stick = [0.0; 2];
         m.pos_stick = [0.0; 2];
@@ -3293,11 +3334,6 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
 
     // A stalled camera or an unknown stick mapping cannot establish that
     // driving ended. Only a known minigame or an explicit override takes WASD.
-    let any_cinematic = crate::vehicle::is_cinematic_camera_active();
-    let minigame_override = rs_mouse_held || context == StickContext::Minigame;
-    let seat = control_seat(
-        actual_seat, crate::vehicle::keyboard_driving(), force_on_foot_mode() || rs_mouse_held, context,
-    );
     let driving = is_driving_seat(seat);
     let cinematic = driving && any_cinematic;
     let (sprint_buttons, sprint_tap_release) =
@@ -3358,11 +3394,14 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
         ui,
         ui_pad,
         sprint_buttons,
-        m.stick,
+        if flight_mouse { [0.0; 2] } else { m.stick },
         gameplay_controls,
         &mut m.gas,
         now,
     );
+    if flight_mouse {
+        fly_with_mouse(&mut pad, m.stick);
+    }
     if on_foot && !unlocked && !positional_stick && held(1) && !larp_gpu::pipeline::holding_input() {
         static MELEE: OnceLock<bool> = OnceLock::new();
         let enabled = b.lmb_melee.unwrap_or_else(|| *MELEE.get_or_init(|| {
