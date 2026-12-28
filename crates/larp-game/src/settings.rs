@@ -1903,6 +1903,7 @@ pub const SETTINGS: &[Setting] = &[
     startup("trees_above_retail", "Allow higher tree detail", "LARP_TREES_ABOVE_RETAIL", "off"),
     startup("thin_light_above_retail", "Allow higher thin lighting", "LARP_THIN_LIGHT_ABOVE_RETAIL", "off"),
     startup("tree_distance_fix", "Correct tree distances", "LARP_TREE_DISTANCE_FIX", "off"),
+    startup("stretch", "Stretch picture", "LARP_STRETCH", "off"),
     startup("independent_output", "Independent output size", "LARP_INDEPENDENT_OUTPUT", "off"),
     startup("experimental_virtual_hud", "Virtual HUD", "LARP_EXPERIMENTAL_VIRTUAL_HUD", "off"),
     startup("patch_waits", "Replace unsupported CPU waits", "LARP_PATCH_WAITS", "off"),

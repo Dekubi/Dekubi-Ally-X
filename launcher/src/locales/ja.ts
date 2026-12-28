@@ -76,6 +76,8 @@ export default {
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "試験機能。再起動時にレーダーのサイズをHUD全体とポーズマップに適用します。解像度を選び、ワイド画面では「画面の端」を選択してください。非対応のサイズでは通常の配置を維持します。",
   "Independent output size": "出力サイズを独立して指定",
   "Experimental. Keep the chosen output size when the scene and UI use different resolutions. XeSS frame generation keeps the scene size. Restart required.": "試験機能。シーンとUIの解像度が異なる場合も選択した出力サイズを維持します。XeSSフレーム生成ではシーンのサイズを維持します。再起動が必要です。",
+  "Stretch picture": "画面に合わせて引き伸ばす",
+  "Fill the screen in borderless mode even when the picture has a different aspect ratio. Wine already fills the screen. Restart required.": "縦横比が異なる場合もボーダーレスモードで画面全体に表示します。Wineでは常に画面全体に表示されます。再起動が必要です。",
   "Shown frame-rate limit": "表示フレームレート上限",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "生成フレームを含め、画面に出るフレーム数を制限します。自動では画面のリフレッシュレートの少し下に保ちます。",
   "Background frame-rate limit": "バックグラウンド時の上限",

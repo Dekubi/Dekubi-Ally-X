@@ -25863,7 +25863,10 @@ fn fit_borderless(hwnd: HWND) -> Option<Fit> {
         let (sw, sh) = ((packed >> 32) as u32, packed as u32);
         // Under Wine, winex11 makes a window full-screen only if it covers its
         // whole monitor; a smaller window over a second one is not that.
-        let (ox, oy, fit_w, fit_h) = if wine || env_on("LARP_BORDERLESS_STRETCH") {
+        // Apply the original stretch choice once, at the window. The scene,
+        // interface, overlays and generated frames then share the same fit.
+        let stretch = crate::startup::var("LARP_STRETCH").is_ok_and(|s| s.trim() == "1");
+        let (ox, oy, fit_w, fit_h) = if wine || env_on("LARP_BORDERLESS_STRETCH") || stretch {
             (0, 0, mw, mh)
         } else {
             fit_aspect(mw, mh, sw, sh)

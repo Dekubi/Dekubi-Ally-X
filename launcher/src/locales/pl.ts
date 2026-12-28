@@ -74,6 +74,8 @@ export default {
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "Eksperymentalne. Po restarcie stosuje rozmiar radaru do całego HUD i mapy pauzy. Wybierz rozdzielczość, a na szerokim ekranie opcję Krawędzie ekranu. Nieobsługiwane rozmiary zachowują zwykły układ.",
   "Independent output size": "Niezależny rozmiar wyjściowy",
   "Experimental. Keep the chosen output size when the scene and UI use different resolutions. XeSS frame generation keeps the scene size. Restart required.": "Eksperymentalne. Zachowuje wybrany rozmiar wyjściowy przy różnych rozdzielczościach sceny i interfejsu. Generowanie klatek XeSS zachowuje rozmiar sceny. Wymaga ponownego uruchomienia.",
+  "Stretch picture": "Rozciągnij obraz",
+  "Fill the screen in borderless mode even when the picture has a different aspect ratio. Wine already fills the screen. Restart required.": "Wypełnia ekran w trybie bez ramek nawet przy innych proporcjach obrazu. Wine już wypełnia ekran. Wymaga ponownego uruchomienia.",
   "Shown frame-rate limit": "Limit wyświetlanych klatek",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "Ogranicza klatki na ekranie, także wygenerowane. Tryb automatyczny trzyma się tuż poniżej częstotliwości ekranu.",
   "Background frame-rate limit": "Limit klatek w tle",

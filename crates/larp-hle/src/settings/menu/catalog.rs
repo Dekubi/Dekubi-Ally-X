@@ -523,6 +523,7 @@ options! {
             .when(|v| v("neural_rendering") > 0.0),
     }
     SCREEN("Screen") {
+        "stretch" => row("Stretch picture", "Fill the screen in borderless mode even when the picture has a different aspect ratio. Wine already fills the screen. Restart required."),
         "independent_output" => row("Independent output size", "Experimental. Keep the chosen output size when the scene and UI use different resolutions. XeSS frame generation keeps the scene size. Restart required."),
         "experimental_virtual_hud" => row("Virtual HUD", "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout."),
         "hud_placement" => row("Radar placement", "Experimental. Move the radar toward the left edge on wide screens. Requires the standard 4K UI plane."),

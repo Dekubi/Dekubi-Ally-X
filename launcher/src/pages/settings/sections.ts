@@ -19,7 +19,7 @@ export const groups: Partial<Record<SettingsTab, Group[]>> = {
     ['Experimental', neuralRenderingFields],
   ],
   display: [
-    ['Screen', ['display_mode', 'gameDisplay', 'aspectRatio', 'resolution', 'ultrawide', 'noLetterbox', 'vsync', 'frame_rate', 'frame_pacing', 'shown_frame_cap', 'background_frame_cap', 'hud_placement', 'hud_scale', 'experimental_virtual_hud', 'independent_output', 'window_filter', 'dark_title']],
+    ['Screen', ['display_mode', 'gameDisplay', 'aspectRatio', 'resolution', 'ultrawide', 'noLetterbox', 'vsync', 'frame_rate', 'frame_pacing', 'shown_frame_cap', 'background_frame_cap', 'hud_placement', 'hud_scale', 'experimental_virtual_hud', 'independent_output', 'stretch', 'window_filter', 'dark_title']],
     ['Brightness and HDR', ['hdr_auto', 'gamma', 'exposure', 'sun_shadow_sharpness', 'hdr', 'hdr_peak_brightness', 'hdr_paper_white', 'hdr_black_level', 'hdr_brightness', 'hdr_tonemap', 'hdr_game_nits', 'hdr_peak_nits', 'hdr_contrast', 'hdr_highlights', 'hdr_shadows', 'hdr_black_floor', 'hdr_saturation', 'hdr_vignette']],
     ['Overlays', ['perf_overlay', 'panel_scale', 'panel_key', 'f11_screenshot', 'perf_alerts', 'menu_key', 'first_person_key', 'hidePipelineBanner']],
   ],
@@ -72,7 +72,7 @@ export function settingsSections(definitions: Iterable<Definition>, overrides: r
 export const startOnly = new Set([
   'opt_feed_keep_upload', 'allocator_trim', 'xmem_lazy_commit', 'card_pool',
   'kept_again', 'audio_lock', 'trees_above_retail', 'thin_light_above_retail',
-  'independent_output', 'experimental_virtual_hud', 'tree_distance_fix', 'patch_waits', 'commit_give_back', 'amd_leave_out',
+  'stretch', 'independent_output', 'experimental_virtual_hud', 'tree_distance_fix', 'patch_waits', 'commit_give_back', 'amd_leave_out',
   'fsr_auto_exposure', 'present_interval', 'dlss_jitter_32', 'dlss_jitter_seq',
   'gather_barriers', 'fsr_pre_exposure', 'pipeline_wait_ms', 'rt_hold_frames',
   'rt_spare_slabs', 'card_budget_percent', 'kept_mip_ttl_s', 'buffer_ahead',

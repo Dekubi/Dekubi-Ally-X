@@ -75,6 +75,8 @@ export default {
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "实验功能。重启后将雷达大小应用于整个 HUD 和暂停地图。请选择分辨率，宽屏还需选择“屏幕边缘”。不支持的尺寸会保留常规布局。",
   "Independent output size": "独立输出尺寸",
   "Experimental. Keep the chosen output size when the scene and UI use different resolutions. XeSS frame generation keeps the scene size. Restart required.": "实验功能。当场景和界面分辨率不同时，保留所选输出尺寸。XeSS 帧生成会保留场景尺寸。需要重启。",
+  "Stretch picture": "拉伸画面",
+  "Fill the screen in borderless mode even when the picture has a different aspect ratio. Wine already fills the screen. Restart required.": "在无边框模式下铺满屏幕，即使画面宽高比不同。Wine 默认已铺满屏幕。需要重启。",
   "Shown frame-rate limit": "显示帧率上限",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "限制屏幕上的帧数，包括生成的帧。自动会略低于屏幕刷新率。",
   "Background frame-rate limit": "后台帧率上限",

@@ -74,6 +74,8 @@ export default {
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "Deneysel. Yeniden başlatıldığında radar boyutunu tüm HUD’a ve duraklatma haritasına uygular. Çözünürlük seçin ve geniş ekranlarda Ekran kenarlarında ayarını kullanın. Desteklenmeyen boyutlarda normal düzen korunur.",
   "Independent output size": "Bağımsız çıkış boyutu",
   "Experimental. Keep the chosen output size when the scene and UI use different resolutions. XeSS frame generation keeps the scene size. Restart required.": "Deneysel. Sahne ve arayüz çözünürlükleri farklı olduğunda seçilen çıkış boyutunu korur. XeSS kare oluşturma sahne boyutunu korur. Yeniden başlatma gerekir.",
+  "Stretch picture": "Görüntüyü uzat",
+  "Fill the screen in borderless mode even when the picture has a different aspect ratio. Wine already fills the screen. Restart required.": "En boy oranı farklı olsa bile kenarlıksız modda ekranı doldurur. Wine zaten ekranı doldurur. Yeniden başlatma gerekir.",
   "Shown frame-rate limit": "Gösterilen kare sınırı",
   "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.": "Üretilenler dahil ekrandaki kareleri sınırlar. Otomatik, ekranın yenileme hızının hemen altında kalır.",
   "Background frame-rate limit": "Arka plan kare sınırı",
