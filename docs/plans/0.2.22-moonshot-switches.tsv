@@ -242,10 +242,10 @@ LARP_LOG_SYNC	crates/larp-core/src/logging.rs	not adopted	opt-in or part of upst
 LARP_LOW_MEMORY	crates/larp-gpu/src/pipeline.rs	superseded	what it switches on is the default here: LARP_SHED_DXIL on, LARP_KEEP_GRAPHICS_PIPELINES off
 LARP_M6_DE_UMA	crates/larp-gpu/src/perf_flags.rs	inapplicable: baked build only	pc_bindless / M6 contract or no caller in upstream
 LARP_M6_TIMING	apps/larp/src/baked_v2/m6.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
-LARP_MAP_DRAG_INVERT	crates/larp-hle/src/mapmouse.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
-LARP_MAP_DRAG_SENS	crates/larp-hle/src/mapmouse.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
-LARP_MAP_MOUSE	crates/larp-hle/src/mapmouse.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
-LARP_MAP_WHEEL_INVERT	crates/larp-hle/src/mapmouse.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
+LARP_MAP_DRAG_INVERT	crates/larp-hle/src/modules/gameinput/menumouse.rs	adapted	Negate only the mouse pan factor, independently of wheel and touchpad.
+LARP_MAP_DRAG_SENS	crates/larp-hle/src/modules/gameinput/menumouse.rs	adapted	Finite 0.05 to 50, neutral 2.5. mouselook.rs scales mouse world-space drag after projection or pixel fallback.
+LARP_MAP_MOUSE	crates/larp-hle/src/modules/gameinput/menumouse.rs	adapted	0 suppresses map mouse controls. Wheel keeps the client clip, suppresses pointer input and uses center zoom or trigger fallback. Existing menu mouse hooks required.
+LARP_MAP_WHEEL_INVERT	crates/larp-hle/src/modules/gameinput/menumouse.rs	adapted	Invert mouse zoom before choosing the camera hook or trigger fallback, independently of menus and gameplay.
 LARP_MATERIAL_POOL_MIB	apps/larp/src/baked_v2.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_MESH_DIAG	crates/larp-gpu/src/perf_flags.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_MESH_DIFF_DIAG	crates/larp-recomp/src/mesh_producer/native.rs	inapplicable: baked build only	Only read by modules of the baked direct boot

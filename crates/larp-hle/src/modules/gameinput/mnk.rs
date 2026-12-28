@@ -3395,7 +3395,9 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
     // virtual right stick that holds its exact angle steady when you stop moving.
     let in_world = ui == UiMode::None && crate::mouselook::menu_or_paused().is_none();
     let native_eligible = crate::mouselook::installed() && in_world && !unlocked;
-    crate::mouselook::set_captured(hwnd, native_eligible);
+    let wheel_map = !unlocked && ui == UiMode::Map
+        && super::menumouse::map_mouse() == super::menumouse::MapMouse::Wheel;
+    crate::mouselook::set_mouse_capture(hwnd, native_eligible, wheel_map);
     // Windows asks for the cursor only as the mouse moves or clicks: the click
     // that focused the window asked before the look took the mouse, and with a
     // controller in hand nothing asks again. Ask now, so that the cursor hides

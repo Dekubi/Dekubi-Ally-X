@@ -32,6 +32,55 @@ pub enum UiMode {
     Map,
 }
 
+/// The mouse policy is intentionally separate from PlayStation touchpad input.
+/// The game still owns the map in all three modes, so clicks cannot leak into gameplay.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MapMouse {
+    Full,
+    Wheel,
+    Off,
+}
+
+impl MapMouse {
+    fn parse(value: &str) -> Self {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "0" | "off" | "false" => Self::Off,
+            "wheel" => Self::Wheel,
+            _ => Self::Full,
+        }
+    }
+
+    fn accepts(self, message: u32) -> bool {
+        self == Self::Full || (self == Self::Wheel && message == wm::WM_MOUSEWHEEL)
+    }
+}
+
+pub(crate) fn map_mouse() -> MapMouse {
+    static MODE: std::sync::LazyLock<MapMouse> = std::sync::LazyLock::new(|| {
+        MapMouse::parse(&std::env::var("LARP_MAP_MOUSE").unwrap_or_default())
+    });
+    *MODE
+}
+
+fn map_flag(key: &str) -> bool {
+    std::env::var(key).is_ok_and(|s| matches!(s.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true"))
+}
+
+// Moonshot used 2.5 as neutral. Scale the final world-space delta so the
+// raycast and screen-space paths agree and the cursor coordinates stay intact.
+fn drag_factor(value: Option<&str>, inverted: bool) -> f32 {
+    let sensitivity = value.and_then(|s| s.trim().parse::<f32>().ok())
+        .filter(|s| s.is_finite()).unwrap_or(2.5).clamp(0.05, 50.0);
+    sensitivity / if inverted { -2.5 } else { 2.5 }
+}
+
+pub(crate) fn map_drag_factor() -> f32 {
+    static FACTOR: std::sync::LazyLock<f32> = std::sync::LazyLock::new(|| {
+        drag_factor(std::env::var("LARP_MAP_DRAG_SENS").ok().as_deref(), map_flag("LARP_MAP_DRAG_INVERT"))
+    });
+    *FACTOR
+}
+
 /// Drag past this (squared pixels) before the map pans.
 const DRAG_THRESHOLD_SQ: i32 = 16;
 // WM_MOUSEMOVE carries the button state at the time of the move.
@@ -374,6 +423,9 @@ pub(super) fn window_message(mode: UiMode, hwnd: *mut std::ffi::c_void, message:
     if mode == UiMode::None {
         return false;
     }
+    if mode == UiMode::Map && !map_mouse().accepts(message) {
+        return false;
+    }
     if larp_gpu::pipeline::holding_input() && ignored_while_held(message) {
         return true;
     }
@@ -476,9 +528,12 @@ pub(super) fn window_message(mode: UiMode, hwnd: *mut std::ffi::c_void, message:
             }
         }
         wm::WM_MOUSEWHEEL => {
+            static INVERT: std::sync::LazyLock<bool> =
+                std::sync::LazyLock::new(|| map_flag("LARP_MAP_WHEEL_INVERT"));
             let delta = i32::from((wparam >> 16) as u16 as i16);
+            let delta = if map && *INVERT { -delta } else { delta };
             if map && crate::mouselook::map_zoom_hooked() {
-                set_map_cursor_active(true);
+                set_map_cursor_active(map_mouse() == MapMouse::Full);
                 ZOOM_WHEEL.fetch_add(delta, Ordering::Relaxed);
             } else {
                 ui.wheel_rest += delta;
@@ -570,6 +625,22 @@ fn log_click(selected_first: bool, waited: Duration) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mouse_map_modes_filter_clicks_and_keep_the_current_drag_scale_by_default() {
+        for (name, mode) in [("", MapMouse::Full), ("1", MapMouse::Full), (" WhEel ", MapMouse::Wheel), ("0", MapMouse::Off)] {
+            assert_eq!(MapMouse::parse(name), mode);
+            assert_eq!(mode.accepts(wm::WM_MOUSEWHEEL), mode != MapMouse::Off);
+            for message in [wm::WM_LBUTTONDOWN, wm::WM_MOUSEMOVE, wm::WM_MBUTTONUP] {
+                assert_eq!(mode.accepts(message), mode == MapMouse::Full);
+            }
+        }
+        assert_eq!(drag_factor(None, false), 1.0);
+        assert_eq!(drag_factor(Some("NaN"), false), 1.0);
+        assert_eq!(drag_factor(Some("5"), true), -2.0);
+        assert_eq!(drag_factor(Some("100"), false), 20.0);
+        assert_eq!(drag_factor(Some("-1"), false), 0.02);
+    }
 
     #[test]
     fn touches_add_up_to_one_drag_and_zoom_until_the_map_takes_them() {

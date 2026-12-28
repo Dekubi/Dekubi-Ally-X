@@ -60,6 +60,10 @@ The bundled `series-s.cmd` / `series-x.cmd` launchers clear inherited `LARP_*` v
 | `LARP_PANEL_SMALL_DETAIL` | `on`, `off` | `on` | Show frame time and 1% low alongside FPS in simple mode. |
 | `LARP_STICK_DRAG_RANGE` | 0 or 50–5000 counts | 0 | Mouse travel to full tilt in manual right-stick mode and locked-camera puzzles. Zero follows weapon wheel sensitivity. `StickDragRange` in bindings.ini takes priority. |
 | `LARP_WHEEL_SCROLL_INVERT` | `0`, `1` | off | Reverse gameplay wheel bindings and weapon cycling. Menu scrolling and map zoom are independent. `WheelInvert` in bindings.ini takes priority. |
+| `LARP_MAP_MOUSE` | `1`, `wheel`, `0` | `1` | With menu mouse enabled, allow full mouse control of the map, wheel zoom only, or no map mouse input. Wheel mode confines the cursor to the game until unlocked. Touchpad controls are independent. |
+| `LARP_MAP_DRAG_SENS` | 0.05–50 | 2.5 | Map pan sensitivity. At 2.5 the map follows a mouse drag at the current scale. |
+| `LARP_MAP_DRAG_INVERT` | `0`, `1` | off | Reverse mouse dragging on the map. |
+| `LARP_MAP_WHEEL_INVERT` | `0`, `1` | off | Reverse mouse wheel zoom on the map, including trigger fallback. |
 | `LARP_DARK_TITLE` | `auto`, `1`, `0` | `auto` | Applies Windows 10/11 dark title bar (`auto` follows system theme). |
 | `LARP_SKIP_INTRO` | `0`, `1` | `0` | Skips the intro movie at start (the 3840x2160, 450-frame first movie), straight to the menu. No later movie is skipped. |
 | `LARP_SKIP_BINK` | `0`, `1`, `all` | `0` | Skips Bink movies: `1` those that play once (logos, intros), `all` the looping ones too (menu backgrounds, which then stay dark). Movies looked up by `GetProcAddress` are not wrapped. |

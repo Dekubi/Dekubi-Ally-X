@@ -36,7 +36,7 @@ crates/larp-gpu/src/pipeline/known.rs	reattached	pipeline.rs translated_slow gro
 crates/larp-gpu/src/rrdecode.rs	superseded	rr.rs decodes the guides
 crates/larp-gpu/src/slfg.rs	superseded	streamline.rs and dlssfg.rs; LARP_FG_BACKEND is no longer read
 crates/larp-gpu/src/slfg/abi.rs	superseded	streamline.rs holds its own ABI types
-crates/larp-hle/src/mapmouse.rs	superseded	modules/gameinput/menumouse.rs: drag pans, wheel zooms, click sets a waypoint; its invert and speed knobs are gone
+crates/larp-hle/src/mapmouse.rs	adapted	menumouse.rs filters map messages before click or pan state changes. mouselook.rs scales world-space pan and centers wheel-only zoom, with a cursor clip independent of camera look. Touchpad and menu scrolling stay separate.
 crates/larp-hle/src/modules/dsp/convolution.rs	superseded	modules/dsp.rs; speed not compared
 crates/larp-hle/src/modules/dsp/fft.rs	superseded	modules/dsp.rs; speed not compared
 crates/larp-hle/src/modules/dstorage/destinations.rs	superseded	dstorage.rs Destinations keeps block ranges per lane; in_flight is tested against a full scan
@@ -67,7 +67,7 @@ LARP_KEEP_DRAWN_PIPELINES	documented, not read by live code	row removed from doc
 LARP_KEEP_WORLD_LOAD	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_KEYBOARD_DRIVING	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_LMB_MELEE	reattached	mnk.rs optional LmbMelee and vehicle.rs weapon component gated on build 1.0.2.1, active gameplay and confirmed unarmed on foot.
-LARP_MAP_MOUSE	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_MAP_MOUSE	adapted	crates/larp-hle/src/modules/gameinput/menumouse.rs. 0 suppresses map mouse controls. Wheel keeps the client clip, suppresses pointer input and uses center zoom or trigger fallback. Existing menu mouse hooks required.
 LARP_MFG_UNLOCKER_DLL	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_MOUSE_CAMERA	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_MOUSE_INVERT_Y	documented, not read by live code	row removed from docs/environment-variables.md

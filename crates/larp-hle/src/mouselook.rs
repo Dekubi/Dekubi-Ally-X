@@ -531,14 +531,26 @@ pub fn captured() -> bool {
 /// the client area while captured. Called every poll; the counts gathered
 /// while not captured are dropped.
 pub fn set_captured(hwnd: *mut std::ffi::c_void, on: bool) {
+    set_mouse_capture(hwnd, on, false);
+}
+
+/// Wheel-only map mode confines the cursor without feeding movement to the camera.
+/// F6, F10 and focus loss must release that clip just like the normal look clip.
+pub(crate) fn set_mouse_capture(hwnd: *mut std::ffi::c_void, look: bool, wheel_map: bool) {
+    static CLIPPED: AtomicBool = AtomicBool::new(false);
     use windows_sys::Win32::Foundation::{POINT, RECT};
     use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
     use windows_sys::Win32::UI::WindowsAndMessaging::{ClipCursor, GetClientRect};
-    let on = on && !crate::modules::gameinput::mnk::menu_open();
-    let was = CAPTURED.swap(on, Ordering::Relaxed);
+    let allowed = !crate::modules::gameinput::mnk::menu_open();
+    let on = allowed && look;
+    CAPTURED.store(on, Ordering::Relaxed);
     if !on {
         discard_raw();
         STICK_DELTA.clear();
+    }
+    let clip = on || (allowed && wheel_map);
+    let was = CLIPPED.swap(clip, Ordering::Relaxed);
+    if !clip {
         if was {
             // SAFETY: releases the clip.
             unsafe { ClipCursor(std::ptr::null()) };
@@ -1844,10 +1856,12 @@ unsafe extern "C" fn map_cam_returned(rax: u64, slot: *mut u64) {
     };
     // A PlayStation pad's touchpad: about the middle, where the pad's cursor is.
     let (touch_drag, touch_zoom) = mm::take_touch();
-    let (drag, wheel, pivot) = if touch_drag.is_some() || touch_zoom != 0 {
-        (touch_drag, touch_zoom, [0.5; 2])
+    let (drag, wheel, pivot, drag_scale) = if touch_drag.is_some() || touch_zoom != 0 {
+        (touch_drag, touch_zoom, [0.5; 2], 1.0)
+    } else if mm::map_mouse() == mm::MapMouse::Wheel {
+        (None, wheel, [0.5; 2], 1.0)
     } else {
-        (drag, wheel, mm::cursor_norm())
+        (drag, wheel, mm::cursor_norm(), mm::map_drag_factor())
     };
     if !follow && drag.is_none() && wheel == 0 {
         return;
@@ -1875,6 +1889,7 @@ unsafe extern "C" fn map_cam_returned(rax: u64, slot: *mut u64) {
                     let zoom = ((cam + 0x314) as *const f32).read_unaligned();
                     drag_pixels_delta(step.dx_px, step.dy_px, heading, zoom)
                 });
+                let delta = [delta[0] * drag_scale, delta[1] * drag_scale];
                 if delta.iter().all(|d| d.is_finite()) && delta != [0.0, 0.0] {
                     let d = Vec4([delta[0], delta[1], 0.0, 0.0]);
                     let add: unsafe extern "C" fn(u64, *const [f32; 4]) -> u8 =
