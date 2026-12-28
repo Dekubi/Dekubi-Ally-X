@@ -32,7 +32,7 @@ crates/larp-gpu/src/pipeline/blobs/tests.rs	test only	tests of a module that has
 crates/larp-gpu/src/pipeline/created/retry_tests.rs	test only	tests of a module that has changed; not attached
 crates/larp-gpu/src/pipeline/created/tests.rs	test only	tests of a module that has changed; not attached
 crates/larp-gpu/src/pipeline/host/tests.rs	test only	tests of a module that has changed; not attached
-crates/larp-gpu/src/pipeline/known.rs	unfinished	one log line for 29 programs known not to translate; affects the log only
+crates/larp-gpu/src/pipeline/known.rs	reattached	pipeline.rs translated_slow groups only 29 listed compute hashes with missing DXIL when LARP_GROUP_KNOWN_SHADERS=1. No change to shader output or default warnings.
 crates/larp-gpu/src/rrdecode.rs	superseded	rr.rs decodes the guides
 crates/larp-gpu/src/slfg.rs	superseded	streamline.rs and dlssfg.rs; LARP_FG_BACKEND is no longer read
 crates/larp-gpu/src/slfg/abi.rs	superseded	streamline.rs holds its own ABI types

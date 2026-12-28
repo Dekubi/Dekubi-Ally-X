@@ -28,6 +28,11 @@ pub(super) fn harmless(stage: &str, hash: &str, error: &str) -> bool {
     stage == "compute" && error.contains("no DXIL part") && NO_DXIL_PART.binary_search(&hash).is_ok()
 }
 
+/// Keep per-program warnings unless grouping was explicitly requested.
+pub(super) fn group(stage: &str, hash: &str, error: &str) -> bool {
+    harmless(stage, hash, error) && std::env::var("LARP_GROUP_KNOWN_SHADERS").is_ok_and(|v| v.trim() == "1")
+}
+
 /// The known failures met, and those a summary line has said.
 static MET: AtomicU32 = AtomicU32::new(0);
 static SAID: AtomicU32 = AtomicU32::new(0);

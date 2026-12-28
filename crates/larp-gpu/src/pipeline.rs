@@ -1864,6 +1864,7 @@ impl Shader {
                         samplers = t.host.samplers.len(),
                         "shader: translated"
                     ),
+                    Err(e) if known::group(self.stage, &self.hash, &e.to_string()) => known::met(),
                     Err(e) => tracing::warn!(
                         stage = self.stage,
                         hash = %self.hash,
@@ -2832,6 +2833,7 @@ mod blobs;
 pub(crate) mod evidence;
 pub use evidence::{evidence_device, evidence_prepare, install_evidence};
 mod created;
+mod known;
 pub(crate) mod host;
 pub(crate) mod samplers;
 pub(crate) mod headroom;
