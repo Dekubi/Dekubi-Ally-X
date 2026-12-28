@@ -533,6 +533,8 @@ fn env(s: &Setting) -> Option<(String, f64)> {
                 }
             }
         }
+        Target::HudPlacement | Target::HudScale => s.choices.iter()
+            .find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
         Target::PanelScale => match s.key {
             "panel_position" => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
             "menu_scale" => parse_panel_scale_env(&text, 75, 115),
@@ -662,6 +664,8 @@ fn ours(def: &Setting, value: Option<f64>) {
         Target::ColorFilter => larp_gpu::color_filter::ask(value),
         Target::SunShadowSharpness => crate::sunreach::ask(value),
         Target::Exposure => larp_gpu::color_filter::ask_exposure(value),
+        Target::HudPlacement => larp_gpu::hud_layout::ask_placement(value.unwrap_or(0.0)),
+        Target::HudScale => larp_gpu::hud_layout::ask_scale(value.unwrap_or(1.0)),
         Target::ShownCap => larp_gpu::frame::ask_shown_cap(value),
         Target::BackgroundCap => larp_gpu::frame::ask_background_cap(value),
         Target::Startup(_) => {}
@@ -764,6 +768,8 @@ fn ours_status(def: &Setting) -> String {
         | Target::Controller(_)
         | Target::Field { .. }
         | Target::OutputSize { .. }
+        | Target::HudPlacement
+        | Target::HudScale
         | Target::ShownCap
         | Target::BackgroundCap
         | Target::ScreenshotKey
@@ -1363,6 +1369,8 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::PanelKey(_)
             | Target::SunShadowSharpness
             | Target::Exposure
+            | Target::HudPlacement
+            | Target::HudScale
             | Target::ShownCap
             | Target::BackgroundCap
             | Target::ScreenshotKey
@@ -1437,6 +1445,8 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::PanelKey(_)
             | Target::SunShadowSharpness
             | Target::Exposure
+            | Target::HudPlacement
+            | Target::HudScale
             | Target::ShownCap
             | Target::BackgroundCap
             | Target::ScreenshotKey
@@ -1816,6 +1826,9 @@ unsafe fn ui_layout(block: *mut u8, first: bool) {
                 read(block, 0x640, Kind::U32)
             );
             guard.ui_plane = ON_OUTPUT.get().and_then(|f| f(run.0, run.1));
+            if guard.ui_plane.is_none() {
+                larp_gpu::hud_layout::set_canvas(run, ui_plane_for(run, None));
+            }
             if let Some((w, h)) = guard.ui_plane {
                 println!("ui layout      dedicated map plane requested {w}x{h}");
             }

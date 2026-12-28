@@ -1,6 +1,16 @@
 //! Experimental minimap placement and scale, applied before HUD composition.
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
+// The stock 4K interface is drawn separately and stretched over the output.
+// The dedicated ultrawide UI plane already has its own projection.
+static OUTPUT: std::sync::OnceLock<(u32, u32)> = std::sync::OnceLock::new();
+
+pub fn set_canvas(output: (u32, u32), plane: Option<(u32, u32)>) {
+    if plane == Some((3840, 2160)) && output.0 > 0 && output.1 > 0 {
+        let _ = OUTPUT.set(output);
+    }
+}
+
 static EDGES: AtomicBool = AtomicBool::new(false);
 static SCALE: AtomicU32 = AtomicU32::new(1.0f32.to_bits());
 static LIVE: AtomicBool = AtomicBool::new(false);
@@ -55,9 +65,9 @@ fn virtual_hud_said(value: Option<&str>) -> bool {
 }
 
 pub(crate) fn active() -> bool {
-    !virtual_hud()
-        && larp_core::NATIVE_OUTPUT.get().is_some()
-        && (EDGES.load(Ordering::Relaxed) || f32::from_bits(SCALE.load(Ordering::Relaxed)) != 1.0)
+    (EDGES.load(Ordering::Relaxed) || f32::from_bits(SCALE.load(Ordering::Relaxed)) != 1.0)
+        && OUTPUT.get().is_some()
+        && active_virtual_size().is_none()
 }
 
 /// Virtual dimensions used for layout. A larger virtual surface makes the
@@ -99,18 +109,26 @@ pub(crate) fn viewport(
     original: windows::Win32::Graphics::Direct3D12::D3D12_VIEWPORT,
     minimap: bool,
 ) -> Option<windows::Win32::Graphics::Direct3D12::D3D12_VIEWPORT> {
-    if !active() {
+    if !minimap || !active() {
         return None;
     }
-    let &(width, height) = larp_core::NATIVE_OUTPUT.get()?;
+    radar_rect(
+        original,
+        *OUTPUT.get()?,
+        EDGES.load(Ordering::Relaxed),
+        f32::from_bits(SCALE.load(Ordering::Relaxed)),
+    )
+}
+
+fn radar_rect(
+    original: windows::Win32::Graphics::Direct3D12::D3D12_VIEWPORT,
+    (width, height): (u32, u32),
+    edges: bool,
+    scale: f32,
+) -> Option<windows::Win32::Graphics::Direct3D12::D3D12_VIEWPORT> {
     let (stage_width, stage_height) = virtual_size((width, height), false, 1.0)?;
-    let ratio = (height as f32 * stage_width as f32) / (width as f32 * stage_height as f32);
-    let scale = if minimap {
-        f32::from_bits(SCALE.load(Ordering::Relaxed))
-    } else {
-        1.0
-    };
-    let edges = minimap && EDGES.load(Ordering::Relaxed);
+    // Never start off the left edge on a narrower-than-16:9 display.
+    let ratio = ((height as f32 * stage_width as f32) / (width as f32 * stage_height as f32)).min(1.0);
     virtual_size((width, height), edges, scale)?;
     let left = if edges { 0.0 } else { 1920.0 * (1.0 - ratio) };
     Some(windows::Win32::Graphics::Direct3D12::D3D12_VIEWPORT {
@@ -125,6 +143,24 @@ pub(crate) fn viewport(
 #[cfg(test)]
 mod tests {
     use super::{virtual_hud_said, virtual_size};
+
+    #[test]
+    fn radar_scale_holds_the_lower_left_anchor_and_preserves_depth() {
+        use windows::Win32::Graphics::Direct3D12::D3D12_VIEWPORT;
+        let old = D3D12_VIEWPORT { MinDepth: 0.1, MaxDepth: 0.9, ..Default::default() };
+        for scale in [0.5, 0.75, 1.0, 1.25, 1.5] {
+            let centered = super::radar_rect(old, (5120, 1440), false, scale).unwrap();
+            assert_eq!(centered.TopLeftX, 960.0);
+            assert_eq!(centered.Width, 1920.0 * scale);
+            assert_eq!(centered.TopLeftY + centered.Height, 2160.0);
+            assert_eq!((centered.MinDepth, centered.MaxDepth), (old.MinDepth, old.MaxDepth));
+            let edge = super::radar_rect(old, (5120, 1440), true, scale).unwrap();
+            assert_eq!(edge.TopLeftX, 0.0);
+            assert_eq!(edge.Width, centered.Width);
+        }
+        assert_eq!(super::radar_rect(old, (1440, 1080), false, 1.0).unwrap().TopLeftX, 0.0);
+        assert!(super::radar_rect(old, (0, 0), false, 1.0).is_none());
+    }
 
     /// cmd keeps the space in `set LARP_EXPERIMENTAL_VIRTUAL_HUD=1 && larp ...`.
     #[test]

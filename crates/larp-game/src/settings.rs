@@ -150,6 +150,8 @@ pub enum Target {
     Exposure,
     /// Most shown frames a second, generated ones counted: 0 none, 1 auto.
     ShownCap,
+    HudPlacement,
+    HudScale,
     /// Most frames a second in the background: 0 none.
     BackgroundCap,
     Startup(&'static str),
@@ -254,6 +256,8 @@ impl Target {
             Target::SunShadowSharpness => Some("100"),
             Target::Exposure => Some("0"),
             Target::ShownCap | Target::BackgroundCap | Target::ScreenshotKey => Some("off"),
+            Target::HudPlacement => Some("centered"),
+            Target::HudScale => Some("100%"),
             Target::Startup(default) => Some(default),
             Target::DarkTitle => Some("auto"),
             Target::RainFix => Some("launcher"),
@@ -317,6 +321,8 @@ impl Target {
             | Target::PanelScale
             | Target::SunShadowSharpness
             | Target::Exposure
+            | Target::HudPlacement
+            | Target::HudScale
             | Target::ShownCap
             | Target::BackgroundCap
             | Target::Startup(_)
@@ -809,6 +815,8 @@ impl Setting {
                 self.target,
                 Target::SunShadowSharpness
                     | Target::Exposure
+                    | Target::HudPlacement
+                    | Target::HudScale
                     | Target::ShownCap
                     | Target::BackgroundCap
                     | Target::Startup(_)
@@ -1986,6 +1994,32 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("auto", 2.0), c("off", 0.0), c("on", 1.0)],
         when: When::Start("the title bar is set when the window opens"),
         env: Some("LARP_DARK_TITLE"),
+    },
+    Setting {
+        key: "hud_placement",
+        page: Page::Picture,
+        label: "HUD placement",
+        about: "Experimental radar placement on native ultrawide output.",
+        target: Target::HudPlacement,
+        choices: &[c("centered", 0.0), c("screen edges", 1.0)],
+        when: When::Now,
+        env: Some("LARP_HUD_PLACEMENT"),
+    },
+    Setting {
+        key: "hud_scale",
+        page: Page::Picture,
+        label: "HUD scale",
+        about: "Experimental radar size, anchored at the bottom left.",
+        target: Target::HudScale,
+        choices: &[
+            c("50%", 0.5),
+            c("75%", 0.75),
+            c("100%", 1.0),
+            c("125%", 1.25),
+            c("150%", 1.5),
+        ],
+        when: When::Now,
+        env: Some("LARP_HUD_SCALE"),
     },
     Setting {
         key: "shown_frame_cap",

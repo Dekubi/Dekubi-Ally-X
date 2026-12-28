@@ -356,6 +356,14 @@ export const settingCopy: Record<string, SettingCopy> = {
   pad_partial_trigger: { label: 'Partial trigger pressure', description: startupHelp },
   f11_screenshot: { label: 'F11 screenshot', description: 'Save a screenshot with F11. The key still dismisses performance alerts.' },
   dark_title: { label: 'Dark title bar', description: 'Auto follows the Windows theme. Off leaves the title bar unchanged.' },
+  hud_placement: {
+    label: 'Radar placement',
+    description: 'Experimental. Move the radar toward the left edge on wide screens. Requires the standard 4K UI plane.',
+  },
+  hud_scale: {
+    label: 'Radar size',
+    description: 'Experimental. Resize the radar from its lower left corner. Requires the standard 4K UI plane.',
+  },
   shown_frame_cap: {
     label: 'Shown frame-rate limit',
     description: "Limits the frames on screen, generated ones included. Auto stays just under the screen's refresh rate.",

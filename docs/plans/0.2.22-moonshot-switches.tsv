@@ -204,8 +204,8 @@ LARP_HOT_SWAP_APPLIED	crates/larp-gpu/src/hot_swap.rs	not ported: diagnostics or
 LARP_HOT_SWAP_FAILED	crates/larp-gpu/src/hot_swap.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
 LARP_HOT_SWAP_FILE	crates/larp-gpu/src/hot_swap.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
 LARP_HOT_SWAP_REJECTED	crates/larp-gpu/src/hot_swap.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
-LARP_HUD_PLACEMENT	crates/larp-game/src/settings.rs	unfinished	not ported and not shown equivalent; needs its own comparison
-LARP_HUD_SCALE	crates/larp-game/src/settings.rs	unfinished	not ported and not shown equivalent; needs its own comparison
+LARP_HUD_PLACEMENT	crates/larp-game/src/settings.rs	reattached	F10 and launcher feed settings.rs into hud_layout.rs and the indexed and direct draw paths. Opt-in on the separate stock 3840x2160 UI plane. Preserve quad masks and restore the original viewport and scissors. GPU behavior unverified.
+LARP_HUD_SCALE	crates/larp-game/src/settings.rs	reattached	F10 and launcher feed settings.rs into hud_layout.rs and the indexed and direct draw paths. Opt-in on the separate stock 3840x2160 UI plane. Preserve quad masks and restore the original viewport and scissors. GPU behavior unverified.
 LARP_HUD_SPECS	crates/larp-gpu/src/overlay/ingame.rs	not adopted	options of upstream own overlay, advisor or launcher; one emerald overlay is kept here (CLAUDE.md)
 LARP_INLINE_GFX_PIECES	crates/larp-gpu/src/perf_flags.rs	unfinished	off by default upstream too (perf_flags.rs, w4.rs): an experiment, not ported
 LARP_INPUT_SCRIPT_ANCHOR	crates/larp-hle/src/modules/gameinput/script.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees

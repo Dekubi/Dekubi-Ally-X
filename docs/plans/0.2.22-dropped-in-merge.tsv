@@ -13,7 +13,7 @@ crates/larp-gpu/src/dof.rs	superseded	Data table only. LARP_DOF now aliases LARP
 crates/larp-gpu/src/frame/gate.rs	superseded	frame/cadence.rs GATE_ARMED, LARP_PRESENT_GATE
 crates/larp-gpu/src/gbuffer.rs	superseded	rr/gbuffer.rs, identical to VODKA
 crates/larp-gpu/src/host/neutral.rs	superseded	descriptor/host.rs neutral_for
-crates/larp-gpu/src/hud_layout.rs	unfinished	experimental radar placement and size (LARP_HUD_PLACEMENT, LARP_HUD_SCALE); no live counterpart
+crates/larp-gpu/src/hud_layout.rs	reattached	F10 and launcher feed settings.rs into hud_layout.rs and the indexed and direct draw paths. Opt-in on the separate stock 3840x2160 UI plane. Preserve quad masks and restore the original viewport and scissors. GPU behavior unverified.
 crates/larp-gpu/src/latewarp.rs	superseded	framewarp.rs; the invert, scale and predict knobs are gone
 crates/larp-gpu/src/latewarp/margin.rs	superseded	framewarp/margin.rs is declared by framewarp.rs
 crates/larp-gpu/src/latewarp/predict.rs	superseded	framewarp.rs; prediction was a separate switch and is not compared
@@ -61,8 +61,8 @@ LARP_FAST_HEAP_TABLES	documented, not read by live code	row removed from docs/en
 LARP_FG_BACKEND	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_FG_PACE_MADE	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_FLIGHT_MOUSE	reattached	mnk.rs optional FlightMouse routes captured aircraft pilot movement to pitch and roll, preserving keyboard look.
-LARP_HUD_PLACEMENT	documented, not read by live code	row removed from docs/environment-variables.md
-LARP_HUD_SCALE	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_HUD_PLACEMENT	reattached	F10 and launcher feed settings.rs into hud_layout.rs and the indexed and direct draw paths. Opt-in on the separate stock 3840x2160 UI plane. Preserve quad masks and restore the original viewport and scissors. GPU behavior unverified.
+LARP_HUD_SCALE	reattached	F10 and launcher feed settings.rs into hud_layout.rs and the indexed and direct draw paths. Opt-in on the separate stock 3840x2160 UI plane. Preserve quad masks and restore the original viewport and scissors. GPU behavior unverified.
 LARP_KEEP_DRAWN_PIPELINES	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_KEEP_WORLD_LOAD	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_KEYBOARD_DRIVING	documented, not read by live code	row removed from docs/environment-variables.md

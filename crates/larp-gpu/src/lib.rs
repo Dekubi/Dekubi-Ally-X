@@ -99,6 +99,7 @@ pub mod dxgi;
 pub mod fence;
 pub mod frame;
 pub mod hdr;
+pub mod hud_layout;
 pub mod hdrauto;
 pub mod startup;
 mod finals;

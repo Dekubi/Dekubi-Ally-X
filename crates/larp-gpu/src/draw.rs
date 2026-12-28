@@ -856,6 +856,8 @@ pub(crate) struct State {
     depth_view: Option<crate::descriptor::RtvRecord>,
     viewports: Vec<D3D12_VIEWPORT>,
     scissors: Vec<RECT>,
+    hud_scissors: Vec<RECT>,
+    hud_radar_group: u8,
     blend: Option<[f32; 4]>,
     stencil: Option<u32>,
     depth_bounds: Option<[f32; 2]>,
@@ -7139,6 +7141,8 @@ impl State {
             depth_view,
             viewports,
             scissors,
+            hud_scissors,
+            hud_radar_group,
             blend,
             stencil,
             depth_bounds,
@@ -7258,6 +7262,8 @@ impl State {
         *depth_view = None;
         viewports.reuse();
         scissors.reuse();
+        hud_scissors.reuse();
+        *hud_radar_group = 0;
         *blend = None;
         *stencil = None;
         *depth_bounds = None;
@@ -7421,6 +7427,8 @@ impl State {
             depth_view,
             viewports,
             scissors,
+            hud_scissors,
+            hud_radar_group,
             blend,
             stencil,
             depth_bounds,
@@ -7556,6 +7564,8 @@ impl State {
         *depth_view = None;
         viewports.reuse();
         scissors.reuse();
+        hud_scissors.reuse();
+        *hud_radar_group = 0;
         *blend = None;
         *stencil = None;
         *depth_bounds = None;
@@ -8028,6 +8038,7 @@ impl State {
         if same {
             return;
         }
+        self.hud_radar_group = 0;
         self.target_views.clear();
         for &h in handles {
             match crate::descriptor::rtv_record(h) {
@@ -15551,6 +15562,109 @@ impl State {
         crate::hudless::before_target_draw(list, target as This, p, triangle);
     }
 
+    /// Draw the legacy frontend projection on its authored canvas (Darner / DexNom).
+    fn set_hud_scissors(&mut self, list: &HostList, viewport: D3D12_VIEWPORT) {
+        map_hud_scissors_into(&mut self.hud_scissors, &self.scissors, viewport);
+        scissors(list, &self.hud_scissors);
+    }
+
+    fn hud_viewport(&mut self) -> Option<D3D12_VIEWPORT> {
+        if self.quad_hidden || !crate::hud_layout::active() {
+            self.hud_radar_group = 0;
+            return None;
+        }
+        let &[target] = self.targets.as_slice() else {
+            return None;
+        };
+        let resource = crate::resource::host_copy_made(target as This)?;
+        // SAFETY: the shared host copy remains live for this query.
+        let desc = unsafe { resource.texture.GetDesc() };
+        let [viewport] = self.viewports.as_slice() else {
+            return None;
+        };
+        if (desc.Width, desc.Height, desc.Format.0) != (3840, 2160, 28)
+            || (
+                viewport.TopLeftX,
+                viewport.TopLeftY,
+                viewport.Width,
+                viewport.Height,
+            ) != (0.0, 0.0, 3840.0, 2160.0)
+        {
+            return None;
+        }
+        let pipeline = crate::pipeline::peek_host_pipeline(self.pipeline as This)?;
+        // A stencil quad begins the radar background group. Identify its
+        // geometry as well as its shader, since menus use the same shader.
+        if pipeline
+            .stages
+            .iter()
+            .any(|s| s.shader.hash == "2372f66e8b65736f")
+        {
+            self.hud_radar_group = (|| {
+                let Root::Table(table) = self.roots_ref(false).first()? else {
+                    return None;
+                };
+                let View::Constant(address, 768) = crate::descriptor::view(*table)? else {
+                    return None;
+                };
+                let mut bytes = [0u8; 16];
+                if !crate::host::read_into(address as *const u8, &mut bytes) {
+                    return None;
+                }
+                let x = f32::from_le_bytes(bytes[..4].try_into().ok()?);
+                let translation = f32::from_le_bytes(bytes[12..].try_into().ok()?);
+                Some((x - 0.3229167).abs() < 0.0001 && (translation + 0.97083336).abs() < 0.0001)
+            })()
+            .unwrap_or(false) as u8;
+        }
+        let minimap = (|| {
+            if !pipeline
+                .stages
+                .iter()
+                .any(|s| s.shader.hash == "67e814f3c3be6dac")
+                || !pipeline
+                    .stages
+                    .iter()
+                    .any(|s| s.shader.hash == "46447d58f4954cd1")
+            {
+                return None;
+            }
+            let Root::Table(table) = self.roots_ref(false).first()? else {
+                return None;
+            };
+            let View::Shader(source, _) = crate::descriptor::view(*table)? else {
+                return None;
+            };
+            let source = crate::resource::host_copy_made(source as This)?;
+            // SAFETY: the shared host copy remains live for this query.
+            let source = unsafe { source.texture.GetDesc() };
+            // The isolated radar surface observed in the retail Series X capture.
+            Some((source.Width, source.Height, source.Format.0) == (994, 624, 87))
+        })()
+        .unwrap_or(false);
+        let radar_group = self.hud_radar_group != 0;
+        if minimap {
+            // The adjacent clock and mouse glyph are submitted after the
+            // radar texture, until the next stencil group starts.
+            self.hud_radar_group = 2;
+        }
+        crate::hud_layout::viewport(*viewport, minimap || radar_group)
+    }
+
+
+    fn begin_hud_draw(&mut self, list: &HostList) -> bool {
+        let Some(viewport) = self.hud_viewport() else { return false };
+        self.set_hud_scissors(list, viewport);
+        viewports(list, &[viewport]);
+        true
+    }
+
+    fn end_hud_draw(&self, list: &HostList) {
+        scissors(list, &self.scissors);
+        viewports(list, &self.viewports);
+    }
+
+
     pub(crate) fn draw(
         &mut self,
         list: &HostList,
@@ -15606,12 +15720,16 @@ impl State {
             #[cfg(feature = "diagnostics")]
             let recorded =
                 self.record_before(list, false, || format!("draw {count}x{instances} from {from} instance {first_instance}"));
+            let hud = self.begin_hud_draw(list);
             list.note_gpu_work();
             // SAFETY: an open list with everything set.
             unsafe {
                 list.list
                     .DrawInstanced(count, instances, from, first_instance)
             };
+            if hud {
+                self.end_hud_draw(list);
+            }
             #[cfg(feature = "diagnostics")]
             crate::passrec::after(list, recorded);
             #[cfg(feature = "diagnostics")]
@@ -15794,6 +15912,7 @@ impl State {
             let recorded = self.record_before(list, false, || {
                 format!("indexed {indices}x{instances} from {first} base {base} instance {first_instance}")
             });
+            let hud = self.begin_hud_draw(list);
             list.note_gpu_work();
             // SAFETY: an open list with everything set.
             unsafe {
@@ -15809,6 +15928,9 @@ impl State {
                         .DrawIndexedInstanced(indices, instances, first, base, first_instance)
                 }
             };
+            if hud {
+                self.end_hud_draw(list);
+            }
             #[cfg(feature = "diagnostics")]
             crate::passrec::after(list, recorded);
             #[cfg(feature = "diagnostics")]
@@ -23018,5 +23140,59 @@ mod promoted_stage_cache_tests {
         sent.begin(false, (2, 0, 0, 0));
         assert_eq!(sent.valid[0], 0);
         assert_eq!(sent.slot_kind(false, 5), None);
+    }
+}
+
+fn map_hud_scissors_into(output: &mut Vec<RECT>, source: &[RECT], viewport: D3D12_VIEWPORT) {
+    output.clear();
+    output.extend(source.iter().map(|r| RECT {
+        left: (viewport.TopLeftX + r.left as f32 * viewport.Width / 3840.0).floor() as i32,
+        right: (viewport.TopLeftX + r.right as f32 * viewport.Width / 3840.0).ceil() as i32,
+        top: (viewport.TopLeftY + r.top as f32 * viewport.Height / 2160.0).floor() as i32,
+        bottom: (viewport.TopLeftY + r.bottom as f32 * viewport.Height / 2160.0).ceil() as i32,
+    }));
+}
+
+#[cfg(test)]
+mod hud_scissors_reuse_tests {
+    use super::{RECT, map_hud_scissors_into};
+    use windows::Win32::Graphics::Direct3D12::D3D12_VIEWPORT;
+
+    #[test]
+    fn reuses_capacity_and_clears_previous_scissors() {
+        let source = [RECT {
+            left: 10,
+            top: 20,
+            right: 30,
+            bottom: 40,
+        }];
+        let viewport = D3D12_VIEWPORT {
+            TopLeftX: 0.0,
+            TopLeftY: 0.0,
+            Width: 1920.0,
+            Height: 1080.0,
+            MinDepth: 0.0,
+            MaxDepth: 1.0,
+        };
+        let mut output = Vec::new();
+
+        map_hud_scissors_into(&mut output, &source, viewport);
+        let capacity = output.capacity();
+        assert_eq!(output.len(), 1);
+        assert_eq!(
+            (
+                output[0].left,
+                output[0].top,
+                output[0].right,
+                output[0].bottom
+            ),
+            (5, 10, 15, 20)
+        );
+
+        map_hud_scissors_into(&mut output, &source, viewport);
+        assert_eq!(output.capacity(), capacity);
+        map_hud_scissors_into(&mut output, &[], viewport);
+        assert!(output.is_empty());
+        assert_eq!(output.capacity(), capacity);
     }
 }
