@@ -59,6 +59,8 @@ export default {
   "Experimental. Ray tracing is skipped for this many frames when a world loads. Restart to apply.": "試験機能。ワールド読み込み時に指定フレーム数だけレイトレーシングを省きます。再起動で適用します。",
   "Large pages": "ラージページ",
   "Windows only. Request large pages for the game allocator at launch. Requires Lock pages in memory in System. Pinned RAM cannot be paged out.": "Windows 専用。ゲーム起動時にラージページを要求します。システムでメモリ内のページのロック権限が必要です。固定したメモリはディスクに退避できません。",
+  "High-End PC": "ハイエンド PC",
+  "Series S saves VRAM. Series X adds detail. PS5 Pro and High-End PC increase memory use.": "Series S は VRAM を節約し、Series X は細部を強化します。PS5 Pro とハイエンド PC はメモリ使用量が増えます。",
   "F11 screenshot": "F11 でスクリーンショット",
   "Save a screenshot with F11. The key still dismisses performance alerts.": "F11 で画面を保存します。パフォーマンス警告も従来どおり閉じます。",
   "Dark title bar": "暗いタイトルバー",

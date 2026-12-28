@@ -58,6 +58,8 @@ export default {
   "Experimental. Ray tracing is skipped for this many frames when a world loads. Restart to apply.": "Thử nghiệm. Khi tải thế giới, tính năng dò tia sẽ bỏ qua số khung hình này. Khởi động lại để áp dụng.",
   "Large pages": "Trang bộ nhớ lớn",
   "Windows only. Request large pages for the game allocator at launch. Requires Lock pages in memory in System. Pinned RAM cannot be paged out.": "Chỉ Windows. Yêu cầu trang lớn khi khởi động trò chơi. Cần quyền khóa trang trong bộ nhớ ở mục Hệ thống. RAM bị khóa không thể chuyển ra đĩa.",
+  "High-End PC": "PC cao cấp",
+  "Series S saves VRAM. Series X adds detail. PS5 Pro and High-End PC increase memory use.": "Series S tiết kiệm VRAM. Series X tăng chi tiết. PS5 Pro và PC cao cấp dùng nhiều bộ nhớ hơn.",
   "F11 screenshot": "Chụp màn hình bằng F11",
   "Save a screenshot with F11. The key still dismisses performance alerts.": "F11 lưu ảnh màn hình và vẫn đóng cảnh báo hiệu năng.",
   "Dark title bar": "Thanh tiêu đề tối",

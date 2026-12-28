@@ -16,9 +16,12 @@ export function renderConsoleProfileControl(): string {
   const options = consoleField.choices!.map(([value, label]) =>
     lowVram && value === 'ps5-pro' ? { value, label, title: 'Needs 12 GB VRAM' } : { value, label })
   const control = renderSegmentedHtml('option', 'console', current, options, state.hardwarePending || !state.settingsLoaded)
-  const undo = state.tab === 'Settings' && current === 'ps5-pro' && presetHistory()?.undo?.launch.console
+  const pc = current === 'high-end-pc'
+  const undo = state.tab === 'Settings' && (current === 'ps5-pro' || pc) && presetHistory()?.undo?.launch.console
   return `<div class="console-choice">${control}
-    ${lowVram && current === 'ps5-pro' ? `<div class="quick-hint reason">${tx('Needs 12 GB VRAM')}</div>` : ''}
+    <button type="button" class="btn sm" data-action="graphics-preset" data-profile="high-end-pc"
+      aria-pressed="${pc}"${state.hardwarePending || !state.settingsLoaded ? ' disabled' : ''}>${tx('High-End PC')}</button>
+    ${lowVram && (current === 'ps5-pro' || pc) ? `<div class="quick-hint reason">${tx('Needs 12 GB VRAM')}</div>` : ''}
     ${undo ? `<button type="button" class="link-btn" data-action="undo-preset">${tx('Undo')}</button>` : ''}
   </div>`
 }

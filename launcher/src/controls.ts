@@ -84,7 +84,7 @@ export const launchFields: LaunchFieldMeta[] = [
   {
     key: 'console',
     label: 'Console profile',
-    description: 'Series S saves VRAM. Series X adds detail. PS5 Pro maxes visuals (12 GB+ VRAM).',
+    description: 'Series S saves VRAM. Series X adds detail. PS5 Pro and High-End PC increase memory use.',
     control: 'segmented',
     choices: [
       ['series-s', 'Series S'],

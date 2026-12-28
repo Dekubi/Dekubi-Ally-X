@@ -192,7 +192,7 @@ export function graphicsSummary(): string {
   const provider = up === 'default' ? (isNvidiaGpu() ? 'dlss' : 'fsr') : up
   const mode = displayChoice('upscaler_mode')
   return [
-    t(consoleField.choices!.find(([id]) => id === profile)![1]),
+    profile === 'high-end-pc' ? t('High-End PC') : t(consoleField.choices!.find(([id]) => id === profile)![1]),
     provider === 'off' ? 'TAAU' :
       formatChoiceLabel(provider) + ' ' + formatChoiceLabel(mode === 'default' ? defaultUpscalerMode(state.config.launch.console) : mode),
     formatChoiceLabel(outputSize(state.config.launch.console, state.config.launch.resolution, state.hardware, state.config.launch.ultrawide)),

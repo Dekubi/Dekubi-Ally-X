@@ -59,6 +59,8 @@ export default {
   "Experimental. Ray tracing is skipped for this many frames when a world loads. Restart to apply.": "Expérimental. Au chargement du monde, le lancer de rayons est suspendu pendant ce nombre d’images. Redémarrage requis.",
   "Large pages": "Grandes pages mémoire",
   "Windows only. Request large pages for the game allocator at launch. Requires Lock pages in memory in System. Pinned RAM cannot be paged out.": "Windows uniquement. Demande de grandes pages au démarrage du jeu. Autorisez le verrouillage des pages dans Système. La mémoire verrouillée ne peut pas être paginée.",
+  "High-End PC": "PC haut de gamme",
+  "Series S saves VRAM. Series X adds detail. PS5 Pro and High-End PC increase memory use.": "Series S économise la VRAM. Series X ajoute des détails. PS5 Pro et PC haut de gamme utilisent plus de mémoire.",
   "F11 screenshot": "Capture avec F11",
   "Save a screenshot with F11. The key still dismisses performance alerts.": "F11 enregistre une capture et masque toujours les alertes de performance.",
   "Dark title bar": "Barre de titre sombre",

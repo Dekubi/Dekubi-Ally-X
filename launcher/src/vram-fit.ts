@@ -66,7 +66,7 @@ function reasonText({ key, params }: ConfigFit['reasons'][number]) {
 function contributors(fit: ConfigFit) {
   const pro = fit.segments.find(part => part.id === 'proDetail')?.gb ?? 0
   return fit.segments.filter(part => part.id !== 'proDetail')
-    .map(part => part.id === 'console' && pro ? { ...part, gb: part.gb + pro, labelKey: 'PS5 Pro' } : part)
+    .map(part => part.id === 'console' && pro ? { ...part, gb: part.gb + pro, labelKey: activeConsoleProfile() === 'high-end-pc' ? 'High-End PC' : 'PS5 Pro' } : part)
     .sort((a, b) => b.gb - a.gb)
 }
 
@@ -114,7 +114,8 @@ function lowerTier(fit: ConfigFit) {
   const presets = graphicsPresets()
   const active = presets.findIndex(matchesPreset)
   const profile = activeConsoleProfile()
-  if (active < 0 && profile !== 'ps5-pro') return undefined // Custom: use granular trims.
+  const enhanced = profile === 'ps5-pro' || profile === 'high-end-pc'
+  if (active < 0 && !enhanced) return undefined // Custom: use granular trims.
 
   const edit: GraphicsPreset = { launch: {}, settings: {} }
   const measure = () => evaluateConfigFit(state.hardware,
@@ -127,7 +128,7 @@ function lowerTier(fit: ConfigFit) {
     if (measure().verdict !== 'over') return edit
   }
   delete edit.settings.texture_detail
-  for (const id of profile === 'ps5-pro' ? ['series-x', 'series-s'] : profile === 'series-x' ? ['series-s'] : []) {
+  for (const id of enhanced ? ['series-x', 'series-s'] : profile === 'series-x' ? ['series-s'] : []) {
     const profileEdit = consoleProfileEdit(id)
     Object.assign(edit.launch, profileEdit.launch)
     Object.assign(edit.settings, profileEdit.settings)

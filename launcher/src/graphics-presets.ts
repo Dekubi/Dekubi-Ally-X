@@ -53,6 +53,7 @@ const proDetail: Values = {
   hair_gpu_memory_budget: 'high',
   hair_simulation_quality: 'high',
   texture_streaming_quality: 'high',
+  max_tex_upgrades_per_frame: '20',
   ped_max_texture_quality: 'ultra',
   ped_prop_max_texture_quality: 'ultra',
   pom_quality: 'high',
@@ -75,6 +76,56 @@ const proDetail: Values = {
   timecycle_quality: 'medium',
 }
 
+// Larp More Better 0.9.0 HIGH_END_GAME (GPL-3.0-or-later). Our BVH field stops at Ultra.
+const highEndChanges: Values = {
+  lighting_quality: 'ultra',
+  particle_quality: 'ultra',
+  subsurface_scatter_quality: 'ultra',
+  tessellation: 'ultra',
+  texture_quality: 'ultra',
+  volumetrics_quality: 'ultra',
+  async_compute_enabled: 'off',
+  decal_quality: 'ultra',
+  fur_display_quality: 'ultra',
+  hair_gpu_memory_budget: 'ultra',
+  hair_simulation_quality: 'ultra',
+  tex_lod_scale_global: '4',
+  tex_lod_scale_mat_high: '1',
+  tex_lod_scale_mat_med: '2',
+  tex_lod_scale_mat_low: '2',
+  tex_lod_scale_buildings: '2',
+  tex_lod_scale_objects: '2',
+  tex_lod_scale_hd: '4',
+  tex_lod_scale_orphan_hd: '4',
+  tex_lod_scale_lod: '8',
+  tex_lod_scale_slod1: '16',
+  tex_lod_scale_slod2: '32',
+  tex_lod_scale_slod3: '64',
+  tex_lod_scale_slod4: '128',
+  small_cull_threshold: '4',
+  max_tex_upgrades_per_frame: '40',
+  texture_streaming_quality: 'ultra',
+  pom_quality: 'ultra',
+  shadow_grass_shadows: 'ultra',
+  ssro_sample_count: '8',
+  vehicle_hd_count: '8',
+  volumetrics_lighting_quality: 'ultra',
+  water_lighting_quality: 'ultra',
+  water_simulation_quality: 'ultra',
+  water_surface_wave_sim_quality: 'ultra',
+  water_tessellation_quality: 'ultra',
+  weapon_max_texture_quality: 'ultra',
+  timecycle_quality: 'ultra',
+  manual_mip_bias: '0',
+  mirror_quality: 'ultra',
+  directional_shadow_quality: 'ultra',
+  local_shadow_quality: 'ultra',
+  shadow_soft_shadows: 'ultra',
+  directional_screen_space_shadow_quality: '3',
+  vehicle_lod_bias: 'default',
+}
+const highEndDetail: Values = { ...proDetail, ...highEndChanges }
+
 // Previous 0.9.0 Pro values so existing Pro profiles keep generation-specific
 // ownership without flagging unchanged settings or clearing manual upgrades.
 const legacyProDetail: Values = Object.fromEntries(
@@ -87,7 +138,7 @@ const legacyProDetail: Values = Object.fromEntries(
     ped_prop_max_texture_quality: 'high',
     weapon_max_texture_quality: 'medium',
     vrs_enabled: 'on',
-  }).filter(([key]) => key !== 'full_reflections'),
+  }).filter(([key]) => key !== 'full_reflections' && key !== 'max_tex_upgrades_per_frame'),
 )
 
 function currentProTracked(): boolean {
@@ -104,6 +155,7 @@ function activeProDetail(): Values | undefined {
   if (state.config.launch.console !== 'series-x') return undefined
   // Pro is stored as Series X plus overrides, with no separate profile ID.
   // A majority distinguishes a customized Pro from isolated Series X tweaks.
+  if (proDetailScore(highEndChanges) > Object.keys(highEndChanges).length / 2) return highEndDetail
   const current = proDetailScore(proDetail)
   if (currentProTracked()) {
     return current > Object.keys(proDetail).length / 2 ? proDetail : undefined
@@ -117,12 +169,14 @@ function activeProDetail(): Values | undefined {
 
 export function activeConsoleProfile() {
   if (state.config.launch.console !== 'series-x') return 'series-s'
-  return activeProDetail() ? 'ps5-pro' : 'series-x'
+  const detail = activeProDetail()
+  return detail === highEndDetail ? 'high-end-pc' : detail ? 'ps5-pro' : 'series-x'
 }
 
 export function consoleProfileEdit(id: string): GraphicsPreset {
-  const pro = id === 'ps5-pro'
-  const owned = pro ? proDetail : activeProDetail()
+  const pro = id === 'ps5-pro' || id === 'high-end-pc'
+  const current = activeProDetail()
+  const owned = id === 'high-end-pc' ? highEndDetail : pro ? proDetail : current
   if (!owned) {
     return { launch: { console: id }, settings: {} }
   }
@@ -132,6 +186,13 @@ export function consoleProfileEdit(id: string): GraphicsPreset {
     ...owned,
     ray_reconstruction: nvidia ? 'on' : 'default',
     reflex: nvidia ? 'boost' : 'default',
+  }
+  if (current === highEndDetail && id === 'ps5-pro') {
+    for (const [key, value] of Object.entries(highEndChanges)) {
+      if (!(key in settings) && settingValue(key) === value) {
+        settings[key] = currentProTracked() ? beforePro?.settings[key] ?? 'default' : 'default'
+      }
+    }
   }
   if (!pro) {
     for (const [key, value] of Object.entries(settings)) {
@@ -187,7 +248,7 @@ export function matchesPreset({ settings }: GraphicsPreset): boolean {
 
 export function needsMoreVram(id: string): boolean {
   const bytes = state.hardware?.vramBytes
-  return id === 'ps5-pro' && bytes != null && bytes > 0 && bytes < 11.5 * 2 ** 30
+  return (id === 'ps5-pro' || id === 'high-end-pc') && bytes != null && bytes > 0 && bytes < 11.5 * 2 ** 30
 }
 
 export function applyPreset({ launch, settings }: GraphicsPreset, label?: string): void {
@@ -292,13 +353,16 @@ export function applyWithUndo(edit: GraphicsPreset, label: string, tier?: string
 let beforePro: { profile: string; dataDir: string; settings: Values } | undefined
 
 export function applyConsoleProfile(id: string): void {
-  if (!['series-s', 'series-x', 'ps5-pro'].includes(id)) return
+  const enhanced = id === 'ps5-pro' || id === 'high-end-pc'
+  if (!enhanced && id !== 'series-s' && id !== 'series-x') return
   if (state.hardwarePending || !state.settingsLoaded || state.editingProfile) return
   const edit = consoleProfileEdit(id)
-  const entering = id === 'ps5-pro' && activeConsoleProfile() !== 'ps5-pro'
-  const replaced = entering ? presetUndo(edit).settings : undefined
+  const replaced = enhanced ? {
+    ...presetUndo(edit).settings,
+    ...(currentProTracked() && activeProDetail() ? beforePro?.settings : {}),
+  } : undefined
   const { activeProfile, paths: { dataDir } } = state.config
-  if (id !== 'ps5-pro' && beforePro?.profile === activeProfile && beforePro.dataDir === dataDir) {
+  if (!enhanced && beforePro?.profile === activeProfile && beforePro.dataDir === dataDir) {
     // Only keys still at their Pro value are in the edit; edits made under Pro stay.
     for (const key of Object.keys(edit.settings)) {
       const value = beforePro.settings[key]
@@ -313,6 +377,10 @@ export function applyConsoleProfile(id: string): void {
 }
 
 export function applyGraphicsPreset(id: string): void {
+  if (id === 'high-end-pc') {
+    applyConsoleProfile(id)
+    return
+  }
   if (id === 'custom') {
     const saved = customPreset()
     if (saved && graphicsPresets().some(matchesPreset)) applyWithUndo(saved, t('Custom'))

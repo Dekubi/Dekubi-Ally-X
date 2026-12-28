@@ -57,6 +57,8 @@ export default {
   "Experimental. Ray tracing is skipped for this many frames when a world loads. Restart to apply.": "Deneysel. Dünya yüklenirken ışın izleme bu kadar kare atlanır. Yeniden başlatın.",
   "Large pages": "Büyük sayfalar",
   "Windows only. Request large pages for the game allocator at launch. Requires Lock pages in memory in System. Pinned RAM cannot be paged out.": "Yalnızca Windows. Oyun başlarken büyük sayfalar ister. Sistem bölümünde bellekte sayfa kilitleme hakkı gerekir. Kilitli RAM diske taşınamaz.",
+  "High-End PC": "Üst düzey PC",
+  "Series S saves VRAM. Series X adds detail. PS5 Pro and High-End PC increase memory use.": "Series S VRAM tasarrufu sağlar. Series X ayrıntıyı artırır. PS5 Pro ve üst düzey PC daha fazla bellek kullanır.",
   "F11 screenshot": "F11 ile ekran görüntüsü",
   "Save a screenshot with F11. The key still dismisses performance alerts.": "F11 ekran görüntüsünü kaydeder ve performans uyarılarını kapatmaya devam eder.",
   "Dark title bar": "Koyu başlık çubuğu",

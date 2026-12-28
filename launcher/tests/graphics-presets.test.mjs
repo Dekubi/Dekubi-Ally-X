@@ -96,6 +96,29 @@ test('the labeled graphics buttons and search results save and restore Custom fo
   }
 })
 
+test('High-End PC keeps personal controls and restores PC-only overrides on the way back through Pro', () => {
+  const app = fixture()
+  app.values.tex_lod_scale_global = '0.5'
+  app.applyConsoleProfile('ps5-pro')
+  assert.equal(app.values.max_tex_upgrades_per_frame, '20')
+  app.applyGraphicsPreset('high-end-pc')
+  assert.equal(app.activeConsoleProfile(), 'high-end-pc')
+  assert.match(app.graphicsSummary(), /^High-End PC/)
+  assert.equal(app.values.bvh_quality, 'ultra')
+  assert.equal(app.values.max_tex_upgrades_per_frame, '40')
+  assert.equal(app.values.tex_lod_scale_global, '4')
+  assert.equal(app.values.frame_rate, '40')
+  assert.equal(app.values.hdr, 'on')
+  app.values.ssro_sample_count = '2'
+  app.applyConsoleProfile('ps5-pro')
+  assert.equal(app.activeConsoleProfile(), 'ps5-pro')
+  assert.equal(app.values.tex_lod_scale_global, '0.5')
+  assert.equal(app.values.ssro_sample_count, '2')
+  app.applyConsoleProfile('series-s')
+  assert.equal(app.values.tex_lod_scale_global, '0.5')
+  assert.equal(app.values.ssro_sample_count, '2')
+})
+
 test('hovering Custom previews the saved mix without applying it', async () => {
   const app = fixture()
   app.values.draw_scale = '92%'
