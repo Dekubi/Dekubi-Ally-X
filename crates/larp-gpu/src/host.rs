@@ -4151,6 +4151,7 @@ pub fn require_gameplay_device() -> Result<(), &'static str> {
     if let Some(why) = missing_shader_caps(barycentrics_supported(&host.device), mesh_shader_support(&host.device)) {
         return Err(why);
     }
+    crate::rt::require_gameplay_tier(&host.device)?;
     static PREWARMED: std::sync::Once = std::sync::Once::new();
     PREWARMED.call_once(|| {
         crate::query::prewarm(8);

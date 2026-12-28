@@ -316,19 +316,74 @@ fn options5_failure_is_distinct_from_an_insufficient_tier() {
     assert!(raytracing_support(Ok(D3D12_RAYTRACING_TIER(12))).unwrap());
 }
 
-fn make_ready() -> Option<Ready> {
-    let _zone = larp_tracy::zone!("ray tracing: set-up");
-    let host = host()?;
+fn query_tier(device: &ID3D12Device) -> windows::core::Result<D3D12_RAYTRACING_TIER> {
     let mut options = D3D12_FEATURE_DATA_D3D12_OPTIONS5::default();
     // SAFETY: a plain query into a struct of its size.
     let asked = unsafe {
-        host.device.CheckFeatureSupport(
+        device.CheckFeatureSupport(
             D3D12_FEATURE_D3D12_OPTIONS5,
             (&raw mut options).cast(),
             size_of_val(&options) as u32,
         )
     };
-    let supported = match raytracing_support(asked.map(|()| options.RaytracingTier)) {
+    asked.map(|()| options.RaytracingTier)
+}
+
+// Pre-merge Dekubi allowed tier 1.0 with reduced lighting. A failed
+// feature query is inconclusive, distinct from a device reporting no DXR.
+fn gameplay_tier(tier: Option<i32>, allow: bool) -> Result<(), &'static str> {
+    match tier {
+        Some(t) if t >= D3D12_RAYTRACING_TIER_1_1.0 => {}
+        Some(t) if t >= D3D12_RAYTRACING_TIER_1_0.0 => {
+            tracing::warn!(tier = t, "host device reports DXR below 1.1. Host ray tracing needs inline ray queries.");
+        }
+        None => tracing::warn!("Could not query the gameplay device's DXR tier. Ray tracing may be unavailable."),
+        Some(_) if allow => tracing::warn!(
+            "LARP_ALLOW_NO_RT allows startup without DXR. Lighting may be missing and the title may stall or crash."
+        ),
+        Some(_) => {
+            return Err(
+                "host device: unsupported GPU. The selected device reports no DXR. Full lighting needs DXR 1.1. \
+                 Check the driver and adapter. LARP_ALLOW_NO_RT=1 allows an unsupported run that may stall or crash.",
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Check the selected gameplay device only. Shader preparation has its own
+/// requirements. The override never enables a ray query or skips a shader check.
+pub(crate) fn require_gameplay_tier(device: &ID3D12Device) -> Result<(), &'static str> {
+    let tier = query_tier(device).inspect_err(|error| {
+        tracing::warn!(%error, "gameplay DXR OPTIONS5 query failed");
+    });
+    let allow = std::env::var("LARP_ALLOW_NO_RT").is_ok_and(|value| allow_no_rt(&value));
+    gameplay_tier(tier.ok().map(|tier| tier.0), allow)
+}
+
+fn allow_no_rt(value: &str) -> bool {
+    matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes")
+}
+
+#[test]
+fn gameplay_only_refuses_confirmed_missing_dxr_unless_explicitly_allowed() {
+    for value in ["", "0", "false", "no", "1x"] {
+        assert!(gameplay_tier(Some(0), allow_no_rt(value)).is_err());
+    }
+    for value in ["1", " ON ", "true", "Yes"] {
+        assert!(gameplay_tier(Some(0), allow_no_rt(value)).is_ok());
+    }
+    for tier in [None, Some(10), Some(11), Some(12)] {
+        assert!(gameplay_tier(tier, false).is_ok());
+    }
+}
+
+fn make_ready() -> Option<Ready> {
+    let _zone = larp_tracy::zone!("ray tracing: set-up");
+    let host = host()?;
+    let query = query_tier(&host.device);
+    let tier = query.as_ref().map_or(0, |t| t.0);
+    let supported = match raytracing_support(query) {
         Ok(supported) => supported,
         Err(error) => {
             tracing::warn!(
@@ -339,7 +394,6 @@ fn make_ready() -> Option<Ready> {
             return None;
         }
     };
-    let tier = options.RaytracingTier.0;
     TIER.store(tier as u64, Ordering::Relaxed);
     tracing::info!(tier = format_args!("{}.{}", tier / 10, tier % 10), "host ray tracing: the device's ray-tracing tier");
     if !supported {
