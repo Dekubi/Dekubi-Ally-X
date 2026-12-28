@@ -6,6 +6,10 @@ Projects without a link are no longer available on GitHub (checked 2026-12-10).
 
 ## 0.2.22 source credits
 
+The opt-in kept mip trimming policy adapts Kelvaroq’s card budget trim work via Larp More Better Moonshot (GPL-3.0-or-later).
+The Windows CPU startup check and offline shader audit come from Moonshot, including its larp-baker store inflater and shader indexer.
+The selectable glass albedo pass comes from Larp More Better 0.8.1 and Beer by Foxhound. Dekubi retains the VODKA raw reflection gate.
+
 The driver timing probe, allocation recovery logic, idle PSO loader, GPU buffer creation guard and background preparation worker are adapted from
 [Larp More Better 0.9.0 Moonshot](https://github.com/larp-more-better/larp-more-better)
 and its contributors, based on CuddlyBlanket’s larp-frontier (GPL-3.0-or-later).

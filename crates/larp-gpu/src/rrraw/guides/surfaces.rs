@@ -1290,7 +1290,9 @@ fn glass_layer<'a>(
     texture_desc(noted.layer.resource(), render)?;
     depth_view(scene.depth, render)?;
     ray_views(noted.distance.resource(), None, render, grid)?;
-    WriteView::texture(scene.diffuse_albedo, render, DXGI_FORMAT_R16G16B16A16_FLOAT)?;
+    if glass::darken_albedo() {
+        WriteView::texture(scene.diffuse_albedo, render, DXGI_FORMAT_R16G16B16A16_FLOAT)?;
+    }
     let mut requests = vec![
         Request::read(&noted.layer, LAYER_FORMATS, render),
         Request::read(&noted.distance, RAY_FORMATS, grid),

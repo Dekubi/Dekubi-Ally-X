@@ -1587,6 +1587,20 @@ mod tests {
     }
 
     #[test]
+    fn large_card_near_target_does_not_latch_pressure_after_a_spill() {
+        // 0.8.1 removes near-target hysteresis from 12 GiB upwards. Dekubi
+        // already recovers at the exact target, including on smaller cards.
+        for budget in [12u64 << 30, 16 << 30, 24 << 30] {
+            let mut p = Pressure::default();
+            let f = Figures { budget, system: budget, used: budget + 1 };
+            let sample = |f| Sample { card: first_pressure(f), pool_milli: 950, ..CALM };
+            assert_eq!(run(&mut p, sample(f), RAISE_FRAMES * MOST_PRESSURE), [1, 2, 3, 4]);
+            let clear = Figures { used: f.target(), ..f };
+            assert_eq!(run(&mut p, sample(clear), LOWER_FRAMES * MOST_PRESSURE), [3, 2, 1, 0]);
+        }
+    }
+
+    #[test]
     fn a_busy_pool_recovers_every_150_calm_frames_at_or_below_target() {
         let card = Figures { budget: EIGHT_GB_BUDGET, system: EIGHT_GB_BUDGET, used: 0 };
         let sample = |used| Sample {

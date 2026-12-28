@@ -290,10 +290,13 @@ dependencies = [
  "larp-weather",
  "memchr",
  "mimalloc",
+ "serde",
+ "serde_json",
  "tracing",
  "walkdir",
  "windows",
  "windows-sys",
+ "zlib-rs",
 ]
 
 [[package]]

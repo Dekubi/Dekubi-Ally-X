@@ -220,6 +220,7 @@ const RUNTIME_ONLY: &[&str] = &[
     "LARP_RR_FRESH_FRAMES",
     // The raw forms are pipelines of their own, made beside the title's.
     "LARP_RR_RAW",
+    "LARP_RR_RAW_GLASS_ALBEDO",
     "LARP_RR_IN_ORDER",
     // Read by diagnostics builds only: values of the raw passes, no pipeline of the title's.
     "LARP_RR_RAW_KEEP", "LARP_RR_RAW_SPECMV", "LARP_RR_RAW_WORDS", "LARP_RR_RAW_FAULT",
@@ -245,6 +246,7 @@ const RUNTIME_ONLY: &[&str] = &[
     "LARP_KEPT_MIPS_MB",
     "LARP_KEPT_HOLES_CREDIT",
     "LARP_KEPT_MIP_TTL_S",
+    "LARP_VRAM_TRIM",
     "LARP_QUAD_PREWARM",
     "LARP_QUAD_VARIANT_WAIT",
     "LARP_PIPELINE_WAIT_MS",

@@ -93,7 +93,7 @@ pub(super) fn submit(frame: u64) {
                         return;
                     }
                     if let Some(m) = guard.as_mut() {
-                        m.store.trim();
+                        m.store.maintain_kept(frame, true);
                         sync_kept_bytes(m);
                     }
                 } else if LAST_TRIM.swap(frame, Relaxed) == frame {

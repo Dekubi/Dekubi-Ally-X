@@ -2743,6 +2743,8 @@ struct Stored {
     users: u32,
     since: u64,
     idle_since_ms: u64,
+    idle_frame: u64,
+    remade: bool,
     bytes: u64,
     /// With [`kept_check`]: its pieces' hashes.
     hashes: Option<Arc<Hashes>>,
@@ -2756,6 +2758,7 @@ struct Store {
     /// The kept side, least recently kept first: by when, the name.
     kept: BTreeMap<u64, Name>,
     last_idle_sweep_ms: u64,
+    policy: trim::Policy,
     tick: u64,
     kept_bytes: u64,
     /// Bytes dropped that the system may count still: submissions started
@@ -2793,6 +2796,18 @@ fn kept_idle_ms() -> Option<u64> {
 }
 
 impl Store {
+    fn maintain_kept(&mut self, frame: u64, worker: bool) {
+        self.trim();
+        if let Some(ttl) = kept_idle_ms() {
+            self.sweep_idle(frame, crate::host::now_ms(), ttl);
+        }
+        if worker && trim::enabled() && !self.kept.is_empty()
+            && let Some(figures) = crate::cardmem::sampled_figures().1
+        {
+            self.pressure_sweep(frame, crate::host::now_ms(), figures);
+        }
+    }
+
     fn sweep_idle(&mut self, frame: u64, now: u64, ttl: u64) {
         if self.kept.is_empty() || now.saturating_sub(self.last_idle_sweep_ms) < 1000 {
             return;
@@ -2877,7 +2892,11 @@ impl Store {
             self.kept_bytes = self.kept_bytes.saturating_sub(s.bytes);
             add(SUPERSEDED, 1);
         }
-        self.by_name.insert(name, Stored { hosted: hosted.clone(), key, users: 1, since: 0, idle_since_ms: 0, bytes: 0, hashes });
+        let remade = trim::enabled() && self.policy.inserted(name, crate::host::now_ms());
+        self.by_name.insert(name, Stored {
+            hosted: hosted.clone(), key, users: 1, since: 0, idle_since_ms: 0,
+            idle_frame: 0, remade, bytes: 0, hashes,
+        });
         true
     }
 
@@ -2896,7 +2915,8 @@ impl Store {
         };
         self.tick += 1;
         (s.since, s.bytes) = (self.tick, bytes);
-        if kept_idle_ms().is_some() {
+        if kept_idle_ms().is_some() || trim::enabled() {
+            s.idle_frame = crate::frame::current();
             s.idle_since_ms = crate::host::now_ms();
         }
         self.kept.insert(self.tick, name);
@@ -3080,6 +3100,7 @@ pub(crate) fn submission() {
 }
 
 mod maintenance;
+mod trim;
 
 /// Never queue the submission behind a storage worker just to trim the
 /// cache (the contention described in MrHumanRebel's VODKA #947). A split
@@ -3098,10 +3119,7 @@ fn try_trim(mips: &RwLock<Option<Mips>>, last: &AtomicU64, frame: u64) -> bool {
         return false;
     }
     if let Some(m) = guard.as_mut() {
-        m.store.trim();
-        if let Some(ttl) = kept_idle_ms() {
-            m.store.sweep_idle(frame, crate::host::now_ms(), ttl);
-        }
+        m.store.maintain_kept(frame, false);
         if std::ptr::eq(mips, &MIPS) {
             sync_kept_bytes(m);
         }
@@ -5320,11 +5338,33 @@ mod kept_limit_tests {
             users: 0,
             since: tick,
             idle_since_ms: 0,
+            idle_frame: 0,
+            remade: false,
             bytes,
             hashes: None,
         });
         store.kept.insert(tick, name);
         store.kept_bytes += bytes;
+    }
+
+    #[test]
+    fn pressure_sweep_preserves_live_remade_and_recent_mips() {
+        let mut store = super::Store::default();
+        for i in 1..=5 { keep(&mut store, i, 4 << 20); }
+        let held = store.by_name[&store.kept[&1]].hosted.clone();
+        let released = store.kept[&2];
+        store.by_name.get_mut(&store.kept[&3]).unwrap().remade = true;
+        store.by_name.get_mut(&store.kept[&4]).unwrap().idle_frame = 999;
+        store.by_name.get_mut(&store.kept[&5]).unwrap().idle_since_ms = 11_000;
+        let mut f = Figures { budget: 8 << 30, system: 8 << 30, used: 3 << 30 };
+        store.pressure_sweep(1000, 10_000, f);
+        assert_eq!(store.kept.len(), 5);
+        f.used = 8 << 30;
+        store.pressure_sweep(1001, 11_000, f);
+        assert_eq!(store.kept.keys().copied().collect::<Vec<_>>(), [1, 3, 4, 5]);
+        assert!(store.policy.inserted(released, 12_000));
+        assert!(!store.policy.inserted(released, 12_001));
+        drop(held);
     }
 
     #[test]

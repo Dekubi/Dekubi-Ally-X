@@ -31,6 +31,12 @@ tracing.workspace = true
 windows = { workspace = true, features = ["Win32_Graphics_Dxgi"] }
 windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security_Cryptography", "Win32_System_Console", "Win32_System_Threading", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_UI_Controls", "Win32_UI_Controls_Dialogs", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
+# Offline Moonshot shader inventory example only. Same versions as Cargo.lock.
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zlib-rs.workspace = true
+
 [build-dependencies]
 embed-resource = "3"
 

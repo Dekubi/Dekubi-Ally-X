@@ -12,6 +12,10 @@
 - `LARP_KEPT_MIP_TTL_S` enables gradual eviction of idle retained mips after the selected seconds. Leave unset for normal retention.
 - Set `LARP_FG_MIN_FPS` to limit generated frames per real frame. Optional `LARP_FG_TARGET` lowers the refresh rate used in that calculation. Neither option guarantees a minimum FPS.
 - MVFG limits compatible depth history copies to the motion vector grid. Replaced history textures stay alive through GPU completion.
+- The Windows core checks required CPU instructions and OS vector state on startup. Tuned builds can now explain missing features before gameplay.
+- Raw reflections keep glass albedo attenuation by default. Use `LARP_RR_RAW_GLASS_ALBEDO=0` to keep the room albedo unchanged under glass.
+- The background texture worker can trim idle retained mips in pressure tiers with `LARP_VRAM_TRIM=1`. This is opt-in. The separate idle timeout also runs on the default worker.
+- Developers can inspect a local shader archive with the `shader-audit` example. It reports container metadata and compares optional hot and runtime catalogs.
 - A failed 2D texture upgrade can retry the missing levels on the next request. SDL retries opening a connected controller with delays from half a second to eight seconds.
 - On supported 1.0.2.1 builds, `LARP_WEATHER=varied` selects Moonshot varied weather. Choose low, medium, high or extreme with `LARP_WEATHER_VARIANCE`. Use `fix` or `off` for seasonal fixes or original weather. Unset keeps your existing setting.
 - Pipeline logs now separate slow disk reads and validation from slow driver calls at 100 ms. Set `LARP_PSO_DRIVER_PROBE=1` to include process page faults and thread user time.

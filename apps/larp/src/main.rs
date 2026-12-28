@@ -26,6 +26,8 @@ mod shader;
 mod subrender;
 mod shader_manifest;
 mod translate;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod cpu_guard;
 mod frustum;
 mod hair;
 mod letterbox;
@@ -400,6 +402,9 @@ fn main() -> Result<()> {
         target_feature = "cmpxchg16b",
     ))]
     std::hint::black_box("DEKUBI-CPU:x86-64-v3;");
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    tracing::info!(cpu = cpu_guard::host_variant(), required = ?cpu_guard::RequiredIsa::compiled(),
+        "CPU instruction set compatibility");
     // Logs the whole marker so link-time optimisation cannot drop its text.
     tracing::info!(
         version = env!("CARGO_PKG_VERSION"),
