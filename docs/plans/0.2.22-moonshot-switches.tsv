@@ -222,7 +222,7 @@ LARP_KEPT_RAM_GATE	crates/larp-gpu/src/mips.rs	superseded	mips.rs kept_limit, LA
 LARP_KEYBOARD_DRIVING	crates/larp-hle/src/modules/gameinput/mouse.rs	superseded	gameinput/mnk.rs: the ini key of the same function
 LARP_LANE_BRANCHES	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_LANE_GUARD_DEMAND	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
-LARP_LARGE_PAGES	apps/larp/src/lib.rs	not adopted	As GUEST_LARGE_PAGES
+LARP_LARGE_PAGES	apps/larp/src/lib.rs	partial	Windows launcher large_pages.rs sets mimalloc opt-in when privileged. Guest arenas excluded. Direct CLI support unfinished.
 LARP_LARGE_PAGES_GUEST_LOG	crates/larp-hle/src/modules/xmem.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_LEAVE_OUT	crates/larp-gpu/src/pipeline/make.rs	verified equivalent	LARP_SKIP_PIPELINES, pipeline.rs
 LARP_LEGACY_MUL_ZERO_SIGN	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
