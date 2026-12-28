@@ -2890,6 +2890,10 @@ pub(crate) fn structure(list: &HostList, title: Option<u64>, hash: &str, view: u
         });
         return None;
     };
+    if world_held() {
+        count(hash, P_DROPPED);
+        return None;
+    }
     list.note_rt_read();
     let pool = ready.copies.gpu;
     if let Some(title) = title {
@@ -2950,6 +2954,66 @@ fn dropped_unbuilt(hash: &str, title: u64, why: &str) {
             why,
             "host ray tracing: a dispatch over structures nothing has built is dropped (LARP_DROP_UNBUILT_RT=0 runs it)"
         );
+    }
+}
+
+/// Traced frames more than this far apart, with this many new bottom levels
+/// between them, are of another world.
+const HOLD_GAP: u64 = 30;
+const HOLD_WORLD_BUILDS: u64 = 256;
+static WORLD_BUILDS: AtomicU64 = AtomicU64::new(0);
+
+struct WorldHold {
+    start: AtomicU64,
+    last: AtomicU64,
+    last_builds: AtomicU64,
+}
+
+impl WorldHold {
+    const fn new() -> Self {
+        Self { start: AtomicU64::new(0), last: AtomicU64::new(u64::MAX), last_builds: AtomicU64::new(0) }
+    }
+
+    /// Whether frame `now`, with `builds` bottom levels built so far, is one of the first `frames` of its world.
+    fn holds(&self, now: u64, builds: u64, frames: u64) -> bool {
+        let last = self.last.load(Ordering::Acquire);
+        if last != now {
+            let loaded = builds.saturating_sub(self.last_builds.load(Ordering::Relaxed)) >= HOLD_WORLD_BUILDS;
+            if last == u64::MAX || (now > last.saturating_add(HOLD_GAP) && loaded) {
+                self.start.store(now, Ordering::Relaxed);
+            }
+            self.last_builds.store(builds, Ordering::Relaxed);
+            self.last.store(now, Ordering::Release);
+        }
+        now < self.start.load(Ordering::Relaxed).saturating_add(frames)
+    }
+}
+
+/// `LARP_RT_HOLD_FRAMES=<n>` (0 here, 60 on RDNA2 in Larp More Better 0.9.0): the traced dispatches of a new world's
+/// first `n` frames are dropped. RDNA2 cards can hang tracing structures that are still being filled in.
+fn world_held() -> bool {
+    static HOLD: WorldHold = WorldHold::new();
+    static FRAMES: OnceLock<u64> = OnceLock::new();
+    let frames =
+        *FRAMES.get_or_init(|| std::env::var("LARP_RT_HOLD_FRAMES").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0));
+    frames > 0 && HOLD.holds(crate::frame::current(), WORLD_BUILDS.load(Ordering::Relaxed), frames)
+}
+
+#[cfg(test)]
+mod world_hold_tests {
+    use super::{HOLD_GAP, HOLD_WORLD_BUILDS, WorldHold};
+
+    #[test]
+    fn only_a_new_worlds_first_frames_are_held() {
+        let hold = WorldHold::new();
+        assert!(hold.holds(100, 0, 3) && hold.holds(102, 10, 3));
+        assert!(!hold.holds(103, 10, 3));
+        // A pause without a load, and builds without a pause, are the same world.
+        assert!(!hold.holds(103 + 2 * HOLD_GAP, 11, 3));
+        assert!(!hold.holds(104 + 2 * HOLD_GAP, 11 + HOLD_WORLD_BUILDS, 3));
+        let next = 105 + 4 * HOLD_GAP;
+        assert!(hold.holds(next, 11 + 2 * HOLD_WORLD_BUILDS, 3));
+        assert!(!hold.holds(next + 3, 11 + 2 * HOLD_WORLD_BUILDS, 3));
     }
 }
 
@@ -3813,7 +3877,7 @@ fn slot_owners(
 /// (an in-place rebuild changes what a top level holds). False before [`Ready`] is made: the
 /// dispatch is dropped (counted for `hash`).
 pub(crate) fn heap_structures(list: &HostList, hash: &str) -> bool {
-    if made().is_none() {
+    if made().is_none() || world_held() {
         count(hash, P_DROPPED);
         return false;
     }
@@ -6450,6 +6514,9 @@ fn record_jobs(
                 (_, _, true) => C_UPDATES,
                 _ => C_BUILDS,
             };
+            if !job.top && !updating {
+                WORLD_BUILDS.fetch_add(1, Ordering::Relaxed);
+            }
             accepted.push(AcceptedBuild {
                 k,
                 dest: job.dest,

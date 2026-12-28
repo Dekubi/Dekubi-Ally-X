@@ -182,18 +182,18 @@ LARP_GPU_UNTILE_SW4KB	crates/larp-gpu/src/untile_sw4kb.rs	open
 LARP_GUEST_LARGE_PAGES	crates/larp-core/src/large_pages.rs	open	
 LARP_GUEST_SHADER_MMAP	crates/larp-gpu/src/pipeline/created.rs	open	
 LARP_HAIR_SHADOWS	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
-LARP_HDR_BLOWOUT_RESTORATION	crates/larp-game/src/settings.rs	open	
-LARP_HDR_BRIGHTNESS	crates/larp-gpu/src/tonemap.rs	open	
-LARP_HDR_DITHER	crates/larp-game/src/settings.rs	open	
-LARP_HDR_GAMMA_CORRECTION	crates/larp-game/src/settings.rs	open	
-LARP_HDR_GRADE_HUE_CORRECTION	crates/larp-game/src/settings.rs	open	
-LARP_HDR_HUE_PROCESSOR	crates/larp-game/src/settings.rs	open	
+LARP_HDR_BLOWOUT_RESTORATION	crates/larp-game/src/settings.rs	blocked	Read only by newer replacement shaders; replacement_inputs pins shaders/replace
+LARP_HDR_BRIGHTNESS	crates/larp-gpu/src/tonemap.rs	verified equivalent	LARP_HDR_EXPOSURE: upstream multiplies the same exposure field
+LARP_HDR_DITHER	crates/larp-game/src/settings.rs	blocked	Read only by newer replacement shaders; replacement_inputs pins shaders/replace
+LARP_HDR_GAMMA_CORRECTION	crates/larp-game/src/settings.rs	blocked	Read only by newer replacement shaders; replacement_inputs pins shaders/replace
+LARP_HDR_GRADE_HUE_CORRECTION	crates/larp-game/src/settings.rs	blocked	Read only by newer replacement shaders; replacement_inputs pins shaders/replace
+LARP_HDR_HUE_PROCESSOR	crates/larp-game/src/settings.rs	blocked	Read only by newer replacement shaders; replacement_inputs pins shaders/replace
 LARP_HDR_JOIN	crates/larp-gpu/src/hdr.rs	open	
-LARP_HDR_PER_CHANNEL	crates/larp-game/src/settings.rs	open	
-LARP_HDR_RENODX_UPGRADE	crates/larp-game/src/settings.rs	open	
-LARP_HDR_SATURATION_CORRECTION	crates/larp-game/src/settings.rs	open	
+LARP_HDR_PER_CHANNEL	crates/larp-game/src/settings.rs	blocked	Read only by newer replacement shaders; replacement_inputs pins shaders/replace
+LARP_HDR_RENODX_UPGRADE	crates/larp-game/src/settings.rs	blocked	Read only by newer replacement shaders; replacement_inputs pins shaders/replace
+LARP_HDR_SATURATION_CORRECTION	crates/larp-game/src/settings.rs	blocked	Read only by newer replacement shaders; replacement_inputs pins shaders/replace
 LARP_HDR_SHOTS	crates/larp-gpu/src/hdrshot.rs	open	
-LARP_HDR_WHITE_CLIP	crates/larp-game/src/settings.rs	open	
+LARP_HDR_WHITE_CLIP	crates/larp-game/src/settings.rs	blocked	Read only by newer replacement shaders; replacement_inputs pins shaders/replace
 LARP_HEAPFEED_COALESCE	crates/larp-gpu/src/heapfeed.rs	open	
 LARP_HEAPFEED_FAST	crates/larp-gpu/src/heapfeed.rs	open	
 LARP_HEAPFEED_FAST_COPY	crates/larp-gpu/src/heapfeed/fastcopy.rs	open	
@@ -464,7 +464,7 @@ LARP_REFLEX_CPU_BYPASS	crates/larp-gpu/src/reflex.rs	verified equivalent	LARP_RE
 LARP_REFLEX_SLEEP	crates/larp-gpu/src/reflex.rs	verified equivalent	LARP_REFLEX_CPU_SLEEP
 LARP_REFLEX_USE_MARKERS	crates/larp-gpu/src/reflex.rs	verified equivalent	LARP_SL_REFLEX_MARKERS_OPT
 LARP_REGIONS_SEQLOCK	crates/larp-gpu/src/regions.rs	not adopted	Rejected by upstream itself: docs/merge-instructions.md section 3 (measured slower or unsafe)
-LARP_REJECT_INDIRECT_RANGES	crates/larp-gpu/src/indirect.rs	open	
+LARP_REJECT_INDIRECT_RANGES	crates/larp-gpu/src/indirect.rs	verified equivalent	indirect.rs records checks the full maximum and the counter, always
 LARP_RESIDENCY_PRIORITY	crates/larp-gpu/src/residency.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
 LARP_RETAIL_PE	crates/larp-recomp/src/xbox_rip_w8a.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_REUSABLE_SLAB	crates/larp-gpu/src/perf_flags.rs	inapplicable: baked build only	pc_bindless / M6 contract or no caller in upstream
@@ -485,12 +485,11 @@ LARP_RR_WATER_CUT	crates/larp-gpu/src/rrhit.rs	open
 LARP_RTAO_HALF_RES	crates/larp-gpu/src/pt/switches.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_RT_DISTANT_FULL	crates/larp-hle/src/rt_distant.rs	open	
 LARP_RT_DISTANT_LOG	apps/larp/src/native/rt_distant.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
-LARP_RT_DROP_UNBUILT	crates/larp-gpu/src/rt.rs	open	
+LARP_RT_DROP_UNBUILT	crates/larp-gpu/src/rt.rs	verified equivalent	LARP_DROP_UNBUILT_RT, on for AMD (vendor.rs)
 LARP_RT_EXPERIMENTAL	crates/larp-hle/src/rtultra.rs	open	
 LARP_RT_FAST_BUILD_TLAS	crates/larp-gpu/src/rt.rs	newly integrated	LARP_RT_FAST_TRACE=build; ours keeps fast trace by default
 LARP_RT_FAST_READ	crates/larp-gpu/src/perf_flags.rs	open	
 LARP_RT_GI_ULTRA	apps/larp/src/startup_settings.rs	open	
-LARP_RT_HOLD_FRAMES	crates/larp-gpu/src/rt.rs	open	
 LARP_RT_LEAN_BARRIERS	crates/larp-gpu/src/rt.rs	open	
 LARP_RT_LIVE_CACHE	crates/larp-gpu/src/perf_flags.rs	verified equivalent	rt.rs LiveSlab and live_with: one pass, buffers deduplicated
 LARP_RT_LIVE_CHUNKED	crates/larp-gpu/src/perf_flags.rs	open	
@@ -582,7 +581,7 @@ LARP_STORE_PROVENANCE	crates/larp-gpu/src/perf_flags.rs	open
 LARP_STREAMLINE_LOG	crates/larp-gpu/src/slfg.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_STREAMLINE_VERIFY	crates/larp-gpu/src/slfg.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_STREAM_BIT_TEST_OR	crates/larp-recomp/src/tupdate.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
-LARP_STREAM_OUTPUT_MIPS	crates/larp-gpu/src/sampler.rs	open	
+LARP_STREAM_OUTPUT_MIPS	crates/larp-gpu/src/sampler.rs	inapplicable: baked build only	Only caller is apps/larp/src/native/stream_tick.rs
 LARP_STREAM_POOL_12G	crates/larp-gpu/src/pager.rs	open	
 LARP_STREAM_POOL_16G_CAP	crates/larp-gpu/src/pager.rs	open	
 LARP_STRETCH	apps/larp/src/startup_settings.rs	open	
