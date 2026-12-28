@@ -439,6 +439,7 @@ pub fn run(
     crate::hooks::rain_height_range(&hash, image.base());
     crate::hooks::install_instance_list_guard(&hash, image.base(), image.info().size_of_image as usize);
     crate::record_room::install(&hash, image.base());
+    crate::gpu_records::install(&hash, image.base());
     // SAFETY: the mapped title image; no title thread runs yet. Both check the bytes they rely on.
     unsafe {
         larp_hle::crashguard::install(&hash, image.base());

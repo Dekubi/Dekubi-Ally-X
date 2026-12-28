@@ -24,6 +24,7 @@ mod phone_exposure;
 mod pieces;
 mod poolfull;
 mod rain;
+mod gpu_records;
 mod record_room;
 mod run;
 mod shader;
