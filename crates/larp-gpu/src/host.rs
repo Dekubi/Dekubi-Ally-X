@@ -22218,6 +22218,10 @@ pub(crate) fn present_params() -> (u32, DXGI_PRESENT) {
 }
 
 fn present_vblanks(hwnd: HWND, sync: u32, flags: DXGI_PRESENT, generating: bool) -> u32 {
+    crate::frame::cap_shown(
+        || crate::outputrate::exact_refresh(hwnd.0 as usize).map(|r| (r.num, r.den)),
+        crate::dlssfg::reserved_generated_each().max(crate::xefg::reserved_generated_each()),
+    );
     if explicit_sync_interval().is_some() {
         crate::frame::hold_to_vblanks(None);
         return 1;

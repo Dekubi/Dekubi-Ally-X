@@ -295,10 +295,12 @@ struct FrameClock {
     configured_fps: Option<u32>,
     live: Option<Live>,
     mip_sample: Option<mip_limits::Sample>,
-    /// The interval asked for, before `background` stretches the timer's.
+    /// The interval asked for, before `background` and `shown` stretch the timer's.
     base: Option<Duration>,
     /// The shortest interval while the game's window is in the background.
     background: Option<Duration>,
+    /// The shortest interval that keeps the shown rate at `LARP_FRAME_CAP`.
+    shown: Option<Duration>,
 }
 
 static CLOCK: Mutex<FrameClock> = Mutex::new(FrameClock {
@@ -309,6 +311,7 @@ static CLOCK: Mutex<FrameClock> = Mutex::new(FrameClock {
     mip_sample: None,
     base: None,
     background: None,
+    shown: None,
 });
 static FRAME: AtomicU64 = AtomicU64::new(0);
 static INTERVAL_US: AtomicU32 = AtomicU32::new(0);
@@ -400,9 +403,18 @@ impl FrameClock {
         }
     }
 
+    fn set_shown(&mut self, cap: Option<Duration>) {
+        if self.shown != cap {
+            self.shown = cap;
+            if let Some(interval) = self.asked() {
+                self.restart(interval);
+            }
+        }
+    }
+
     fn restart(&mut self, interval: Duration) {
         self.base = Some(interval);
-        let interval = interval.max(self.background.unwrap_or_default());
+        let interval = interval.max(self.background.unwrap_or_default()).max(self.shown.unwrap_or_default());
         // A new interval starts from now, after the last tick handed out.
         let first = self.last.iter().copied().max().unwrap_or(0);
         let mut timer = Timer::new(Instant::now(), interval, first);
@@ -485,6 +497,54 @@ pub(crate) fn window_focused(focused: bool) {
     let cap = *CAP.get_or_init(|| parse_unfocused_fps(std::env::var("LARP_UNFOCUSED_FPS").ok().as_deref()));
     if cap.is_some() {
         change_cap(|clock| clock.set_background(cap.filter(|_| !focused)));
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ShownCap {
+    /// Just under the display's refresh rate, where a VRR display stays in range.
+    Auto,
+    Fps(u32),
+}
+
+/// `LARP_FRAME_CAP`: `auto`, or 10 to 1000 shown frames a second; anything else is no cap.
+fn parse_shown_cap(value: Option<&str>) -> Option<ShownCap> {
+    let value = value?.trim();
+    if value.eq_ignore_ascii_case("auto") {
+        return Some(ShownCap::Auto);
+    }
+    value.parse().ok().filter(|fps| (10..=1000).contains(fps)).map(ShownCap::Fps)
+}
+
+/// The interval of the title's frames when each is shown with `generated` more.
+/// Auto is refresh - refresh^2 / 3600, in whole title frames a second.
+fn shown_interval(cap: ShownCap, refresh: Option<(u32, u32)>, generated: u32) -> Option<Duration> {
+    let shown_each = f64::from(generated) + 1.0;
+    let base = match cap {
+        ShownCap::Fps(fps) => f64::from(fps) / shown_each,
+        ShownCap::Auto => {
+            let (num, den) = refresh.filter(|&(num, den)| num != 0 && den != 0)?;
+            let hz = f64::from(num) / f64::from(den);
+            ((hz - hz * hz / 3600.0) / shown_each).floor()
+        }
+    };
+    (base >= 1.0).then(|| Duration::from_micros((1_000_000.0 / base).ceil() as u64))
+}
+
+/// Before each present: `LARP_FRAME_CAP` holds the shown rate, generated
+/// frames counted, by slowing the title's clock (Larp More Better 0.9.0).
+/// shortcut: always this clock, never Reflex's own limiter as there; upgrade if it paces worse.
+pub(crate) fn cap_shown(refresh: impl FnOnce() -> Option<(u32, u32)>, generated: u32) {
+    static CAP: std::sync::OnceLock<Option<ShownCap>> = std::sync::OnceLock::new();
+    static SET: AtomicU64 = AtomicU64::new(0);
+    let Some(cap) = *CAP.get_or_init(|| parse_shown_cap(std::env::var("LARP_FRAME_CAP").ok().as_deref())) else {
+        return;
+    };
+    let interval = shown_interval(cap, refresh(), generated);
+    let us = interval.map_or(0, |i| i.as_micros() as u64);
+    if SET.swap(us, Ordering::Relaxed) != us {
+        change_cap(|clock| clock.set_shown(interval));
+        tracing::info!(?cap, generated, ?interval, "shown-frame cap: title frame interval");
     }
 }
 
@@ -968,6 +1028,32 @@ mod tests {
 
     const PACED: Pacing = Pacing { replay: false, rebase: true, catch_up: false, adaptive: false };
     const ADAPTIVE: Pacing = Pacing { adaptive: true, ..PACED };
+
+    #[test]
+    fn the_shown_cap_counts_generated_frames_and_only_slows() {
+        assert_eq!(parse_shown_cap(Some(" Auto ")), Some(ShownCap::Auto));
+        assert_eq!(parse_shown_cap(Some("120")), Some(ShownCap::Fps(120)));
+        for off in [None, Some(""), Some("0"), Some("off"), Some("9"), Some("1001")] {
+            assert_eq!(parse_shown_cap(off), None);
+        }
+        let us = |cap, refresh, generated| shown_interval(cap, refresh, generated).map(|i| i.as_micros());
+        assert_eq!(us(ShownCap::Fps(120), None, 0), Some(8_334));
+        assert_eq!(us(ShownCap::Fps(120), None, 1), Some(16_667));
+        // 144 Hz: 138.24 shown, 69 title frames with one generated each.
+        assert_eq!(us(ShownCap::Auto, Some((144, 1)), 1), Some(14_493));
+        assert_eq!(us(ShownCap::Auto, None, 1), None);
+        assert_eq!(us(ShownCap::Auto, Some((144, 0)), 1), None);
+
+        let of = |clock: &FrameClock| clock.timer.as_ref().unwrap().interval;
+        let mut clock = FrameClock::default();
+        clock.apply_title_interval(16_667, 1);
+        clock.set_shown(Some(Duration::from_millis(10)));
+        assert_eq!(of(&clock), Duration::from_micros(16_667), "never faster than asked");
+        clock.set_shown(Some(Duration::from_millis(25)));
+        assert_eq!(of(&clock), Duration::from_millis(25));
+        clock.set_shown(None);
+        assert_eq!(of(&clock), Duration::from_micros(16_667));
+    }
 
     #[test]
     fn the_background_cap_only_slows_and_gives_the_asked_interval_back() {
