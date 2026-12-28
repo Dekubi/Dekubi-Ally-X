@@ -18,7 +18,7 @@ apps/larp-shader-baker/tests/cli.rs	new path	blocked: missing dependency	build.r
 apps/larp/Cargo.toml	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
 apps/larp/build.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
 apps/larp/src/advisor.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-apps/larp/src/agility.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+apps/larp/src/agility.rs	diverged	adapted	MSVC delays D3D12 and chooses after low-memory reservation. Keep SDK 620. Explicit system mode or absent or mismatched app-local runtime requests the OS version. Launcher probes honor system mode. Verify the actual delayed imports, loaded module and device capabilities at final verification.
 apps/larp/src/baked_v2.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
 apps/larp/src/baked_v2/m6.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
 apps/larp/src/bench_route.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests

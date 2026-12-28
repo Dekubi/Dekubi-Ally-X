@@ -49,7 +49,7 @@ crates/larp-hle/src/settings/share.rs	adapted	Compiled settings/menu/exchange.rs
 crates/larp-loader/src/fault_notes.rs	not adopted	never declared, in 0.2.19 either; log only
 crates/larp-loader/src/ps5_rumble.rs	superseded	larp-hle modules/gameinput/ps5_rumble.rs, identical to VODKA
 LARP_ADS_SENS	adapted	crates/larp-hle/src/modules/gameinput/mnk.rs. Look multiplier while aiming a confirmed weapon on foot. Unknown or unarmed states use normal sensitivity. AdsSensitivity in bindings.ini takes priority.
-LARP_AGILITY	unfinished	apps/larp/src/agility.rs. main.rs links agility.rs and build.rs exports fixed SDK 620 and the D3D12 path. The earlier choose() depended on a delayed d3d12.dll import. No delay-load flag here. System fallback and missing-runtime behavior are unresolved. Keep the SDK pin.
+LARP_AGILITY	adapted	apps/larp/src/agility.rs. MSVC delays D3D12 and chooses after low-memory reservation. Keep SDK 620. Explicit system mode or absent or mismatched app-local runtime requests the OS version. Launcher probes honor system mode. Verify the actual delayed imports, loaded module and device capabilities at final verification.
 LARP_ALLOW_NO_RT	unfinished	crates/larp-gpu/src/rt.rs. rt.rs make_ready checks OPTIONS5 and returns None below DXR 1.1. This does not establish whether the title can start safely. Trace callers, shader requirements and capability failures before adapting the old override.
 LARP_BYTE_VIEWS	adapted	crates/larp-gpu/src/byteviews.rs. descriptor/host.rs calls byteviews::srv. Element override only through the measured safe end offset 0xffffffc0. Keep Device15 when required and available for large copies.
 LARP_COPY_MEMO	documented, not read by live code	row removed from docs/environment-variables.md

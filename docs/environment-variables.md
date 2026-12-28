@@ -80,6 +80,7 @@ The bundled `series-s.cmd` / `series-x.cmd` launchers clear inherited `LARP_*` v
 | `LARP_REFLEX_SLEEP` | `0`, `1` | unset | Legacy fallback when `LARP_REFLEX_CPU_SLEEP` is absent. Selects never or always under the same pacing constraints. |
 | `LARP_RESIDENCY_PRIORITY` | `0`, `1` | on | Fallback when `LARP_RESIDENCY_ALIAS_POOL` is absent. Disable target residency priority requests without changing paging or the separate idle texture option. |
 | `LARP_BYTE_VIEWS` | `0`, `1` | on | Set to 0 to use element-based buffer views where safe. Large views still use byte offsets on devices that support them. |
+| `LARP_AGILITY` | `auto`, `0`, `off`, `system` | `auto` | Request the system D3D12 runtime with 0, off or system. Auto prefers the bundled SDK 620. A system runtime may lack required features. No DLL is replaced. |
 | `LARP_DARK_TITLE` | `auto`, `1`, `0` | `auto` | Applies Windows 10/11 dark title bar (`auto` follows system theme). |
 | `LARP_SKIP_INTRO` | `0`, `1` | `0` | Skips the intro movie at start (the 3840x2160, 450-frame first movie), straight to the menu. No later movie is skipped. |
 | `LARP_SKIP_BINK` | `0`, `1`, `all` | `0` | Skips Bink movies: `1` those that play once (logos, intros), `all` the looping ones too (menu backgrounds, which then stay dark). Movies looked up by `GetProcAddress` are not wrapped. |

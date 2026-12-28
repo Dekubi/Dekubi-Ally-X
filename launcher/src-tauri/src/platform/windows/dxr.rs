@@ -520,7 +520,10 @@ fn host_device(
             device
         }
     };
-    if let Some(device) = agility.and_then(sdk_path).and_then(from_sdk) {
+    let use_system = std::env::var("LARP_AGILITY").is_ok_and(|v| {
+        matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "system")
+    });
+    if !use_system && let Some(device) = agility.and_then(sdk_path).and_then(from_sdk) {
         return Ok(device);
     }
     let mut device: Option<ID3D12Device> = None;
@@ -629,7 +632,14 @@ mod tests {
     #[test]
     fn the_agility_version_is_the_one_the_runner_exports() {
         let agility = include_str!("../../../../../apps/larp/src/agility.rs");
-        assert!(agility.contains(&format!("pub static D3D12SDKVersion: u32 = {AGILITY_SDK_VERSION};")));
+        assert_eq!(AGILITY_SDK_VERSION, 620);
+        assert!(agility.contains(&format!(
+            "pub static D3D12SDKVersion: AtomicU32 = AtomicU32::new({AGILITY_SDK_VERSION});"
+        )));
+        let build = include_str!("../../../../../apps/larp/build.rs");
+        assert!(build.contains("/EXPORT:D3D12SDKVersion,DATA"));
+        assert!(build.contains("/DELAYLOAD:d3d12.dll"));
+        assert!(build.contains("delayimp.lib"));
     }
 
     #[test]

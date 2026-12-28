@@ -393,6 +393,8 @@ fn main() -> Result<()> {
         .as_ref()
         .is_some_and(Command::starts_title)
         .then(larp_hle::modules::xmem::reserve_low4g_cushion);
+    #[cfg(windows)]
+    agility::choose();
     larp_gpu::overlay::set_version(env!("CARGO_PKG_VERSION"));
     larp_core::logging::init();
     struct LogFlushGuard;
@@ -677,6 +679,7 @@ mod tests {
         let body = &source[source.find("fn main() -> Result<()> {").unwrap()..];
         let at = |text: &str| body.find(text).unwrap_or_else(|| panic!("{text}"));
         let reserved = at("xmem::reserve_low4g_cushion");
+        assert!(reserved < at("agility::choose()") && at("agility::choose()") < at("logging::init()"));
         for later in ["logging::init()", "wait_for_profiler()", "start_ultrawide(", "load_mods()", "run::run("] {
             assert!(reserved < at(later), "{later}");
         }
