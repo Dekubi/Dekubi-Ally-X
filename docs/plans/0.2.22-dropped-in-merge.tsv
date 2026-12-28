@@ -56,7 +56,7 @@ LARP_COPY_MEMO	documented, not read by live code	row removed from docs/environme
 LARP_CVV	reattached	cvv in launcher and F10, legacy nvapi_cvv accepted by HLE, experimental and off by default
 LARP_DESCRIPTOR_STRIPES	reattached	renderopt.rs, LARP_VIEW_STRIPES=0 still wins
 LARP_DITTOSR_PATH	documented, not read by live code	row removed from docs/environment-variables.md
-LARP_DXC_JOBS	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_DXC_JOBS	adapted	apps/larp/build.rs and apps/larp/build_support/shader_output.rs. Optional DXC worker cap, bounded by NUM_JOBS, four workers and the number of pending files. No change to shader inputs, flags, output paths or translator.
 LARP_FAST_HEAP_TABLES	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_FG_BACKEND	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_FG_PACE_MADE	documented, not read by live code	row removed from docs/environment-variables.md

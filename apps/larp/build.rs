@@ -177,12 +177,11 @@ fn compile_pending(jobs: Vec<(&Path, PathBuf, &str, &str)>, failed: &mut Vec<Str
         return;
     }
     let compiler = dxc();
-    let workers = std::env::var("NUM_JOBS")
-        .ok()
-        .and_then(|v| v.parse::<usize>().ok())
-        .unwrap_or(1)
-        .clamp(1, 4)
-        .min(jobs.len());
+    let workers = shader_output::worker_count(
+        std::env::var("NUM_JOBS").ok().as_deref(),
+        std::env::var("LARP_DXC_JOBS").ok().as_deref(),
+        jobs.len(),
+    );
     let queue = std::sync::Mutex::new(jobs.into_iter());
     let worker = || {
         std::iter::from_fn(|| queue.lock().unwrap().next())
@@ -207,6 +206,7 @@ fn replacements() {
     println!("cargo:rerun-if-changed={}", shaders.display());
     println!("cargo:rerun-if-changed={}", out.display());
     println!("cargo:rerun-if-env-changed=DXC");
+    println!("cargo:rerun-if-env-changed=LARP_DXC_JOBS");
     let Ok(entries) = std::fs::read_dir(&sources) else {
         return;
     };

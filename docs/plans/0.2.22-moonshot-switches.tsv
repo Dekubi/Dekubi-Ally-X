@@ -113,7 +113,7 @@ LARP_DS_TOUCHPAD_MAP	crates/larp-hle/src/modules/gameinput/touchpad.rs	verified 
 LARP_DXCACHE_MAX_AGE_S	crates/larp-gpu/src/drivercache.rs	superseded	drivercache.rs LARP_DRIVER_CACHE_TRIM, pressure looks and inventory
 LARP_DXCACHE_PROBE	crates/larp-gpu/src/perf_flags.rs	superseded	drivercache.rs LARP_DRIVER_CACHE_TRIM, pressure looks and inventory
 LARP_DXCACHE_WS_TRIM	crates/larp-gpu/src/drivercache.rs	superseded	drivercache.rs LARP_DRIVER_CACHE_TRIM, pressure looks and inventory
-LARP_DXC_JOBS	apps/larp/build.rs	inapplicable: build script only	Read by their build script; ours has its own
+LARP_DXC_JOBS	apps/larp/build.rs	adapted	Optional DXC worker cap, bounded by NUM_JOBS, four workers and the number of pending files. No change to shader inputs, flags, output paths or translator.
 LARP_DYNAMIC_DEPTH_BIAS	crates/larp-gpu/src/host.rs	not adopted	Off upstream; changes every raster state and with it the pipeline keys
 LARP_E3_DEMAND_SINK	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_E3_FMAD_CONTRACT	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner

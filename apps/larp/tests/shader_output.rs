@@ -6,6 +6,18 @@ use std::process::Command;
 mod shader_output;
 
 #[test]
+fn dxc_workers_respect_both_limits_and_the_queue_length() {
+    use shader_output::worker_count;
+    assert_eq!(worker_count(None, Some("16"), 12), 1);
+    assert_eq!(worker_count(Some("8"), None, 12), 4);
+    assert_eq!(worker_count(Some("4"), Some(" 2 "), 12), 2);
+    assert_eq!(worker_count(Some("2"), Some("16"), 12), 2);
+    assert_eq!(worker_count(Some("4"), Some("0"), 12), 1);
+    assert_eq!(worker_count(Some("4"), Some("bad"), 2), 2);
+    assert_eq!(worker_count(Some("4"), Some("1"), 0), 0);
+}
+
+#[test]
 fn staging_refreshes_its_own_files_but_preserves_custom_packs() {
     let root = std::env::temp_dir().join(format!("dekubi-shaders-{}", std::process::id()));
     fs::create_dir(&root).unwrap();

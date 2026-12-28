@@ -28,3 +28,11 @@ pub fn stage(dir: &Path, built: &[PathBuf]) -> io::Result<bool> {
     }
     Ok(true)
 }
+
+/// The optional DXC cap can reduce CPU and memory usage. It cannot grant
+/// more parallelism than Cargo or exceed the current four-worker limit.
+pub fn worker_count(cargo: Option<&str>, dxc: Option<&str>, pending: usize) -> usize {
+    let parse = |s: &str| s.trim().parse::<usize>().ok();
+    let available = cargo.and_then(parse).unwrap_or(1).clamp(1, 4);
+    dxc.and_then(parse).unwrap_or(available).clamp(1, available).min(pending)
+}
