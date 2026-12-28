@@ -79,7 +79,6 @@ pub fn start_at(
     {
         set_env("VICTORY_GAME_DIR", &game.to_string_lossy());
     }
-    patches::restore_exe();
     let o = resolve_options(custom, || options::options(screen()));
     let ui = patches::ui_size(&o);
     if o.disable_upscaling != options::DisableUpscaling::Off {

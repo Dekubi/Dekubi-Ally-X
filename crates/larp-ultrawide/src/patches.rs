@@ -1057,21 +1057,8 @@ fn game_exe() -> Option<PathBuf> {
     None
 }
 
-/// Older versions could patch the game exe on disk (patch_mode = exe, with a .bak-uw copy of the original). The game
-/// is only patched in memory now, so an exe left patched is put back from that copy (which a patched exe would
-/// otherwise make the memory patches refuse).
-pub fn restore_exe() {
-    let Some(exe) = game_exe() else { return };
-    let bak = exe.with_extension("exe.bak-uw");
-    let Ok(orig) = std::fs::read(&bak) else { return };
-    // Nothing to do when the exe is already the original (or the copy doesn't look like an exe).
-    if orig.len() < 0x100000 || !orig.starts_with(b"MZ") || std::fs::read(&exe).is_ok_and(|e| e == orig) { return }
-    match std::fs::rename(&bak, &exe) {
-        Ok(()) => eprintln!("uw: restored the original {} from its .bak-uw", exe.display()),
-        Err(e) => eprintln!("uw: cannot restore {} from its .bak-uw ({e}); restore it by hand", exe.display()),
-    }
-}
-
+// Dekubi X only adjusts the mapped image. Legacy on-disk executables
+// and any .bak-uw files belong to the user and must remain untouched.
 // ---- patch the mapped image in memory as soon as VIctory has mapped it ----
 #[repr(C)] struct Mbi { base: usize, alloc: usize, ap: u32, _p1: u32, size: usize, state: u32, protect: u32, ty: u32, _p2: u32 }
 unsafe extern "system" {
