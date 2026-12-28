@@ -1375,6 +1375,34 @@ fn halton(index: i32, base: i32) -> f32 {
     result
 }
 
+/// `LARP_DLSS_JITTER_SEQ=r2` (Halton unless asked, from Larp More Better
+/// 0.9.0): the R2 sequence, which has no phases to repeat.
+fn r2_asked() -> bool {
+    static R2: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *R2.get_or_init(|| std::env::var("LARP_DLSS_JITTER_SEQ").is_ok_and(|v| v.trim().eq_ignore_ascii_case("r2")))
+}
+
+/// The R2 sequence's point `index`, about the pixel's centre.
+fn r2_jitter(index: i32) -> [f32; 2] {
+    // One over the plastic number, and over its square.
+    [0.754_877_666_246_692_8_f64, 0.569_840_290_998_053_3]
+        .map(|step| ((f64::from(index) * step + 0.5).rem_euclid(1.0) - 0.5) as f32)
+}
+
+#[cfg(test)]
+#[test]
+fn r2_jitter_stays_in_the_pixel_and_covers_it() {
+    let mut cells = [false; 16];
+    for index in -8..64 {
+        let [x, y] = r2_jitter(index);
+        assert!((-0.5..=0.5).contains(&x) && (-0.5..=0.5).contains(&y));
+        let cell = |v: f32| (((v + 0.5) * 4.0) as usize).min(3);
+        cells[cell(y) * 4 + cell(x)] = true;
+    }
+    assert_eq!(r2_jitter(0), [0.0, 0.0]);
+    assert!(cells.iter().all(|&c| c));
+}
+
 /// The jitter phases for a render and a display width: FSR's 8 per area
 /// ratio, or at least `floor` of them, rounded up.
 fn phase_count(render: u32, display: u32, floor: Option<i32>) -> i32 {
@@ -1455,11 +1483,16 @@ pub extern "system" fn query(context: *mut *mut c_void, desc: *mut u8) -> u32 {
             if count <= 0 || x.is_null() || y.is_null() {
                 return FFX_PARAMETER;
             }
-            let i = index.rem_euclid(count) + 1;
+            let [jitter_x, jitter_y] = if r2_asked() {
+                r2_jitter(index)
+            } else {
+                let i = index.rem_euclid(count) + 1;
+                [halton(i, 2) - 0.5, halton(i, 3) - 0.5]
+            };
             // SAFETY: the title's out pointers.
             unsafe {
-                x.write(halton(i, 2) - 0.5);
-                y.write(halton(i, 3) - 0.5);
+                x.write(jitter_x);
+                y.write(jitter_y);
             }
             FFX_OK
         }

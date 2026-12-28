@@ -83,7 +83,6 @@ LARP_DESC_SHAPE_FAST	crates/larp-gpu/src/descriptor.rs	open
 LARP_DESC_WAIT_ON_ADDR	crates/larp-gpu/src/descriptor.rs	not adopted	Rejected by upstream itself: docs/merge-instructions.md section 3 (measured slower or unsafe)
 LARP_DISCARD_ZERO	crates/larp-gpu/src/barriers.rs	open	
 LARP_DITTOSR_PATH	crates/larp-gpu/src/ffx.rs	open	
-LARP_DLSS_JITTER_SEQ	crates/larp-gpu/src/upscaler/control.rs	open	
 LARP_DLSS_NR	apps/larp/src/startup_settings.rs	open	
 LARP_DLSS_NR_AUTOMASK	crates/larp-gpu/src/nr.rs	open	
 LARP_DLSS_NR_BUILD	apps/larp/src/startup_settings.rs	open	
@@ -468,7 +467,7 @@ LARP_RESIDENCY_PRIORITY	crates/larp-gpu/src/residency.rs	superseded	pager.rs, he
 LARP_RETAIL_PE	crates/larp-recomp/src/xbox_rip_w8a.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_REUSABLE_SLAB	crates/larp-gpu/src/perf_flags.rs	inapplicable: baked build only	pc_bindless / M6 contract or no caller in upstream
 LARP_REUSABLE_SLAB_BUDGET	crates/larp-gpu/src/perf_flags.rs	inapplicable: baked build only	pc_bindless / M6 contract or no caller in upstream
-LARP_RR_ALIAS_SHARE	crates/larp-gpu/src/cardmem.rs	open	
+LARP_RR_ALIAS_SHARE	crates/larp-gpu/src/cardmem.rs	verified equivalent	cardmem.rs share_pool shares under the budget line whether RR runs or not
 LARP_RR_CAMERA_RH	crates/larp-gpu/src/upscaler/control.rs	open	
 LARP_RR_EXPOSURE_KNEE	crates/larp-gpu/src/rr_frontdoor.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_RR_FULL_RATE	crates/larp-hle/src/settings/inbox.rs	open	
@@ -584,7 +583,7 @@ LARP_STREAM_OUTPUT_MIPS	crates/larp-gpu/src/sampler.rs	inapplicable: baked build
 LARP_STREAM_POOL_12G	crates/larp-gpu/src/pager.rs	open	
 LARP_STREAM_POOL_16G_CAP	crates/larp-gpu/src/pager.rs	open	
 LARP_STRETCH	apps/larp/src/startup_settings.rs	open	
-LARP_STRICT_MSAA_RESOLVE	crates/larp-gpu/src/list.rs	open	
+LARP_STRICT_MSAA_RESOLVE	crates/larp-gpu/src/list.rs	partly equivalent	list.rs clips the region to the smaller texture; no format or subresource validation
 LARP_SUBMIT_PHASE_CLOCKS	crates/larp-gpu/src/perf_flags.rs	open	
 LARP_SUBRENDER_CAP	apps/larp/src/subrender.rs	open	
 LARP_SUBRENDER_UNLOCK_WAKE	apps/larp/src/native/subrender.rs	open	
