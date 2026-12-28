@@ -173,7 +173,7 @@ fn hook(hwnd: HWND) {
 /// `LARP_IME_DETACH=0` leaves it on.
 fn detach_ime(hwnd: HWND) {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if !*ON.get_or_init(|| std::env::var("LARP_IME_DETACH").map_or(true, |v| v.trim() != "0")) {
+    if !*ON.get_or_init(|| larp_gpu::startup::var("LARP_IME_DETACH").map_or(true, |v| v.trim() != "0")) {
         return;
     }
     #[link(name = "imm32")]

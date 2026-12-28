@@ -18,7 +18,7 @@ static WRITTEN: AtomicU32 = AtomicU32::new(0);
 
 pub(super) fn enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("LARP_DSTORAGE_STATUS_WAIT").is_ok_and(|v| v.trim() == "1"))
+    *ON.get_or_init(|| larp_gpu::startup::var("LARP_DSTORAGE_STATUS_WAIT").is_ok_and(|v| v.trim() == "1"))
 }
 
 /// A status was written.

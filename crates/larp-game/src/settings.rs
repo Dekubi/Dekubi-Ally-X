@@ -152,6 +152,7 @@ pub enum Target {
     ShownCap,
     /// Most frames a second in the background: 0 none.
     BackgroundCap,
+    Startup(&'static str),
     ScreenshotKey,
     DarkTitle,
     /// When the performance advisor shows alerts or its limiter bar
@@ -253,6 +254,7 @@ impl Target {
             Target::SunShadowSharpness => Some("100"),
             Target::Exposure => Some("0"),
             Target::ShownCap | Target::BackgroundCap | Target::ScreenshotKey => Some("off"),
+            Target::Startup(default) => Some(default),
             Target::DarkTitle => Some("auto"),
             Target::RainFix => Some("launcher"),
             Target::PanelKey(default) => Some(default),
@@ -317,6 +319,7 @@ impl Target {
             | Target::Exposure
             | Target::ShownCap
             | Target::BackgroundCap
+            | Target::Startup(_)
             | Target::ScreenshotKey
             | Target::DarkTitle
             | Target::RainFix
@@ -727,6 +730,24 @@ impl Setting {
             || (self.target == Target::UpscalerScale && value.eq_ignore_ascii_case("auto"))
     }
 
+    /// Match the native switch readers, including those that accept only literal 1.
+    pub fn startup_env(&self, text: &str) -> f64 {
+        let raw = text.trim();
+        let enabled = match self.key {
+            "vram_trim" | "dstorage_low_io_prio" => {
+                matches!(raw.to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes")
+            }
+            "exit_game" | "ime_detach" => raw != "0",
+            "audio_51_remap" => !matches!(raw.to_ascii_lowercase().as_str(), "0" | "off" | "false"),
+            "rr_raw_glass_albedo" => !matches!(raw, "0" | "off" | "false"),
+            "rt_paint_bounded" => {
+                !matches!(raw.to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no" | "none")
+            }
+            _ => raw == "1",
+        };
+        f64::from(enabled)
+    }
+
     /// Omitted from F10 and its generated settings.ini template. The launcher can opt in.
     /// None is now: Reflex 2 Frame Warp is listed in F10 with its reach.
     pub const fn ini_only(&self) -> bool {
@@ -745,6 +766,7 @@ impl Setting {
                     | Target::Exposure
                     | Target::ShownCap
                     | Target::BackgroundCap
+                    | Target::Startup(_)
                     | Target::ScreenshotKey
                     | Target::DarkTitle
             )
@@ -937,6 +959,19 @@ const COLOR_FILTER_REDUCTION: &[Choice] = &[
 
 const fn field(at: usize, kind: Kind) -> Target {
     Target::Field { at, kind }
+}
+
+const fn startup(key: &'static str, label: &'static str, env: &'static str, default: &'static str) -> Setting {
+    Setting {
+        key,
+        page: Page::Picture,
+        label,
+        about: "Experimental. Restart the game to apply. Choose Default to restore the original behavior.",
+        target: Target::Startup(default),
+        choices: SWITCH,
+        when: When::Start("read once at startup"),
+        env: Some(env),
+    }
 }
 
 const fn untested(
@@ -1787,6 +1822,24 @@ pub const SETTINGS: &[Setting] = &[
         when: When::Reset,
         env: None,
     },
+    startup("hdr_auto", "Windows HDR during play", "LARP_HDR_AUTO", "off"),
+    startup("menu_fg_pause", "Pause DLSS FG in menus", "LARP_MENU_FG_PAUSE", "off"),
+    startup("reflex_min_queue", "Minimum Reflex queue", "LARP_REFLEX_MIN_QUEUE", "off"),
+    startup("shadow_wait", "Wait for shadow pipelines", "LARP_SHADOW_WAIT", "off"),
+    startup("vram_trim", "Evict idle textures early", "LARP_VRAM_TRIM", "off"),
+    startup("constants_once", "Reuse constants per list", "LARP_CONSTANTS_ONCE", "off"),
+    startup("dstorage_low_io_prio", "Low priority texture reads", "LARP_DSTORAGE_LOW_IO_PRIO", "off"),
+    startup("dstorage_status_wait", "Sleep during storage waits", "LARP_DSTORAGE_STATUS_WAIT", "off"),
+    startup("dstorage_cache_two_hit", "Cache repeat reads only", "LARP_DSTORAGE_CACHE_TWO_HIT", "off"),
+    startup("job_futex", "Sleep idle job workers", "LARP_JOB_FUTEX", "off"),
+    startup("gpu_record_pool", "Double GPU record capacity", "LARP_GPU_RECORD_POOL", "off"),
+    startup("audio_pacer_hires", "Precise audio timer", "LARP_AUDIO_PACER_HIRES", "off"),
+    startup("prompt_handbrake", "Handbrake answers prompts", "LARP_PROMPT_HANDBRAKE", "off"),
+    startup("exit_game", "Exit Game in pause menu", "LARP_EXIT_GAME", "on"),
+    startup("ime_detach", "Detach IME during play", "LARP_IME_DETACH", "on"),
+    startup("audio_51_remap", "5.1 side to rear speakers", "LARP_AUDIO_51_REMAP", "on"),
+    startup("rr_raw_glass_albedo", "RR glass albedo correction", "LARP_RR_RAW_GLASS_ALBEDO", "on"),
+    startup("rt_paint_bounded", "Bound RT paint reads", "LARP_RT_PAINT_BOUNDED", "on"),
     Setting {
         key: "f11_screenshot",
         page: Page::Picture,
@@ -3494,6 +3547,20 @@ mod tests {
             assert_eq!(choice.text.parse::<f64>().unwrap(), choice.value);
         }
         assert!(SETTINGS.iter().all(|s| !s.ini_only()));
+    }
+
+    #[test]
+    fn startup_options_respect_native_switch_words_and_stay_out_of_old_profiles() {
+        for s in SETTINGS.iter().filter(|s| matches!(s.target, Target::Startup(_))) {
+            assert!(!s.in_profiles() && matches!(s.when, When::Start(_)));
+            assert_eq!(s.startup_env(" 1 "), 1.0);
+            assert_eq!(s.startup_env("0"), 0.0);
+            assert_eq!(s.env.unwrap(), format!("LARP_{}", s.key.to_ascii_uppercase()));
+        }
+        let get = |name| SETTINGS.iter().find(|s| s.key == name).unwrap();
+        assert_eq!(get("job_futex").startup_env("on"), 0.0);
+        assert_eq!(get("vram_trim").startup_env("on"), 1.0);
+        assert_eq!(get("rt_paint_bounded").startup_env("none"), 0.0);
     }
 
     #[test]

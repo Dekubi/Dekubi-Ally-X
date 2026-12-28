@@ -175,7 +175,7 @@ unsafe extern "C" fn list_pass_done(_: *mut Regs) {
 /// # Safety
 /// `base` is the mapped image of the known title build and no title thread runs yet.
 pub unsafe fn install(base: usize) {
-    if !std::env::var("LARP_PROMPT_HANDBRAKE").is_ok_and(|v| v.trim() == "1") {
+    if !larp_gpu::startup::var("LARP_PROMPT_HANDBRAKE").is_ok_and(|v| v.trim() == "1") {
         return;
     }
     let placed = unsafe {

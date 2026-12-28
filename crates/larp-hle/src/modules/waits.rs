@@ -144,7 +144,7 @@ impl PreciseTimer {
     fn open() -> Option<Self> {
         use windows_sys::Win32::System::Threading::{CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, CreateWaitableTimerExW};
         const SYNCHRONIZE_AND_MODIFY: u32 = 0x0010_0002;
-        if !std::env::var("LARP_AUDIO_PACER_HIRES").is_ok_and(|v| v.trim() == "1") {
+        if !larp_gpu::startup::var("LARP_AUDIO_PACER_HIRES").is_ok_and(|v| v.trim() == "1") {
             return None;
         }
         // SAFETY: an unnamed timer that resets itself.

@@ -506,6 +506,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         | Target::PerfAlerts => None,
         Target::SunShadowSharpness => crate::sunreach::parse_sharpness(&text),
         Target::Exposure => text.trim().parse::<f64>().ok().filter(|v| (-2.0..=2.0).contains(v)),
+        Target::Startup(_) => Some(s.startup_env(&text)),
         Target::DarkTitle => match text.trim() {
             "0" => Some(0.0),
             "1" => Some(1.0),
@@ -665,6 +666,7 @@ fn ours(def: &Setting, value: Option<f64>) {
         Target::Exposure => larp_gpu::color_filter::ask_exposure(value),
         Target::ShownCap => larp_gpu::frame::ask_shown_cap(value),
         Target::BackgroundCap => larp_gpu::frame::ask_background_cap(value),
+        Target::Startup(_) => {}
         Target::ScreenshotKey => SCREENSHOT_KEY.store(value == Some(1.0), Ordering::Relaxed),
         Target::DarkTitle => DARK_TITLE.store(value.unwrap_or(2.0) as u8, Ordering::Relaxed),
         Target::RainFix => RAIN_FIX.store(value.map_or(0, |v| if v == 0.0 { 1 } else { 2 }), Ordering::Relaxed),
@@ -764,6 +766,7 @@ fn ours_status(def: &Setting) -> String {
         | Target::ShownCap
         | Target::BackgroundCap
         | Target::ScreenshotKey
+        | Target::Startup(_)
         | Target::DarkTitle => String::new(),
     }
 }
@@ -962,6 +965,13 @@ pub fn load(path: PathBuf) {
     };
     let file = file::File::parse(&text);
     let opts = options(&path, &file);
+    larp_gpu::startup::configure(opts.iter().filter_map(|o| {
+        if !matches!(o.def.target, Target::Startup(_)) {
+            return None;
+        }
+        let value = o.def.choices[o.running?].value;
+        Some((o.def.env?, if value == 0.0 { "0" } else { "1" }))
+    }));
     for o in &opts {
         ours(o.def, o.written());
         if o.def.key == "frame_rate" {
@@ -1333,6 +1343,7 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::ShownCap
             | Target::BackgroundCap
             | Target::ScreenshotKey
+            | Target::Startup(_)
             | Target::DarkTitle
             | Target::RainFix
             | Target::StickSensitivity(_)
@@ -1406,6 +1417,7 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::ShownCap
             | Target::BackgroundCap
             | Target::ScreenshotKey
+            | Target::Startup(_)
             | Target::DarkTitle
             | Target::RainFix
             | Target::StickSensitivity(_)

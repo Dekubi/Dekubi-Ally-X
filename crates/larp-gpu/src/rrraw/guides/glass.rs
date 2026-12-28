@@ -37,7 +37,7 @@ fn albedo_enabled(value: Option<&str>) -> bool {
 pub(super) fn darken_albedo() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED
-        .get_or_init(|| albedo_enabled(std::env::var("LARP_RR_RAW_GLASS_ALBEDO").ok().as_deref()))
+        .get_or_init(|| albedo_enabled(crate::startup::var("LARP_RR_RAW_GLASS_ALBEDO").ok().as_deref()))
 }
 
 fn pass(darken: bool) -> Result<&'static ComputePass, &'static str> {

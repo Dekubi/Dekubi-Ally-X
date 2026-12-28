@@ -208,7 +208,7 @@ use std::sync::Arc;
 
 pub(super) fn enabled() -> bool {
     static ACTIVE: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
-        std::env::var("LARP_VRAM_TRIM").is_ok_and(|v| {
+        crate::startup::var("LARP_VRAM_TRIM").is_ok_and(|v| {
             matches!(v.trim().to_ascii_lowercase().as_str(), "on" | "true" | "1" | "yes")
         })
     });

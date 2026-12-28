@@ -79,7 +79,7 @@ fn remap_object_kind_for_51_back(kind: i32, relabeled: bool) -> i32 {
 pub(super) fn remap_51_enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED.get_or_init(|| {
-        !std::env::var("LARP_AUDIO_51_REMAP")
+        !larp_gpu::startup::var("LARP_AUDIO_51_REMAP")
             .ok()
             .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false"))
     })

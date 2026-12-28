@@ -20,13 +20,13 @@ export const groups: Partial<Record<SettingsTab, Group[]>> = {
   ],
   display: [
     ['Screen', ['display_mode', 'gameDisplay', 'aspectRatio', 'resolution', 'ultrawide', 'noLetterbox', 'vsync', 'frame_rate', 'shown_frame_cap', 'background_frame_cap', 'frame_pacing', 'window_filter', 'dark_title']],
-    ['Brightness and HDR', ['gamma', 'exposure', 'sun_shadow_sharpness', 'hdr', 'hdr_peak_brightness', 'hdr_paper_white', 'hdr_black_level', 'hdr_brightness', 'hdr_tonemap', 'hdr_game_nits', 'hdr_peak_nits', 'hdr_contrast', 'hdr_highlights', 'hdr_shadows', 'hdr_black_floor', 'hdr_saturation', 'hdr_vignette']],
+    ['Brightness and HDR', ['hdr_auto', 'gamma', 'exposure', 'sun_shadow_sharpness', 'hdr', 'hdr_peak_brightness', 'hdr_paper_white', 'hdr_black_level', 'hdr_brightness', 'hdr_tonemap', 'hdr_game_nits', 'hdr_peak_nits', 'hdr_contrast', 'hdr_highlights', 'hdr_shadows', 'hdr_black_floor', 'hdr_saturation', 'hdr_vignette']],
     ['Overlays', ['perf_overlay', 'panel_scale', 'panel_key', 'f11_screenshot', 'perf_alerts', 'menu_key', 'first_person_key', 'hidePipelineBanner']],
   ],
   controls: [
     ['General', ['enabled']],
     ['Mouse', ['nativeAim', 'aimSensitivity', 'sensitivity', 'invertY', 'menuMouse', 'wheelWeaponSwitch']],
-    ['Keyboard', ['keybinds', 'prompts', 'nativeActions', 'aircraftBumperYaw', 'aircraftTenkeyless', 'autoPadLayout', 'keyboardDriving', 'vehicleAutoCenter', 'gasRiseMs', 'sprintMode']],
+    ['Keyboard', ['prompt_handbrake', 'ime_detach', 'keybinds', 'prompts', 'nativeActions', 'aircraftBumperYaw', 'aircraftTenkeyless', 'autoPadLayout', 'keyboardDriving', 'vehicleAutoCenter', 'gasRiseMs', 'sprintMode']],
     ['DualSense', ['controller_connection', 'controller_vibration_strength', 'controller_haptics_boost', 'controller_trigger_strength', 'controller_trigger_aim', 'controller_trigger_shoot', 'controller_trigger_brake', 'controller_trigger_gas', 'controller_trigger_stiffness']],
     ['Sound and light', ['controller_speaker', 'controller_speaker_volume', 'controller_mute_button', 'controller_speaker_phone', 'controller_cop_scanner', 'controller_light_bar', 'controller_light_bar_color', 'controller_light_bar_jason', 'controller_light_bar_lucia', 'controller_wanted_stars']],
     ['Touchpad', ['controller_touchpad', 'controller_touchpad_sensitivity', 'controller_touchpad_invert', 'controller_swipe_up', 'controller_swipe_up_hold', 'controller_swipe_down', 'controller_swipe_down_hold', 'controller_swipe_left', 'controller_swipe_left_hold', 'controller_swipe_right', 'controller_swipe_right_hold']],
@@ -36,7 +36,7 @@ export const groups: Partial<Record<SettingsTab, Group[]>> = {
   game: [
     ['General', ['gameLanguage', 'skipIntro']],
     ['Camera', ['first_person', 'first_person_fov']],
-    ['Fixes', ['steadierSound', 'weatherFix', 'variedWeather', 'rainFix', 'rain_fix']],
+    ['Fixes', ['audio_pacer_hires', 'exit_game', 'audio_51_remap', 'steadierSound', 'weatherFix', 'variedWeather', 'rainFix', 'rain_fix']],
     ['Owned content', ['ultimateEdition', 'viceCityPack']],
   ],
   launcher: [
@@ -45,9 +45,9 @@ export const groups: Partial<Record<SettingsTab, Group[]>> = {
     ['Folders', ['gameDir', 'larpExe', 'dataDir', 'cacheDir', 'bindings']],
   ],
   advanced: [
-    ['Rendering', ['dlssInt8', 'frame_warp_reach', 'scaling_mode', 'taa', 'motion_blur_scale', 'motion_blur_limit']],
-    ['Performance', ['asyncCompute', 'subrenderWorkers', 'prepareMode', 'lazyPipelines', 'gpuCrashDiagnostics', 'gpuCrashAuto']],
-    ['Memory', ['cardBudget', 'streamBudget', 'keptMipsMb', 'mipBias', 'dstorageCacheGb']],
+    ['Rendering', ['rr_raw_glass_albedo', 'rt_paint_bounded', 'dlssInt8', 'frame_warp_reach', 'scaling_mode', 'taa', 'motion_blur_scale', 'motion_blur_limit']],
+    ['Performance', ['menu_fg_pause', 'reflex_min_queue', 'shadow_wait', 'constants_once', 'job_futex', 'asyncCompute', 'subrenderWorkers', 'prepareMode', 'lazyPipelines', 'gpuCrashDiagnostics', 'gpuCrashAuto']],
+    ['Memory', ['vram_trim', 'dstorage_low_io_prio', 'dstorage_status_wait', 'dstorage_cache_two_hit', 'gpu_record_pool', 'cardBudget', 'streamBudget', 'keptMipsMb', 'mipBias', 'dstorageCacheGb']],
     ['Presentation', ['allowTearing', 'sync_interval']],
     ['Overrides', ['experimental', 'mfgUnlocker', 'shaderReplace', 'driverProfile']],
   ],
@@ -73,4 +73,9 @@ export const startOnly = new Set([
   'resolution', 'hdr', 'depth_of_field', 'vignette', 'aim_vignette', 'dark_edges',
   'heat_haze', 'reflection_quality', 'rt_local_shadows', 'enabled', 'prompts', 'texture_sharpness',
   'anisotropic_filtering', 'full_reflections', 'raw_reflections',
+  'hdr_auto', 'menu_fg_pause', 'reflex_min_queue', 'shadow_wait',
+  'vram_trim', 'constants_once', 'dstorage_low_io_prio', 'dstorage_status_wait',
+  'dstorage_cache_two_hit', 'job_futex', 'gpu_record_pool', 'audio_pacer_hires',
+  'prompt_handbrake', 'exit_game', 'ime_detach', 'audio_51_remap',
+  'rr_raw_glass_albedo', 'rt_paint_bounded', 'dark_title',
 ])

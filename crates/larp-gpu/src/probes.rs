@@ -17,7 +17,7 @@ fn parse_paint_bounded_env(raw: Option<&str>) -> bool {
 pub(crate) fn rt_paint_bounded_enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let raw = std::env::var("LARP_RT_PAINT_BOUNDED").ok();
+        let raw = crate::startup::var("LARP_RT_PAINT_BOUNDED").ok();
         let on = parse_paint_bounded_env(raw.as_deref());
         tracing::info!(
             on,

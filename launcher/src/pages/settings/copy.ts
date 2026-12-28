@@ -7,6 +7,8 @@ export interface SettingCopy {
   tag?: string
 }
 
+const startupHelp = 'Experimental. Restart the game to apply. Choose Default to restore the original behavior.'
+
 export const settingCopy: Record<string, SettingCopy> = {
   preset: {
     label: 'Quality preset',
@@ -299,6 +301,24 @@ export const settingCopy: Record<string, SettingCopy> = {
     description: 'Try this if the weather stops changing. Turn it off for the hurricane mission or the mission may stop progressing.',
     tag: 'Beta',
   },
+  hdr_auto: { label: 'Windows HDR during play', description: startupHelp },
+  menu_fg_pause: { label: 'Pause DLSS FG in menus', description: startupHelp },
+  reflex_min_queue: { label: 'Minimum Reflex queue', description: startupHelp },
+  shadow_wait: { label: 'Wait for shadow pipelines', description: startupHelp },
+  vram_trim: { label: 'Evict idle textures early', description: startupHelp },
+  constants_once: { label: 'Reuse constants per list', description: startupHelp },
+  dstorage_low_io_prio: { label: 'Low priority texture reads', description: startupHelp },
+  dstorage_status_wait: { label: 'Sleep during storage waits', description: startupHelp },
+  dstorage_cache_two_hit: { label: 'Cache repeat reads only', description: startupHelp },
+  job_futex: { label: 'Sleep idle job workers', description: startupHelp },
+  gpu_record_pool: { label: 'Double GPU record capacity', description: startupHelp },
+  audio_pacer_hires: { label: 'Precise audio timer', description: startupHelp },
+  prompt_handbrake: { label: 'Handbrake answers prompts', description: startupHelp },
+  exit_game: { label: 'Exit Game in pause menu', description: startupHelp },
+  ime_detach: { label: 'Detach IME during play', description: startupHelp },
+  audio_51_remap: { label: '5.1 side to rear speakers', description: startupHelp },
+  rr_raw_glass_albedo: { label: 'RR glass albedo correction', description: startupHelp },
+  rt_paint_bounded: { label: 'Bound RT paint reads', description: startupHelp },
   f11_screenshot: { label: 'F11 screenshot', description: 'Save a screenshot with F11. The key still dismisses performance alerts.' },
   dark_title: { label: 'Dark title bar', description: 'Auto follows the Windows theme. Off leaves the title bar unchanged.' },
   shown_frame_cap: {

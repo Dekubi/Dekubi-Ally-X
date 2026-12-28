@@ -42,7 +42,7 @@ fn filtered(len: usize, used: u64, cap: u64) -> bool {
 pub(super) fn admits(hash: impl FnOnce() -> u64, len: usize, used: u64, cap: u64) -> bool {
     static GHOSTS: OnceLock<Option<Ghosts>> = OnceLock::new();
     let ghosts = GHOSTS.get_or_init(|| {
-        std::env::var("LARP_DSTORAGE_CACHE_TWO_HIT").is_ok_and(|v| v.trim() == "1").then(Ghosts::new)
+        larp_gpu::startup::var("LARP_DSTORAGE_CACHE_TWO_HIT").is_ok_and(|v| v.trim() == "1").then(Ghosts::new)
     });
     ghosts.as_ref().is_none_or(|ghosts| !filtered(len, used, cap) || ghosts.seen(hash()))
 }

@@ -28360,5 +28360,5 @@ mod fault_address_tests {
 
 fn constants_once_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("LARP_CONSTANTS_ONCE").is_ok_and(|v| v.trim() == "1"))
+    *ON.get_or_init(|| crate::startup::var("LARP_CONSTANTS_ONCE").is_ok_and(|v| v.trim() == "1"))
 }

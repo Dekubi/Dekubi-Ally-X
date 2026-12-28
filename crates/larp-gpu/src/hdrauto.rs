@@ -123,7 +123,7 @@ fn set(t: (Luid, u32), on: bool) -> bool {
 /// At the start, before the swap chain is made: Windows HDR on for the game's monitor if the game is to
 /// show HDR, the monitor can, and it is off.
 pub fn start() {
-    if !std::env::var("LARP_HDR_AUTO").is_ok_and(|v| v.trim() == "1") || !crate::hdr::hdr_enabled() {
+    if !crate::startup::var("LARP_HDR_AUTO").is_ok_and(|v| v.trim() == "1") || !crate::hdr::hdr_enabled() {
         return;
     }
     let Some(device) = crate::windowplace::device() else {

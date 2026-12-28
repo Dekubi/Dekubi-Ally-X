@@ -35,7 +35,7 @@ fn wanted(asked: Option<&str>) -> bool {
 /// # Safety
 /// `image` is mapped and none of its threads has started.
 pub unsafe fn install(blake3_hex: &str, image: &LoadedImage) {
-    if blake3_hex != larp_game::KNOWN_BUILDS[0].blake3 || !wanted(std::env::var("LARP_EXIT_GAME").ok().as_deref()) {
+    if blake3_hex != larp_game::KNOWN_BUILDS[0].blake3 || !wanted(larp_gpu::startup::var("LARP_EXIT_GAME").ok().as_deref()) {
         return;
     }
     // SAFETY: the caller's promise.

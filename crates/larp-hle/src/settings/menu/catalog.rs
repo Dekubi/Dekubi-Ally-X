@@ -119,7 +119,7 @@ pub(super) fn groups(tab: Tab) -> &'static [Group] {
         Tab::KeyBindings => BINDINGS,
         Tab::Controller => BUTTONS,
         Tab::DualSense => PLAYSTATION,
-        Tab::Advanced => &[RENDERING, OVERRIDES, SHADOWS, LIGHTING, WATER, TEXTURES, WORLD],
+        Tab::Advanced => &[RENDERING, STARTUP, OVERRIDES, SHADOWS, LIGHTING, WATER, TEXTURES, WORLD],
     }
 }
 
@@ -395,6 +395,8 @@ macro_rules! options {
     };
 }
 
+const STARTUP_HELP: &str = "Experimental. Restart the game to apply. Choose Default to restore the original behavior.";
+
 options! {
     IMAGE("Image quality") {
         "upscaler" => row("Upscaling",
@@ -591,6 +593,26 @@ options! {
             .when(|v| v("frame_warp") > 0.0),
         "sync_interval" => row("Sync interval",
             "How many display refreshes each frame lasts. Only sets the frame rate when the game's limit is zero."),
+    }
+    STARTUP("Experimental") {
+        "hdr_auto" => row("Windows HDR during play", STARTUP_HELP),
+        "menu_fg_pause" => row("Pause DLSS FG in menus", STARTUP_HELP),
+        "reflex_min_queue" => row("Minimum Reflex queue", STARTUP_HELP),
+        "shadow_wait" => row("Wait for shadow pipelines", STARTUP_HELP),
+        "vram_trim" => row("Evict idle textures early", STARTUP_HELP),
+        "constants_once" => row("Reuse constants per list", STARTUP_HELP),
+        "dstorage_low_io_prio" => row("Low priority texture reads", STARTUP_HELP),
+        "dstorage_status_wait" => row("Sleep during storage waits", STARTUP_HELP),
+        "dstorage_cache_two_hit" => row("Cache repeat reads only", STARTUP_HELP),
+        "job_futex" => row("Sleep idle job workers", STARTUP_HELP),
+        "gpu_record_pool" => row("Double GPU record capacity", STARTUP_HELP),
+        "audio_pacer_hires" => row("Precise audio timer", STARTUP_HELP),
+        "prompt_handbrake" => row("Handbrake answers prompts", STARTUP_HELP),
+        "exit_game" => row("Exit Game in pause menu", STARTUP_HELP),
+        "ime_detach" => row("Detach IME during play", STARTUP_HELP),
+        "audio_51_remap" => row("5.1 side to rear speakers", STARTUP_HELP),
+        "rr_raw_glass_albedo" => row("RR glass albedo correction", STARTUP_HELP),
+        "rt_paint_bounded" => row("Bound RT paint reads", STARTUP_HELP),
     }
     SHADOWS("Shadows and ray tracing") {
         "directional_shadow_quality" => row("Sun shadows", "Quality of the sun's shadows."),

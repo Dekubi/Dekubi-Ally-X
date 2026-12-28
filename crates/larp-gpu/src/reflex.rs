@@ -217,7 +217,7 @@ impl SleepMode {
 /// the mode there. From Larp More Better 0.9.0.
 fn min_queue_wanted() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("LARP_REFLEX_MIN_QUEUE").is_ok_and(|v| v.trim() == "1"))
+    *ON.get_or_init(|| crate::startup::var("LARP_REFLEX_MIN_QUEUE").is_ok_and(|v| v.trim() == "1"))
 }
 
 struct Api {

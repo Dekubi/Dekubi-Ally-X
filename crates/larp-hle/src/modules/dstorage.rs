@@ -320,7 +320,7 @@ thread_local! {
 /// 0.9.0, where it is on; off here until measured.
 fn low_io_priority() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| storage_opt_in(std::env::var("LARP_DSTORAGE_LOW_IO_PRIO").ok().as_deref()))
+    *ON.get_or_init(|| storage_opt_in(larp_gpu::startup::var("LARP_DSTORAGE_LOW_IO_PRIO").ok().as_deref()))
 }
 
 fn set_low_io_priority(reader: &std::fs::File) -> std::io::Result<()> {

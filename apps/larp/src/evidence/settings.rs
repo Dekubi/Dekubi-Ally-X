@@ -97,6 +97,7 @@ fn override_value(s: &Setting, text: &str) -> Option<f64> {
             };
             (min..=1.5).contains(&n).then_some(n)
         }
+        Target::Startup(_) => Some(s.startup_env(t)),
         Target::DarkTitle => match t {
             "0" => Some(0.0),
             "1" => Some(1.0),

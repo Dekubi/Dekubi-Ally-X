@@ -98,6 +98,7 @@ pub mod fence;
 pub mod frame;
 pub mod hdr;
 pub mod hdrauto;
+pub mod startup;
 mod finals;
 pub mod cardzones;
 /// The graphics pipe drained between listed mesh programs' dispatches.

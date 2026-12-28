@@ -41,7 +41,7 @@ pub(crate) fn shadow_container(container: &[u8]) -> bool {
 /// drawn again, seen as flicker; the wait can lengthen a frame instead.
 pub(crate) fn shadow_wait() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("LARP_SHADOW_WAIT").is_ok_and(|v| v.trim() == "1"))
+    *ON.get_or_init(|| crate::startup::var("LARP_SHADOW_WAIT").is_ok_and(|v| v.trim() == "1"))
 }
 
 /// A program name without its group (`group:`) and its hash suffix (`_445ed429`).

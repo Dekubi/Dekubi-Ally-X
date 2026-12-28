@@ -2723,7 +2723,7 @@ static IN_MENU: AtomicBool = AtomicBool::new(false);
 /// Better 0.9.0.
 pub fn note_menu(shown: impl FnOnce() -> bool) {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if *ON.get_or_init(|| std::env::var("LARP_MENU_FG_PAUSE").is_ok_and(|v| v.trim() == "1")) {
+    if *ON.get_or_init(|| crate::startup::var("LARP_MENU_FG_PAUSE").is_ok_and(|v| v.trim() == "1")) {
         IN_MENU.store(shown(), Relaxed);
     }
 }

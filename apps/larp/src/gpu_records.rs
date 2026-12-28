@@ -77,7 +77,7 @@ extern "system" fn count(pool: u32) -> u32 {
 
 /// Call before the title runs.
 pub fn install(hash: &str, base: usize) {
-    if hash != VERIFIED || !std::env::var("LARP_GPU_RECORD_POOL").is_ok_and(|v| v.trim() == "1") {
+    if hash != VERIFIED || !larp_gpu::startup::var("LARP_GPU_RECORD_POOL").is_ok_and(|v| v.trim() == "1") {
         return;
     }
     BASE.store(base, Ordering::Release);

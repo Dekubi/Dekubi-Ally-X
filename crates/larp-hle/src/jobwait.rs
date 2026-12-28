@@ -120,7 +120,7 @@ extern "system" fn worker_wait(slot: usize) {
 /// # Safety
 /// `base` is the mapped title image and no title code runs yet.
 pub unsafe fn install(blake3_hex: &str, base: usize) {
-    if !std::env::var("LARP_JOB_FUTEX").is_ok_and(|v| v.trim() == "1")
+    if !larp_gpu::startup::var("LARP_JOB_FUTEX").is_ok_and(|v| v.trim() == "1")
         || !blake3_hex.eq_ignore_ascii_case(crate::joinwake::KNOWN_BLAKE3)
     {
         return;
