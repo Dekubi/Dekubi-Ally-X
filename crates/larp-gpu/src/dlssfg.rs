@@ -2715,6 +2715,19 @@ fn use_warped_picture(path: Option<crate::framewarp::WarpPath>, warped: bool, re
     }
 }
 
+static IN_MENU: AtomicBool = AtomicBool::new(false);
+
+/// `LARP_MENU_FG_PAUSE=1` (off by default; upstream: on): Streamline generates
+/// no frames while the title shows its frontend, map or a pause menu. Told
+/// every tick; `shown` is asked only with the switch on. From Larp More
+/// Better 0.9.0.
+pub fn note_menu(shown: impl FnOnce() -> bool) {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *ON.get_or_init(|| std::env::var("LARP_MENU_FG_PAUSE").is_ok_and(|v| v.trim() == "1")) {
+        IN_MENU.store(shown(), Relaxed);
+    }
+}
+
 /// The title presents a frame with DLSS chosen, `count` frames to be
 /// generated to each. Its camera and inputs are given to Streamline
 /// for the present the caller then makes as it always does (false: the
@@ -2778,6 +2791,9 @@ fn streamline_frame(
     };
     if plain {
         return off(&mut earlier, &STEPPED_ASIDE, "plain");
+    }
+    if IN_MENU.load(Relaxed) {
+        return off(&mut earlier, &STEPPED_ASIDE, "menu");
     }
     let Some(inputs) = inputs else { return off(&mut earlier, &NO_INPUTS, "no_inputs") };
     let Some(view) = inputs.camera.as_ref().and_then(|camera| View::of(camera, &inputs)) else {
