@@ -128,6 +128,10 @@ pub fn run(
             tracing::warn!("reflections: unrecognized GI table, leaving ranges unchanged");
         }
     }
+    let title_dir = exe.parent().unwrap_or(Path::new("."));
+    let title = load_title(title_dir, || known);
+    let ini = cfg.data_dir.join(format!("{:08X}/settings.ini", title.id));
+    larp_hle::settings::read_startup(&ini);
     let images = cfg.cache_subdir("images")?;
     let shaders = cfg.cache_subdir("shaders")?;
     larp_hle::modules::d3d12x::use_shader_cache(shaders.clone());
@@ -165,8 +169,6 @@ pub fn run(
         HostPolicy::default()
     });
     let wanted = |dll: &str| title_dll(&resolver.host, dll);
-    let title_dir = exe.parent().unwrap_or(Path::new("."));
-    let title = load_title(title_dir, || known);
     if title.id != 0 {
         preserve_zero_title_data(&cfg.data_dir, title.id);
     }

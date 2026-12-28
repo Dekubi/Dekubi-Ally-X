@@ -907,6 +907,24 @@ fn note_manual_mip_bias(o: &Opt) {
     }
 }
 
+fn configure_startup(opts: &[Opt]) {
+    larp_gpu::startup::configure(opts.iter().filter_map(|o| {
+        if !matches!(o.def.target, Target::Startup(_)) {
+            return None;
+        }
+        Some((o.def.env?, o.def.startup_word(o.running?)))
+    }));
+    #[cfg(windows)]
+    larp_loader::set_patch_waits(larp_gpu::startup::var("LARP_PATCH_WAITS").is_ok_and(|v| v.trim() == "1"));
+}
+
+/// Read restart options before any cache or device can latch its defaults.
+/// The normal load still owns file creation, menu state and live settings.
+pub fn read_startup(path: &Path) {
+    let text = read_ini(path).ok().flatten().unwrap_or_default();
+    configure_startup(&options(path, &file::File::parse(&text)));
+}
+
 /// Offline preparation needs the options that change shaders or pipelines as
 /// gameplay has them, before the first cache lookup and before the device. Do
 /// not create settings, initialize the F10 menu, or apply unrelated options
@@ -917,7 +935,9 @@ pub fn prepare_options(path: &Path) {
         None
     });
     let file = file::File::parse(text.as_deref().unwrap_or_default());
-    for o in options(path, &file) {
+    let opts = options(path, &file);
+    configure_startup(&opts);
+    for o in opts {
         // The sharpness chooses between a program and its replacement. The last three decide
         // together whether the game runs with raw reflections, which leave one replacement out.
         if matches!(
@@ -965,14 +985,7 @@ pub fn load(path: PathBuf) {
     };
     let file = file::File::parse(&text);
     let opts = options(&path, &file);
-    larp_gpu::startup::configure(opts.iter().filter_map(|o| {
-        if !matches!(o.def.target, Target::Startup(_)) {
-            return None;
-        }
-        Some((o.def.env?, o.def.startup_word(o.running?)))
-    }));
-    #[cfg(windows)]
-    larp_loader::set_patch_waits(larp_gpu::startup::var("LARP_PATCH_WAITS").is_ok_and(|v| v.trim() == "1"));
+    configure_startup(&opts);
     for o in &opts {
         ours(o.def, o.written());
         if o.def.key == "frame_rate" {
