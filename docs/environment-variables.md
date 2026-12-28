@@ -9,9 +9,8 @@ Use the global `--lang <TAG>` option to choose the display language for a comman
 | Command | Description |
 |---|---|
 | `larp.exe run "<game_exe>" --execute [--console series-x\|series-s] [--stream-budget <MB>] [--card-budget <MB>]` | Runs the title (normally invoked via `series-s.cmd` / `series-x.cmd`). `--stream-budget` caps memory for streamed textures and geometry. `--card-budget` caps the GPU memory budget used by the layer at the lower of the requested and system budgets. Each accepts 1 to 1,048,576 MiB and overrides its saved setting. |
-| `larp.exe nv-profile` | Shows the current NVIDIA driver shader heap (`0x001ABC0F`) setting for `larp.exe` (no Admin needed). |
-| `larp.exe nv-profile --mb 2048` *(or `1024`)* | Creates/updates the `"Larp (shader heap)"` NVIDIA driver profile (run from **Administrator** PowerShell/CMD). |
-| `larp.exe nv-profile --remove` | Removes the `"Larp (shader heap)"` NVIDIA profile (requires Administrator). |
+| `larp.exe nvprofile-status` | Read-only NVIDIA shader heap probe. Exit 0 means at least 1 GiB, 4 means missing or smaller, 3 means unavailable and 1 means the query failed. |
+| `larp.exe nvprofile` (alias `nv-profile`) | **Can write the driver profile.** Requests at least 1 GiB for this application. May require administrator rights. |
 | `larp.exe zip-logs` | Bundles the `*.log` and `*.txt` files from `logs/` and `bin/logs/` (kept under those paths in the archive, so two `play.log` files stay apart), `options.ini`, `BUILD.txt`, `controls.ini`, `crashes.log`, `settings.ini`, and the text files beside the compiled pipelines (`static-samplers.txt`, `quad-pipelines.txt`, `drawn-pipelines.txt`, from `LARP_PIPELINE_CACHE_DIR` or `pipelines\` under the cache) into `larp-logs-<timestamp>.zip`. The zip goes to `Larp\logs\` when that folder exists, otherwise to the package root (`Larp\`). Common profile paths in text are masked. Review the archive before sharing. |
 | `larp.exe config` | Displays active `LARP_GAME_DIR`, `LARP_CACHE_DIR`, and `LARP_DATA_DIR` paths. |
 
@@ -115,7 +114,7 @@ The bundled `series-s.cmd` / `series-x.cmd` launchers clear inherited `LARP_*` v
 | `LARP_GPU_TIMING` | `0`, `1` (and the other words `LARP_D3D12_DEBUG` takes) | `0` | `1` turns late submission off, in every build: each submission is sent to the card, waited for and copied back before the next one is prepared, which is slower but keeps the title and the card in step (for telling whether a fault needs late submission). In a diagnostics build each list is also run and timed on its own, and slow ones are logged with their commands. `0` and the other off words leave late submission on. |
 | `LARP_MEMORY_ORPHANS` | `0`, `1` | `0` | Experimental (#468): releases the host copies of buffers the game has freed that only the address table of memory-reading shaders still holds, once idle for 8 frames, instead of keeping them until all 1,023 numbers are in use. Not yet checked in play; the `memory:` lines in the log (once a minute) show what it lets go. |
 | `LARP_HOST_RAM_FLOOR_MB` | `<MiB>`, `0` | `768` | Least free physical RAM (MiB) for making a new card-side shadow copy; below it copies stay on the host instead. `0` = off. Uploads that return host memory are never gated. |
-| `LARP_NO_ADVISOR` | `0`, `1` | `0` | Silences startup NVIDIA shader heap and XMP/EXPO RAM speed warnings. |
+| `LARP_NO_ADVISOR` | `0`, `1` | `0` | Silences the startup RAM speed warning. |
 | `LARP_D3D12_DEBUG` | `0`, `1` (also `off`/`false`/`no`/empty and `on`/`true`/`yes`; case and surrounding whitespace ignored; any other value turns it on with a warning) | `0` | Enables the Windows D3D12 debug layer (requires Graphics Tools optional feature). The offline translator's own device (`larp translate`, `larp-shader`) still turns the layer on for any value, `0` included, until #1443. |
 | `LARP_D3D12_DRED` | `0`, `1` (and the other words `LARP_D3D12_DEBUG` takes) | `0` | Device-removed data: on a device removal the log names the command each list stopped at and the faulting GPU address. Small CPU cost. |
 | `LARP_NAME_OBJECTS` | `0`, `1` (and the other words `LARP_D3D12_DEBUG` takes) | `0` | Names the host's D3D12 objects, for a report taken outside larp such as NVIDIA Nsight's crash-dump monitor (under vkd3d-proton the names reach the driver only with `debug_utils` in `VKD3D_CONFIG`). `LARP_D3D12_DRED` names them too. |
@@ -157,6 +156,14 @@ Most come from Larp More Better 0.9.0. Those marked off have not been measured h
 
 | Variable | Values | Default | Description |
 |---|---|---|---|
+| `LARP_CVV` | `0`, `1` | off | Experimental NVIDIA CPU-visible buffers on native Windows. Requires an expanded BAR over 256 MiB. Native GPU upload support takes priority. The launcher and F10 use `cvv`. |
+| `LARP_DESCRIPTOR_STRIPES` | `0`, `1`, `2` | unset | Legacy descriptor lock mappings. Mode 0 selects 64 low-bit locks, 1 hashes into up to 1024 and 2 into up to 16384. Leave unset for the current mapping (up to 4096). `LARP_VIEW_STRIPES=0` forces a single lock. |
+| `LARP_DEPTH_OF_FIELD` | `0`, `1` | game | Set to 0 to suppress depth-of-field blur. The legacy `LARP_DOF` alias applies only if the current variable is absent. |
+| `LARP_GROUP_KNOWN_SHADERS` | `0`, `1` | off | Summarize missing DXIL warnings for 29 listed compute programs. Draws that depend on them are still dropped. |
+| `LARP_LARGE_PAGES` | `0`, `1`, `auto` | off | Windows launcher Play requests mimalloc large pages with 1 or auto if the account has the right. An explicit mimalloc override wins. Excludes guest memory. |
+| `LARP_LMB_MELEE` | `0`, `1` | off | Add X to primary mouse clicks when confirmed unarmed on foot in build 1.0.2.1. `LmbMelee` in bindings.ini takes priority. |
+| `LARP_FLIGHT_MOUSE` | `0`, `1` | off | Route aircraft pilot mouse movement to pitch and roll. `FlightMouse` in bindings.ini takes priority. |
+| `LARP_TRAINER` | `0`, `1` | off | Enable the in-process Z-ROX controller page. Navigation buttons stay with the open menu until it closes or its heartbeat expires. `DARNER_TRAINER=1` also enables it. |
 | `LARP_FRAME_CAP` | `auto`, `10`-`1000` | unset | Most shown frames a second, generated frames counted. `auto` stays just under the display's refresh rate. |
 | `LARP_UNFOCUSED_FPS` | `1`-`1000` | unset | Most frames a second while the game's window is in the background. |
 | `LARP_SYNC_INTERVAL` | `auto`, `0`-`4` | `auto` | Vertical blanks each present waits for, in place of what VSync would pick. |
