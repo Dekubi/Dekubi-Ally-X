@@ -233,7 +233,7 @@ LARP_LIGHTING_PARITY	crates/larp-core/src/phase.rs	not ported: diagnostics or be
 LARP_LIGHTING_SEED_6SLOTS	apps/larp/src/native/subrender.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_LIGHTING_SLOT_PROBE	apps/larp/src/native/subrender.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_LIST_OWNER_CELL	crates/larp-gpu/src/list.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
-LARP_LMB_MELEE	crates/larp-hle/src/modules/gameinput/mouse.rs	unfinished	not ported and not shown equivalent; needs its own comparison
+LARP_LMB_MELEE	crates/larp-hle/src/modules/gameinput/mouse.rs	reattached	mnk.rs optional LmbMelee and vehicle.rs weapon component gated on build 1.0.2.1, active gameplay and confirmed unarmed on foot.
 LARP_LOADING_FPS	crates/larp-gpu/src/frame.rs	not ported: no signal here	No loading-screen detection
 LARP_LOCK_ENV	crates/larp-hle/src/settings/extra.rs	not adopted	opt-in or part of upstream own pack, settings store or launcher protocol, which this tree does not use
 LARP_LOCK_SHARD	crates/larp-gpu/src/shadow.rs	superseded	shadow.rs keeps 16 answers a thread (4 or 32 upstream); hooks.rs GlobalTableGate waits by block, not on one lock

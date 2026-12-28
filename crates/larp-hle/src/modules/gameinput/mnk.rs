@@ -767,6 +767,7 @@ struct Bindings {
     prompts: PromptMode,
     /// Follow the game's on-foot button layout unless the user mapped it directly.
     auto_pad_layout: bool,
+    lmb_melee: Option<bool>,
     /// 1-button Focus / Special (`LS + RS` simultaneously; default CapsLock).
     focus: Vec<u8>,
     /// Land-vehicle handbrake key (`Seat::Driver` -> `A`; default Space; yields to `X`
@@ -1199,6 +1200,16 @@ fn save_atomic(path: &Path, text: &str) -> std::io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
+#[test]
+fn melee_is_an_optional_binding_override() {
+    assert_eq!(decode_bindings("X = Space").unwrap().0.lmb_melee, None);
+    for (name, on) in [("LmbMelee", true), ("lmb_melee", false)] {
+        let text = format!("X = Space\n{name} = {}", u8::from(on));
+        assert_eq!(decode_bindings(&text).unwrap().0.lmb_melee, Some(on));
+    }
+    assert!(decode_bindings("LmbMelee = wrong").is_err());
+}
+
 fn parse(file: &str) -> Result<Bindings, String> {
     parse_bindings(file, false)
 }
@@ -1344,6 +1355,7 @@ fn decode_bindings(file: &str) -> Result<(Bindings, bool, bool), String> {
         native_actions: NativeActionSettings::default(),
         prompts: PromptMode::default(),
         auto_pad_layout: true,
+        lmb_melee: None,
         focus: vec![0x14],
         handbrake: 0x20,
         land_literals: Vec::new(),
@@ -1407,6 +1419,10 @@ fn decode_bindings(file: &str) -> Result<(Bindings, bool, bool), String> {
         }
         if out.eq_ignore_ascii_case("Prompts") {
             b.prompts = PromptMode::parse(input).ok_or_else(err)?;
+            continue;
+        }
+        if out.eq_ignore_ascii_case("LmbMelee") || out.eq_ignore_ascii_case("lmb_melee") {
+            b.lmb_melee = Some(flag(input).ok_or_else(err)?);
             continue;
         }
         if out.eq_ignore_ascii_case("AutoPadLayout") || out.eq_ignore_ascii_case("auto_pad_layout") {
@@ -3347,6 +3363,15 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
         &mut m.gas,
         now,
     );
+    if on_foot && !unlocked && !positional_stick && held(1) && !larp_gpu::pipeline::holding_input() {
+        static MELEE: OnceLock<bool> = OnceLock::new();
+        let enabled = b.lmb_melee.unwrap_or_else(|| *MELEE.get_or_init(|| {
+            std::env::var("LARP_LMB_MELEE").ok().as_deref().and_then(flag).unwrap_or(false)
+        }));
+        if enabled && crate::vehicle::unarmed_on_foot() {
+            pad.buttons |= super::X;
+        }
+    }
     walk_stick(&mut pad, b, foot_gameplay, context, rs_mouse_held, walk_held);
     Some(m.finish_sample(pad, on_foot && !unlocked))
 }

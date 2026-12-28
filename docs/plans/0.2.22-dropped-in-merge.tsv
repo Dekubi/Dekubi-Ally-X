@@ -41,7 +41,7 @@ crates/larp-hle/src/modules/dsp/convolution.rs	superseded	modules/dsp.rs; speed 
 crates/larp-hle/src/modules/dsp/fft.rs	superseded	modules/dsp.rs; speed not compared
 crates/larp-hle/src/modules/dstorage/destinations.rs	superseded	dstorage.rs Destinations keeps block ranges per lane; in_flight is tested against a full scan
 crates/larp-hle/src/modules/dstorage/submit_bench.rs	test only	never declared, in 0.2.19 either
-crates/larp-hle/src/modules/gameinput/mouse.rs	superseded	mnk.rs controls file: sensitivity, aim, invert, walk, driving, auto-center. Mouse flight, LMB melee, puzzle drag range and wheel invert have no counterpart: unfinished
+crates/larp-hle/src/modules/gameinput/mouse.rs	superseded	mnk.rs controls file: sensitivity, aim, invert, walk, driving, auto-center. Mouse flight, puzzle drag range and wheel invert have no counterpart: unfinished
 crates/larp-hle/src/mousehook.rs	superseded	mouselook.rs
 crates/larp-hle/src/settings/extra.rs	superseded	settings/menu/catalog.rs; panel colour, corner, opacity and picture stretch have no counterpart: unfinished
 crates/larp-hle/src/settings/look.rs	superseded	settings/menu.rs draws the F10 menu
@@ -66,7 +66,7 @@ LARP_HUD_SCALE	documented, not read by live code	row removed from docs/environme
 LARP_KEEP_DRAWN_PIPELINES	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_KEEP_WORLD_LOAD	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_KEYBOARD_DRIVING	documented, not read by live code	row removed from docs/environment-variables.md
-LARP_LMB_MELEE	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_LMB_MELEE	reattached	mnk.rs optional LmbMelee and vehicle.rs weapon component gated on build 1.0.2.1, active gameplay and confirmed unarmed on foot.
 LARP_MAP_MOUSE	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_MFG_UNLOCKER_DLL	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_MOUSE_CAMERA	documented, not read by live code	row removed from docs/environment-variables.md
