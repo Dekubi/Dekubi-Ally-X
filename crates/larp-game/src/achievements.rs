@@ -193,6 +193,19 @@ pub fn is_primary_title(title_id: u32) -> bool {
     PRIMARY_TITLE_IDS.contains(&title_id)
 }
 
+/// Presentation only. Counts derived from percentages never update stored progress.
+pub struct HistoryRow {
+    pub entry: CatalogEntry,
+    pub percent: u8,
+    pub current: u32,
+}
+
+pub struct HistorySnapshot {
+    pub unlocked: usize,
+    pub gamerscore: u32,
+    pub rows: Vec<HistoryRow>,
+}
+
 /// Active metadata catalog for a title, optionally merged with a user TSV override.
 #[derive(Clone, Debug, Default)]
 pub struct Catalog {
@@ -243,7 +256,8 @@ impl Catalog {
 
     /// Parses a tab-separated override file:
     /// `id\ttitle\tdescription[\tgamerscore[\ttier[\thidden[\tmax_value]]]]`
-    pub fn apply_tsv(&mut self, text: &str) {
+    pub fn apply_tsv(&mut self, text: &str) -> bool {
+        let mut applied = false;
         for raw_line in text.lines() {
             let line = raw_line.trim_start_matches('\u{feff}').trim();
             if line.is_empty() || line.starts_with('#') {
@@ -268,6 +282,7 @@ impl Catalog {
             let gamerscore = cols
                 .get(3)
                 .and_then(|s| s.trim().parse::<u16>().ok())
+                .map(|points| points.min(1000))
                 .or_else(|| existing.as_ref().map(|e| e.gamerscore))
                 .unwrap_or(0);
             let tier = cols
@@ -305,10 +320,12 @@ impl Catalog {
                     hidden,
                 },
             );
+            applied = true;
             if id == PLATINUM_ID {
                 self.has_platinum = true;
             }
         }
+        applied
     }
 
     pub fn get(&self, id: u32) -> Option<&CatalogEntry> {
@@ -341,6 +358,48 @@ impl Catalog {
         } else {
             self.entries.keys().filter(|&&id| id != PLATINUM_ID).count() as u16
         }
+    }
+
+    /// Shared F10 and launcher view. Preserve the observed completion order
+    /// without inventing timestamps. Observed extras precede catalog-only IDs.
+    pub fn history(&self, progress: &BTreeMap<u32, u8>, completed: &[u32]) -> HistorySnapshot {
+        let percent = |id| progress.get(&id).copied().unwrap_or(0);
+        let unlocked = (1..=BASE_COUNT).filter(|&id| percent(id) == 100).count();
+        let gamerscore = self.iter()
+            .filter(|e| e.id != PLATINUM_ID && percent(e.id) == 100)
+            .map(|e| u32::from(e.gamerscore))
+            .sum();
+        let base = |id| id <= BASE_COUNT || id == PLATINUM_ID;
+        let ids = completed.iter().rev().copied()
+            .chain((1..=BASE_COUNT).chain([PLATINUM_ID]).filter(|&id| percent(id) != 100))
+            .chain(progress.iter().filter_map(|(&id, &pct)| (!base(id) && pct != 100).then_some(id)))
+            .chain(self.entries.keys().copied().filter(|id| !base(*id) && !progress.contains_key(id)));
+        let mut rows = Vec::with_capacity(64);
+        let mut extras = 0;
+        for id in ids {
+            if !base(id) {
+                if extras == 9 {
+                    continue;
+                }
+                extras += 1;
+            }
+            let mut entry = self.resolve(id);
+            let mut pct = percent(id);
+            let current = if id == PLATINUM_ID {
+                // A custom target cannot change the actual completion threshold.
+                entry.max_value = BASE_COUNT;
+                if pct == 100 {
+                    BASE_COUNT
+                } else {
+                    pct = (unlocked as u32 * 100 / BASE_COUNT).min(99) as u8;
+                    unlocked as u32
+                }
+            } else {
+                ((u64::from(pct) * u64::from(entry.max_value) + 50) / 100) as u32
+            };
+            rows.push(HistoryRow { entry, percent: pct, current });
+        }
+        HistorySnapshot { unlocked, gamerscore, rows }
     }
 
     pub fn total_gamerscore(&self) -> u32 {

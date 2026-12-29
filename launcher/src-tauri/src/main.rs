@@ -434,8 +434,7 @@ fn load_vram_observed(data_dir: PathBuf) -> Option<settings::VramObserved> {
 
 #[tauri::command]
 fn load_achievements(data_dir: PathBuf) -> Option<achievements::AchievementsSnapshot> {
-    if !data_dir.is_absolute() { return None; }
-    Some(achievements::load_snapshot(&data_dir))
+    achievements::local_history_dir(&data_dir).then(|| achievements::load_snapshot(&data_dir))
 }
 
 #[tauri::command]

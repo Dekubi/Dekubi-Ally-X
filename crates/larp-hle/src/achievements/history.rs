@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
 
 use larp_game::achievements::{BASE_COUNT, Catalog, CatalogEntry};
 
-use super::{COMPLETION, Progress};
+use super::Progress;
 
 static CURRENT: Mutex<Option<Arc<History>>> = Mutex::new(None);
 static EXTERNAL: AtomicBool = AtomicBool::new(false);
@@ -15,11 +15,12 @@ pub(crate) struct Entry {
     pub name: String,
     pub description: String,
     pub percent: u8,
+    pub units: Option<(u32, u32)>,
     pub award: Option<String>,
 }
 
 impl Entry {
-    fn new(item: CatalogEntry, percent: u8) -> Self {
+    fn new(item: CatalogEntry, percent: u8, current: u32) -> Self {
         let secret = item.hidden && percent < 100;
         let (name, description) = if secret {
             ("Secret achievement".into(), "Details appear when you unlock this achievement.".into())
@@ -28,6 +29,7 @@ impl Entry {
         };
         Self {
             id: item.id, name, description, percent,
+            units: (!secret && item.max_value > 1).then_some((current, item.max_value)),
             award: (!secret).then(|| format!("{:?} · {} G", item.tier, item.gamerscore)),
         }
     }
@@ -41,27 +43,11 @@ pub(crate) struct History {
 
 impl History {
     fn build(state: &Progress, catalog: &Catalog) -> Self {
-        let percent = |id| state.entries.get(&id).copied().unwrap_or(0);
-        let unlocked = (1..=BASE_COUNT).filter(|&id| percent(id) == 100).count();
-        let score: u32 = catalog.iter().filter(|e| e.id <= BASE_COUNT && percent(e.id) == 100)
-            .map(|e| u32::from(e.gamerscore)).sum();
-        let summary = format!("{unlocked}/{BASE_COUNT} unlocked · {score} G");
-        // Old files had only ID order. New completions are appended in observation
-        // order. Do not infer timestamps for either imported or local progress.
-        let mut rows = Vec::with_capacity(64);
-        let mut extras = 0;
-        let ids = state.completed.iter().rev().copied()
-            .chain((1..=BASE_COUNT).chain([COMPLETION]).filter(|&id| percent(id) != 100))
-            .chain(state.entries.iter().filter_map(|(&id, &pct)| {
-                (id > BASE_COUNT && id != COMPLETION && pct != 100).then_some(id)
-            }));
-        for id in ids {
-            if id > BASE_COUNT && id != COMPLETION {
-                if extras >= 9 { continue; }
-                extras += 1;
-            }
-            rows.push(Entry::new(catalog.resolve(id), percent(id)));
-        }
+        let snapshot = catalog.history(&state.entries, &state.completed);
+        let summary = format!("{}/{BASE_COUNT} unlocked · {} G", snapshot.unlocked, snapshot.gamerscore);
+        let rows = snapshot.rows.into_iter()
+            .map(|row| Entry::new(row.entry, row.percent, row.current))
+            .collect();
         Self { summary, rows }
     }
 
@@ -83,7 +69,7 @@ fn external(name: &str) -> bool {
     // Names from Larp More Better. Only the existing loader success event
     // counts. Never scan for, load or disable third-party modules here.
     ["achievements.dll", "achievements-with-graphics.dll", "local_achievements.dll",
-        "vicetrack.dll", "meritline.dll"].iter().any(|item| name.eq_ignore_ascii_case(item))
+        "vicetrack.dll", "meritline.dll", "rage9_ach_notifier.dll"].iter().any(|item| name.eq_ignore_ascii_case(item))
 }
 
 pub fn loaded(path: &std::path::Path) {
@@ -99,6 +85,7 @@ pub(super) fn external_notices() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::COMPLETION;
     use std::time::Duration;
 
     #[test]
@@ -112,6 +99,9 @@ mod tests {
         let secret = history.get(1).unwrap();
         assert_eq!(secret.name, "Secret achievement");
         assert_eq!(secret.award, None);
+        assert_eq!(secret.units, None);
+        assert_eq!(history.get(COMPLETION).unwrap().units, Some((1, BASE_COUNT)));
+        assert_eq!(history.get(COMPLETION).unwrap().percent, 1);
         assert!(!secret.description.contains("My description"));
         state.apply(vec![(1, 100), (5, 100)], Duration::from_secs(70));
         let loaded = Progress::decode(&state.encode()).unwrap();
@@ -130,6 +120,8 @@ mod tests {
         assert_eq!(history.rows.len(), 64);
         assert_eq!(history.get(COMPLETION).unwrap().percent, 0);
         assert!(external("Achievements.DLL"));
+        assert!(external("Rage9_Ach_Notifier.DLL"));
+        assert!(!external("rage9_ach_notifier.dll.old"));
         assert!(!external("other-achievements.dll"));
     }
 }

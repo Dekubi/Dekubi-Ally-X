@@ -482,8 +482,8 @@ crates/larp-gpu/tests/fixtures/mesh_multidraw/mesh_record.hlsl	new path	follows 
 crates/larp-gpu/tests/mesh_multidraw_hw_parity.rs	new path	follows its module	Tests: ported with the code they cover
 crates/larp-hle/Cargo.toml	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
 crates/larp-hle/build.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-hle/src/achievements.rs	new path	partial	Opt-in title-local progress from modules/xuser.rs token_async. Preserve offline failure. Bounded JSON from Larp More Better 0.9.0, quiet import and monotonic numeric state. Advisor notices and launcher/F10 control. No request logging. Clean-room unlock names and local completion award, bounded normal shutdown flush. Sound, external mod coexistence, custom labels and UI history remain open. Runtime unverified.
-crates/larp-hle/src/achievements/catalog.rs	new path	partial	Two title IDs, 54 clean-room names and synthetic completion label from Larp More Better 0.9.0 in achievements.rs. No claim of complete catalog parity. Tiers, descriptions, progress targets and local overrides remain open.
+crates/larp-hle/src/achievements.rs	new path	adapted	Opt-in title worker in achievements.rs from modules/xuser.rs. Local v1 monotonic progress, quiet initial updates, bounded flush on normal shutdown. No external imports. Verify real ordering and overflow.
+crates/larp-hle/src/achievements/catalog.rs	new path	adapted	Shared larp-game/src/achievements.rs compiled into both paths. Moonshot fingerprint preserved. Valid TSV rows contribute labels and score. Completion counts only 54 base IDs. No external catalog probes.
 crates/larp-hle/src/achievements/sound.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
 crates/larp-hle/src/crashguard.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
 crates/larp-hle/src/hal_bridge.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
@@ -582,7 +582,7 @@ crates/larp-hle/src/sunreach.rs	new path	integrated or adapted	the module of the
 crates/larp-hle/src/vehicle.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
 crates/larp-hle/src/water_order.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
 crates/larp-ingame-ui/Cargo.toml	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
-crates/larp-ingame-ui/src/achievements.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+crates/larp-ingame-ui/src/achievements.rs	new path	adapted	F10 settings/menu/view.rs consumes achievements/history.rs. Mask locked secrets and derive target counts. Existing emerald overlay only. No invented dates.
 crates/larp-ingame-ui/src/anim.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
 crates/larp-ingame-ui/src/bundle.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
 crates/larp-ingame-ui/src/canon.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
@@ -981,7 +981,7 @@ launcher/Cargo.toml	new path	superseded: Dekubi launcher and single overlay	proj
 launcher/apps/larp-launcher/Cargo.toml	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
 launcher/apps/larp-launcher/build.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
 launcher/apps/larp-launcher/examples/exit_fixture.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
-launcher/apps/larp-launcher/src/achievements.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/achievements.rs	new path	adapted	launcher/src-tauri/src/main.rs load_achievements calls achievements.rs with bounded read-only local TSV and shared catalog. Preserve current v1 file and nine-extra limit. No save discovery, import, backup or reset.
 launcher/apps/larp-launcher/src/art.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
 launcher/apps/larp-launcher/src/cpu_features.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
 launcher/apps/larp-launcher/src/discover.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
@@ -990,7 +990,7 @@ launcher/apps/larp-launcher/src/frontier/pipeline.rs	new path	superseded: Dekubi
 launcher/apps/larp-launcher/src/frontier/v06.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
 launcher/apps/larp-launcher/src/frontier/v06/tests.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
 launcher/apps/larp-launcher/src/gui.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
-launcher/apps/larp-launcher/src/gui/achievements_view.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
+launcher/apps/larp-launcher/src/gui/achievements_view.rs	new path	adapted	launcher/src/pages/settings/achievements.ts via settings.ts. Filter, refresh, escaped custom text and counts. No destructive actions or external data reads. Interaction and layout pending final verification.
 launcher/apps/larp-launcher/src/gui/combinatorial_tests.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
 launcher/apps/larp-launcher/src/gui/design.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
 launcher/apps/larp-launcher/src/gui/desktop.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows

@@ -13,6 +13,7 @@ export interface AchievementItem {
   tier: string
   gamerscore: number
   maxValue: number
+  currentValue: number
   masked: boolean
 }
 
@@ -33,6 +34,7 @@ let filter: Filter = 'all'
 let snapshot: AchievementsSnapshot | null = null
 let loading = false
 let loadedDir: string | null = null
+let pendingDir: string | null = null
 let requestToken = 0
 
 function effectiveDataDir(): string {
@@ -40,10 +42,11 @@ function effectiveDataDir(): string {
 }
 
 function renderList(): string {
-  if (loading && !snapshot) {
+  const current = effectiveDataDir()
+  if (loading && pendingDir === current && (!snapshot || loadedDir !== current)) {
     return `<div class="empty-state" role="status">${tx('Loading achievement history…')}</div>`
   }
-  if (!snapshot) {
+  if (!snapshot || loadedDir !== current) {
     return `<div class="empty-state" role="status">${tx('No local achievement data available yet.')}</div>`
   }
   const items = snapshot.items.filter(item => {
@@ -55,7 +58,10 @@ function renderList(): string {
     ? items.map(item => {
         const title = item.masked ? t('Secret achievement') : item.title
         const desc = item.masked ? t('Details appear when you unlock this achievement.') : item.description
-        const status = item.unlocked ? t('Unlocked') : `${item.percent}%`
+        const status = item.unlocked ? t('Unlocked')
+          : item.percent === 0 ? t('Locked')
+          : !item.masked && item.maxValue > 1 ? `${item.currentValue}/${item.maxValue} · ${item.percent}%`
+          : `${item.percent}%`
         const tierClass = esc(item.tier.toLowerCase())
         const score = item.masked ? '' : `<span class="ach-score">${esc(item.tier)} · ${item.gamerscore} G</span>`
         return `<div class="ach-row${item.unlocked ? ' is-unlocked' : ''}${item.masked ? ' is-secret' : ''}">
@@ -118,30 +124,35 @@ export function renderAchievementsSection(): string {
 
 export async function refreshAchievements(force = false): Promise<void> {
   const dataDir = effectiveDataDir()
-  if (!dataDir) {
+  if (pendingDir !== dataDir) {
+    ++requestToken
+    pendingDir = null
+    loading = false
+  }
+  if (loadedDir !== dataDir) {
     snapshot = null
     loadedDir = null
-    paintHost()
-    return
   }
-  if (!force && loadedDir === dataDir && snapshot) {
+  if (!dataDir || (!force && (loading || snapshot))) {
     paintHost()
     return
   }
   const token = ++requestToken
+  pendingDir = dataDir
   loading = true
   paintHost()
   try {
     const next = await invoke<AchievementsSnapshot | null>('load_achievements', { dataDir })
-    if (token !== requestToken) return
+    if (token !== requestToken || effectiveDataDir() !== dataDir) return
     snapshot = next
     loadedDir = dataDir
   } catch {
-    if (token !== requestToken) return
+    if (token !== requestToken || effectiveDataDir() !== dataDir) return
     snapshot = null
     loadedDir = null
   } finally {
     if (token === requestToken) {
+      pendingDir = null
       loading = false
       paintHost()
     }

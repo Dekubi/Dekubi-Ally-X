@@ -23,7 +23,6 @@ const TITLE_ID: u32 = 0x7952_987A;
 const HEADER: &str = "dekubi-offline-progress-v1";
 const MAX_PAYLOAD_BYTES: u64 = 64 * 1024;
 const MAX_ACHIEVEMENT_ID: u32 = 4096;
-const MAX_EXTRA_IDS: usize = 9;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -36,6 +35,7 @@ pub struct AchievementItem {
     pub tier: &'static str,
     pub gamerscore: u16,
     pub max_value: u32,
+    pub current_value: u32,
     pub masked: bool,
 }
 
@@ -61,9 +61,55 @@ fn tier_label(tier: AchievementTier) -> &'static str {
     }
 }
 
+/// Reject remote and device paths before any file lookup. Check from the
+/// volume root down so a junction cannot redirect a later metadata read.
+pub fn local_history_dir(data_dir: &Path) -> bool {
+    use std::path::Component;
+    if !data_dir.is_absolute() || data_dir.components().any(|c| c == Component::ParentDir) {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        use std::path::Prefix;
+        use windows::{Win32::Storage::FileSystem::GetDriveTypeW, core::HSTRING};
+        let Some(Component::Prefix(prefix)) = data_dir.components().next() else {
+            return false;
+        };
+        let (Prefix::Disk(letter) | Prefix::VerbatimDisk(letter)) = prefix.kind() else {
+            return false;
+        };
+        let root = HSTRING::from(format!("{}:\\", char::from(letter)));
+        // SAFETY: root is a terminated drive root. Allow removable, fixed and RAM disks.
+        if !matches!(unsafe { GetDriveTypeW(&root) }, 2 | 3 | 6) {
+            return false;
+        }
+    }
+    let settings = crate::settings::path(data_dir);
+    let parents: Vec<_> = settings.ancestors().skip(1).collect();
+    for dir in parents.into_iter().rev() {
+        match std::fs::symlink_metadata(dir) {
+            Ok(meta) if meta.is_dir() && !redirected(&meta) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => break,
+            _ => return false,
+        }
+    }
+    true
+}
+
+#[cfg(windows)]
+fn redirected(meta: &std::fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    meta.file_attributes() & 0x400 != 0 // FILE_ATTRIBUTE_REPARSE_POINT
+}
+
+#[cfg(not(windows))]
+fn redirected(meta: &std::fs::Metadata) -> bool {
+    meta.is_symlink()
+}
+
 fn read_bounded_utf8(path: &Path) -> Option<String> {
     let meta = std::fs::symlink_metadata(path).ok()?;
-    if !meta.is_file() || meta.len() > MAX_PAYLOAD_BYTES {
+    if !meta.is_file() || redirected(&meta) || meta.len() > MAX_PAYLOAD_BYTES {
         return None;
     }
     let file = std::fs::File::open(path).ok()?;
@@ -115,8 +161,9 @@ pub fn load_snapshot(data_dir: &Path) -> AchievementsSnapshot {
     let progress_path = settings_path.with_file_name("offline-achievements-v1.tsv");
     let catalog_path = settings_path.with_file_name("achievements-catalog.tsv");
 
-    let custom_catalog_loaded = read_bounded_utf8(&catalog_path).is_some();
-    let catalog = Catalog::for_title(TITLE_ID, Some(&catalog_path));
+    let mut catalog = Catalog::for_title(TITLE_ID, None);
+    let custom_catalog_loaded =
+        read_bounded_utf8(&catalog_path).is_some_and(|text| catalog.apply_tsv(&text));
 
     let (has_progress_file, state) = match read_bounded_utf8(&progress_path)
         .and_then(|text| Progress::decode(&text))
@@ -125,41 +172,15 @@ pub fn load_snapshot(data_dir: &Path) -> AchievementsSnapshot {
         None => (false, Progress::default()),
     };
 
-    let percent = |id: u32| state.entries.get(&id).copied().unwrap_or(0);
-    let unlocked = (1..=BASE_COUNT).filter(|&id| percent(id) == 100).count();
-    let gamerscore: u32 = catalog
-        .iter()
-        .filter(|e| e.id <= BASE_COUNT && percent(e.id) == 100)
-        .map(|e| u32::from(e.gamerscore))
-        .sum();
+    let history = catalog.history(&state.entries, &state.completed);
+    let unlocked = history.unlocked;
+    let gamerscore = history.gamerscore;
     let max_gamerscore = catalog.total_gamerscore();
-    let platinum_unlocked = percent(PLATINUM_ID) == 100;
-
-    let mut items = Vec::with_capacity(64);
-    let mut extras = 0usize;
-    let ids = state
-        .completed
-        .iter()
-        .rev()
-        .copied()
-        .chain(
-            (1..=BASE_COUNT)
-                .chain([PLATINUM_ID])
-                .filter(|&id| percent(id) != 100),
-        )
-        .chain(state.entries.iter().filter_map(|(&id, &pct)| {
-            (id > BASE_COUNT && id != PLATINUM_ID && pct != 100).then_some(id)
-        }));
-
-    for id in ids {
-        if id > BASE_COUNT && id != PLATINUM_ID {
-            if extras >= MAX_EXTRA_IDS {
-                continue;
-            }
-            extras += 1;
-        }
-        let def = catalog.resolve(id);
-        let pct = percent(id);
+    let platinum_unlocked = state.entries.get(&PLATINUM_ID) == Some(&100);
+    let mut items = Vec::with_capacity(history.rows.len());
+    for row in history.rows {
+        let def = row.entry;
+        let pct = row.percent;
         let is_unlocked = pct == 100;
         let masked = def.hidden && !is_unlocked;
         let (title, description, score) = if masked {
@@ -177,9 +198,10 @@ pub fn load_snapshot(data_dir: &Path) -> AchievementsSnapshot {
             description,
             percent: pct,
             unlocked: is_unlocked,
-            tier: tier_label(def.tier),
+            tier: if masked { "" } else { tier_label(def.tier) },
             gamerscore: score,
-            max_value: def.max_value,
+            max_value: if masked { 1 } else { def.max_value },
+            current_value: if masked { 0 } else { row.current },
             masked,
         });
     }
@@ -252,6 +274,50 @@ mod tests {
         assert_eq!(unlocked_secret.title, "Custom Story Two");
         assert_eq!(unlocked_secret.description, "Shown once unlocked");
         assert_eq!(unlocked_secret.gamerscore, 10);
+    }
+
+    #[test]
+    fn history_only_reads_local_directories() {
+        assert!(!local_history_dir(Path::new("relative")));
+        let temp = tempfile::tempdir().unwrap();
+        assert!(local_history_dir(temp.path()));
+        assert!(!local_history_dir(&temp.path().join("..")));
+        #[cfg(windows)]
+        {
+            assert!(!local_history_dir(Path::new(r"\\server\share\history")));
+            assert!(!local_history_dir(Path::new(r"\\.\pipe\history")));
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(temp.path(), temp.path().join("7952987A")).unwrap();
+            assert!(!local_history_dir(temp.path()));
+        }
+    }
+
+    #[test]
+    fn history_uses_applied_overrides_and_keeps_completion_separate_from_custom_score() {
+        let temp = tempfile::tempdir().unwrap();
+        let title_dir = temp.path().join("7952987A");
+        std::fs::create_dir_all(&title_dir).unwrap();
+        let overrides = title_dir.join("achievements-catalog.tsv");
+        std::fs::write(&overrides, "# comments only\n0\tinvalid\n").unwrap();
+        assert!(!load_snapshot(temp.path()).custom_catalog_loaded);
+        std::fs::write(&overrides, "90\tBonus\tCustom\t25\n91\tTarget\tCustom\t5\tgold\tfalse\t9\n92\tHidden\tSecret\t0\tgold\ttrue\t15\n").unwrap();
+        std::fs::write(
+            title_dir.join("offline-achievements-v1.tsv"),
+            format!("{HEADER}\ntrue\n2\t100\n90\t100\n91\t50\n"),
+        ).unwrap();
+        let snap = load_snapshot(temp.path());
+        assert!(snap.custom_catalog_loaded);
+        assert_eq!((snap.unlocked, snap.gamerscore, snap.max_gamerscore), (1, 35, 1030));
+        let row = |id| snap.items.iter().find(|i| i.id == id).unwrap();
+        assert_eq!((row(91).current_value, row(91).max_value), (5, 9));
+        assert!(row(92).masked);
+        assert_eq!((row(92).tier, row(92).max_value), ("", 1));
+        assert_eq!(row(PLATINUM_ID).percent, 1);
+        assert_eq!(row(PLATINUM_ID).current_value, 1);
+        assert!(!snap.platinum_unlocked);
+        assert_eq!(snap.items.len(), 58);
     }
 
     #[test]

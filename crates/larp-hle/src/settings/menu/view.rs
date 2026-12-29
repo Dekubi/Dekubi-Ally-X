@@ -325,7 +325,11 @@ fn info(s: &State, item: Item) -> Info {
         }
         Item::Achievement(id) => {
             let Some(entry) = s.menu.history.as_ref().and_then(|log| log.get(id)) else { return Info::default() };
-            facts.push(("Progress".into(), format!("{}%", entry.percent)));
+            let progress = match entry.units {
+                Some((current, total)) => format!("{current}/{total} · {}%", entry.percent),
+                None => format!("{}%", entry.percent),
+            };
+            facts.push(("Progress".into(), progress));
             if let Some(award) = &entry.award {
                 facts.push(("Award".into(), award.clone()));
             }
