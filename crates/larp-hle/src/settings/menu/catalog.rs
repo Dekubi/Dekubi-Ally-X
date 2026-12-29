@@ -721,6 +721,9 @@ options! {
     LIGHTING("Lighting and fog") {
         "global_illumination_quality" => row("Global illumination", "Quality of light that bounces off surfaces."),
         "volumetrics_quality" => row("Fog and light shafts", "Quality of effects such as fog and shafts of light."),
+        "ambient_lighting_quality" => row("Ambient lighting", "Quality of the scene's ambient light."),
+        "particle_lighting_quality" => row("Particle lighting", "Lighting quality for smoke, sparks and dust."),
+        "volumetrics_raymarch_quality" => row("Fog sampling", "Sampling quality for fog and light shafts."),
         "lighting_quality" => row("Lighting", "Quality of the lighting in the scene."),
         "volumetrics_lighting_quality" => row("Fog lighting",
             "Quality of the lighting in fog and other effects in the air."),

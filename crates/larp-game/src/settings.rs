@@ -858,6 +858,7 @@ impl Setting {
                     | Target::RrScale
                     | Target::RtUltra
             | Target::RrFullRate
+                    | Target::Field { at: 0x494 | 0x578 | 0x5e4, .. }
                     | Target::HdrGain
                     | Target::HdrTonemap { field: 4 | 9 | 10 | 12 | 13 }
                     | Target::Exposure
@@ -2509,6 +2510,9 @@ pub const SETTINGS: &[Setting] = &[
     untested("directional_shadow_quality", "Sun shadow quality", "Quality of the sun's shadows.", 0x4a0, Kind::I32, QUALITY, When::Reset),
     untested("global_illumination_quality", "Global illumination quality", "Quality of the global illumination.", 0x4a8, Kind::I32, QUALITY, When::Reset),
     untested("graphics_quality_preset", "Graphics quality preset", "The title's graphics preset number; no reader of it was found.", 0x4ac, Kind::F32, &[c("0", 0.0), c("1", 1.0), c("2", 2.0), c("3", 3.0)], When::Now),
+    untested("ambient_lighting_quality", "Ambient lighting quality", "Quality of the ambient lighting.", 0x494, Kind::I32, QUALITY, When::Reset),
+    untested("particle_lighting_quality", "Particle lighting quality", "Quality of the lighting of particles.", 0x578, Kind::I32, QUALITY, When::Reset),
+    untested("volumetrics_raymarch_quality", "Volumetric ray-march quality", "Quality of the ray marching of volumetric effects.", 0x5e4, Kind::I32, QUALITY, When::Reset),
     untested("lighting_quality", "Lighting quality", "Quality of the lighting.", 0x4b4, Kind::I32, QUALITY, When::Now),
     untested("local_shadow_quality", "Local shadow quality", "Quality of the shadows of local lights.", 0x4b8, Kind::I32, QUALITY, When::Reset),
     untested("mirror_quality", "Mirror quality", "Quality of mirror reflections.", 0x4bc, Kind::I32, QUALITY, When::Reset),
@@ -4182,6 +4186,26 @@ mod tests {
             for (name, value) in [("off", 0.0), ("on", 1.0)] {
                 assert_eq!(def.choices[def.choice_index(name).unwrap()].value, value);
             }
+        }
+    }
+
+    #[test]
+    fn extra_lighting_overrides_are_opt_in_and_have_distinct_title_fields() {
+        for (key, offset) in [
+            ("ambient_lighting_quality", 0x494),
+            ("particle_lighting_quality", 0x578),
+            ("volumetrics_raymarch_quality", 0x5e4),
+        ] {
+            let def = SETTINGS.iter().find(|s| s.key == key).expect(key);
+            assert_eq!(def.target, field(offset, Kind::I32));
+            assert_eq!(def.page, Page::Untested);
+            assert_eq!(def.when, When::Reset);
+            assert_eq!(def.choices, QUALITY);
+            assert!(!def.in_profiles());
+            assert!(offset + 4 <= BLOCK_SIZE);
+            assert!(SETTINGS.iter().all(|other| {
+                other.key == key || !matches!(other.target, Target::Field { at, .. } if at == offset)
+            }));
         }
     }
 
