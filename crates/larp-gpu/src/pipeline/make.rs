@@ -208,12 +208,29 @@ impl RetentionChecks {
     }
 }
 
-fn extra_retention(variant: bool) -> bool {
+fn requested(name: &str) -> bool {
+    std::env::var(name).is_ok_and(|s| matches!(s.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes"))
+}
+
+fn history_retention(enabled: bool, offline: bool, key: &str, drawn: impl FnOnce(&str) -> bool) -> bool {
+    enabled && !offline && drawn(key)
+}
+
+fn extra_retention(p: &Pending) -> bool {
     static MODE: OnceLock<Retention> = OnceLock::new();
+    static DRAWN: OnceLock<bool> = OnceLock::new();
     let mode = *MODE.get_or_init(|| retention(&std::env::var("LARP_KEEP_GRAPHICS_PIPELINES").unwrap_or_default()));
-    if mode == Retention::Default || (variant && mode != Retention::All) {
-        return false;
-    }
+    let broad = mode == Retention::All || (mode == Retention::Base && p.base.is_none());
+    let keep = broad || p.world.load(Ordering::Acquire) || history_retention(
+        *DRAWN.get_or_init(|| requested("LARP_KEEP_DRAWN_PIPELINES") && !requested("LARP_PRELOAD")),
+        crate::shader_cache::offline_warp(),
+        &p.key,
+        |key| prior_draws().contains(key),
+    );
+    keep && retention_room()
+}
+
+fn retention_room() -> bool {
     static FLOOR: OnceLock<u64> = OnceLock::new();
     let floor = *FLOOR.get_or_init(|| retention_floor(std::env::var("LARP_KEEP_MIN_FREE_MB").ok().as_deref()));
     // Serialize the sample with the admission count so a slow worker cannot
@@ -400,6 +417,7 @@ pub(crate) struct Pending {
     owner: AtomicU64,
     /// Startup preload tier ([`TIER_NONE`]..=[`TIER_PREDICTED`]).
     preload_tier: AtomicU8,
+    world: AtomicBool,
     made: OnceLock<Option<HostPipeline>>,
     // Published only after ready has accounted for first use. A preloaded
     // pipeline can be peeked before its first draw without consuming it.
@@ -467,6 +485,7 @@ impl Pending {
             key,
             asked: AtomicU64::new(u64::MAX),
             warmed: AtomicBool::new(false),
+            world: AtomicBool::new(false),
             slow: AtomicBool::new(false),
             #[cfg(feature = "diagnostics")]
             dropped: Mutex::new(None),
@@ -491,6 +510,7 @@ impl Pending {
             key: quad_key(&base.key),
             asked: AtomicU64::new(u64::MAX),
             warmed: AtomicBool::new(false),
+            world: AtomicBool::new(false),
             slow: AtomicBool::new(false),
             #[cfg(feature = "diagnostics")]
             dropped: Mutex::new(None),
@@ -522,7 +542,7 @@ impl Pending {
                 && preload_allowed_for(tier);
         }
         (tier != TIER_NONE && preload_allowed_for(tier))
-            || (self.asked.load(Ordering::Relaxed) == u64::MAX && extra_retention(self.base.is_some()))
+            || (self.asked.load(Ordering::Relaxed) == u64::MAX && extra_retention(self))
     }
 
     /// What identifies it across runs ([`key_of`]).
@@ -2146,6 +2166,69 @@ fn predict_traversal(p: &Pending, count: &AtomicUsize) {
     }
 }
 
+// A working render-phase hook closes the opt-in window. Limit it by
+// time as well as by distinct, unrequested title creations, as before 0.2.20.
+const WORLD_LOAD_WINDOW_MS: u64 = 600_000;
+const WORLD_LOAD_MAX: u64 = 256;
+static HOLD_ENDED_MS: AtomicU64 = AtomicU64::new(0);
+static PHASES_DONE: AtomicBool = AtomicBool::new(false);
+static WORLD_MARKED: Mutex<u64> = Mutex::new(0);
+
+fn in_world_load(
+    hooked: bool,
+    hold: bool,
+    phases_done: bool,
+    hold_ended_ms: u64,
+    now_ms: u64,
+) -> bool {
+    hooked
+        && !hold
+        && !phases_done
+        && hold_ended_ms != 0
+        && now_ms.saturating_sub(hold_ended_ms) < WORLD_LOAD_WINDOW_MS
+}
+
+fn world_load_may_mark(marked: u64, low: bool) -> bool {
+    marked < WORLD_LOAD_MAX && !low
+}
+
+fn mark_world_load(p: &Pending) -> bool {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    if !*ENABLED.get_or_init(|| requested("LARP_KEEP_WORLD_LOAD") && !requested("LARP_PRELOAD"))
+        || p.computes()
+        || crate::shader_cache::offline_warp()
+        || !in_world_load(
+            super::PHASE_WAIT_INSTALLED.load(Ordering::Acquire),
+            startup_active(),
+            PHASES_DONE.load(Ordering::Acquire),
+            HOLD_ENDED_MS.load(Ordering::Acquire),
+            crate::host::now_ms(),
+        )
+        || p.made.get().is_some()
+        || p.asked.load(Ordering::Relaxed) != u64::MAX
+        || p.world.load(Ordering::Acquire)
+    {
+        return false;
+    }
+    let mut marked = WORLD_MARKED.lock().unwrap_or_else(|e| e.into_inner());
+    if *marked >= WORLD_LOAD_MAX || !world_load_may_mark(*marked, !retention_room()) {
+        return false;
+    }
+    // Serialize with release_unasked and the draw's queue promotion. An
+    // already released warm-only entry gets one chance at resident creation.
+    let _queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+    if PHASES_DONE.load(Ordering::Acquire) || p.made.get().is_some()
+        || p.asked.load(Ordering::Relaxed) != u64::MAX || p.world.swap(true, Ordering::AcqRel)
+    {
+        return false;
+    }
+    *marked += 1;
+    if p.queue_state.load(Ordering::Relaxed) == NOT_QUEUED {
+        p.warmed.store(false, Ordering::Relaxed);
+    }
+    true
+}
+
 fn preload_on_creation(lazy: bool, compute: bool, tier: u8) -> bool {
     !lazy || compute || matches!(tier, TIER_DRAWN | TIER_PREDICTED)
 }
@@ -2187,7 +2270,7 @@ pub(crate) fn created(p: Pending) -> Arc<Pending> {
     {
         predict_traversal(&p, &TRAVERSAL);
     }
-    if preload_on_creation(lazy, p.computes(), p.preload_tier()) {
+    if mark_world_load(&p) || preload_on_creation(lazy, p.computes(), p.preload_tier()) {
         queue(&p);
     }
     if lazy && !p.computes() && prior_quads().contains(p.key()) {
@@ -2440,6 +2523,7 @@ pub(super) fn startup_active() -> bool {
 
 fn end_startup() {
     set_worker_phase(&HOLD, false);
+    HOLD_ENDED_MS.store(crate::host::now_ms().max(1), Ordering::Release);
     if let Some(observer) = super::PSO_OBSERVER.get() {
         (observer.drained)();
     }
@@ -2547,6 +2631,7 @@ fn cache_check_panel(s: u64) -> larp_overlay::Notice {
 pub fn with_render_phase_preloads<R>(create_and_wait: impl FnOnce() -> R) -> R {
     PHASE_PRELOADS.during(|| {
         let result = create_and_wait();
+        PHASES_DONE.store(true, Ordering::Release);
         static WARM: std::sync::Once = std::sync::Once::new();
         WARM.call_once(|| {
             if let Some(dir) = super::blobs::dir() {
@@ -5286,6 +5371,52 @@ mod tests {
             assert!(!preload_on_creation(true, false, tier));
             assert!(preload_on_creation(false, false, tier));
         }
+    }
+
+    #[test]
+    fn selective_retention_needs_an_exact_drawn_key_and_a_gameplay_run() {
+        let contains = |key: &str| key == "base";
+        assert!(history_retention(true, false, "base", contains));
+        assert!(!history_retention(true, false, "quad", contains));
+        assert!(!history_retention(false, false, "base", |_| panic!()));
+        assert!(!history_retention(true, true, "base", |_| panic!()));
+    }
+
+    #[test]
+    fn the_world_load_marks_at_most_its_cap_and_none_when_commit_is_low() {
+        assert!(world_load_may_mark(0, false));
+        assert!(world_load_may_mark(WORLD_LOAD_MAX - 1, false));
+        assert!(!world_load_may_mark(WORLD_LOAD_MAX, false));
+        assert!(!world_load_may_mark(0, true));
+    }
+
+    #[test]
+    fn world_load_window_needs_the_detour_and_closes() {
+        let ended = 10_000;
+        // Open: detour placed, hold over, phases not built, within the window.
+        assert!(in_world_load(true, false, false, ended, ended + 5_000));
+        // No detour (no hook for this build, or not placed): never opens.
+        assert!(!in_world_load(false, false, false, ended, ended + 5_000));
+        // Still at the menu's hold, or the hold never ended.
+        assert!(!in_world_load(true, true, false, ended, ended + 5_000));
+        assert!(!in_world_load(true, false, false, 0, 5_000));
+        // The render phases are built: closed.
+        assert!(!in_world_load(true, false, true, ended, ended + 5_000));
+        // Past the time limit: closed.
+        assert!(in_world_load(
+            true,
+            false,
+            false,
+            ended,
+            ended + WORLD_LOAD_WINDOW_MS - 1
+        ));
+        assert!(!in_world_load(
+            true,
+            false,
+            false,
+            ended,
+            ended + WORLD_LOAD_WINDOW_MS
+        ));
     }
 
     #[test]

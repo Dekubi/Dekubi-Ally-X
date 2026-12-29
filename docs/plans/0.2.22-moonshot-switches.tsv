@@ -214,7 +214,7 @@ LARP_IN_PLAY_WORKERS	crates/larp-gpu/src/pipeline/make.rs	verified equivalent	LA
 LARP_JOBPOOL_LOG	apps/larp/src/jobpool.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_JOBPOOL_SCALE	apps/larp/src/baked_v2.rs	unfinished	title scheduling: not ported
 LARP_JOB_PRIO	crates/larp-hle/src/modules/placement.rs	superseded	LARP_TITLE_PRIORITY_MAX, LARP_RECORD_PRIORITY, LARP_MAIN_PRIO and LARP_SUBRENDER_BOOST_PRIORITY set the same threads
-LARP_KEEP_DRAWN_PIPELINES	crates/larp-gpu/src/pipeline/make.rs	superseded	LARP_KEEP_GRAPHICS_PIPELINES with LARP_KEEP_MIN_FREE_MB (make.rs extra_retention), off by default here
+LARP_KEEP_DRAWN_PIPELINES	crates/larp-gpu/src/pipeline/make.rs	adapted	Premerge and both Larp More Better versions restrict this to keys in drawn-pipelines.txt, distinct from broad base/all. Extra residency uses prior_draws and the local physical and commit guard. Default off here. Existing drawn tier and lazy replay remain independent.
 LARP_KEEP_GAME_TAA	crates/larp-hle/src/settings.rs	superseded	larp-hle settings.rs protect_jitter, LARP_ALLOW_TAA_OFF
 LARP_KEEP_LASTING_PIPELINES	crates/larp-gpu/src/pipeline/make.rs	superseded	LARP_KEEP_GRAPHICS_PIPELINES with LARP_KEEP_MIN_FREE_MB (make.rs extra_retention), off by default here
 LARP_KEPT_FLOOR_MB	crates/larp-gpu/src/mips.rs	superseded	mips.rs kept_limit, LARP_KEPT_MIP_TTL_S, LARP_KEPT_MIPS_MB; no floor, no large cache here
