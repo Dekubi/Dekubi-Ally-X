@@ -382,14 +382,14 @@ export const settingCopy: Record<string, SettingCopy> = {
   dark_title: { label: 'Dark title bar', description: 'Auto follows the Windows theme. Off leaves the title bar unchanged.' },
   achievements: { label: 'Offline achievements', description: 'Save progress locally. Unlock notices use performance alerts and stay quiet during initial sync. Restart required.' },
   shader_toast: { label: 'Shader alerts', description: 'Show shader compilation alerts during play. Startup progress stays visible. Restart required.' },
-  stretch: { label: 'Stretch picture', description: 'Fill the screen in borderless mode even when the picture has a different aspect ratio. Wine already fills the screen. Restart required.' },
+  stretch: { label: 'Stretch picture', description: 'On fills the window or borderless screen. Off fits the picture in a regular window when supported. Wine fills the borderless screen. Restart required.' },
   independent_output: {
     label: 'Independent output size',
     description: 'Experimental. Keep the chosen output size when the scene and UI use different resolutions. XeSS frame generation keeps the scene size. Restart required.',
   },
   experimental_virtual_hud: {
     label: 'Virtual HUD',
-    description: 'Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.',
+    description: 'Experimental. Choose a resolution. Try Centered at 100% for the standard HUD or Screen edges for a supported wide layout. Restart to resize the whole HUD.',
   },
   hud_placement: {
     label: 'Radar placement',

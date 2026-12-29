@@ -528,9 +528,9 @@ options! {
             .when(|v| v("neural_rendering") > 0.0),
     }
     SCREEN("Screen") {
-        "stretch" => row("Stretch picture", "Fill the screen in borderless mode even when the picture has a different aspect ratio. Wine already fills the screen. Restart required."),
+        "stretch" => row("Stretch picture", "On fills the window or borderless screen. Off fits the picture in a regular window when supported. Wine fills the borderless screen. Restart required."),
         "independent_output" => row("Independent output size", "Experimental. Keep the chosen output size when the scene and UI use different resolutions. XeSS frame generation keeps the scene size. Restart required."),
-        "experimental_virtual_hud" => row("Virtual HUD", "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout."),
+        "experimental_virtual_hud" => row("Virtual HUD", "Experimental. Choose a resolution. Try Centered at 100% for the standard HUD or Screen edges for a supported wide layout. Restart to resize the whole HUD."),
         "hud_placement" => row("Radar placement", "Experimental. Move the radar toward the left edge on wide screens. Requires the standard 4K UI plane."),
         "hud_scale" => row("Radar size", "Experimental. Resize the radar from its lower left corner. Requires the standard 4K UI plane."),
         "display_mode" => row("Display mode", "Alt+Enter switches between them while you play."),
