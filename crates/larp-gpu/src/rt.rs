@@ -2147,6 +2147,7 @@ fn gone(m: &mut Structures, at: u64) -> Option<Displaced> {
     let versions = m.remove(&at)?;
     change_uncompacted(versions.submitted.as_deref(), None);
     if versions.readers().any(|g| !g.top) {
+        mark_live_chunk_dirty(at);
         BOTTOMS.fetch_add(1, Ordering::Release);
     }
     let mut shown = Vec::new();
@@ -2224,6 +2225,7 @@ impl Recordings {
         let g = m.entry(at).or_insert_with(Versions::new).record_on(data, replacement, list);
         self.writes.push((at, g));
         if changed {
+            mark_live_chunk_dirty(at);
             BOTTOMS.fetch_add(1, Ordering::Release);
         }
         #[cfg(feature = "diagnostics")]
@@ -2255,6 +2257,7 @@ impl Recordings {
                 }
                 old.extend(previous);
                 if changed {
+                    mark_live_chunk_dirty(*dest);
                     BOTTOMS.fetch_add(1, Ordering::Release);
                 }
                 if g.top {
@@ -2292,6 +2295,7 @@ impl Drop for Recordings {
                 if (!g.top && m.get(at).is_none_or(|v| v.submitted.is_none()))
                     || before != m.get(at).and_then(|v| v.for_list(g.list)).and_then(|p| bottom(p))
                 {
+                    mark_live_chunk_dirty(*at);
                     BOTTOMS.fetch_add(1, Ordering::Release);
                 }
             }
@@ -2561,6 +2565,147 @@ fn take_stale_tables<T>(
     Some(std::mem::replace(&mut *kept, empty))
 }
 
+/// 4 MiB address buckets for opt-in incremental `Live` BLAS table assembly
+/// (`LARP_RT_LIVE_CHUNKED=1`, default off). Only submitted-only buckets are
+/// cached; any bucket with pending generations is evaluated per-list so
+/// `LiveCache` scoping, `awaited` entries and slab lifetimes stay exact.
+const LIVE_CHUNK_SHIFT: u32 = 22;
+
+fn rt_live_chunked() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = crate::startup::var("LARP_RT_LIVE_CHUNKED").is_ok_and(|v| {
+            matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes")
+        });
+        if on {
+            tracing::info!("host ray tracing: chunked Live BLAS table assembly enabled (LARP_RT_LIVE_CHUNKED)");
+        }
+        on
+    })
+}
+
+struct StaticChunk {
+    table: Vec<u64>,
+    offsets: Vec<u32>,
+    buffers: Vec<(usize, u64, u64, ID3D12Resource)>,
+    outside: Outside,
+    ranges: Vec<Arc<Range>>,
+    leases: Vec<Arc<Lease>>,
+    spans: Vec<Arc<Span>>,
+}
+
+// SAFETY: D3D12 resources are free-threaded; held inside `LIVE_CHUNKS` mutex.
+unsafe impl Send for StaticChunk {}
+
+enum LiveChunk {
+    Static(StaticChunk),
+    /// Bucket has at least one entry with pending generations: evaluate per-list.
+    Dynamic,
+}
+
+struct ChunkCache {
+    full_rebuild: bool,
+    dirty: Option<crate::host::FastSet<u64>>,
+    chunks: BTreeMap<u64, LiveChunk>,
+}
+
+impl ChunkCache {
+    const fn new() -> Self {
+        Self {
+            full_rebuild: true,
+            dirty: None,
+            chunks: BTreeMap::new(),
+        }
+    }
+}
+
+static LIVE_CHUNKS: Mutex<ChunkCache> = Mutex::new(ChunkCache::new());
+
+#[inline]
+fn mark_live_chunk_dirty(at: u64) {
+    if !rt_live_chunked() {
+        return;
+    }
+    let mut cache = LIVE_CHUNKS.lock().unwrap_or_else(|e| e.into_inner());
+    if !cache.full_rebuild {
+        cache.dirty.get_or_insert_with(Default::default).insert(at >> LIVE_CHUNK_SHIFT);
+    }
+}
+
+fn mark_live_chunks_full_rebuild() {
+    if !rt_live_chunked() {
+        return;
+    }
+    let mut cache = LIVE_CHUNKS.lock().unwrap_or_else(|e| e.into_inner());
+    cache.full_rebuild = true;
+    if let Some(dirty) = cache.dirty.as_mut() {
+        dirty.clear();
+    }
+}
+
+fn build_bucket_chunk<'a>(
+    entries: impl Iterator<Item = (&'a u64, &'a Versions)>,
+) -> Option<LiveChunk> {
+    let mut table = Vec::new();
+    let mut offsets = Vec::new();
+    let mut seen_bufs: crate::host::FastMap<usize, (u64, u64)> = crate::host::FastMap::default();
+    let mut buffers = Vec::new();
+    let mut outside = Outside::default();
+    let mut ranges = Vec::new();
+    let mut leases = Vec::new();
+    let mut spans = Vec::new();
+    for (&a, versions) in entries {
+        if !versions.pending.is_empty() {
+            return Some(LiveChunk::Dynamic);
+        }
+        let Some(s) = versions.submitted.as_ref().filter(|g| !g.top) else {
+            continue;
+        };
+        table.push(a);
+        table.push(s.gpu);
+        offsets.push(s.range.as_ref().map_or(NONE, |r| r.at as u32));
+        let raw = s.resource.as_raw() as usize;
+        let held = *seen_bufs.entry(raw).or_insert_with(|| {
+            // SAFETY: plain queries of a live buffer.
+            let (va, bytes) = unsafe { (s.resource.GetGPUVirtualAddress(), s.resource.GetDesc().Width) };
+            buffers.push((raw, va, va + bytes, s.resource.clone()));
+            (va, va + bytes)
+        });
+        outside.look(s.gpu, held);
+        if let Some(r) = &s.range {
+            ranges.push(r.clone());
+        }
+        if let Some(l) = &s.lease {
+            leases.push(l.clone());
+        }
+        if let Some(sp) = &s.span {
+            spans.push(sp.clone());
+        }
+    }
+    if offsets.is_empty() {
+        None
+    } else {
+        Some(LiveChunk::Static(StaticChunk {
+            table,
+            offsets,
+            buffers,
+            outside,
+            ranges,
+            leases,
+            spans,
+        }))
+    }
+}
+
+fn bucket_bounds(bucket: u64) -> (u64, u64) {
+    let start = bucket << LIVE_CHUNK_SHIFT;
+    let end = bucket
+        .checked_add(1)
+        .and_then(|next| next.checked_shl(LIVE_CHUNK_SHIFT))
+        .unwrap_or(u64::MAX);
+    (start, end)
+}
+
 /// Once per host sweep. Retire outside the cache lock. Recordings and
 /// standing top levels keep their own references to the resources they use.
 pub(crate) fn trim_live_tables() {
@@ -2569,7 +2714,17 @@ pub(crate) fn trim_live_tables() {
     }
     static PREVIOUS: AtomicU64 = AtomicU64::new(0);
     if let Some(old) = take_stale_tables(&LIVE, BOTTOMS.load(Ordering::Acquire), &PREVIOUS) {
-        crate::host::retire(old);
+        let old_chunks = if rt_live_chunked() {
+            let mut c = LIVE_CHUNKS.lock().unwrap_or_else(|e| e.into_inner());
+            c.full_rebuild = true;
+            if let Some(dirty) = c.dirty.as_mut() {
+                dirty.clear();
+            }
+            Some(std::mem::take(&mut c.chunks))
+        } else {
+            None
+        };
+        crate::host::retire((old, old_chunks));
     }
 }
 
@@ -2650,44 +2805,152 @@ fn live_with(
         let mut spans: Vec<Arc<Span>> = Vec::new();
         let mut awaited = Vec::new();
         if let Some(m) = m.as_ref() {
-            // Single pass directly into output vectors, deduplicating slab
-            // ID3D12Resources by raw COM pointer BEFORE cloning (avoids thousands
-            // of redundant COM AddRef/Release + Arc refcount bounces per BLAS update).
-            for (&a, versions) in m {
-                if !scoped && !versions.pending.is_empty() {
-                    let submitted = versions.submitted.as_ref().and_then(|g| bottom(g));
-                    scoped = versions.pending.iter().any(|g| bottom(g) != submitted);
+            if rt_live_chunked() {
+                let mut cache = LIVE_CHUNKS.lock().unwrap_or_else(|e| e.into_inner());
+                if cache.full_rebuild {
+                    cache.chunks.clear();
+                    if let Some(dirty) = cache.dirty.as_mut() {
+                        dirty.clear();
+                    }
+                    cache.full_rebuild = false;
+                    let mut buckets: Vec<u64> = m.keys().map(|&a| a >> LIVE_CHUNK_SHIFT).collect();
+                    buckets.dedup();
+                    for bucket in buckets {
+                        let (lo, hi) = bucket_bounds(bucket);
+                        let chunk = if hi == u64::MAX {
+                            build_bucket_chunk(m.range(lo..=hi))
+                        } else {
+                            build_bucket_chunk(m.range(lo..hi))
+                        };
+                        if let Some(chunk) = chunk {
+                            cache.chunks.insert(bucket, chunk);
+                        }
+                    }
+                } else if let Some(dirty_set) = cache.dirty.as_mut().filter(|d| !d.is_empty()) {
+                    let dirty: Vec<u64> = dirty_set.drain().collect();
+                    for bucket in dirty {
+                        let (lo, hi) = bucket_bounds(bucket);
+                        let chunk = if hi == u64::MAX {
+                            build_bucket_chunk(m.range(lo..=hi))
+                        } else {
+                            build_bucket_chunk(m.range(lo..hi))
+                        };
+                        match chunk {
+                            Some(chunk) => {
+                                cache.chunks.insert(bucket, chunk);
+                            }
+                            None => {
+                                cache.chunks.remove(&bucket);
+                            }
+                        }
+                    }
                 }
-                let Some((s, pending)) = versions.for_instances(list).filter(|(g, _)| !g.top) else { continue };
-                if pending {
-                    debug_assert!(scoped);
-                    awaited.push(Awaited {
-                        entry: offsets.len(),
-                        title: a,
-                        build: s.build,
-                        previous: table.iter().rev().nth(1).copied().unwrap_or(0),
+                for (&bucket, chunk) in &cache.chunks {
+                    match chunk {
+                        LiveChunk::Static(c) => {
+                            table.extend_from_slice(&c.table);
+                            offsets.extend_from_slice(&c.offsets);
+                            for (raw, va, end, res) in &c.buffers {
+                                seen_bufs.entry(*raw).or_insert_with(|| {
+                                    buffers.push(res.clone());
+                                    (*va, *end)
+                                });
+                            }
+                            if c.outside.count > 0 {
+                                if outside.count == 0 {
+                                    outside.first = c.outside.first;
+                                }
+                                outside.count += c.outside.count;
+                            }
+                            ranges.extend(c.ranges.iter().cloned());
+                            leases.extend(c.leases.iter().cloned());
+                            spans.extend(c.spans.iter().cloned());
+                        }
+                        LiveChunk::Dynamic => {
+                            let (lo, hi) = bucket_bounds(bucket);
+                            let iter: Box<dyn Iterator<Item = (&u64, &Versions)>> = if hi == u64::MAX {
+                                Box::new(m.range(lo..=hi))
+                            } else {
+                                Box::new(m.range(lo..hi))
+                            };
+                            for (&a, versions) in iter {
+                                if !scoped && !versions.pending.is_empty() {
+                                    let submitted = versions.submitted.as_ref().and_then(|g| bottom(g));
+                                    scoped = versions.pending.iter().any(|g| bottom(g) != submitted);
+                                }
+                                let Some((s, pending)) = versions.for_instances(list).filter(|(g, _)| !g.top) else { continue };
+                                if pending {
+                                    debug_assert!(scoped);
+                                    awaited.push(Awaited {
+                                        entry: offsets.len(),
+                                        title: a,
+                                        build: s.build,
+                                        previous: table.iter().rev().nth(1).copied().unwrap_or(0),
+                                    });
+                                }
+                                table.push(a);
+                                table.push(s.gpu);
+                                offsets.push(s.range.as_ref().map_or(NONE, |r| r.at as u32));
+                                let held = *seen_bufs.entry(s.resource.as_raw() as usize).or_insert_with(|| {
+                                    buffers.push(s.resource.clone());
+                                    // SAFETY: plain queries of a live buffer.
+                                    let (at, bytes) = unsafe { (s.resource.GetGPUVirtualAddress(), s.resource.GetDesc().Width) };
+                                    (at, at + bytes)
+                                });
+                                outside.look(s.gpu, held);
+                                if let Some(r) = &s.range {
+                                    ranges.push(r.clone());
+                                }
+                                if let Some(l) = &s.lease {
+                                    leases.push(l.clone());
+                                }
+                                if let Some(sp) = &s.span {
+                                    spans.push(sp.clone());
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Single pass directly into output vectors, deduplicating slab
+                // ID3D12Resources by raw COM pointer BEFORE cloning (avoids thousands
+                // of redundant COM AddRef/Release + Arc refcount bounces per BLAS update).
+                for (&a, versions) in m {
+                    if !scoped && !versions.pending.is_empty() {
+                        let submitted = versions.submitted.as_ref().and_then(|g| bottom(g));
+                        scoped = versions.pending.iter().any(|g| bottom(g) != submitted);
+                    }
+                    let Some((s, pending)) = versions.for_instances(list).filter(|(g, _)| !g.top) else { continue };
+                    if pending {
+                        debug_assert!(scoped);
+                        awaited.push(Awaited {
+                            entry: offsets.len(),
+                            title: a,
+                            build: s.build,
+                            previous: table.iter().rev().nth(1).copied().unwrap_or(0),
+                        });
+                    }
+                    // Pending and submitted entries take identical ownership.
+                    // The TLAS retains these spans even after the table retires.
+                    table.push(a);
+                    table.push(s.gpu);
+                    offsets.push(s.range.as_ref().map_or(NONE, |r| r.at as u32));
+                    let held = *seen_bufs.entry(s.resource.as_raw() as usize).or_insert_with(|| {
+                        buffers.push(s.resource.clone());
+                        // SAFETY: plain queries of a live buffer.
+                        let (at, bytes) = unsafe { (s.resource.GetGPUVirtualAddress(), s.resource.GetDesc().Width) };
+                        (at, at + bytes)
                     });
-                }
-                // Pending and submitted entries take identical ownership.
-                // The TLAS retains these spans even after the table retires.
-                table.push(a);
-                table.push(s.gpu);
-                offsets.push(s.range.as_ref().map_or(NONE, |r| r.at as u32));
-                let held = *seen_bufs.entry(s.resource.as_raw() as usize).or_insert_with(|| {
-                    buffers.push(s.resource.clone());
-                    // SAFETY: plain queries of a live buffer.
-                    let (at, bytes) = unsafe { (s.resource.GetGPUVirtualAddress(), s.resource.GetDesc().Width) };
-                    (at, at + bytes)
-                });
-                outside.look(s.gpu, held);
-                if let Some(r) = &s.range {
-                    ranges.push(r.clone());
-                }
-                if let Some(l) = &s.lease {
-                    leases.push(l.clone());
-                }
-                if let Some(sp) = &s.span {
-                    spans.push(sp.clone());
+                    outside.look(s.gpu, held);
+                    if let Some(r) = &s.range {
+                        ranges.push(r.clone());
+                    }
+                    if let Some(l) = &s.lease {
+                        leases.push(l.clone());
+                    }
+                    if let Some(sp) = &s.span {
+                        spans.push(sp.clone());
+                    }
                 }
             }
         }
@@ -4516,6 +4779,7 @@ impl Drop for Landed {
                 c.landed.store(true, Ordering::Relaxed);
             }
             if !replaced.is_empty() {
+                mark_live_chunks_full_rebuild();
                 BOTTOMS.fetch_add(1, Ordering::Release);
             }
         }
