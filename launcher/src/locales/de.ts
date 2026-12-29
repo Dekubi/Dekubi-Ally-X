@@ -2442,4 +2442,11 @@ export default {
   "The controller could not be read. Change buttons in the game menu instead.": "Der Controller konnte nicht gelesen werden. Ändere die Tasten stattdessen im Spielmenü.",
   "Aircraft bumper yaw (Controls) puts yaw on L1/R1, fire on Cross and the weapon wheel on Square.": "Gieren mit Schultertasten (Steuerung) legt das Gieren auf L1/R1, das Feuern auf Kreuz und das Waffenrad auf Quadrat.",
   "Controller's own": "Farbe des Controllers",
+  "Achievement notices": "Erfolgsbenachrichtigungen",
+  "Achievement sound": "Erfolgston",
+  "Offline achievement history": "Offline-Erfolgsverlauf",
+  "Custom catalog": "Eigener Katalog",
+  "Secret achievement": "Geheimer Erfolg",
+  "Unlocked": "Freigeschaltet",
+  "Locked": "Gesperrt",
 } satisfies Record<string, string>

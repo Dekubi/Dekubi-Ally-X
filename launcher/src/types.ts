@@ -18,7 +18,7 @@ export type Language =
   | 'vi'
 export type Tab = 'Play' | 'Settings' | 'Benchmark' | 'Saves' | 'Mods' | 'System' | 'Logs'
 export type ProcessKind = 'play' | 'shaders' | 'profile'
-export type SettingsTab = 'graphics' | 'display' | 'controls' | 'game' | 'launcher' | 'advanced' | 'experimental' | 'keybinds' | 'buttons' | 'version'
+export type SettingsTab = 'graphics' | 'display' | 'controls' | 'game' | 'launcher' | 'advanced' | 'experimental' | 'keybinds' | 'buttons' | 'version' | 'achievements_history'
 export type SprintMode = 'click' | 'hold' | 'tap' | 'holda'
 export type PromptStyle = 'auto' | 'keys' | 'xbox' | 'playstation'
 export type AutoCenterMode = 'auto' | 'off' | 'on'

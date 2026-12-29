@@ -2442,4 +2442,11 @@ export default {
   "The controller could not be read. Change buttons in the game menu instead.": "Kontrolcü okunamadı. Düğmeleri oyun menüsünden değiştirin.",
   "Aircraft bumper yaw (Controls) puts yaw on L1/R1, fire on Cross and the weapon wheel on Square.": "Omuz düğmeleriyle sapma (Kontroller) sapmayı L1/R1'e, ateşi Çarpı'ya ve silah çarkını Kare'ye koyar.",
   "Controller's own": "Kontrolcünün kendi rengi",
+  "Achievement notices": "Başarım bildirimleri",
+  "Achievement sound": "Başarım sesi",
+  "Offline achievement history": "Çevrimdışı başarım geçmişi",
+  "Custom catalog": "Özel katalog",
+  "Secret achievement": "Gizli başarım",
+  "Unlocked": "Açıldı",
+  "Locked": "Kilitli",
 } satisfies Record<string, string>

@@ -2646,4 +2646,11 @@ export default {
   "The controller could not be read. Change buttons in the game menu instead.": "컨트롤러를 읽을 수 없습니다. 게임 메뉴에서 버튼을 변경하세요.",
   "Aircraft bumper yaw (Controls) puts yaw on L1/R1, fire on Cross and the weapon wheel on Square.": "항공기 범퍼 요 조작(조작)을 켜면 요는 L1/R1, 발사는 X 버튼, 무기 휠은 □ 버튼이 됩니다.",
   "Controller's own": "컨트롤러 기본 색",
+  "Achievement notices": "도전 과제 알림",
+  "Achievement sound": "도전 과제 소리",
+  "Offline achievement history": "오프라인 도전 과제 기록",
+  "Custom catalog": "사용자 카탈로그",
+  "Secret achievement": "비밀 도전 과제",
+  "Unlocked": "달성됨",
+  "Locked": "잠김",
 } satisfies Record<string, string>

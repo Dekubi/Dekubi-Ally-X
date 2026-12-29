@@ -2671,4 +2671,11 @@ export default {
   "The controller could not be read. Change buttons in the game menu instead.": "無法讀取手把。請在遊戲選單中變更按鍵。",
   "Aircraft bumper yaw (Controls) puts yaw on L1/R1, fire on Cross and the weapon wheel on Square.": "肩鍵控制飛行器偏航（操作設定）會把偏航放在 L1/R1，開火放在 × 鍵，武器輪盤放在 □ 鍵。",
   "Controller's own": "手把本身的顏色",
+  "Achievement notices": "成就通知",
+  "Achievement sound": "成就音效",
+  "Offline achievement history": "離線成就歷史",
+  "Custom catalog": "自訂目錄",
+  "Secret achievement": "隱藏成就",
+  "Unlocked": "已解鎖",
+  "Locked": "未解鎖",
 } satisfies Record<string, string>

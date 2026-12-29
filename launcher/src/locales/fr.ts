@@ -2671,4 +2671,11 @@ export default {
   "The controller could not be read. Change buttons in the game menu instead.": "La manette n’a pas pu être lue. Changez les boutons dans le menu du jeu.",
   "Aircraft bumper yaw (Controls) puts yaw on L1/R1, fire on Cross and the weapon wheel on Square.": "Lacet avec les gâchettes supérieures (Commandes) met le lacet sur L1/R1, le tir sur Croix et la roue d’armes sur Carré.",
   "Controller's own": "Couleur de la manette",
+  "Achievement notices": "Notifications de succès",
+  "Achievement sound": "Son des succès",
+  "Offline achievement history": "Historique des succès hors ligne",
+  "Custom catalog": "Catalogue personnalisé",
+  "Secret achievement": "Succès secret",
+  "Unlocked": "Débloqué",
+  "Locked": "Verrouillé",
 } satisfies Record<string, string>

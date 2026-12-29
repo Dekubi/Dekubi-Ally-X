@@ -397,6 +397,9 @@ export const settingCopy: Record<string, SettingCopy> = {
   f11_screenshot: { label: 'F11 screenshot', description: 'Save a screenshot with F11. The key still dismisses performance alerts.' },
   dark_title: { label: 'Dark title bar', description: 'Auto follows the Windows theme. Off leaves the title bar unchanged.' },
   achievements: { label: 'Offline achievements', description: 'Save progress locally. Unlock notices use performance alerts and stay quiet during initial sync. Restart required.' },
+  achievements_toasts: { label: 'Achievement notices', description: 'Auto hides unlock notices when an external achievement mod is loaded. On always shows them. Off keeps tracking quietly. Restart required.' },
+  achievements_sound: { label: 'Achievement sound', description: 'Play a local unlock chime at the chosen volume when an achievement unlocks. Optional achievement-sound.wav overrides it. Restart required.' },
+  achievements_history: { label: 'Offline achievement history', description: 'View local offline achievement progress and custom catalog labels.' },
   shader_toast: { label: 'Shader alerts', description: 'Show shader compilation alerts during play. Startup progress stays visible. Restart required.' },
   stretch: { label: 'Stretch picture', description: 'On fills the window or borderless screen. Off fits the picture in a regular window when supported. Wine fills the borderless screen. Restart required.' },
   independent_output: {

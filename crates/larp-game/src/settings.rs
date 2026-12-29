@@ -1978,6 +1978,14 @@ pub const SETTINGS: &[Setting] = &[
     startup("tree_distance_fix", "Correct tree distances", "LARP_TREE_DISTANCE_FIX", "off"),
     startup("achievements", "Offline achievements", "LARP_ACHIEVEMENTS", "off"),
     Setting {
+        choices: &[c("auto", -1.0), c("on", 1.0), c("off", 0.0)],
+        ..startup("achievements_toasts", "Achievement notices", "LARP_ACHIEVEMENTS_TOASTS", "auto")
+    },
+    Setting {
+        choices: &[c("off", 0.0), c("25", 25.0), c("50", 50.0), c("75", 75.0), c("100", 100.0)],
+        ..startup("achievements_sound", "Achievement sound", "LARP_ACHIEVEMENTS_SOUND", "off")
+    },
+    Setting {
         choices: &[
             c("title", -5.0), c("auto", -1.0), c("nvidia", -2.0), c("nyquist", -3.0),
             c("nvidia-soft", -4.0), c("0", 0.0), c("0.25", 0.25), c("0.5", 0.5),

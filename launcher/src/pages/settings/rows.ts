@@ -16,6 +16,7 @@ import { renderKeybindsTab } from '../keybinds'
 import { renderRemapNote, renderRemapRow } from '../remap'
 import { renderLauncherRows } from '../settings-launcher-rows'
 import { renderPresetRow, consoleField, renderConsoleProfileControl } from './presets'
+import { renderAchievementsSection } from './achievements'
 import type { Section } from './sections'
 
 function renderAppearanceSection(): string {
@@ -113,6 +114,7 @@ function fields(keys: string[], filtering = false): string {
       case 'console': return renderLaunchFieldRow(consoleField, renderConsoleProfileControl())
       case 'experimental': return renderSubviewLink('experimental')
       case 'buttons': return renderSubviewLink('buttons')
+      case 'achievements_history': return renderSubviewLink('achievements_history')
       case 'shaderReplace': return renderPathSettingRow('shaderReplace')
       case 'driverProfile': return state.boot?.platform?.profile !== false && isNvidiaGpu() ? `<div class="setting-row" data-row-key="driverProfile">
         <div class="setting-info">
@@ -158,6 +160,8 @@ export function renderSection(section: Section, filtering: boolean): string {
           : `<button class="btn" data-action="check-update">${icons.refresh}${tx('Check for updates')}</button>
             <button class="btn" data-action="previous-versions">${icons.revert}${tx('Other versions')}</button>`}
       </div>`
+    case 'achievements_history':
+      return filtering ? '' : renderAchievementsSection()
     case 'experimental': {
       const count = experimentalOverrides().length
       return `<div class="experimental-warning" role="note">

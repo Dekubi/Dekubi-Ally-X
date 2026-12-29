@@ -2632,4 +2632,11 @@ export default {
   "Controller only. Quadratic softens small moves and keeps the full push.": "Chỉ áp dụng cho tay cầm. Đường cong bậc hai giúp điều khiển nhẹ hơn khi đẩy ít và vẫn giữ nguyên hiệu lực khi đẩy hết cần.",
   "Controller only. Below 100%, a full push turns the camera more slowly.": "Chỉ áp dụng cho tay cầm. Dưới 100%, ngay cả khi đẩy hết cần, camera vẫn xoay chậm hơn.",
   "What this button presses while you play. Menus, the map and F10 stay normal. Prompts on screen still show the original buttons.": "Chức năng của nút này khi chơi. Menu, bản đồ và F10 vẫn hoạt động như cũ. Gợi ý trên màn hình vẫn hiển thị các nút gốc.",
+  "Achievement notices": "Thông báo thành tích",
+  "Achievement sound": "Âm thanh thành tích",
+  "Offline achievement history": "Lịch sử thành tích ngoại tuyến",
+  "Custom catalog": "Danh mục tùy chỉnh",
+  "Secret achievement": "Thành tích ẩn",
+  "Unlocked": "Đã mở khóa",
+  "Locked": "Chưa mở khóa",
 } satisfies Record<string, string>

@@ -22,6 +22,7 @@ import { drawGraphicsTop, showPreset } from './settings/graphics-top'
 import { watchPadLook } from './remap'
 import { renderDlssRuntimeCallouts } from './settings/presets'
 import { renderSection } from './settings/rows'
+import { refreshAchievements } from './settings/achievements'
 import { filterRow, highlighted, searchTerms } from './settings/search'
 import { changedSettings } from './settings/defaults'
 import './settings/settings.css'
@@ -190,7 +191,7 @@ export function syncSettingsCounts(): void {
       btn.setAttribute('aria-selected', String(active && !filtering))
     }
     const summary = el('summary-' + id)
-    if (summary && id !== 'version') {
+    if (summary && id !== 'version' && id !== 'achievements_history') {
       summary.textContent = (id === 'experimental' ? keys.length + ' · ' : '') + t('{0} changed', count)
       summary.parentElement?.classList.toggle('has-changes', count > 0)
     }
@@ -245,7 +246,7 @@ export function revealSetting(key: string): void {
 function decorateRow(row: HTMLElement, key: string): void {
   const label = row.querySelector<HTMLElement>('.setting-label')!
   const cell = row.querySelector<HTMLElement>('.setting-control-cell')
-  if (!cell || ['aspectRatio', 'palette', 'version', 'desktopShortcut', 'playtime', 'keybinds', 'buttons', 'experimental', 'driverProfile', 'preset'].includes(key)) return
+  if (!cell || ['aspectRatio', 'palette', 'version', 'achievements_history', 'desktopShortcut', 'playtime', 'keybinds', 'buttons', 'experimental', 'driverProfile', 'preset'].includes(key)) return
   const existing = cell.querySelector<HTMLButtonElement>('.revert-btn')
   if (existing) {
     // A locked model is still the saved fallback, including for the R shortcut.
@@ -419,6 +420,7 @@ function drawSettingsTabContent(): void {
   scroller.addEventListener('focusin', focusRow)
   updateSyncPill()
   views.updateChrome()
+  if (!filtering && state.settingsTab === 'achievements_history') void refreshAchievements()
   void watchPadLook()
 }
 

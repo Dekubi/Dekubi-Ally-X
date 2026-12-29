@@ -2598,4 +2598,11 @@ export default {
   "The controller could not be read. Change buttons in the game menu instead.": "コントローラーを読み取れませんでした。ゲーム内メニューでボタンを変更してください。",
   "Aircraft bumper yaw (Controls) puts yaw on L1/R1, fire on Cross and the weapon wheel on Square.": "「航空機のバンパーヨー操作」(操作)では、ヨーが L1/R1、射撃が × ボタン、武器ホイールが □ ボタンになります。",
   "Controller's own": "コントローラー本来の色",
+  "Achievement notices": "実績通知",
+  "Achievement sound": "実績サウンド",
+  "Offline achievement history": "オフライン実績履歴",
+  "Custom catalog": "カスタムカタログ",
+  "Secret achievement": "シークレット実績",
+  "Unlocked": "解除済み",
+  "Locked": "未解除",
 } satisfies Record<string, string>

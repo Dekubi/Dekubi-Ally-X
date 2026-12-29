@@ -17,11 +17,58 @@ enum Work {
 }
 
 mod history;
+mod sound;
 pub(crate) use history::{History, current};
 pub use history::loaded;
-use larp_game::achievements::{Catalog, PLATINUM_ID as COMPLETION, is_primary_title};
+use larp_game::achievements::{AchievementTier, Catalog, PLATINUM_ID as COMPLETION, is_primary_title};
 #[cfg(test)]
 use larp_game::achievements::label;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ToastMode {
+    Auto,
+    On,
+    Off,
+}
+
+fn parse_toast_mode(raw: Option<&str>) -> ToastMode {
+    match raw.map(str::trim).unwrap_or("").to_ascii_lowercase().as_str() {
+        "on" | "1" | "true" | "always" => ToastMode::On,
+        "off" | "0" | "false" | "never" => ToastMode::Off,
+        _ => ToastMode::Auto,
+    }
+}
+
+fn parse_sound_volume(raw: Option<&str>) -> u8 {
+    let trimmed = raw.map(str::trim).unwrap_or("");
+    if trimmed.is_empty()
+        || trimmed.eq_ignore_ascii_case("off")
+        || trimmed.eq_ignore_ascii_case("false")
+    {
+        return 0;
+    }
+    if trimmed.eq_ignore_ascii_case("on") || trimmed.eq_ignore_ascii_case("true") {
+        return 50;
+    }
+    trimmed.parse::<u8>().map(|v| v.min(100)).unwrap_or(0)
+}
+
+fn should_notify(mode: ToastMode, external_loaded: bool) -> bool {
+    match mode {
+        ToastMode::Auto => !external_loaded,
+        ToastMode::On => true,
+        ToastMode::Off => false,
+    }
+}
+
+fn tier_rank(tier: AchievementTier) -> u8 {
+    match tier {
+        AchievementTier::Bronze => 0,
+        AchievementTier::Silver => 1,
+        AchievementTier::Gold => 2,
+        AchievementTier::Mythic => 3,
+    }
+}
 
 static QUEUE: OnceLock<mpsc::SyncSender<Work>> = OnceLock::new();
 
@@ -133,6 +180,13 @@ fn track(title: u32, path: &Path, rx: mpsc::Receiver<Work>) -> std::io::Result<(
     };
     let catalog = Catalog::for_title(title, Some(&path.with_file_name("achievements-catalog.tsv")));
     history::publish(&state, &catalog);
+    let toast_mode = parse_toast_mode(larp_gpu::startup::var("LARP_ACHIEVEMENTS_TOASTS").ok().as_deref());
+    let sound_volume = parse_sound_volume(larp_gpu::startup::var("LARP_ACHIEVEMENTS_SOUND").ok().as_deref());
+    let title_wav = path.with_file_name("achievement-sound.wav");
+    let data_wav = path
+        .parent()
+        .and_then(Path::parent)
+        .map(|root| root.join("achievement-sound.wav"));
     let mut first = None;
     for work in rx {
         let updates = match work {
@@ -149,9 +203,22 @@ fn track(title: u32, path: &Path, rx: mpsc::Receiver<Work>) -> std::io::Result<(
             previous = Some(next);
             history::publish(&state, &catalog);
         }
-        if !history::external_notices() {
+        if !unlocked.is_empty() && should_notify(toast_mode, history::external_notices()) {
+            let mut chime_tier: Option<AchievementTier> = None;
             for id in unlocked {
+                let entry = catalog.resolve(id);
                 larp_gpu::overlay::advisor::achievement(id, catalog.get(id).map(|e| e.title.as_str()));
+                if chime_tier.is_none_or(|best| tier_rank(entry.tier) > tier_rank(best)) {
+                    chime_tier = Some(entry.tier);
+                }
+            }
+            if sound_volume > 0
+                && let Some(tier) = chime_tier
+            {
+                let overrides: Vec<&Path> = std::iter::once(title_wav.as_path())
+                    .chain(data_wav.as_deref())
+                    .collect();
+                sound::play_chime(tier, sound_volume, &overrides);
             }
         }
     }
@@ -686,5 +753,21 @@ mod tests {
         assert!(loaded.apply(vec![(2, 100), (3, 100)], Duration::ZERO).is_empty());
         assert!(Progress::decode(&format!("{HEADER}\ntrue\n3\t100\n3\t0")).is_none());
         assert!(Progress::decode("unknown").is_none());
+    }
+
+    #[test]
+    fn toast_mode_external_suppression_and_sound_volume_parsing() {
+        assert_eq!(parse_toast_mode(None), ToastMode::Auto);
+        assert_eq!(parse_toast_mode(Some("on")), ToastMode::On);
+        assert_eq!(parse_toast_mode(Some("off")), ToastMode::Off);
+        assert!(should_notify(ToastMode::Auto, false));
+        assert!(!should_notify(ToastMode::Auto, true));
+        assert!(should_notify(ToastMode::On, true));
+        assert!(!should_notify(ToastMode::Off, false));
+        assert_eq!(parse_sound_volume(None), 0);
+        assert_eq!(parse_sound_volume(Some("off")), 0);
+        assert_eq!(parse_sound_volume(Some("on")), 50);
+        assert_eq!(parse_sound_volume(Some("75")), 75);
+        assert_eq!(parse_sound_volume(Some("150")), 100);
     }
 }

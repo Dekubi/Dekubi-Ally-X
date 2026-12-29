@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod achievements;
 mod benchmark;
 mod bindings;
 mod budget;
@@ -429,6 +430,12 @@ fn load_settings(state: State<'_, Launcher>, data_dir: PathBuf) -> Reply<Values>
 fn load_vram_observed(data_dir: PathBuf) -> Option<settings::VramObserved> {
     if !data_dir.is_absolute() { return None; }
     settings::load_vram_observed(&data_dir)
+}
+
+#[tauri::command]
+fn load_achievements(data_dir: PathBuf) -> Option<achievements::AchievementsSnapshot> {
+    if !data_dir.is_absolute() { return None; }
+    Some(achievements::load_snapshot(&data_dir))
 }
 
 #[tauri::command]
@@ -1108,6 +1115,7 @@ fn main() {
             export_profile,
             load_settings,
             load_vram_observed,
+            load_achievements,
             playtime::playtime_seconds,
             playtime::reset_playtime,
             save_settings,

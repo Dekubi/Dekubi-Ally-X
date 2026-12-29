@@ -70,3 +70,21 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.ach-view { display: flex; flex-direction: column; gap: 12px; }
+.ach-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.ach-stats { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; }
+.ach-sep { opacity: .5; }
+.ach-badge { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.ach-filters { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ach-note { margin: 0; }
+.ach-list { display: flex; flex-direction: column; gap: 6px; }
+.ach-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.ach-row.is-unlocked { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.ach-main { min-width: 0; flex: 1; }
+.ach-title-line { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.ach-title { font-weight: 600; font-size: 13px; }
+.ach-score { font-size: 11px; opacity: .72; }
+.ach-desc { margin: 3px 0 0; font-size: 12px; opacity: .82; }
+.ach-pill { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
+.ach-row.is-unlocked .ach-pill { border-color: var(--accent); color: var(--accent); }

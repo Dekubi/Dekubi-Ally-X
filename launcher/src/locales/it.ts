@@ -2442,4 +2442,11 @@ export default {
   "The controller could not be read. Change buttons in the game menu instead.": "Impossibile leggere il controller. Cambia i pulsanti nel menu del gioco.",
   "Aircraft bumper yaw (Controls) puts yaw on L1/R1, fire on Cross and the weapon wheel on Square.": "Imbardata con i dorsali (Comandi) mette l’imbardata su L1/R1, il fuoco su Croce e la ruota delle armi su Quadrato.",
   "Controller's own": "Colore del controller",
+  "Achievement notices": "Notifiche obiettivi",
+  "Achievement sound": "Suono obiettivi",
+  "Offline achievement history": "Cronologia obiettivi offline",
+  "Custom catalog": "Catalogo personalizzato",
+  "Secret achievement": "Obiettivo segreto",
+  "Unlocked": "Sbloccato",
+  "Locked": "Bloccato",
 } satisfies Record<string, string>
