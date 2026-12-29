@@ -459,11 +459,11 @@ LARP_RR_FULL_RATE	crates/larp-hle/src/rtultra/rate.rs	adapted	Moonshot opaque ra
 LARP_RR_GLASS_CUT	crates/larp-gpu/src/rrhit.rs	unfinished	written for upstream rrdecode and rrhit; ours goes through rrraw and its guides, so each needs its own version there
 LARP_RR_HASHED_RAYS	crates/larp-gpu/src/shader_cache.rs	blocked	Needs changed translator output, replacement shaders or pipeline keys, all pinned by v072_cache_compat; needs the owner
 LARP_RR_HIT_DISTANCE	crates/larp-gpu/src/rrhit.rs	verified equivalent	LARP_RR_HIT (rr.rs hit_off, rr/hit.rs)
-LARP_RR_HIT_FILTER	crates/larp-gpu/src/rrdecode.rs	unfinished	written for upstream rrdecode and rrhit; ours goes through rrraw and its guides, so each needs its own version there
+LARP_RR_HIT_FILTER	crates/larp-gpu/src/rrdecode.rs	adapted	Opt-in specular hit-distance guide filter (nearest default, bilateral3, legacy) integrated into crates/larp-gpu/src/rr/convert.rs via flags bits 9..10 while preserving VODKA sparse ray repair as default. Verify compiled HLSL and RR visual quality at final verification.
 LARP_RR_REFLECTION_CUT	crates/larp-gpu/src/rrhit.rs	superseded	LARP_RR_RAW: raw reflections in place of the denoised (rrraw/)
 LARP_RR_RT_BLEND	crates/larp-shader-abi/src/emit/rr.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_RR_SANITIZE_COLOR	crates/larp-gpu/src/upscaler/control.rs	verified equivalent	rr/convert.rs, always on
-LARP_RR_TOKSVIG	crates/larp-gpu/src/rrdecode.rs	unfinished	written for upstream rrdecode and rrhit; ours goes through rrraw and its guides, so each needs its own version there
+LARP_RR_TOKSVIG	crates/larp-gpu/src/rrdecode.rs	adapted	Opt-in Toksvig normal/roughness variance guide filter (off by default, on or 0.0..=1.0) integrated into crates/larp-gpu/src/rr/convert.rs with automatic unfiltered fallback on compile/PSO failure. Verify compiled HLSL and specular stability at final verification.
 LARP_RR_WATER_CUT	crates/larp-gpu/src/rrhit.rs	verified equivalent	LARP_RR_WATER (rr.rs), and the raw guides with their own water
 LARP_RTAO_HALF_RES	crates/larp-gpu/src/pt/switches.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_RT_DISTANT_FULL	crates/larp-hle/src/rt_distant.rs	unfinished	not ported and not shown equivalent; needs its own comparison

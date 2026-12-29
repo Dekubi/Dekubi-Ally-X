@@ -5,8 +5,78 @@
 //! - Normals + packed roughness (`RGBA16F`, `oct24` decoded + normalized, `1 - gloss`)
 //! - Optional hit distance (`R16F`, resampled from half-res reflection hit distance)
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::{Arc, Mutex, Once, OnceLock};
+
+/// Specular hit-distance filter mode (`LARP_RR_HIT_FILTER`, adapted from Larp More Better 0.9.0).
+/// Defaults to `Nearest` to preserve existing VODKA guide behavior unless opted in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum HitFilter {
+    Nearest = 0,
+    Bilateral3 = 1,
+    Legacy = 2,
+}
+
+static HIT_FILTER_MODE: AtomicU8 = AtomicU8::new(HitFilter::Nearest as u8);
+static HIT_FILTER_INIT: Once = Once::new();
+
+fn hit_filter_from_u8(raw: u8) -> HitFilter {
+    match raw {
+        1 => HitFilter::Bilateral3,
+        2 => HitFilter::Legacy,
+        _ => HitFilter::Nearest,
+    }
+}
+
+pub(crate) fn parse_hit_filter(raw: Option<&str>) -> HitFilter {
+    match raw.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("bilateral3" | "bilateral") => HitFilter::Bilateral3,
+        Some("legacy" | "harmonic" | "harmonic5") => HitFilter::Legacy,
+        _ => HitFilter::Nearest,
+    }
+}
+
+pub fn hit_filter() -> HitFilter {
+    HIT_FILTER_INIT.call_once(|| {
+        let mode = parse_hit_filter(crate::startup::var("LARP_RR_HIT_FILTER").ok().as_deref());
+        if mode != HitFilter::Nearest {
+            tracing::info!(?mode, "Ray Reconstruction: specular hit distance filter (LARP_RR_HIT_FILTER)");
+        }
+        HIT_FILTER_MODE.store(mode as u8, Ordering::Relaxed);
+    });
+    hit_filter_from_u8(HIT_FILTER_MODE.load(Ordering::Relaxed))
+}
+
+/// Parses `LARP_RR_TOKSVIG` (default `0.0` = off; `on`/`true` -> `1.0`; finite `0.0..=1.0`).
+fn toksvig_strength(raw: Option<&str>) -> f32 {
+    match raw.unwrap_or_default().trim().to_ascii_lowercase().as_str() {
+        "" | "0" | "off" | "false" => 0.0,
+        "1" | "on" | "true" => 1.0,
+        value => match value.parse::<f32>() {
+            Ok(n) if n.is_finite() => n.clamp(0.0, 1.0),
+            _ => {
+                tracing::warn!("Ray Reconstruction: invalid LARP_RR_TOKSVIG strength, keeping off");
+                0.0
+            }
+        },
+    }
+}
+
+fn try_build_with_toksvig_fallback<T, E: std::fmt::Display>(
+    strength: f32,
+    mut build: impl FnMut(f32) -> Result<T, E>,
+) -> Result<(T, f32), E> {
+    if strength > 0.0 {
+        match build(strength) {
+            Ok(val) => return Ok((val, strength)),
+            Err(error) => {
+                tracing::warn!(%error, "Ray Reconstruction: Toksvig guide pass failed, retrying without the filter");
+            }
+        }
+    }
+    build(0.0).map(|val| (val, 0.0))
+}
 
 use smallvec::SmallVec;
 
@@ -173,11 +243,107 @@ float3 view_ray(uint2 pixel) {
 
 // A negative trace missed the scene. Zero is an untraced pixel.
 // Look in ray space, nearest first, so a half-rate block gets one answer.
-float distance_guide(Texture2D<float> rays, uint2 pixel) {
+// Bits 9..10 of `flags` select `LARP_RR_HIT_FILTER`:
+//   0 = nearest (default VODKA behavior), 1 = bilateral3, 2 = legacy 5x5 harmonic.
+float3 decode_normal(float4 normal_texel) {
+#if OCT24
+    float3 n = oct24(normal_texel.gba);
+#else
+    float3 n = normal_texel.rgb;
+#endif
+    float length_squared = dot(n, n);
+    return length_squared > 1e-12 ? n * rsqrt(length_squared) : float3(0.0, 0.0, 1.0);
+}
+
+#ifdef RR_TOKSVIG
+static const int2 TOKSVIG_TAPS[8] = {
+    int2(-1, 0), int2(1, 0), int2(0, -1), int2(0, 1),
+    int2(-1, -1), int2(-1, 1), int2(1, -1), int2(1, 1)
+};
+
+void toksvig_guides(int2 p, float3 ray, inout float3 normal, inout float rough) {
+    float3 delta_n = 0.0;
+    float total = 2.0;
+    [unroll] for (uint i = 0u; i < 8u; ++i) {
+        int2 q = p + TOKSVIG_TAPS[i];
+        if (any(q < 0) || q.x >= int(width) || q.y >= int(height)) continue;
+        float4 nr = normals_in.Load(int3(q, 0));
+        if (!all(isfinite(nr)) || !any(nr.rgb)) continue;
+        float3 tap_normal = decode_normal(nr);
+        float tap_rough = saturate(rough_in.Load(int3(q, 0))[ROUGH_CHANNEL]);
+#if GLOSS
+        tap_rough = 1.0 - tap_rough;
+#endif
+        float facing = saturate((dot(normal, tap_normal) - 0.72) / 0.28);
+        float material = saturate((0.25 - abs(tap_rough - rough)) / 0.18);
+        float weight = facing * material * (i < 4u ? 1.0 : 0.70710678);
+        delta_n += weight * (tap_normal - normal);
+        total += weight;
+    }
+    float3 mean_n = normal + delta_n / total;
+    float len = length(mean_n);
+    float3 axis = mean_n / max(len, 1e-4);
+    float variance = saturate((1.0 - len) / max(len, 0.25));
+    float broadened = sqrt(saturate(rough * rough + 0.15 * max(variance - 0.01, 0.0)));
+    float grazing = saturate((0.85 - abs(dot(axis, ray))) / 0.55);
+    float amount = RR_TOKSVIG * saturate((0.65 - rough) / 0.20)
+                 * max(0.96 * grazing, 0.85 * saturate(14.0 * variance));
+    if (amount > 0.0 && any(delta_n != 0.0)) {
+        normal = normalize(lerp(normal, axis, amount));
+    }
+    rough = lerp(rough, max(rough, broadened), amount);
+}
+#endif
+
+float distance_guide(Texture2D<float> rays, uint2 pixel, float3 centre_normal, float rough) {
     uint2 size;
     rays.GetDimensions(size.x, size.y);
     if (any(size == 0u)) return 0.0;
     int2 p = int2(pixel * size / uint2(width, height));
+    uint filter_mode = (flags >> 9u) & 3u;
+    if (filter_mode == 1u) {
+        if (rough >= 0.85) return 0.0;
+        int2 hit_max = int2(size) - 1;
+        int2 full_max = int2(width, height) - 1;
+        float wsum = 0.0;
+        float vsum = 0.0;
+        [unroll] for (int dy = -1; dy <= 1; ++dy) {
+            [unroll] for (int dx = -1; dx <= 1; ++dx) {
+                int2 q = p + int2(dx, dy);
+                if (q.x < 0 || q.y < 0 || q.x > hit_max.x || q.y > hit_max.y) continue;
+                float raw = rays[q];
+                if (!isfinite(raw) || raw == 0.0) continue;
+                float val = raw < 0.0 ? 65504.0 : min(raw, 65504.0);
+                float w = (dx == 0 && dy == 0) ? 4.0 : ((dx == 0 || dy == 0) ? 2.0 : 1.0);
+                if (dx != 0 || dy != 0) {
+                    int2 dq = clamp(int2(((2u * uint2(q) + 1u) * uint2(width, height) - 1u) / (2u * size)), int2(0, 0), full_max);
+                    float4 tq = normals_in.Load(int3(dq, 0));
+                    if (!all(isfinite(tq)) || !any(tq.rgb)) continue;
+                    if (dot(centre_normal, decode_normal(tq)) < 0.90) continue;
+                }
+                vsum += w * val;
+                wsum += w;
+            }
+        }
+        return wsum > 0.0 ? min(vsum / wsum, 65504.0) : 0.0;
+    }
+    if (filter_mode == 2u) {
+        if (rough >= 0.48) return 0.0;
+        int2 hit_max = int2(size) - 1;
+        float inv_sum = 0.0;
+        float count = 0.0;
+        [unroll] for (int dy = -2; dy <= 2; ++dy) {
+            [unroll] for (int dx = -2; dx <= 2; ++dx) {
+                int2 q = p + int2(dx, dy);
+                if (q.x < 0 || q.y < 0 || q.x > hit_max.x || q.y > hit_max.y) continue;
+                float raw = rays[q];
+                if (!isfinite(raw) || raw <= 0.001) continue;
+                inv_sum += 1.0 / min(raw, 65504.0);
+                count += 1.0;
+            }
+        }
+        return count > 0.0 ? min(count / inv_sum, 65504.0) : 64.0;
+    }
     float d = rays[p];
     if ((flags & 32u) == 0u) return d;
     if (!(isfinite(d) && d != 0.0)) {
@@ -220,27 +386,29 @@ void scene(uint3 id) {
     float3 albedo = albedo_in[id.xy].rgb;
     float3 specular = specular_in[id.xy].rgb;
     bool unwritten = !any(normal_texel.rgb) && !any(albedo) && !any(specular);
-    if ((flags & 1u) != 0u) {
-        // Preserve the title's sparse ray repair and use a finite FP16 miss for sky.
-        hit_out[id.xy] = unwritten ? 65504.0 : min(distance_guide(hit_in, id.xy), 65504.0);
-    }
     if (unwritten) {
+        if ((flags & 1u) != 0u) {
+            hit_out[id.xy] = 65504.0;
+        }
         albedo_out[id.xy] = float4(UNWRITTEN, UNWRITTEN, UNWRITTEN, 1.0);
         specular_out[id.xy] = float4(0.0, 0.0, 0.0, 1.0);
         normals_out[id.xy] = float4(0.0, 0.0, 0.0, 0.0);
         return;
     }
-#if OCT24
-    float3 n = oct24(normal_texel.gba);
-#else
-    float3 n = normal_texel.rgb;
-#endif
-    float length_squared = dot(n, n);
-    n = length_squared > 1e-12 ? n * rsqrt(length_squared) : float3(0.0, 0.0, 1.0);
+    float3 n = decode_normal(normal_texel);
     float roughness = saturate(rough_in[id.xy][ROUGH_CHANNEL]);
 #if GLOSS
     roughness = 1.0 - roughness;
 #endif
+#ifdef RR_TOKSVIG
+    if (camera != 0) {
+        toksvig_guides(int2(id.xy), view_ray(id.xy), n, roughness);
+    }
+#endif
+    if ((flags & 1u) != 0u) {
+        // Preserve the title's sparse ray repair and use a finite FP16 miss for sky.
+        hit_out[id.xy] = min(distance_guide(hit_in, id.xy, n, roughness), 65504.0);
+    }
 #if SPECULAR == 2
     float3 x2 = specular * specular;
     // Match the title's material mask F0 decode: x^2 * (2 - x^2).
@@ -279,7 +447,7 @@ void water(uint2 pixel) {
     specular_out[pixel] = float4(EnvBRDFApprox2(float3(0.02, 0.02, 0.02), roughness * roughness, n_dot_v), 1.0);
     normals_out[pixel] = float4(n, roughness);
     if ((flags & 1u) != 0u) {
-        hit_out[pixel] = (flags & 32u) != 0u ? distance_guide(water_hit_in, pixel) : 0.0;
+        hit_out[pixel] = (flags & 32u) != 0u ? distance_guide(water_hit_in, pixel, n, roughness) : 0.0;
     }
 }
 
@@ -364,7 +532,14 @@ unsafe impl Sync for Made {}
 
 impl Made {
     fn new(device: &ID3D12Device, kinds: Kinds) -> Result<Made, String> {
-        let source = format!("{}{SOURCE}", kinds.defines());
+        let base_defines = kinds.defines();
+        let make_source = |strength: f32| {
+            if strength > 0.0 {
+                format!("{base_defines}#define RR_TOKSVIG {strength:e}\n{SOURCE}")
+            } else {
+                format!("{base_defines}{SOURCE}")
+            }
+        };
         let root = root_signature(device).map_err(|e| format!("root signature: {e}"))?;
         let pipeline = |source: &str, entry| -> Result<ID3D12PipelineState, String> {
             let code = crate::host::compile(source, entry, windows::core::s!("cs_5_1")).map_err(|e| format!("HLSL compile: {e}"))?;
@@ -378,7 +553,13 @@ impl Made {
             }
             .map_err(|e| format!("CreateComputePipelineState: {e}"))
         };
-        let pso = pipeline(&source, windows::core::s!("main"))?;
+        let strength = toksvig_strength(crate::startup::var("LARP_RR_TOKSVIG").ok().as_deref());
+        let (pso, active_strength) =
+            try_build_with_toksvig_fallback(strength, |s| pipeline(&make_source(s), windows::core::s!("main")))?;
+        if active_strength > 0.0 {
+            tracing::info!(toksvig_strength = active_strength, "Ray Reconstruction: Toksvig guide filter active (LARP_RR_TOKSVIG)");
+        }
+        let source = make_source(0.0);
         let keep = pipeline(&source, windows::core::s!("keep_water"));
         let motion = if super::motion::asked() {
             let shader = format!("#define RR_CHECK {}\n{}", u32::from(super::checking()), super::motion::SOURCE);
@@ -885,7 +1066,7 @@ impl Has {
             .into_iter()
             .rev()
             .fold(water.unwrap_or(0) % TURNS, |flags, bit| flags << 1 | u32::from(bit));
-        low | u32::from(color) << 8
+        low | (u32::from(color) << 8) | ((hit_filter() as u32) << 9)
     }
 }
 
@@ -1598,5 +1779,22 @@ mod tests {
         let third = fill_counted(&mut held, [2560, 1440], [true, false], &mut made);
         assert_eq!(made.last(), Some(&Guide::Hit), "the hit target of the old size went with it");
         assert_ne!(third.hit, first.hit);
+    }
+
+    #[test]
+    fn hit_filter_and_toksvig_parsers_default_off_and_fallback_cleanly() {
+        assert_eq!(parse_hit_filter(None), HitFilter::Nearest);
+        assert_eq!(parse_hit_filter(Some("bilateral3")), HitFilter::Bilateral3);
+        assert_eq!(parse_hit_filter(Some("LEGACY")), HitFilter::Legacy);
+        assert_eq!(toksvig_strength(None), 0.0);
+        assert_eq!(toksvig_strength(Some("off")), 0.0);
+        assert_eq!(toksvig_strength(Some("on")), 1.0);
+        assert_eq!(toksvig_strength(Some("0.5")), 0.5);
+        assert_eq!(toksvig_strength(Some("bad")), 0.0);
+        let (val, active) = try_build_with_toksvig_fallback(0.8, |s| {
+            if s > 0.0 { Err("compile error") } else { Ok("unfiltered") }
+        })
+        .unwrap();
+        assert_eq!((val, active), ("unfiltered", 0.0));
     }
 }
