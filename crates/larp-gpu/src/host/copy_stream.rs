@@ -118,10 +118,12 @@ impl Plan {
     ) {
         match self {
             Self::Direct(n) => emit(
+                crate::perf_flags::opt_copy_batch(),
                 (0..*n).map(|i| (i, upload(i))),
                 copy,
             ),
             Self::Spans(spans) => emit(
+                crate::perf_flags::opt_copy_batch(),
                 spans.iter().map(|span| {
                     let mut c = upload(span.copy);
                     c.offset += span.from - c.at;
@@ -136,12 +138,13 @@ impl Plan {
 }
 
 fn emit(
+    fold: bool,
     mut uploads: impl Iterator<Item = (usize, Upload)>,
     mut copy: impl FnMut(usize, u64, u64, u64),
 ) {
     let Some((mut first, mut current)) = uploads.next() else { return };
     for (index, next) in uploads {
-        if (current.to, current.from, current.class) == (next.to, next.from, next.class)
+        if fold && (current.to, current.from, current.class) == (next.to, next.from, next.class)
             && current.at.checked_add(current.len) == Some(next.at)
             && current.offset.checked_add(current.len) == Some(next.offset)
             && let Some(length) = current.len.checked_add(next.len)
@@ -159,6 +162,17 @@ fn emit(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fallback_preserves_adjacent_region_boundaries_and_order() {
+        let uploads = (0..3).map(|i| {
+            let at = i as u64 * 4;
+            (i, Upload { to: 1, from: 2, at, offset: at + 8, len: 4, class: 0 })
+        });
+        let mut sent = Vec::new();
+        emit(false, uploads, |index, at, offset, len| sent.push((index, at, offset, len)));
+        assert_eq!(sent, [(0, 0, 8, 4), (1, 4, 12, 4), (2, 8, 16, 4)]);
+    }
 
     #[test]
     fn direct_uploads_fold_only_matching_adjacent_ranges() {

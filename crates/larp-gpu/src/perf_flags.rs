@@ -4,6 +4,12 @@
 
 use std::sync::OnceLock;
 
+#[inline]
+pub(crate) fn opt_copy_batch() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    env_bool(&ON, "LARP_OPT_COPY_BATCH", "copy-upload batching and coalescing")
+}
+
 /// Early heap lookups remain opt-in pending lifetime and timing validation.
 #[inline]
 pub(crate) fn fast_heap_tables() -> bool {

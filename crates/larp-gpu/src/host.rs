@@ -514,7 +514,9 @@ impl<L> CopyBatch<L> {
 }
 
 impl CopyBatch {
-    fn record<R: std::borrow::Borrow<ID3D12Resource>>(&mut self, host: &Host, copies: &[CopyUp<R>], behind_tiles: bool) {
+    fn record<R: std::borrow::Borrow<ID3D12Resource>>(
+        &mut self, host: &Host, number: u64, copies: &[CopyUp<R>], behind_tiles: bool,
+    ) {
         let _zone = larp_tracy::zone!("copy_send");
         self.record_with(
             copies.len(),
@@ -529,6 +531,11 @@ impl CopyBatch {
                 copy.class
             },
         );
+        // The fallback separates drains, not overlapping writes within a
+        // drain. Retain normal tile waits, signals and lease retirement.
+        if !crate::perf_flags::opt_copy_batch() && self.open.is_some() {
+            self.publish(host, number);
+        }
     }
 
     fn publish(&mut self, host: &Host, number: u64) {
@@ -14085,7 +14092,7 @@ impl Host {
                     }
                 }
             }
-            batch.record(self, &copies, true);
+            batch.record(self, number, &copies, true);
             // Until this submission has finished (it is counted started),
             // whose queue runs behind the copies: the copies they go into,
             // and the upload buffers of their own (an arena's piece is kept
@@ -14222,10 +14229,10 @@ impl Host {
             if batch.heap.meets(copies.len(), upload) {
                 batch.flush(self, number);
             }
-            batch.record(self, copies, false);
+            batch.record(self, number, copies, false);
             // The final drain still checks earlier writes, but the list
             // is flushed immediately afterward.
-            if matches!(drain, HeapDrain::Early) {
+            if batch.open.is_some() && matches!(drain, HeapDrain::Early) {
                 batch.heap.add(copies.len(), upload);
             }
         });
@@ -14618,7 +14625,7 @@ impl Host {
     #[cfg_attr(not(test), allow(dead_code))] // Standalone sends in wait_test_support.
     pub(crate) fn copy_send<R: std::borrow::Borrow<ID3D12Resource>>(&self, number: u64, copies: &[CopyUp<R>]) {
         let mut batch = CopyBatch::new();
-        batch.record(self, copies, false);
+        batch.record(self, number, copies, false);
         batch.flush(self, number);
     }
 
@@ -14724,7 +14731,7 @@ impl Host {
                         // prelude wrote to these buffers before.
                         self.copies_behind_uploads();
                     }
-                    batch.record(self, &copies, true);
+                    batch.record(self, number, &copies, true);
                 }
             }
             crate::pieces::sent(&copies);

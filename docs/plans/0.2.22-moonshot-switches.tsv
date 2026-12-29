@@ -296,7 +296,7 @@ LARP_NV_UNIFORM_SIZE_VIEW	crates/larp-shader-abi/src/lib.rs	blocked	Pinned trans
 LARP_OCCLUSION_AVX512	crates/larp-recomp/src/lib.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_OPT_ACTIVE	apps/larp-shader-baker/src/profile.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
 LARP_OPT_BISECT	crates/larp-shader-abi/src/lib.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
-LARP_OPT_COPY_BATCH	crates/larp-gpu/src/perf_flags.rs	verified equivalent	host/copy_stream.rs emit merges adjacent copies
+LARP_OPT_COPY_BATCH	crates/larp-gpu/src/host.rs + host/copy_stream.rs	adapted	Premerge and Larp More Better switch a unified sender. Preserve local CopyBatch and prelude routing. Explicit off publishes each nonempty copy-queue drain separately and disables adjacent folding across copy streams. Keep span overlap resolution, tile waits and resource retirement in either mode.
 LARP_OPT_FEED_MERGE	crates/larp-gpu/src/heapfeed.rs	not adopted	off upstream; its own comment says bridging a gap may copy stale bytes
 LARP_OPT_LIST_REUSE	crates/larp-gpu/src/perf_flags.rs	verified equivalent	list.rs recycle, fresh_list, spare_list
 LARP_OPT_RT_KEPT_PLACE	crates/larp-gpu/src/rt/opt.rs	verified equivalent	rt.rs in-place builds, the X_IN_PLACE count
