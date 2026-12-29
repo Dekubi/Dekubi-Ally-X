@@ -164,6 +164,7 @@ impl LaunchContext {
             "LARP_DLSS_INT8",
             "LARP_DLSS_PRESET",
             "LARP_RR_PRESET",
+            "LARP_DLSS_RR_PRESET",
         ] {
             env.0.remove(OsStr::new(key));
         }
@@ -331,6 +332,7 @@ mod tests {
                 ("LARP_DLSS_INT8".into(), "m-int8".into()),
                 ("LARP_DLSS_PRESET".into(), "L".into()),
                 ("LARP_RR_PRESET".into(), "D".into()),
+                ("LARP_DLSS_RR_PRESET".into(), "E".into()),
                 ("LARP_STREAMLINE_DIR".into(), "/custom/streamline".into()),
                 ("LARP_FRAME_GENERATOR".into(), "dlss".into()),
                 ("LARP_FRAME_GENERATION".into(), "3x".into()),
@@ -356,7 +358,7 @@ mod tests {
         assert_eq!(ctx.inherited("LARP_XESS_FG"), Some(OsStr::new("2")));
         for kind in [Kind::Play, Kind::Shaders] {
             let child = ctx.command(kind);
-            for key in ["LARP_MFG_UNLOCKER", "LARP_DLSS_INT8_FG", "LARP_DLSS_INT8", "LARP_DLSS_PRESET", "LARP_RR_PRESET"] {
+            for key in ["LARP_MFG_UNLOCKER", "LARP_DLSS_INT8_FG", "LARP_DLSS_INT8", "LARP_DLSS_PRESET", "LARP_RR_PRESET", "LARP_DLSS_RR_PRESET"] {
                 assert!(ctx.inherited(key).is_none(), "{key}");
                 assert!(
                     !child.get_envs().any(|(k, v)| k == key && v.is_some()),

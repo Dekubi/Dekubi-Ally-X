@@ -185,10 +185,29 @@ const PRESET_E: u32 = 5;
 const PRESET_F: u32 = 6;
 const PRESET_F_MIN_DRIVER: u32 = 58000;
 
+// The local Auto policy prefers F. Both Larp More Better releases use
+// Auto for the vendor default, so translate only their fallback spelling.
+fn requested_preset(get: impl Fn(&str) -> Option<String>) -> Option<String> {
+    get("LARP_RR_PRESET").or_else(|| {
+        let legacy = get("LARP_DLSS_RR_PRESET")?;
+        Some(match legacy.trim().to_ascii_lowercase().as_str() {
+            "d" | "4" => "D",
+            "e" | "5" => "E",
+            "f" | "6" => "F",
+            _ => "default",
+        }
+        .to_owned())
+    })
+}
+
+pub(crate) fn preset_request() -> Option<String> {
+    requested_preset(|key| std::env::var(key).ok())
+}
+
 pub(crate) fn preset() -> u32 {
     static PRESET: OnceLock<u32> = OnceLock::new();
     *PRESET.get_or_init(|| {
-        let raw = std::env::var("LARP_RR_PRESET").unwrap_or_default();
+        let raw = preset_request().unwrap_or_default();
         let (preset, fallback) =
             preset_for(&raw, !crate::vendor::policy().rr_preset_f_driver_check, crate::dlss::driver_version);
         if let Some(version) = fallback {
@@ -1070,6 +1089,20 @@ mod tests {
         assert!(!switching(true));
         assert!(switching(false));
         LAST_TAKEN.store(0, Relaxed);
+    }
+
+    #[test]
+    fn compatibility_rr_hint_preserves_vendor_auto_and_native_priority() {
+        assert_eq!(requested_preset(|_| None), None);
+        for (old, hint) in [("auto", 0), ("", 0), ("D", 4), ("5", 5), (" f ", 5), ("A", 0)] {
+            let raw = requested_preset(|k| (k == "LARP_DLSS_RR_PRESET").then(|| old.into())).unwrap();
+            assert_eq!(preset_for(&raw, false, || Some(57999)).0, hint);
+        }
+        let local = requested_preset(|key| match key {
+            "LARP_RR_PRESET" => Some("auto".into()),
+            _ => panic!("local override must win"),
+        });
+        assert_eq!(local.as_deref(), Some("auto"));
     }
 
     #[test]

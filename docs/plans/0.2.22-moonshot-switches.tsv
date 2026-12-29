@@ -94,7 +94,7 @@ LARP_DLSS_NR_TONE	crates/larp-gpu/src/nr.rs	verified equivalent	larp-game settin
 LARP_DLSS_RR	apps/larp/src/startup_settings.rs	superseded	the ray_reconstruction setting; LARP_SHADER_REPLACE
 LARP_DLSS_RR_EXPOSURE	crates/larp-gpu/src/upscaler/control.rs	not adopted	NVIDIA RR guide gives RR no exposure input; dlss.rs
 LARP_DLSS_RR_MASK	crates/larp-gpu/src/upscaler/control.rs	superseded	Upstream rrdecode/rrhit mask switch; VODKA uses LARP_DLSS_BIAS_MASK and rrraw/guides.
-LARP_DLSS_RR_PRESET	crates/larp-game/src/settings.rs	verified equivalent	LARP_RR_PRESET
+LARP_DLSS_RR_PRESET	crates/larp-game/src/settings.rs	adapted	rr.rs and cardmem/observed.rs accept the direct CLI fallback at startup. Upstream Auto requests the vendor default. Local LARP_RR_PRESET takes priority and keeps its F policy and driver gate. Both launcher paths clear inherited hints. No live model swap.
 LARP_DLSS_RR_SCALE	crates/larp-gpu/src/dlss.rs	adapted	rr_mode is independent of upscaler_mode while DLSS and rr::ready(). Follows the normal scale otherwise, retains Series S size and reset guards. No legacy profile or exchange changes. Verify driver fallback, RR toggles, raw mode and render reset.
 LARP_DOF	crates/larp-gpu/src/dof.rs	local variant	Upstream table alone does not apply the effect. Setting::legacy_env feeds the existing depth_of_field switch in HLE and evidence.
 LARP_DRAW_BORROW_FED	crates/larp-gpu/src/draw.rs	not adopted	Upstream MemoCopy borrow optimization; VODKA draw.rs + LARP_COPY_MEMO already avoid hot-path Arc churn safely.

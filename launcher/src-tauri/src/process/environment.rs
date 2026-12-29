@@ -82,6 +82,7 @@ pub(super) const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_MFG_UNLOCKER",
     "LARP_DLSS_PRESET",
     "LARP_RR_PRESET",
+    "LARP_DLSS_RR_PRESET",
     "LARP_DLSS_INT8",
     "LARP_DLSS_INT8_DIR",
     "LARP_DLSS_INT8_FG",
