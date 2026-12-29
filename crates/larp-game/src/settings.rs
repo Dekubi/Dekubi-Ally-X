@@ -785,7 +785,7 @@ impl Setting {
                 "all" if self.key == "join_wake" => 3.0,
                 _ => 0.0,
             },
-            "commit_give_back" => !matches!(raw.to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"),
+            "commit_give_back" | "shader_toast" => !matches!(raw.to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"),
             "amd_leave_out" => !matches!(raw, "0" | "off"),
             "fsr_auto_exposure" => raw != "0",
             "cvv" | "vram_trim" | "dstorage_low_io_prio" => {
@@ -1913,6 +1913,7 @@ pub const SETTINGS: &[Setting] = &[
     startup("trees_above_retail", "Allow higher tree detail", "LARP_TREES_ABOVE_RETAIL", "off"),
     startup("thin_light_above_retail", "Allow higher thin lighting", "LARP_THIN_LIGHT_ABOVE_RETAIL", "off"),
     startup("tree_distance_fix", "Correct tree distances", "LARP_TREE_DISTANCE_FIX", "off"),
+    startup("shader_toast", "Shader alerts", "LARP_SHADER_TOAST", "on"),
     startup("stretch", "Stretch picture", "LARP_STRETCH", "off"),
     startup("independent_output", "Independent output size", "LARP_INDEPENDENT_OUTPUT", "off"),
     startup("experimental_virtual_hud", "Virtual HUD", "LARP_EXPERIMENTAL_VIRTUAL_HUD", "off"),
@@ -3828,6 +3829,8 @@ mod tests {
             assert_eq!(s.env.unwrap(), format!("LARP_{}", s.key.to_ascii_uppercase()));
         }
         let get = |name| SETTINGS.iter().find(|s| s.key == name).unwrap();
+        assert_eq!(get("shader_toast").startup_env(" False "), 0.0);
+        assert_eq!(get("shader_toast").startup_env("yes"), 1.0);
         assert_eq!(get("job_futex").startup_env("on"), 0.0);
         assert_eq!(get("vram_trim").startup_env("on"), 1.0);
         assert_eq!(get("rt_paint_bounded").startup_env("none"), 0.0);

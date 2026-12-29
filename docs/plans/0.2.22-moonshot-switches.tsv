@@ -516,7 +516,7 @@ LARP_SHADER_PACK_ALIAS	crates/larp-gpu/src/shader_cache.rs	not adopted	opt-in or
 LARP_SHADER_PACK_ONLY	apps/larp/src/direct.rs	not adopted	opt-in or part of upstream own pack, settings store or launcher protocol, which this tree does not use
 LARP_SHADER_REPLACE_SKIP	crates/larp-gpu/src/pipeline/precompile.rs	superseded	the ray_reconstruction setting; LARP_SHADER_REPLACE
 LARP_SHADER_SINK_LCA	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
-LARP_SHADER_TOAST	apps/larp/src/startup_settings.rs	unfinished	not ported and not shown equivalent; needs its own comparison
+LARP_SHADER_TOAST	crates/larp-gpu/src/overlay/perf.rs	adapted	Gameplay pipeline banner and advisor shader warnings only. Preserve startup and input hold progress, memory warnings and overlay counts. F10 and launcher at restart.
 LARP_SHADER_TUNE_JSON	apps/larp-shader-baker/src/profile.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
 LARP_SHADOW_CENSUS	crates/larp-gpu/src/perf_flags.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_SHADOW_FAST_LOOKUP	crates/larp-gpu/src/perf_flags.rs	unfinished	off by default upstream too (perf_flags.rs, w4.rs): an experiment, not ported

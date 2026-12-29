@@ -3066,7 +3066,8 @@ fn progress(baseline: ProgressCounts) {
             }
             let at_phases = AT_PHASES.load(Ordering::Relaxed);
             let visible =
-                !cache_line && pipeline_banner_visible(&banner, hide_banner, hold, at_phases, waiting, of);
+                !cache_line && (hold || at_phases || startup_active() || crate::overlay::perf::shader_toast())
+                && pipeline_banner_visible(&banner, hide_banner, hold, at_phases, waiting, of);
             // Read the actual admission decision, including its recovery
             // thresholds. Never poll Windows or hold QUEUE during rendering.
             let pressure = if visible && waiting != 0 && bulk_building() {

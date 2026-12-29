@@ -70,6 +70,8 @@ export default {
   "Experimental. Resize the radar from its lower left corner. Requires the standard 4K UI plane.": "Sperimentale. Ridimensiona il radar mantenendo fisso l’angolo inferiore sinistro. Richiede il livello standard dell’interfaccia in 4K.",
   "Centered": "Al centro",
   "Screen edges": "Bordi dello schermo",
+  "Shader alerts": "Avvisi shader",
+  "Show shader compilation alerts during play. Startup progress stays visible. Restart required.": "Mostra gli avvisi di compilazione degli shader durante il gioco. L’avanzamento all’avvio resta visibile. Riavvio necessario.",
   "Virtual HUD": "HUD virtuale",
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "Sperimentale. Al riavvio applica le dimensioni del radar a tutto l’HUD e alla mappa di pausa. Scegli una risoluzione e, su schermi larghi, Bordi dello schermo. Le dimensioni non supportate mantengono la disposizione normale.",
   "Independent output size": "Dimensioni di uscita indipendenti",

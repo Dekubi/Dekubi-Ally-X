@@ -71,6 +71,8 @@ export default {
   "Experimental. Resize the radar from its lower left corner. Requires the standard 4K UI plane.": "Thử nghiệm. Đổi kích thước ra-đa và giữ cố định góc dưới bên trái. Cần lớp giao diện 4K tiêu chuẩn.",
   "Centered": "Căn giữa",
   "Screen edges": "Cạnh màn hình",
+  "Shader alerts": "Thông báo đổ bóng",
+  "Show shader compilation alerts during play. Startup progress stays visible. Restart required.": "Hiện thông báo biên dịch bộ đổ bóng khi chơi. Tiến trình khởi động vẫn hiển thị. Cần khởi động lại.",
   "Virtual HUD": "HUD ảo",
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "Thử nghiệm. Khi khởi động lại, áp dụng kích thước ra-đa cho toàn bộ HUD và bản đồ tạm dừng. Chọn độ phân giải và chọn Cạnh màn hình nếu dùng màn hình rộng. Kích thước không hỗ trợ sẽ giữ bố cục thường.",
   "Independent output size": "Kích thước đầu ra độc lập",

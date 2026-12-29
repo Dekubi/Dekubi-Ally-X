@@ -781,7 +781,11 @@ impl Alerts {
     }
 
     fn step_sample(&mut self, now: Instant, sample: &AdvisorSample, mode: Mode) {
-        self.step(now, conditions(sample), mode);
+        let mut causes = conditions(sample);
+        if !super::perf::shader_toast() {
+            causes[AlertKind::Shaders as usize] = None;
+        }
+        self.step(now, causes, mode);
         // Turning off a feature may itself relieve pressure. While the
         // warning recovers, keep its figures but drop advice to turn it off.
         let vram = &mut self.tracks[AlertKind::Vram as usize];

@@ -72,6 +72,8 @@ export default {
   "Experimental. Resize the radar from its lower left corner. Requires the standard 4K UI plane.": "試験機能。左下を固定してレーダーのサイズを変更します。標準の4K UIプレーンが必要です。",
   "Centered": "中央",
   "Screen edges": "画面の端",
+  "Shader alerts": "シェーダー通知",
+  "Show shader compilation alerts during play. Startup progress stays visible. Restart required.": "プレイ中にシェーダーのコンパイル通知を表示します。起動時の進捗は引き続き表示されます。再起動が必要です。",
   "Virtual HUD": "仮想HUD",
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "試験機能。再起動時にレーダーのサイズをHUD全体とポーズマップに適用します。解像度を選び、ワイド画面では「画面の端」を選択してください。非対応のサイズでは通常の配置を維持します。",
   "Independent output size": "出力サイズを独立して指定",

@@ -72,6 +72,8 @@ export default {
   "Experimental. Resize the radar from its lower left corner. Requires the standard 4K UI plane.": "실험 기능입니다. 왼쪽 아래 모서리를 고정한 채 레이더 크기를 조절합니다. 표준 4K UI 레이어가 필요합니다.",
   "Centered": "가운데",
   "Screen edges": "화면 가장자리",
+  "Shader alerts": "셰이더 알림",
+  "Show shader compilation alerts during play. Startup progress stays visible. Restart required.": "게임 중 셰이더 컴파일 알림을 표시합니다. 시작 진행률은 계속 표시됩니다. 재시작이 필요합니다.",
   "Virtual HUD": "가상 HUD",
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "실험 기능입니다. 재시작하면 레이더 크기를 HUD 전체와 일시 정지 지도에 적용합니다. 해상도를 지정하고 와이드 화면에서는 화면 가장자리를 선택하세요. 지원하지 않는 크기에서는 기존 배치를 유지합니다.",
   "Independent output size": "독립 출력 크기",
