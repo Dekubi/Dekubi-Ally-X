@@ -2830,6 +2830,7 @@ static FUNCTIONS: Table<24> = {
 };
 
 mod blobs;
+pub(crate) use blobs::{WindowsIdentity, set_windows_identity};
 pub(crate) mod evidence;
 pub use evidence::{evidence_device, evidence_prepare, install_evidence};
 mod created;

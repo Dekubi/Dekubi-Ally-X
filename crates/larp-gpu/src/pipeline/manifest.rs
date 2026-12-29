@@ -686,12 +686,16 @@ pub(crate) fn load() {
         tracing::info!("pipeline warm manifest: off (LARP_WARM_MANIFEST)");
         return;
     }
+    // Establish the device scope before selecting a manifest directory.
+    if super::blobs::dir().is_none() || !super::blobs::enabled() || crate::host::host().is_none() {
+        return;
+    }
     let Some(dir) = super::blobs::entries_dir() else {
         tracing::debug!("pipeline warm manifest: off, the pipelines' blobs are not kept on disk");
         return;
     };
     let began = std::time::Instant::now();
-    if crate::host::host().is_none() || !crate::shader_cache::check_warm_index() {
+    if !crate::shader_cache::check_warm_index() {
         return;
     }
     let generation = larp_shader::emit::settings_generation();

@@ -345,8 +345,8 @@ LARP_PHASE_AWARE_SPIN	apps/larp/src/thread_policy.rs	unfinished	jobwait.rs has t
 LARP_PHASE_LOG	crates/larp-core/src/phase.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_PHASE_TIMING	apps/larp/src/native/subrender/phase_timing.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_PIECES_RECLAIM	crates/larp-gpu/src/pieces.rs	superseded	pager.rs, heaps.rs, residency.rs, sparse.rs; see 0.2.22-moonshot.md
-LARP_PIPELINE_BLOBS	crates/larp-gpu/src/pipeline/blobs.rs	unfinished	not ported and not shown equivalent; needs its own comparison
-LARP_PIPELINE_BLOBS_MEMORY_MB	crates/larp-gpu/src/pipeline/blobs.rs	unfinished	not ported and not shown equivalent; needs its own comparison
+LARP_PIPELINE_BLOBS	crates/larp-gpu/src/pipeline/blobs.rs + host.rs	adapted	Premerge, 0.8.1 and Moonshot separate native adapter, driver and PIX. The live local loader had only PIX and Wine roots. Add the Windows device-instance/PCI and UMD subdirectory below the existing root. No unscoped disk fallback for an unidentified native device. Disabled skips blob load, capture and warm manifest without suppressing creation history. Retain the pinned key, base directory and payload format.
+LARP_PIPELINE_BLOBS_MEMORY_MB	crates/larp-gpu/src/pipeline/blobs.rs	adapted	Larp More Better fallback for missing Windows hardware identity. Explicit MiB budget, FIFO eviction and replacement on the process-local cache. Disabled by default here. No change to the asynchronous disk writer queue limit. Verify actual scope, eviction and driver rejection in final cycle.
 LARP_PIPELINE_DEMAND_ONLY	crates/larp-gpu/src/descriptor/host/identity/rig.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_PIPELINE_DONATE_BOOST	crates/larp-gpu/src/pipeline/make.rs	verified equivalent	make.rs donate_priority
 LARP_PIPELINE_IN_PLAY_BOOST	crates/larp-gpu/src/pipeline/make.rs	verified equivalent	make.rs sync_worker_priority: below normal in play, normal in bulk builds

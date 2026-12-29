@@ -217,6 +217,7 @@ fn heap_robustness_is_dropped_once_and_not_against_a_request() {
 /// device is made, from this process's environment.
 pub(crate) fn prepare_host() {
     if !crate::host::on_wine() {
+        NATIVE.store(true, Release);
         return;
     }
     if let Some(config) = crate::host::vkd3d_reports_faults() {
@@ -232,7 +233,7 @@ pub(crate) fn prepare_host() {
         // SAFETY: as below.
         unsafe { std::env::set_var("VKD3D_CONFIG", &config) };
     }
-    if DIR.get().is_none() {
+    if DIR.get().is_none() || !enabled() {
         return;
     }
     let config = std::env::var("VKD3D_CONFIG").unwrap_or_default();
@@ -493,7 +494,7 @@ fn disk_index(dir: &Path) -> &'static DiskIndex {
 }
 
 fn invalidate_indexed(name: &str) {
-    if let (Some(dir), Some(key)) = (entries(), parse_hex(name)) {
+    if let (Some(dir), Some(key)) = (entries_dir(), parse_hex(name)) {
         disk_index(dir).remove(&key);
     }
 }
@@ -543,7 +544,7 @@ pub(super) fn cached_only<T>(
     // pass budget, and an oversized blob stays on the normal demand path.
     use std::io::Read;
     let began = Instant::now();
-    let mut file = std::fs::File::open(path_of(entries()?, name)).ok()?;
+    let mut file = std::fs::File::open(path_of(entries_dir()?, name)).ok()?;
     let len = usize::try_from(file.metadata().ok()?.len()).ok()?;
     if len <= HEADER || len > (32 << 20) { return None; }
     *budget = budget.checked_sub(len)?;
@@ -566,7 +567,18 @@ pub(super) fn cached_only<T>(
 
 /// The folder this run's blobs are kept in, if a cache folder is configured.
 pub(crate) fn entries_dir() -> Option<&'static Path> {
-    entries()
+    if !enabled() {
+        return None;
+    }
+    let base = entries()?;
+    if !NATIVE.load(Acquire) {
+        return Some(base);
+    }
+    // Keep the existing capture root and key format. Never probe unscoped
+    // Windows blobs if either the device or its driver is unknown.
+    static SCOPED: OnceLock<PathBuf> = OnceLock::new();
+    let identity = (*WINDOWS_IDENTITY.get()?)?;
+    Some(SCOPED.get_or_init(|| base.join(native_subdir(identity))).as_path())
 }
 
 /// `make`'s result and whether it was passed over: with `warming`, a
@@ -606,18 +618,96 @@ fn pass_over_if_on_disk(kind: &str, name: &str) -> bool {
 /// Whether the entry named `name` is queued for the writer or on disk at
 /// its full header's length (a damaged one is found when it is read).
 pub(crate) fn on_disk(name: &str) -> bool {
+    if !enabled() { return false; }
     if QUEUED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|q| q.contains_key(name)) {
         return true;
     }
-    let Some(dir) = entries() else { return false };
+    let Some(dir) = entries_dir() else { return false };
     if let Some(key) = parse_hex(name) {
         return disk_index(dir).contains(&key);
     }
     std::fs::metadata(path_of(dir, name)).is_ok_and(|m| m.is_file() && m.len() > HEADER as u64)
 }
 
+/// The persistent properties of the device used to create native blobs.
+#[derive(Clone, Copy)]
+pub(crate) struct WindowsIdentity {
+    pub(crate) adapter: [u8; 32],
+    pub(crate) driver: u64,
+    pub(crate) pix: bool,
+}
+
+static WINDOWS_IDENTITY: OnceLock<Option<WindowsIdentity>> = OnceLock::new();
+
+/// Called once the native device and its capture mode have been selected.
+pub(crate) fn set_windows_identity(identity: Option<WindowsIdentity>) {
+    let _ = WINDOWS_IDENTITY.set(identity);
+}
+
+#[derive(Default)]
+struct Retained {
+    blobs: HashMap<String, Arc<[u8]>>,
+    order: std::collections::VecDeque<String>,
+    bytes: usize,
+}
+
+impl Retained {
+    fn insert(&mut self, name: &str, bytes: Arc<[u8]>, cap: usize) -> bool {
+        // Supersede the old entry even when its replacement cannot be retained.
+        if let Some(previous) = self.blobs.remove(name) {
+            self.bytes -= previous.len();
+            self.order.retain(|key| key != name);
+        }
+        if cap == 0 || bytes.len() > cap {
+            return false;
+        }
+        while self.bytes > cap - bytes.len() {
+            let oldest = self.order.pop_front().expect("retained byte accounting");
+            self.bytes -= self.blobs.remove(&oldest).expect("retained insertion order").len();
+        }
+        self.bytes += bytes.len();
+        self.order.push_back(name.to_owned());
+        self.blobs.insert(name.to_owned(), bytes);
+        true
+    }
+}
+
+static NATIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(super) fn enabled() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    crate::perf_flags::env_bool(&ON, "LARP_PIPELINE_BLOBS", "compiled pipeline blob cache")
+}
+
+fn native_subdir(identity: WindowsIdentity) -> String {
+    let adapter = blake3::Hash::from_bytes(identity.adapter);
+    let mode = if identity.pix { "pix" } else { "plain" };
+    format!("windows-v1-{adapter}-{:016x}-{mode}", identity.driver)
+}
+
+fn memory_cap(value: Option<&str>) -> usize {
+    value.and_then(|v| v.trim().parse::<usize>().ok())
+        .and_then(|mb| mb.checked_mul(1 << 20))
+        .unwrap_or(0)
+}
+
+fn memory_only() -> bool {
+    matches!(WINDOWS_IDENTITY.get(), Some(None))
+}
+
+fn memory_budget() -> usize {
+    static CAP: OnceLock<usize> = OnceLock::new();
+    *CAP.get_or_init(|| memory_cap(std::env::var("LARP_PIPELINE_BLOBS_MEMORY_MB").ok().as_deref()))
+}
+
+fn retained() -> std::sync::MutexGuard<'static, Retained> {
+    static MEMORY: OnceLock<Mutex<Retained>> = OnceLock::new();
+    MEMORY.get_or_init(Mutex::default).lock().unwrap_or_else(|e| e.into_inner())
+}
+
 #[derive(Clone, Copy)]
 enum BlobSource {
+    Memory,
     Queued,
     Disk,
 }
@@ -643,10 +733,14 @@ enum Found {
 
 /// The entry named `name`: still in the writer's queue, or on disk.
 fn read(name: &str) -> Found {
+    if !enabled() { return Found::Absent; }
+    if memory_only() {
+        return retained().blobs.get(name).cloned().map_or(Found::Absent, |blob| Found::Blob(blob, BlobSource::Memory));
+    }
     if let Some(blob) = QUEUED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|q| q.get(name)) {
         return Found::Blob(blob.clone(), BlobSource::Queued);
     }
-    let Some(dir) = entries() else { return Found::Absent };
+    let Some(dir) = entries_dir() else { return Found::Absent };
     let _zone = larp_tracy::zone!("pipeline blob: read");
     let began = Instant::now();
     let bytes = std::fs::read(path_of(dir, name));
@@ -670,7 +764,7 @@ fn read(name: &str) -> Found {
 pub(super) fn valid_payload(name: &str) -> bool {
     // Check the file in place without building a second, resident PSO.
     use std::io::Read;
-    let Some(dir) = entries() else { return false };
+    let Some(dir) = entries_dir() else { return false };
     let Ok(mut file) = std::fs::File::open(path_of(dir, name)) else { return false };
     let mut header = [0u8; HEADER];
     if file.read_exact(&mut header).is_err() || &header[..8] != TAG {
@@ -919,7 +1013,11 @@ pub(super) fn pipeline(
             let created = Instant::now();
             let made = {
                 let _call = call("load", name);
-                let storage = match source { BlobSource::Disk => "disk", BlobSource::Queued => "queued" };
+                let storage = match source {
+                    BlobSource::Disk => "disk",
+                    BlobSource::Queued => "queued",
+                    BlobSource::Memory => "memory",
+                };
                 timed_create(name, KINDS[kind], storage, blob.len(), || {
                     create(Attempt { name, cached: Some(&blob) })
                 })
@@ -939,6 +1037,12 @@ pub(super) fn pipeline(
                     return Ok(pso);
                 }
                 Err(e) => {
+                    if matches!(source, BlobSource::Memory) {
+                        let mut cache = retained();
+                        if cache.blobs.get(name).is_some_and(|value| Arc::ptr_eq(value, &blob)) {
+                            cache.insert(name, Arc::from([]), 0);
+                        }
+                    }
                     invalidate_indexed(name);
                     let first = {
                         let mut refused = REFUSED.lock().unwrap_or_else(|e| e.into_inner());
@@ -986,7 +1090,7 @@ pub(super) fn pipeline(
             began.elapsed().as_secs_f64() * 1e3
         )
     });
-    if DIR.get().is_none() {
+    if !enabled() || DIR.get().is_none() || (memory_only() && memory_budget() == 0) {
         return Ok(pso);
     }
     let asked = Instant::now();
@@ -1000,6 +1104,9 @@ pub(super) fn pipeline(
     drop(getting);
     COUNTS.get_blob.add(asked.elapsed());
     match blob {
+        Ok(blob) if !blob.is_empty() && memory_only() => {
+            retained().insert(name, blob, memory_budget());
+        }
         Ok(blob) if !blob.is_empty() => queue(name, blob, replace),
         Ok(_) => {
             COUNTS.blob_failed.fetch_add(1, Relaxed);
@@ -1259,7 +1366,7 @@ fn send(job: Job) -> bool {
                     &CREATED_WANTED,
                     |name, blob, replace| {
                         super::make::sync_worker_priority(super::make::bulk_building(), &mut current_bulk);
-                        if let Some(dir) = entries() {
+                        if let Some(dir) = entries_dir() {
                             write(dir, disk_index(dir), &name, &blob, replace);
                         }
                         forget(&name, &blob);
@@ -1542,6 +1649,32 @@ pub(crate) fn report() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_blob_subdirectory_separates_device_driver_and_capture() {
+        let id = WindowsIdentity { adapter: [1; 32], driver: 2, pix: false };
+        let plain = native_subdir(id);
+        assert_ne!(plain, native_subdir(WindowsIdentity { driver: 3, ..id }));
+        assert_ne!(plain, native_subdir(WindowsIdentity { pix: true, ..id }));
+        assert_ne!(plain, native_subdir(WindowsIdentity { adapter: [2; 32], ..id }));
+    }
+
+    #[test]
+    fn unknown_device_memory_storage_is_opt_in_and_drops_oldest_first() {
+        for value in [None, Some("0"), Some("18446744073709551615"), Some("no")] {
+            assert_eq!(memory_cap(value), 0);
+        }
+        assert_eq!(memory_cap(Some(" 16 ")), 16 << 20);
+        let mut cache = Retained::default();
+        assert!(!cache.insert("first", Arc::from([0]), 0));
+        assert!(cache.insert("first", Arc::from([1, 2]), 3));
+        assert!(cache.insert("second", Arc::from([3, 4]), 3));
+        assert!(!cache.blobs.contains_key("first"));
+        assert_eq!(cache.bytes, 2);
+        assert!(!cache.insert("second", Arc::from([0; 4]), 3));
+        assert!(cache.blobs.is_empty() && cache.order.is_empty());
+        assert_eq!(cache.bytes, 0);
+    }
 
     #[test]
     fn driver_probe_separates_thread_time_and_process_faults() {
