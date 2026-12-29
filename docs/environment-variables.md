@@ -98,6 +98,7 @@ The bundled `series-s.cmd` / `series-x.cmd` launchers clear inherited `LARP_*` v
 | `LARP_QUAD_PREWARM` | `1`, `on` | off | Also queue quad-mask variants of depth-tested, single-sample triangles using D32_FLOAT_S8X24_UINT during startup. Respects the lazy pipeline list and memory guard. |
 | `LARP_STACKS_AT_KILL` | `1` | off | Dump other thread stacks once to local stderr on a reported write to zero at a verified watchdog kill site in build 1.0.2.1. Both sites must match. Can delay crash handling. |
 | `LARP_STREAMLINE_LOG` | absolute directory | unset | Request verbose Streamline logs in an existing local drive directory. Empty or `0` keeps the normal callback and default level. Does not activate frame generation. |
+| `LARP_TITLE_MEMORY` | `process`, `title` | `process` | Choose the usage returned by XMemGetWorkingSetStatistics. Title mode estimates committed private XMem reservations, default blocks and physical pages at most every 250 ms. Excludes direct host allocations. An incomplete query falls back to process commit. |
 | `LARP_DARK_TITLE` | `auto`, `1`, `0` | `auto` | Applies Windows 10/11 dark title bar (`auto` follows system theme). |
 | `LARP_SKIP_INTRO` | `0`, `1` | `0` | Skips the intro movie at start (the 3840x2160, 450-frame first movie), straight to the menu. No later movie is skipped. |
 | `LARP_SKIP_BINK` | `0`, `1`, `all` | `0` | Skips Bink movies: `1` those that play once (logos, intros), `all` the looping ones too (menu backgrounds, which then stay dark). Movies looked up by `GetProcAddress` are not wrapped. |
