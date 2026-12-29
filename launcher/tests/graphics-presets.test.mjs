@@ -309,7 +309,7 @@ test('previous 0.9.0 Pro profiles keep generation-specific ownership on downgrad
     fresh.config.launch.console = 'series-x'
     Object.assign(fresh.values, savedValues)
     assert.equal(fresh.activeConsoleProfile(), 'ps5-pro')
-    assert.deepEqual(Array.from(fresh.experimentalOverrides()).sort(), ['reflection_quality', 'water_quality'])
+    assert.deepEqual(Array.from(fresh.experimentalOverrides()).sort(), ['max_tex_upgrades_per_frame', 'reflection_quality', 'water_quality'])
     fresh.applyConsoleProfile(id)
     assert.equal(fresh.activeConsoleProfile(), id)
     for (const key of Object.keys(legacyValues)) {
@@ -319,7 +319,7 @@ test('previous 0.9.0 Pro profiles keep generation-specific ownership on downgrad
     assert.equal(fresh.settingValue('bvh_quality'), 'default')
     assert.equal(fresh.settingValue('full_reflections'), 'on')
     assert.equal(fresh.settingValue('water_quality'), 'low')
-    assert.deepEqual(Array.from(fresh.experimentalOverrides()).sort(), ['reflection_quality', 'water_quality'])
+    assert.deepEqual(Array.from(fresh.experimentalOverrides()).sort(), ['max_tex_upgrades_per_frame', 'reflection_quality', 'water_quality'])
   }
 
   // Current 0.9.1 Pro keeps its generation when the user tweaks four of the seven

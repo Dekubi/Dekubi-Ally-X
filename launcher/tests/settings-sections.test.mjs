@@ -134,7 +134,7 @@ test('the search box advertises all three shortcuts', () => {
 
 test('each editable launcher, title, path and binding setting has exactly one section', () => {
   const sections = settingsSections(definitions)
-  assert.equal(sections.length, 10)
+  assert.equal(sections.length, 11)
   assert.equal(raw.length, 81)
   assert.deepEqual(sections.find(s => s.id === 'experimental').keys, raw.map(m => m[1]))
   const actions = [...bindings.match(/const ACTION_KEYS:[^=]+= &(\[[^;]+\]);/)[1].matchAll(/"(\w+)"/g)].map(m => m[1])
@@ -144,7 +144,7 @@ test('each editable launcher, title, path and binding setting has exactly one se
     ...padActions.map((_, at) => padKey(at)),
     ...actions, ...Object.keys(bindingDefaults),
     'theme', 'palette', 'language', 'uiScale', 'version', 'experimental', 'keybinds', 'buttons', 'preset', 'driverProfile',
-    'rememberWindowState', 'playtime', 'desktopShortcut', 'aspectRatio',
+    'rememberWindowState', 'playtime', 'desktopShortcut', 'aspectRatio', 'achievements_history',
   ]
   const keys = sections.flatMap(s => s.keys)
   assert.equal(keys.length, new Set(keys).size)
@@ -258,11 +258,14 @@ test('both curve controls select Linear for missing and explicit linear values',
 
 test('percentage sliders round-trip runtime choices and respect custom defaults', () => {
   assert.deepEqual([...percentageKeys].sort(), [
-    'color_filter', 'crowd_density', 'draw_scale', 'left_stick_sensitivity', 'panel_scale', 'right_stick_sensitivity', 'traffic_density',
+    'color_filter', 'crowd_density', 'draw_scale', 'left_stick_sensitivity', 'menu_scale', 'overlay_opacity', 'panel_scale', 'right_stick_sensitivity', 'traffic_density',
   ])
   for (const key of percentageKeys) {
-    const name = title.split('key: "' + key + '"')[1].match(/choices: (\w+)/)[1]
-    const choices = [...title.split('const ' + name + ':')[1].split('];')[0].matchAll(/c\("(\d+%)"/g)].map(m => m[1])
+    const entry = title.split('key: "' + key + '"')[1].split('},')[0]
+    const macro = entry.match(/choices: panel_percentages!\(([^)]+)\)/)
+    const choices = macro
+      ? macro[1].split(',').map(v => v.trim() + '%')
+      : [...title.split('const ' + entry.match(/choices: (\w+)/)[1] + ':')[1].split('];')[0].matchAll(/c\("(\d+%)"/g)].map(m => m[1])
     if (key.endsWith('_stick_sensitivity')) {
       assert.deepEqual(choices, [
         '25%', '50%', '60%', '70%', '80%', '90%', '100%', '110%', '120%', '130%', '140%', '150%', '175%', '200%',
@@ -570,7 +573,7 @@ test('the six settings tabs link to distinct subviews and expose automatic runti
   const sections = settingsSections(definitions)
   assert.deepEqual(sections.filter(s => !parents[s.id]).map(s => s.label),
     ['Graphics', 'Display', 'Controls', 'Game', 'Launcher', 'Advanced'])
-  assert.deepEqual(parents, { keybinds: 'controls', buttons: 'controls', experimental: 'advanced', version: 'launcher' })
+  assert.deepEqual(parents, { keybinds: 'controls', buttons: 'controls', experimental: 'advanced', version: 'launcher', achievements_history: 'display' })
   for (const [link, parent] of Object.entries(parents)) {
     assert.ok(sections.find(s => s.id === parent).keys.includes(link))
   }

@@ -224,7 +224,7 @@ function wireEvents(): void {
         } else if (key === 'mfgUnlocker') {
           await changePath('mfgUnlocker', '')
         } else {
-          const defVal = state.boot.defaultLaunch[key as keyof LaunchOptions]
+          const defVal = state.boot.defaultLaunch[key as keyof LaunchOptions] ?? null
           setLaunchOptionValue(key as keyof LaunchOptions, defVal)
         }
       } else if (button.dataset.logFilter) {
