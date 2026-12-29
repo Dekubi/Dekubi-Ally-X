@@ -30,12 +30,34 @@ impl Action {
     }
 }
 
+// The v1 exchange is local and opt-in. New settings must be classified before
+// they can cross machines, even when they have innocuous names.
+const PORTABLE_KEYS: &[&str] = &[
+    "display_mode", "hdr", "hdr_peak_brightness", "hdr_black_level", "hdr_brightness",
+    "hdr_paper_white", "hdr_tonemap", "hdr_peak_nits", "hdr_game_nits", "hdr_black_floor",
+    "hdr_highlights", "hdr_shadows", "hdr_contrast", "hdr_saturation", "hdr_vignette",
+    "frame_rate", "frame_pacing", "upscaler", "upscaler_mode", "upscaler_sharpening",
+    "upscaler_sharpener", "ray_reconstruction", "raw_reflections", "neural_rendering",
+    "neural_rendering_scale", "neural_rendering_passes", "neural_rendering_style",
+    "neural_rendering_strength", "neural_rendering_detail", "neural_rendering_local_tone",
+    "neural_rendering_skin_detail", "neural_rendering_auto_mask", "neural_rendering_preset",
+    "frame_generation", "frame_generator", "reflex", "antilag2", "frame_warp",
+    "frame_warp_reach", "texture_detail", "dynamic_vram", "window_filter", "texture_sharpness",
+    "anisotropic_filtering", "full_reflections", "depth_of_field", "first_person",
+    "first_person_fov", "color_filter", "vignette", "aim_vignette", "dark_edges", "heat_haze",
+    "draw_scale", "crowd_density", "traffic_density", "scaling_mode", "taa", "motion_blur",
+    "motion_blur_limit", "motion_blur_scale", "gamma", "sync_interval", "dark_title",
+    "hud_placement", "hud_scale", "shown_frame_cap", "background_frame_cap", "exposure",
+    "sun_shadow_sharpness", "rain_fix", "perf_overlay", "panel_scale", "panel_position",
+    "menu_scale", "overlay_opacity", "panel_color", "panel_small_detail", "perf_alerts",
+];
+
 fn portable(opt: &Opt) -> bool {
     let def = opt.def;
     !def.at_launch() && !def.ini_only()
-        && !matches!(def.target, Target::Startup(_) | Target::PanelKey(_))
+        && !matches!(def.target, Target::Startup(_) | Target::PanelKey(_) | Target::ScreenshotKey)
         && !matches!(def.page, larp_game::settings::Page::Controller)
-        && !matches!(def.key, "stream_budget" | "card_budget" | "resolution")
+        && PORTABLE_KEYS.contains(&def.key)
         && !["path", "folder", "device", "dll", "guid", "serial", "budget"].iter().any(|w| def.key.contains(w))
         && !def.key.ends_with("_dir") && !def.key.ends_with("_id")
 }
@@ -229,6 +251,20 @@ mod tests {
         assert!(decode("[settings]\nhdr=on\n", "settings").is_err());
         assert!(decode(&format!("{header}{}", "x".repeat(MAX_BYTES as usize)), "settings").is_err());
         assert!(decode(&format!("{header}[settings]\nhdr=on\0off"), "settings").is_err());
+    }
+
+    #[test]
+    fn portable_scope_is_known_and_leaves_machine_choices_and_shortcuts_local() {
+        for key in PORTABLE_KEYS {
+            assert!(larp_game::settings::SETTINGS.iter().any(|def| def.key == *key), "{key}");
+        }
+        assert!(PORTABLE_KEYS.contains(&"depth_of_field"));
+        for key in [
+            "resolution", "output_size", "f11_screenshot", "first_person_key",
+            "menu_key", "panel_key", "stream_budget", "card_budget", "controller_connection",
+        ] {
+            assert!(!PORTABLE_KEYS.contains(&key), "{key}");
+        }
     }
 
     #[test]
