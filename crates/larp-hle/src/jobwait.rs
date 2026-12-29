@@ -14,9 +14,17 @@ const WAKE_ENTRY: [u8; 16] =
 const WAIT: usize = 0x0221_c3b9;
 const WAIT_BYTES: [u8; 9] = [0x48, 0x8b, 0x4e, 0x18, 0xe8, 0x0e, 0xc1, 0xf5, 0xfd];
 
-const SPINS: u32 = 16;
+const DEFAULT_SPINS: u32 = 16;
+const MAX_SPINS: u32 = 4096;
 /// A wake that is lost costs this much, as upstream.
 const TIMEOUT_MS: u32 = 50;
+
+static SPIN_ITERS: AtomicU32 = AtomicU32::new(DEFAULT_SPINS);
+
+fn parse_spin_iters(raw: Option<&str>) -> u32 {
+    raw.and_then(|v| v.trim().parse::<u32>().ok())
+        .map_or(DEFAULT_SPINS, |n| n.min(MAX_SPINS))
+}
 
 // A pool: its slots, queues, highest priority and the pool it also takes from.
 const POOL_QUEUES: usize = 0x08;
@@ -93,7 +101,8 @@ extern "system" fn wake_workers(pool: usize, count: i32) {
 extern "system" fn worker_wait(slot: usize) {
     // SAFETY: the calling worker's own slot.
     let awake = unsafe { &*((slot + SLOT_AWAKE) as *const AtomicU32) };
-    for _ in 0..SPINS {
+    let spins = SPIN_ITERS.load(Relaxed);
+    for _ in 0..spins {
         if awake.load(Acquire) != 0 {
             return;
         }
@@ -133,10 +142,12 @@ pub unsafe fn install(blake3_hex: &str, base: usize) {
         larp_loader::detour(base + WAKE, &WAKE_ENTRY, &[], wake_workers as *const () as usize, &ORIGINAL)
             .and_then(|()| larp_loader::call_stub(base + WAIT, &WAIT_BYTES, &stub))
     };
+    let spins = parse_spin_iters(larp_gpu::startup::var("LARP_SYSDEP_SPIN_ITERS").ok().as_deref());
+    SPIN_ITERS.store(spins, Relaxed);
     match placed {
         Ok(()) => {
             READY.store(true, Release);
-            tracing::info!("job workers: address waits installed (LARP_JOB_FUTEX=1)");
+            tracing::info!(spins, "job workers: address waits installed (LARP_JOB_FUTEX=1)");
         }
         Err(e) => tracing::warn!("job workers: address waits not placed, the title's events stay: {e}"),
     }

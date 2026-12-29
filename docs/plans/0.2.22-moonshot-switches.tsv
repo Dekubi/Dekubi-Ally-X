@@ -585,7 +585,7 @@ LARP_SYSDEP_RENDER_PARK	apps/larp/src/thread_policy.rs	unfinished	jobwait.rs has
 LARP_SYSDEP_SPIN_CAP_LINKED	apps/larp/src/native/hooks.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_SYSDEP_SPIN_CAP_RENDER	apps/larp/src/native/hooks.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_SYSDEP_SPIN_CAP_UPDATE	apps/larp/src/native/hooks.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
-LARP_SYSDEP_SPIN_ITERS	apps/larp/src/hooks.rs	unfinished	jobwait.rs has the address wait with a fixed 16-turn spin and an exact claim; the event and hybrid waits, the queue wake (off upstream) and the spin by phase are not here
+LARP_SYSDEP_SPIN_ITERS	apps/larp/src/hooks.rs	adapted	Configurable spin iteration count (0..=4096, default 16) before WaitOnAddress in crates/larp-hle/src/jobwait.rs when LARP_JOB_FUTEX=1 is enabled; registered in pipeline/manifest.rs RUNTIME_ONLY.
 LARP_SYSDEP_SPIN_US_LINKED	apps/larp/src/native/hooks.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_SYSDEP_SPIN_US_RENDER	apps/larp/src/native/hooks.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_SYSDEP_SPIN_US_UPDATE	apps/larp/src/native/hooks.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
