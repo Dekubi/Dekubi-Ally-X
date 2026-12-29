@@ -808,17 +808,80 @@ mod replay_tests {
     }
 }
 
+const SEED_PIPELINES_DIR_NAME: &str = "seed-pipelines";
+
+fn seeding_enabled() -> bool {
+    crate::startup::var("LARP_SEED_PIPELINES").is_ok_and(|v| {
+        matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes")
+    })
+}
+
+fn resolve_seed_dir(
+    env_override: Option<&std::ffi::OsStr>,
+    exe_path: Option<&Path>,
+) -> Option<std::path::PathBuf> {
+    if let Some(raw) = env_override {
+        let trimmed = raw.to_str().map(str::trim);
+        if trimmed.is_some_and(str::is_empty) {
+            return None;
+        }
+        return Some(std::path::PathBuf::from(trimmed.map_or(raw, std::ffi::OsStr::new)));
+    }
+    exe_path?.parent().map(|dir| dir.join(SEED_PIPELINES_DIR_NAME))
+}
+
+fn read_keys_with_seed(
+    local_dir: Option<&Path>,
+    seed_dir: Option<&Path>,
+    file: &str,
+    allow_seed: bool,
+) -> HashSet<String> {
+    let local = local_dir.map_or_else(HashSet::new, |dir| read_keys(&dir.join(file)));
+    if !local.is_empty() || !allow_seed {
+        return local;
+    }
+    let Some(seed_dir) = seed_dir else {
+        return local;
+    };
+    let seeded = read_keys(&seed_dir.join(file));
+    if !seeded.is_empty() {
+        tracing::info!(
+            file,
+            keys = seeded.len(),
+            seed_path = %seed_dir.join(file).display(),
+            "pipelines: using read-only seed key list fallback (LARP_SEED_PIPELINES)"
+        );
+    }
+    seeded
+}
+
 /// The keys of the pipelines a draw of some run asked a quad mask variant
 /// of.
 pub(crate) fn quads() -> HashSet<String> {
-    let Some(dir) = super::blobs::dir() else { return HashSet::new() };
-    read_keys(&dir.join(QUADS_FILE))
+    let seed_dir = resolve_seed_dir(
+        std::env::var_os("LARP_SEED_PIPELINES_DIR").as_deref(),
+        std::env::current_exe().ok().as_deref(),
+    );
+    read_keys_with_seed(
+        super::blobs::dir().map(std::path::PathBuf::as_path),
+        seed_dir.as_deref(),
+        QUADS_FILE,
+        seeding_enabled(),
+    )
 }
 
 /// The keys of the graphics pipelines actually drawn in earlier runs.
 pub(crate) fn drawn() -> HashSet<String> {
-    let Some(dir) = super::blobs::dir() else { return HashSet::new() };
-    read_keys(&dir.join(DRAWN_FILE))
+    let seed_dir = resolve_seed_dir(
+        std::env::var_os("LARP_SEED_PIPELINES_DIR").as_deref(),
+        std::env::current_exe().ok().as_deref(),
+    );
+    read_keys_with_seed(
+        super::blobs::dir().map(std::path::PathBuf::as_path),
+        seed_dir.as_deref(),
+        DRAWN_FILE,
+        seeding_enabled(),
+    )
 }
 
 type Shaders = Vec<(&'static str, String)>;

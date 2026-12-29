@@ -499,8 +499,8 @@ LARP_SAFECOPY_AVX512	crates/larp-gpu/src/perf_flags.rs	unfinished	off by default
 LARP_SAFECOPY_MISS_LOG	crates/larp-gpu/src/safecopy.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_SAFECOPY_SITES	crates/larp-gpu/src/safecopy.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
 LARP_SCREENSHOTS	crates/larp-gpu/src/hdrshot.rs	adapted	Optional existing local absolute directory override for F11 / photo-mode PNG screenshots in crates/larp-hle/src/modules/display.rs (with outside-repo guard; falls back to data_subdir("screenshots")). LHDR calibration format remains separate (hdrshot.rs not ported).
-LARP_SEED_PIPELINES	crates/larp-gpu/src/pipeline/created.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
-LARP_SEED_PIPELINES_DIR	crates/larp-gpu/src/pipeline/created.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
+LARP_SEED_PIPELINES	crates/larp-gpu/src/pipeline/created.rs	adapted	Opt-in (default off) read-only fallback to seed drawn-pipelines.txt and quad-pipelines.txt key lists when local cache lists are missing or empty; local non-empty files always win. Added to pipeline/manifest.rs RUNTIME_ONLY.
+LARP_SEED_PIPELINES_DIR	crates/larp-gpu/src/pipeline/created.rs	adapted	Optional directory override for read-only seed key lists when LARP_SEED_PIPELINES=1 (defaults to <exe dir>/seed-pipelines); added to pipeline/manifest.rs RUNTIME_ONLY.
 LARP_SETTINGS_AUDIT_PATH	crates/larp-hle/src/settings/audit.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
 LARP_SETTINGS_INBOX	crates/larp-hle/src/settings/inbox.rs	not adopted	opt-in or part of upstream own pack, settings store or launcher protocol, which this tree does not use
 LARP_SGA_RECORD	crates/larp-recomp/src/sga_record.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
