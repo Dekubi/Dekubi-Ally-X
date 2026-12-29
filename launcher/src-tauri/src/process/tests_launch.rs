@@ -747,7 +747,7 @@ fn an_inherited_xess_rate_keeps_every_dlss_hook_out() {
         (&[(KIND, "3")], "dlss", "off", None),
         (&[(KIND, "3"), (XESS, "0")], "dlss", "2x", None),
         // Invalid generator numbers leave the saved choice in place.
-        (&[(KIND, "4")], "xess", "2x", Some(2)),
+        (&[(KIND, "6")], "xess", "2x", Some(2)),
         (&[(KIND, "0")], "xess", "2x", Some(2)),
     ];
     for &(env, generator, multiplier, xess) in cases {
