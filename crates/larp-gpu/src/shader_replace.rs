@@ -472,36 +472,39 @@ enum ShadowMode {
     Skip,
 }
 
-impl From<bool> for ShadowMode {
-    fn from(guarded: bool) -> Self {
-        if guarded { Self::Guarded } else { Self::Normal }
-    }
-}
-
 fn shadow_mode(value: &str, guarded: bool) -> ShadowMode {
     match value {
         "0" | "off" | "skip" => ShadowMode::Skip,
         "od" => ShadowMode::Guarded,
-        // A request to enable replacement cannot make an affected driver
-        // safe for the older optimized binary.
-        _ => guarded.into(),
+        _ if guarded => ShadowMode::Guarded,
+        _ => ShadowMode::Normal,
     }
 }
 
-fn selected_shadow() -> ShadowMode {
-    static OVERRIDE: OnceLock<String> = OnceLock::new();
-    let value = OVERRIDE.get_or_init(|| {
-        std::env::var("LARP_NVIDIA_SHADOW_REPLACE").unwrap_or_default().trim().to_ascii_lowercase()
-    });
-    // The loader may run before the host is ready. Cache only the switch.
-    shadow_mode(value, crate::host::shadow_od())
+fn requested_shadow() -> ShadowMode {
+    static REQUEST: OnceLock<ShadowMode> = OnceLock::new();
+    *REQUEST.get_or_init(|| {
+        let raw = std::env::var("LARP_NVIDIA_SHADOW_REPLACE").unwrap_or_default();
+        shadow_mode(&raw.trim().to_ascii_lowercase(), false)
+    })
+}
+
+pub(crate) fn force_shadow_guard() -> bool {
+    requested_shadow() == ShadowMode::Guarded
+}
+
+fn select_shadow(mut replacements: Replacements, mode: ShadowMode) -> Replacements {
+    if mode == ShadowMode::Skip && replacements.files.remove(&SHADOW).is_some() {
+        tracing::info!("shader replacements: shadow compute program disabled by LARP_NVIDIA_SHADOW_REPLACE");
+    }
+    replacements
 }
 
 /// The usable file for program `hash` of `stage`.
 fn file(hash: &str, stage: &str) -> Option<&'static File> {
     let stage = STAGES.iter().find(|s| s.0 == stage)?.0;
     let key = (ReplacementHash::parse(hash)?, stage);
-    files().active(key, selected_shadow())
+    files().active(key, crate::host::shadow_od())
 }
 
 /// Reads the folder, once. Called at the start of `larp run` and
@@ -511,7 +514,7 @@ pub fn open() -> Result<(), String> {
     FOLDER.get_or_init(|| {
         let dir = folder()?;
         tracing::info!(path = %dir.display(), "shader replacements: selected folder");
-        read(&dir, bundled_dir(&dir))
+        read(&dir, bundled_dir(&dir)).map(|files| select_shadow(files, requested_shadow()))
     }).as_ref().map(|_| ()).map_err(Clone::clone)
 }
 
@@ -535,7 +538,7 @@ fn files() -> &'static Replacements {
 /// and `.interface`), for the pipeline warm manifest (`pipeline::manifest`).
 pub(crate) fn identity() -> [u8; 32] {
     match FOLDER.get() {
-        Some(Ok(files)) => files.identity(selected_shadow()),
+        Some(Ok(files)) => files.identity(crate::host::shadow_od()),
         _ => *blake3::hash(b"no shader replacements").as_bytes(),
     }
 }
@@ -547,11 +550,7 @@ impl Replacements {
 
     /// All lookups (including untranslated programs) and the warm manifest
     /// must agree. A missing or refused sidecar never falls back to -O3.
-    fn active(&self, key: ReplacementKey, mode: impl Into<ShadowMode>) -> Option<&File> {
-        let mode = mode.into();
-        if key == SHADOW && mode == ShadowMode::Skip {
-            return None;
-        }
+    fn active(&self, key: ReplacementKey, use_od: bool) -> Option<&File> {
         let base = self.files.get(&key)?;
         // rr-raw:begin
         // The raw reflections run their own form of this program, made from the title's. Asked
@@ -579,7 +578,7 @@ impl Replacements {
         ) {
             return None;
         }
-        if !self.needs_sidecar(key, mode == ShadowMode::Guarded) {
+        if !self.needs_sidecar(key, use_od) {
             return Some(base);
         }
         self.shadow_od
@@ -590,12 +589,12 @@ impl Replacements {
                         od.views.clone_from(&base.views);
                         od.interface.clone_from(&base.interface);
                         od.heap = base.heap;
-                        tracing::info!(file = %path.display(), "using guarded -Od shadow replacement");
+                        tracing::info!(file = %path.display(), "Blackwell 616-620: using -Od shadow replacement");
                         Some(od)
                     }
                     result => {
                         let why = result.err().unwrap_or_else(|| "identical to the optimized shader".to_owned());
-                        tracing::warn!(file = %path.display(), %why, "skipping guarded shadow replacement");
+                        tracing::warn!(file = %path.display(), %why, "Blackwell 616-620: skipping shadow replacement");
                         None
                     }
                 }
@@ -603,15 +602,14 @@ impl Replacements {
             .as_ref()
     }
 
-    fn identity(&self, mode: impl Into<ShadowMode>) -> [u8; 32] {
-        let mode = mode.into();
+    fn identity(&self, use_od: bool) -> [u8; 32] {
         let mut hash = blake3::Hasher::new();
         // A replacement for another adapter must not change even the file
         // count. A missing required sidecar still needs its refusal marker.
         let mut selected = Vec::with_capacity(self.files.len());
         for &key in self.files.keys() {
-            let file = self.active(key, mode);
-            let guarded = self.needs_sidecar(key, mode == ShadowMode::Guarded);
+            let file = self.active(key, use_od);
+            let guarded = self.needs_sidecar(key, use_od);
             if file.is_some() || guarded {
                 selected.push((key, file, guarded));
             }
@@ -2299,27 +2297,35 @@ mod tests {
 
     #[test]
     fn shadow_override_is_compute_only_and_tracks_the_selected_bytes() {
-        use super::{ShadowMode, shadow_mode};
+        use super::{ShadowMode, select_shadow, shadow_mode};
         let pixel = (SHADOW.0, "pixel");
-        let mut files = Replacements {
+        let files = || Replacements {
             files: [(SHADOW, test_file(1)), (pixel, test_file(2))].into(),
             shadow_od: OnceLock::from(Some(test_file(3))),
         };
+        let active = |value, guarded| {
+            let mode = shadow_mode(value, guarded);
+            let files = select_shadow(files(), mode);
+            files.active(SHADOW, mode == ShadowMode::Guarded).map(|f| f.bytes.clone())
+        };
         for value in ["auto", "on", "1", "o3", "unknown"] {
-            assert_eq!(files.active(SHADOW, shadow_mode(value, false)).unwrap().bytes, [1]);
-            assert_eq!(files.active(SHADOW, shadow_mode(value, true)).unwrap().bytes, [3]);
+            assert_eq!(active(value, false).unwrap(), [1]);
+            assert_eq!(active(value, true).unwrap(), [3]);
         }
-        assert_eq!(files.active(SHADOW, shadow_mode("od", false)).unwrap().bytes, [3]);
+        assert_eq!(active("od", false).unwrap(), [3]);
         for value in ["0", "off", "skip"] {
-            let mode = shadow_mode(value, true);
-            assert!(files.active(SHADOW, mode).is_none());
-            assert_eq!(files.active(pixel, mode).unwrap().bytes, [2]);
+            let selected = select_shadow(files(), shadow_mode(value, true));
+            assert!(selected.active(SHADOW, true).is_none());
+            assert!(selected.active(SHADOW, false).is_none());
+            assert_eq!(selected.active(pixel, true).unwrap().bytes, [2]);
         }
-        let skipped = files.identity(ShadowMode::Skip);
-        assert_ne!(skipped, files.identity(false));
-        assert_ne!(skipped, files.identity(true));
-        files.files.remove(&SHADOW);
-        assert_eq!(skipped, files.identity(false));
+        let skipped = select_shadow(files(), ShadowMode::Skip).identity(false);
+        let mut original = files();
+        assert_ne!(skipped, original.identity(false));
+        assert_ne!(skipped, original.identity(true));
+        original.files.remove(&SHADOW);
+        assert_eq!(skipped, original.identity(false));
+        assert_eq!(skipped, original.identity(true));
     }
 
     #[test]

@@ -4000,7 +4000,8 @@ pub(crate) fn hardware_host_attempted() -> bool {
 
 /// Offline translation may apply replacements without ever creating a GPU.
 pub(crate) fn shadow_od() -> bool {
-    HOST.get().and_then(|h| h.as_ref().ok()).is_some_and(|host| host.shadow_od)
+    crate::shader_replace::force_shadow_guard()
+        || HOST.get().and_then(|h| h.as_ref().ok()).is_some_and(|host| host.shadow_od)
 }
 
 fn adapter_luid(desc: &DXGI_ADAPTER_DESC1) -> String {
