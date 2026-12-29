@@ -164,6 +164,7 @@ pub enum Target {
     /// (`larp_gpu::overlay::advisor::Mode`): 0 off, 1 auto (problems only,
     /// default), 2 always.
     PerfAlerts,
+    RtUltra,
     PerfOverlay,
     /// How strong one of the pad's sticks is (`larp_hle` `gameinput::sticks`).
     StickSensitivity(Stick),
@@ -266,6 +267,7 @@ impl Target {
             Target::RainFix => Some("launcher"),
             Target::PanelKey(default) | Target::PanelStyle(default) => Some(default),
             Target::PerfAlerts => Some("auto"),
+            Target::RtUltra => Some("off"),
             Target::PerfOverlay => Some("off"),
             Target::ColorFilter => Some("0%"),
             Target::StickCurve(_) => Some("linear"),
@@ -287,6 +289,7 @@ impl Target {
             | Target::Reflex
             | Target::FrameWarp
             | Target::FrameWarpReach
+            | Target::RtUltra
             | Target::FramePacing
             | Target::Upscaler
             | Target::Sharpening
@@ -832,6 +835,7 @@ impl Setting {
                 self.target,
                 Target::SunShadowSharpness
                     | Target::RrScale
+                    | Target::RtUltra
                     | Target::Exposure
                     | Target::PanelStyle(_)
                     | Target::HudPlacement
@@ -1920,6 +1924,16 @@ pub const SETTINGS: &[Setting] = &[
     Setting {
         choices: &[c("real", 0.0), c("projection", 1.0), c("synced", 2.0)],
         ..startup("fg_camera", "Frame generation camera", "LARP_FG_CAMERA", "real")
+    },
+    Setting {
+        key: "rt_ultra",
+        page: Page::Picture,
+        label: "RT denoiser preset",
+        about: "Experimental. Enable at startup to switch presets live. Raw disables reflection filtering.",
+        target: Target::RtUltra,
+        choices: &[c("off", 0.0), c("crisp", 1.0), c("max", 2.0), c("raw", 3.0), c("auto", 4.0)],
+        when: When::Now,
+        env: Some("LARP_RT_ULTRA"),
     },
     startup("rt_gi_ultra", "Ultra ray-traced GI", "LARP_RT_GI_ULTRA", "off"),
     startup("menu_fg_pause", "Pause DLSS FG in menus", "LARP_MENU_FG_PAUSE", "off"),

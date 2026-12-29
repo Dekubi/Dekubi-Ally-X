@@ -2,6 +2,11 @@
 //! Dekubi already owns the reset detour and the second tile list. Reuse them.
 //! Hooks remain inert until every prerequisite has succeeded before title entry.
 
+mod tuning;
+
+pub use tuning::parse_mode;
+pub(crate) use tuning::{ask, available, status};
+
 use std::sync::OnceLock;
 
 use larp_loader::callhook::{Before, Regs, hook_entry};
@@ -97,6 +102,7 @@ const RETAIL: &str = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504
 struct Armed {
     base: usize,
     gi: bool,
+    tuning: Option<tuning::Tuning>,
 }
 
 static ARMED: OnceLock<Armed> = OnceLock::new();
@@ -174,26 +180,31 @@ fn stock_q3(word: impl Fn(usize) -> u32) -> bool {
         })
 }
 
-unsafe fn write_q3(base: usize) {
+unsafe fn write_q3(base: usize, denoise: bool) {
     // SAFETY: verified writable retail rows. Limit probe density and atlas size
     // together. The local final gathers have a fixed six-part dispatch capacity.
     unsafe {
         write(base, Q3_PROBE_SPACING, 32i32);
         write(base, Q3_PROBE_MULT, 4i32);
         write(base, Q3_PROBE_SCALE, 2.0f32);
-        for rva in Q3_CAPS {
-            write(base, rva, 2i32);
+        let caps = if denoise { [2i32; 3] } else { [1, 1, 0] };
+        for (rva, cap) in Q3_CAPS.into_iter().zip(caps) {
+            write(base, rva, cap);
         }
         write(base, PROBE_ATLAS, 16i32);
         write(base, PROBE_CLAMP, STOCK_PROBE_CLAMP);
     }
 }
 
-unsafe fn sync(a: &Armed) {
+unsafe fn sync(a: &Armed, reset: bool) {
     // SAFETY: these locations were checked before publication. The title owns
     // this update boundary. No background thread edits its reflection table.
     unsafe {
+        let (denoise, changed) = a.tuning.as_ref().map_or((true, false), |t| t.apply(a.base));
         if a.gi {
+            if reset || changed {
+                write_q3(a.base, denoise);
+            }
             guard_q3(a.base);
             let tier = read::<i32>(a.base, GI_TIER);
             if (0..=3).contains(&tier) {
@@ -207,18 +218,13 @@ unsafe fn sync(a: &Armed) {
 /// Only from the verified reflection setup hook, at the title reset boundary.
 pub unsafe fn before_reset() {
     if let Some(a) = ARMED.get() {
-        unsafe {
-            if a.gi {
-                write_q3(a.base);
-            }
-            sync(a);
-        }
+        unsafe { sync(a, true) };
     }
 }
 
 unsafe extern "C" fn update(_: *mut Regs) {
     if let Some(a) = ARMED.get() {
-        unsafe { sync(a) };
+        unsafe { sync(a, false) };
     }
 }
 
@@ -234,7 +240,7 @@ pub unsafe fn install(
     hash: &str, base: usize, size: usize, setup: bool, settings: bool, destroy: Before,
 ) {
     let gi = gi_requested();
-    if !gi {
+    if !gi && !tuning::requested() {
         return;
     }
     let refuse = |why: &str| tracing::warn!(why, "RT Ultra: request left inactive");
@@ -258,8 +264,16 @@ pub unsafe fn install(
     }
     // SAFETY: all accessed addresses are in the verified retail spans above.
     let word = |rva| unsafe { read::<u32>(base, rva) };
-    if !stock_grid(word) || !stock_q3(word) || unsafe { read::<u8>(base, SR_UPSCALE) } != 1 {
-        return refuse("unrecognized probe, grid, range or upscale values");
+    if !stock_grid(word) || unsafe { read::<u8>(base, SR_UPSCALE) } != 1 {
+        return refuse("unrecognized grid or upscale values");
+    }
+    let gi = gi && stock_q3(word);
+    if gi_requested() && !gi {
+        tracing::warn!("RT Ultra: unrecognized probes or ranges, keeping Ultra GI off");
+    }
+    let tuning = unsafe { tuning::Tuning::capture(base, size) };
+    if !gi && tuning.is_none() {
+        return;
     }
     // Hook callbacks cannot edit title state until ARMED is published.
     if let Err(error) = unsafe { hook_entry(base + SR_DESTROY, &SR_DESTROY_ENTRY, destroy) }
@@ -268,10 +282,12 @@ pub unsafe fn install(
         tracing::warn!(%error, "RT Ultra: lifecycle hooks unavailable");
         return;
     }
-    let state = Armed { base, gi };
-    unsafe {
-        write_q3(base);
-        sync(&state);
+    let state = Armed { base, gi, tuning };
+    if gi {
+        unsafe {
+            write_q3(base, true);
+            guard_q3(base);
+        }
     }
     let _ = ARMED.set(state);
 }

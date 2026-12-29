@@ -14,7 +14,7 @@ export const groups: Partial<Record<SettingsTab, Group[]>> = {
     ['Image quality', ['upscaler', 'upscaler_mode', 'upscaler_sharpener', 'upscaler_sharpening', 'ray_reconstruction', 'rr_mode', 'raw_reflections', 'rrPreset', 'dlssPreset']],
     ['Frame generation', ['frame_generation', 'frame_generator', 'fg_camera', 'useMfgUnlocker']],
     ['Input delay', ['reflex', 'antilag2', 'frame_warp']],
-    ['Detail', ['texture_detail', 'dynamic_vram', 'texture_sharpness', 'texture_bias', 'anisotropic_filtering', 'full_reflections', 'rt_gi_ultra', 'draw_scale', 'crowd_density', 'traffic_density']],
+    ['Detail', ['texture_detail', 'dynamic_vram', 'texture_sharpness', 'texture_bias', 'anisotropic_filtering', 'full_reflections', 'rt_gi_ultra', 'rt_ultra', 'draw_scale', 'crowd_density', 'traffic_density']],
     ['Effects', ['motion_blur', 'depth_of_field', 'color_filter', 'vignette', 'aim_vignette', 'dark_edges', 'heat_haze']],
     ['Experimental', neuralRenderingFields],
   ],

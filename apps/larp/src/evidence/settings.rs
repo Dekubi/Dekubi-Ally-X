@@ -98,6 +98,7 @@ fn override_value(s: &Setting, text: &str) -> Option<f64> {
             };
             (min..=1.5).contains(&n).then_some(n)
         }
+        Target::RtUltra => Some(f64::from(larp_hle::rtultra::parse_mode(Some(t)))),
         Target::Startup(_) => Some(s.startup_env(t)),
         Target::DarkTitle => match t {
             "0" => Some(0.0),

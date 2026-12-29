@@ -493,7 +493,7 @@ LARP_RT_TELEMETRY	apps/larp/src/native/pt_frontdoor.rs	not ported: diagnostics o
 LARP_RT_TEST_OUT	crates/larp-shader/src/emit/rayquery.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_RT_TL_REFIT	crates/larp-gpu/src/rt.rs	inapplicable: Wine only upstream	Off on Windows upstream; ours refits in place where vendor.rs full_tlas_builds allows
 LARP_RT_TL_REFIT_EVERY	crates/larp-gpu/src/rt.rs	inapplicable: Wine only upstream	Off on Windows upstream; ours refits in place where vendor.rs full_tlas_builds allows
-LARP_RT_ULTRA	crates/larp-hle/src/rtultra.rs	unfinished	Moonshot install_tuning, verify_q3 and arm_q3_at require the corresponding checked retail sites. Local run.rs wires gi_ultra.rs range repair and full_reflections only. No verified counterpart for all upstream live denoiser presets and guards.
+LARP_RT_ULTRA	crates/larp-hle/src/rtultra/tuning.rs	adapted	Larp More Better live presets, parser, stock comparison and restoration in the verified SR update and setup callbacks via rtultra.rs. Opt in at boot, then switch live. Declines conflicting denoiser patches, raw and legacy full reflections. Does not request GI. No RR pane-cut lobe adjustment. Verify callback timing, transition, restoration and preset visuals in final cycle.
 LARP_RT_VERIFY_SITES	crates/larp-shader/src/emit/sites.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_SAFECOPY_AVX512	crates/larp-gpu/src/perf_flags.rs	unfinished	off by default upstream too (perf_flags.rs, w4.rs): an experiment, not ported
 LARP_SAFECOPY_MISS_LOG	crates/larp-gpu/src/safecopy.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
