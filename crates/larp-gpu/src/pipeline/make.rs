@@ -221,7 +221,9 @@ fn extra_retention(p: &Pending) -> bool {
     static DRAWN: OnceLock<bool> = OnceLock::new();
     let mode = *MODE.get_or_init(|| retention(&std::env::var("LARP_KEEP_GRAPHICS_PIPELINES").unwrap_or_default()));
     let broad = mode == Retention::All || (mode == Retention::Base && p.base.is_none());
-    let keep = broad || p.world.load(Ordering::Acquire) || history_retention(
+    let keep = broad || p.world.load(Ordering::Acquire)
+        || p.base.as_deref().is_some_and(quad_prewarm)
+        || history_retention(
         *DRAWN.get_or_init(|| requested("LARP_KEEP_DRAWN_PIPELINES") && !requested("LARP_PRELOAD")),
         crate::shader_cache::offline_warp(),
         &p.key,
@@ -2192,6 +2194,15 @@ fn world_load_may_mark(marked: u64, low: bool) -> bool {
     marked < WORLD_LOAD_MAX && !low
 }
 
+fn quad_prewarm(p: &Pending) -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| requested("LARP_QUAD_PREWARM") && !requested("LARP_PRELOAD"))
+        && !PHASES_DONE.load(Ordering::Acquire)
+        && !crate::shader_cache::offline_warp()
+        && (startup_active() || super::PHASE_WAIT_INSTALLED.load(Ordering::Acquire))
+        && p.graphics.as_deref().is_some_and(GraphicsState::takes_quad_mask)
+}
+
 fn mark_world_load(p: &Pending) -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     if !*ENABLED.get_or_init(|| requested("LARP_KEEP_WORLD_LOAD") && !requested("LARP_PRELOAD"))
@@ -2277,6 +2288,8 @@ pub(crate) fn created(p: Pending) -> Arc<Pending> {
         let q = shared(Pending::quad_of(&p));
         q.mark_preload_drawn();
         queue(&q);
+    } else if quad_prewarm(&p) && retention_room() {
+        queue(&shared(Pending::quad_of(&p)));
     }
     p
 }
@@ -2440,9 +2453,9 @@ fn listed(lazy: bool, replay_drawn: bool, plan: Predictions, baseline: ProgressC
                 return;
             }
             queued += u64::from(queue(&p));
-            if variant {
+            if variant || (quad_prewarm(&p) && retention_room()) {
                 let q = shared(Pending::quad_of(&p));
-                if lazy || drawn_keys.contains(q.key()) {
+                if (lazy && variant) || drawn_keys.contains(q.key()) {
                     q.mark_preload_drawn();
                     drawn_marked += 1;
                 }
