@@ -1447,6 +1447,7 @@ pub(crate) struct HostTexture {
     // Only committed read-only title textures may receive a priority hint.
     idle_ok: bool,
     drawn: std::sync::atomic::AtomicU64,
+    pub(crate) fg_camera: crate::dlssfg::camera::Depth,
     noted: AtomicBool,
     low: AtomicBool,
     /// For a title texture's host copy: the layout the title's barriers in
@@ -2393,6 +2394,7 @@ impl HostTexture {
             cast_viewed: std::sync::atomic::AtomicBool::new(false),
             idle_ok: idle::eligible(committed, desc.Flags.0 as u32, rest),
             drawn: std::sync::atomic::AtomicU64::new(0),
+            fg_camera: Default::default(),
             noted: AtomicBool::new(false),
             low: AtomicBool::new(false),
             rest,

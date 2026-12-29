@@ -10612,6 +10612,9 @@ impl State {
         self.note_views(list, true, None);
         inc_dispatched();
         if x != 0 && y != 0 && z != 0 {
+            if crate::dlssfg::camera::syncing() {
+                self.note_fg_camera(list, p);
+            }
             if crate::rrraw::armed() {
                 self.raw_dispatched(list, p);
             } else if crate::rrraw::state::watching() {
@@ -10634,6 +10637,37 @@ impl State {
             .flat_map(|stage| &stage.translated().used)
             .filter(|used| used.root == RootType::Table && matches!(used.kind, ResourceType::Srv | ResourceType::Uav))
             .filter_map(move |used| self.raw_title_view(compute, usize::from(used.slot), u64::from(used.table_offset_dwords)))
+    }
+
+    #[cold]
+    fn note_fg_camera(&self, list: &HostList, p: &HostPipeline) {
+        use crate::dlssfg::camera;
+        let [stage] = p.stages.as_slice() else { return };
+        let Some((cbv, depth)) = camera::bindings(&stage.shader.hash) else { return };
+        if self.heaps[0] == 0 {
+            return;
+        }
+        let heap = crate::descriptor::heap(self.heaps[0] as This);
+        if heap.samplers() {
+            return;
+        }
+        let read = |slot: usize, offset| {
+            let &Root::Table(base) = self.roots_ref(true).get(slot)? else { return None };
+            let at = camera::handle(base, offset, heap.start, heap.end())?;
+            crate::descriptor::probe_view(at)
+        };
+        let Some(view) = read(0, depth) else { return };
+        let View::Shader(resource, Some(words)) = crate::descriptor::host::placed_texture(&view).unwrap_or(view)
+        else { return };
+        // D3D12_TEX2D_SRV: the base mip of depth or its stencil plane.
+        if words[1] != D3D12_SRV_DIMENSION_TEXTURE2D.0 as u32 || words[4] != 0 || words[6] > 1 {
+            return;
+        }
+        if let Some(depth) = crate::resource::host_copy(resource as This)
+            && depth.flags() & D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL.0 as u32 != 0
+        {
+            camera::observe(list, depth, read(1, cbv));
+        }
     }
 
     /// The view the title has at a table's entry, for the raw reflection passes.
@@ -16575,6 +16609,11 @@ impl State {
         self.note_views(list, kind == DISPATCH, Some(if parts.is_some() { None } else { Some((arguments, len)) }));
         if kind == DISPATCH {
             inc_dispatched();
+            if max == 1 && counter.is_none() && parts.is_none() && raw_gate.is_none()
+                && crate::dlssfg::camera::syncing()
+            {
+                self.note_fg_camera(list, p);
+            }
             if crate::rrraw::armed() {
                 match raw_gate {
                     Some(Ok(gate)) => gate.run(list, || self.raw_dispatched(list, p)),

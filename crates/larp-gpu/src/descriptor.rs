@@ -2137,6 +2137,24 @@ pub(crate) fn named(handle: u64) -> Named {
 }
 
 /// The view recorded at `handle`, if one is (and its resource is alive).
+/// Read an optional instrumentation record from a title-owned descriptor heap.
+pub(crate) fn probe_view(handle: u64) -> Option<View> {
+    let bytes = read_striped(handle, || {
+        let mut bytes = [0u8; 12];
+        if crate::regions::touches_taken(handle as usize, bytes.len()) {
+            return None;
+        }
+        crate::host::read_into(handle as *const u8, &mut bytes).then_some(bytes)
+    })?;
+    let [tag, i, generation] = std::array::from_fn(|i| {
+        u32::from_le_bytes(std::array::from_fn(|j| bytes[i * 4 + j]))
+    });
+    if tag != VIEW_TAG {
+        return None;
+    }
+    view_at(i, generation)
+}
+
 pub(crate) fn view(handle: u64) -> Option<View> {
     if handle == 0 {
         return None;

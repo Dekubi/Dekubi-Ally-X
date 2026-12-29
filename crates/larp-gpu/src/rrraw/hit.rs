@@ -65,7 +65,10 @@ impl Camera {
         })
     }
 
-    pub(in crate::rrraw) fn of_bytes(bytes: &[u8; 480]) -> Option<Self> {
+    pub(crate) fn of_bytes(bytes: &[u8]) -> Option<Self> {
+        if bytes.len() < 51 * 4 {
+            return None;
+        }
         let word = |at: usize| {
             let i = at * 4;
             f32::from_bits(u32::from_le_bytes([

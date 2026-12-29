@@ -96,6 +96,7 @@ use crate::host::{
 };
 use crate::object::This;
 
+pub(crate) mod camera;
 mod live;
 mod ngx;
 pub use live::{Backend, Blocked, Cap, DlssStack, Live, live};
@@ -781,6 +782,7 @@ struct Inputs {
     vectors_jittered: bool,
     vectors_at_output: bool,
     camera: Option<Camera>,
+    synced: Option<camera::Pending>,
     consumed: crate::framewarp::ConsumedInput,
     // An NR activation and its dispatch. Zero means NR was inactive.
     serial: u64,
@@ -1069,6 +1071,7 @@ pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
         vectors_jittered: d.vectors_jittered,
         vectors_at_output: d.vectors_at_output,
         camera: title_camera(),
+        synced: camera::pending(list, &depth, epoch),
         consumed: consumed_input(),
         serial,
         nr_epoch,
@@ -1272,11 +1275,11 @@ pub(crate) fn release_nr_inputs() {
 /// The inputs of the last frame submitted, taken. Our copies rest in [`INPUT_REST`] between lists.
 pub(crate) fn take_for_xefg() -> Option<XefgInputs> {
     let i = take_submitted()?;
-    let camera = i
-        .camera
-        .as_ref()
-        .and_then(|c| View::of(c, &i))
-        .map(|v| (single(&v.from_world), single(&v.to_clip)));
+    let selected = i.fg_view();
+    if selected.is_none() && camera::mode() != camera::Mode::Real {
+        return None;
+    }
+    let camera = selected.map(|v| (single(&v.from_world), single(&v.to_clip)));
     Some(XefgInputs {
         depth: i.copies.depth.clone(),
         vectors: i.copies.vectors.clone(),
@@ -2439,16 +2442,14 @@ pub(crate) fn present(
         None
     } else {
         let Some(inputs) = inputs else { return aside(p, &NO_INPUTS) };
-        let Some(view) = inputs.camera.as_ref().and_then(|camera| View::of(camera, &inputs)) else {
+        let Some(view) = inputs.fg_view() else {
             static SAID: AtomicBool = AtomicBool::new(false);
             if !SAID.swap(true, Relaxed) {
                 tracing::warn!(
-                    camera = ?inputs.camera,
+                    mode = ?camera::mode(),
                     planes = ?inputs.planes,
                     fov = inputs.fov,
-                    "frame generation: the title's viewport record is not the camera of its upscaler dispatch (no \
-                     record, axes not of length one and at right angles, or other planes or field of view); such frames \
-                     are presented as they are (said once; counted)"
+                    "frame generation: no validated camera for the upscale dispatch. Presenting the original frame"
                 );
             }
             return aside(p, &NO_CAMERA);
@@ -2457,7 +2458,7 @@ pub(crate) fn present(
             static SAID: AtomicBool = AtomicBool::new(false);
             if !SAID.swap(true, Relaxed) {
                 tracing::debug!(
-                    camera = ?inputs.camera,
+                    camera = ?camera::mode(),
                     render = format_args!("{}x{}", inputs.render[0], inputs.render[1]),
                     motion_vectors = format_args!("{}x{} scale {} {}", inputs.vectors_size[0], inputs.vectors_size[1], inputs.vectors_scale[0], inputs.vectors_scale[1]),
                     jitter = format_args!("{} {}", inputs.jitter[0], inputs.jitter[1]),
@@ -2997,7 +2998,7 @@ fn streamline_frame(
         return off(&mut earlier, &STEPPED_ASIDE, "menu");
     }
     let Some(inputs) = inputs else { return off(&mut earlier, &NO_INPUTS, "no_inputs") };
-    let Some(view) = inputs.camera.as_ref().and_then(|camera| View::of(camera, &inputs)) else {
+    let Some(view) = inputs.fg_view() else {
         return off(&mut earlier, &NO_CAMERA, "no_camera");
     };
     if frame == 0 {
@@ -3079,7 +3080,10 @@ fn streamline_frame(
     let has_ui_plane = !over.is_empty();
     let mut tagged = false;
     let mut warped_for_present: Option<ID3D12Resource> = None;
-    let path = crate::framewarp::generation_path(has_ui_plane, p.field_refused);
+    // Warp always uses the title input snapshot, even for a projected or GPU FG view.
+    let warp = crate::framewarp::generation_path(has_ui_plane, p.field_refused)
+        .and_then(|path| Some((path, View::of(inputs.camera.as_ref()?, &inputs)?)));
+    let path = warp.map(|(path, _)| path);
     if crate::framewarp::active() {
         // Say why no warp is recorded under DLSS-G; a recorded one says its own.
         use crate::framewarp::{WarpState, note};
@@ -3109,7 +3113,7 @@ fn streamline_frame(
                     list.ResourceBarrier(&[transition(kept, D3D12_RESOURCE_STATE_RENDER_TARGET, PICTURE_REST)]);
                     crate::barriers::record_textures(list, &unread);
                 } else {
-                    let target = path.and_then(|path| {
+                    let target = warp.and_then(|(path, view)| {
                         let fw_in = crate::framewarp::WarpFrameInputs {
                             depth: inputs.copies.depth.clone(),
                             depth_size: inputs.render,
@@ -3131,7 +3135,9 @@ fn streamline_frame(
                     });
                     // After the first warp explicitly write a zero field on
                     // still frames. Never recycle the preceding rotation.
-                    if path == Some(crate::framewarp::WarpPath::RotationField) && (target.is_some() || field.is_some()) {
+                    if let Some((crate::framewarp::WarpPath::RotationField, view)) = warp
+                        && (target.is_some() || field.is_some())
+                    {
                         match crate::framewarp::field::Field::ensure(&mut field, &host.device, window) {
                             Ok(()) => {
                                 field_recorded = field.as_ref().is_some_and(|f| {

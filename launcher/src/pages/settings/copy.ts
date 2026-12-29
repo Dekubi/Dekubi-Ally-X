@@ -66,6 +66,10 @@ export const settingCopy: Record<string, SettingCopy> = {
     description:
       'Which technology generates the frames. DLSS needs an RTX GPU. FSR and XeSS run on most GPUs.',
   },
+  fg_camera: {
+    label: 'Frame generation camera',
+    description: 'Real uses the game camera. Projection ignores camera motion. Synced requires matching GPU data. Restart to apply.',
+  },
   useMfgUnlocker: {
     label: 'Unlock frame generation',
     description:

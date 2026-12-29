@@ -19395,6 +19395,9 @@ impl HostList {
         {
             return false;
         }
+        if write && copy.flags() & D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL.0 as u32 != 0 {
+            copy.fg_camera.written();
+        }
         if write && self.tracks_twins() {
             // Preserve synchronized depth/twin pairs of unrelated resources;
             // only invalidate pairs that reference the written texture itself.

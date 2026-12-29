@@ -764,6 +764,11 @@ impl Setting {
         let raw = text.trim();
         let unsigned = || raw.parse::<u64>().unwrap_or(0);
         let enabled = match self.key {
+            "fg_camera" => return match raw.to_ascii_lowercase().as_str() {
+                "projection" | "static" | "identity" | "0" | "off" | "false" => 1.0,
+                "synced" | "gpu" => 2.0,
+                _ => 0.0,
+            },
             "texture_bias" => return match raw.to_ascii_lowercase().as_str() {
                 "auto" => -1.0,
                 "nvidia" => -2.0,
@@ -1912,6 +1917,10 @@ pub const SETTINGS: &[Setting] = &[
         env: None,
     },
     startup("hdr_auto", "Windows HDR during play", "LARP_HDR_AUTO", "off"),
+    Setting {
+        choices: &[c("real", 0.0), c("projection", 1.0), c("synced", 2.0)],
+        ..startup("fg_camera", "Frame generation camera", "LARP_FG_CAMERA", "real")
+    },
     startup("menu_fg_pause", "Pause DLSS FG in menus", "LARP_MENU_FG_PAUSE", "off"),
     startup("reflex_min_queue", "Minimum Reflex queue", "LARP_REFLEX_MIN_QUEUE", "off"),
     startup("shadow_wait", "Wait for shadow pipelines", "LARP_SHADOW_WAIT", "off"),
@@ -3866,6 +3875,13 @@ mod tests {
         let get = |name| SETTINGS.iter().find(|s| s.key == name).unwrap();
         assert_eq!(get("shader_toast").startup_env(" False "), 0.0);
         assert_eq!(get("shader_toast").startup_env("yes"), 1.0);
+        let camera = get("fg_camera");
+        for (i, word) in ["real", "projection", "synced"].into_iter().enumerate() {
+            assert_eq!(camera.startup_word(i), word);
+            assert_eq!(camera.startup_env(word), i as f64);
+        }
+        assert_eq!(camera.startup_env(" GPU "), 2.0);
+        assert_eq!(camera.startup_env("0"), 1.0);
         assert_eq!(get("job_futex").startup_env("on"), 0.0);
         assert_eq!(get("vram_trim").startup_env("on"), 1.0);
         assert_eq!(get("rt_paint_bounded").startup_env("none"), 0.0);
