@@ -71,6 +71,7 @@ pub const DLSS: u32 = 1;
 pub const FSR: u32 = 2;
 pub const XESS: u32 = 3;
     pub const DEKUBI_TEMPORAL: u32 = 4;
+pub const DITTO: u32 = 5;
 /// Asked for: the default ([`ask_upscaler`]).
 const DEFAULT: u32 = u32::MAX;
 
@@ -86,7 +87,7 @@ const NOT_TAKEN: u64 = u64::MAX;
 const UPSCALER_SHIFT: u32 = 32;
 
 /// Why DLSS, FSR and XeSS, by their number less one, cannot answer in this run.
-static MISSING: [OnceLock<String>; 4] = [const { OnceLock::new() }; 4];
+static MISSING: [OnceLock<String>; 5] = [const { OnceLock::new() }; 5];
 
 /// The title's request for its frame reset (`g_frame_reset_request`, a
 /// byte), as an address; 0 where the reset is not hooked, and what is asked
@@ -108,6 +109,7 @@ fn ready(upscaler: u32) -> bool {
     match upscaler {
         DLSS => NGX.get().is_some(),
         FSR => crate::fsr::ready(),
+        DITTO => crate::fsr::ditto_ready(),
         XESS => crate::xess::ready(),
     DEKUBI_TEMPORAL => crate::dekubi_temporal::ready(),
         _ => true,
@@ -118,6 +120,7 @@ fn name(upscaler: u32) -> &'static str {
     match upscaler {
         DLSS => "DLSS",
         FSR => "FSR",
+        DITTO => "DittoSR",
         XESS => "XeSS",
     DEKUBI_TEMPORAL => "Dekubi temporal",
         _ => "the title's own",
@@ -153,6 +156,12 @@ pub fn default_upscaler() -> u32 {
     evidence_upscaler(None, false)
 }
 
+/// Preparation runs after the saved settings and explicit environment
+/// overrides are applied. Auto and a path alone must never load DittoSR.
+pub fn prepare_requested_ditto() -> Option<Result<String, String>> {
+    (ASKED_UPSCALER.load(Relaxed) == DITTO).then(|| crate::fsr::prepare_for(crate::ffx::Library::Ditto))
+}
+
 fn resolve_upscaler(requested: u32, available: impl Fn(u32) -> bool) -> u32 {
     match requested {
         DEFAULT => [DLSS, FSR].into_iter().find(|&u| available(u)).unwrap_or(OWN),
@@ -169,6 +178,10 @@ fn evidence_resolves_auto_and_explicit_backends_like_play() {
     assert_eq!(resolve_upscaler(DLSS, |u| u == FSR), OWN);
     assert_eq!(resolve_upscaler(XESS, |u| u == XESS), XESS);
     assert_eq!(resolve_upscaler(OWN, |_| true), OWN);
+    assert_eq!(resolve_upscaler(DEFAULT, |u| u == DITTO), OWN);
+    assert_eq!(resolve_upscaler(DITTO, |u| u == DITTO), DITTO);
+    assert_eq!(resolve_upscaler(DITTO, |u| u == FSR), OWN);
+    assert_eq!(resolve_upscaler(FSR, |u| u == DITTO), OWN);
 }
 
 // Play has already probed the runtimes. Full only needs to probe the
@@ -181,6 +194,7 @@ pub(crate) fn evidence_upscaler(requested: Option<u32>, offline: bool) -> u32 {
         ready(u) || (offline && match u {
             DLSS => prepare().is_ok(),
             FSR => crate::fsr::prepare().is_ok(),
+            DITTO => crate::fsr::prepare_for(crate::ffx::Library::Ditto).is_ok(),
             _ => false,
         })
     })
@@ -294,7 +308,7 @@ pub fn ask_upscaler(which: Option<u32>) {
         SAID.call_once(|| tracing::warn!("raw reflections are on: another upscaler can be chosen once they are not"));
         return;
     }
-    let which = which.filter(|w| matches!(*w, OWN | DLSS | FSR | XESS | DEKUBI_TEMPORAL)).unwrap_or(DEFAULT);
+    let which = which.filter(|w| matches!(*w, OWN | DLSS | FSR | XESS | DEKUBI_TEMPORAL | DITTO)).unwrap_or(DEFAULT);
     ASKED_UPSCALER.store(which, Relaxed);
 }
 
@@ -356,7 +370,7 @@ pub fn status() -> String {
     }
     let mut said = Vec::new();
     let asked = ASKED_UPSCALER.load(Relaxed);
-    if matches!(asked, DLSS | FSR | XESS | DEKUBI_TEMPORAL) && !ready(asked) {
+    if matches!(asked, DLSS | FSR | XESS | DEKUBI_TEMPORAL | DITTO) && !ready(asked) {
         let why = MISSING[asked as usize - 1].get().map_or("not readied", String::as_str);
         said.push(format!("{} not there: {why}.", name(asked)));
     }
@@ -373,6 +387,8 @@ pub fn status() -> String {
             }
             DLSS => said.push("DLSS is active.".to_owned()),
             FSR => said.push(crate::fsr::version().map_or("FSR is active.".to_owned(), |v| format!("FSR {v} is active."))),
+            DITTO => said.push(crate::fsr::version_for(crate::ffx::Library::Ditto)
+                .map_or_else(|| "DittoSR selected.".to_owned(), |v| format!("DittoSR selected ({v})."))),
             DEKUBI_TEMPORAL => said.push("Dekubi temporal is active.".to_owned()),
             XESS => said.push(crate::xess::version().map_or("XeSS is active.".to_owned(), |v| format!("XeSS {v} is active."))),
             _ => {}
@@ -1303,8 +1319,9 @@ pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8
             let (dekubi, code) = crate::dekubi_temporal::create(desc);
             (None, None, Some(dekubi), code)
         }
-        FSR => {
-            let (fsr, code) = crate::fsr::create(desc);
+        FSR | DITTO => {
+            let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };
+            let (fsr, code) = crate::fsr::create(library, desc);
             (Some(fsr), None, None, code)
         }
         XESS => {
@@ -2717,8 +2734,8 @@ fn dispatch_recorded(ctx: &Context, desc: *const u8, title_list: This, epoch: u6
                 pre_exposure,
                 reset,
                 exposure_given = !exposure.is_null(),
-                upscaler = if ctx.fsr.is_some() {
-                    "FSR"
+                upscaler = if let Some(fsr) = &ctx.fsr {
+                    fsr.name()
                 } else if ctx.xess.is_some() {
                     "XeSS"
                 } else {
@@ -3222,7 +3239,7 @@ unsafe impl Sync for Feature {}
 /// The report's line (diagnostics builds): what was counted since the last.
 #[cfg(feature = "diagnostics")]
 pub(crate) fn report(frames: f64) {
-    if NGX.get().is_none() && !crate::fsr::ready() && !crate::xess::ready() {
+    if NGX.get().is_none() && !crate::fsr::ready() && !crate::fsr::ditto_ready() && !crate::xess::ready() {
         return;
     }
     let per = |v: &AtomicU64| v.swap(0, Relaxed) as f64 / frames;

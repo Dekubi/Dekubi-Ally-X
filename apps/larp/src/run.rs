@@ -599,7 +599,10 @@ fn dlss(hash: &str, image: &larp_loader::LoadedImage) -> Result<bool> {
         (dlss::FSR, "FSR", larp_hle::fsr::prepare()),
         (dlss::XESS, "XeSS", larp_hle::xess::prepare()),
         (dlss::DEKUBI_TEMPORAL, "Dekubi temporal", larp_gpu::dekubi_temporal::prepare()),
-    ] {
+    ]
+    .into_iter()
+    .chain(dlss::prepare_requested_ditto().map(|result| (dlss::DITTO, "DittoSR", result)))
+    {
         match prepared {
             Ok(line) => {
                 println!("dlss           {name}: {line}");
@@ -613,7 +616,7 @@ fn dlss(hash: &str, image: &larp_loader::LoadedImage) -> Result<bool> {
     }
     if !ready {
         crate::hooks::upscaler_fallback(image.base(), &mode);
-        not_used("none of DLSS, FSR and XeSS is there");
+        not_used("no selected or built-in upscaler could be prepared");
         return Ok(false);
     }
     // The imports first: only the FidelityFX path calls them, and it is not

@@ -42,7 +42,7 @@ pub enum Target {
     /// (`larp_gpu::frame::set_frame_pacing`): 0 off, 1 on (default).
     FramePacing,
     /// What answers the title's upscaler (`larp_gpu::dlss`): 0 the
-    /// title's own, 1 DLSS, 2 FSR.
+    /// title's own, 1 DLSS, 2 FSR, 3 XeSS, 4 Dekubi temporal, 5 DittoSR.
     Upscaler,
     /// The upscaled picture's sharpening (`larp_gpu::sharpen`): 0 off
     /// to 1.
@@ -1360,9 +1360,9 @@ pub const SETTINGS: &[Setting] = &[
         key: "upscaler",
         page: Page::Picture,
         label: "Upscaler",
-        about: "Game Default (TAAU) uses the game's upscaler. At 1920x1080 it renders at 1280x720. Select DLSS, FSR or XeSS to change the render scale.",
+        about: "Game Default (TAAU) uses the game's upscaler. At 1920x1080 it renders at 1280x720. Select DLSS, FSR, XeSS, Dekubi temporal or DittoSR to change the render scale. DittoSR needs a separate runtime at startup.",
         target: Target::Upscaler,
-        choices: &[c("off", 0.0), c("dlss", 1.0), c("fsr", 2.0), c("xess", 3.0), c("dekubi-temporal", 4.0)],
+        choices: &[c("off", 0.0), c("dlss", 1.0), c("fsr", 2.0), c("xess", 3.0), c("dekubi-temporal", 4.0), c("dittosr", 5.0)],
         when: When::Reset,
         env: Some("LARP_UPSCALER"),
     },

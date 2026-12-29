@@ -1090,6 +1090,8 @@ pub fn status() -> String {
     }
     let backend = match crate::dlss::upscaler() {
         crate::dlss::DLSS => "DLSS",
+        crate::dlss::DITTO if mode == Mode::Nis => "DittoSR",
+        crate::dlss::DITTO => return "Sharpening requested from DittoSR.".to_owned(),
         crate::dlss::FSR if mode == Mode::Nis => "FSR",
         crate::dlss::FSR => return "FSR's own sharpening (RCAS).".to_owned(),
         _ => return "The title's own upscaler is not sharpened.".to_owned(),

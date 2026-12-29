@@ -414,7 +414,7 @@ const STARTUP_HELP: &str = "Experimental. Restart the game to apply. Choose Defa
 options! {
     IMAGE("Image quality") {
         "upscaler" => row("Upscaling",
-            "Rebuilds a sharp image from fewer pixels. TAAU is the game's own upscaler. DLSS needs an RTX GPU."),
+            "Rebuilds a sharp image from fewer pixels. TAAU is the game's own upscaler. DLSS needs an RTX GPU. DittoSR requires a separate runtime and a restart."),
         "upscaler_mode" => row("Upscaling mode",
             "Lower modes render fewer pixels for more FPS. Native renders at full resolution.")
             .when(|v| v("upscaler") > 0.0),
@@ -849,6 +849,7 @@ pub(super) fn choice(key: &str, text: &'static str) -> Cow<'static, str> {
         (_, "fsr") => "FSR",
         (_, "xess") => "XeSS",
         (_, "dekubi-temporal") => "Dekubi temporal",
+        (_, "dittosr") => "DittoSR",
         (_, "mvfg") => "MVFG",
         (_, "anr") => "ANR-FG / LSFG",
         (_, "rcas") => "RCAS",

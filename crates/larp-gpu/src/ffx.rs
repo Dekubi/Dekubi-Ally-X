@@ -275,6 +275,13 @@ pub(crate) enum Library {
 static API: [OnceLock<Api>; 2] = [const { OnceLock::new() }; 2];
 
 impl Library {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Amd => "FSR",
+            Self::Ditto => "DittoSR",
+        }
+    }
+
     pub(crate) fn api(self) -> Option<&'static Api> {
         API[self as usize].get()
     }
@@ -334,7 +341,7 @@ pub(crate) fn versions_for(library: Library, create_desc_type: u64) -> Vec<(u64,
         names: std::ptr::null_mut(),
     };
     // SAFETY: the runtime's query with no context; it writes the count.
-    if unsafe { (api.query)(std::ptr::null_mut(), &mut q.header) } != OK || count == 0 || device_removed() {
+    if unsafe { (api.query)(std::ptr::null_mut(), &mut q.header) } != OK || !(1..=4096).contains(&count) || device_removed() {
         return Vec::new();
     }
     let mut ids = vec![0u64; count as usize];
@@ -342,7 +349,9 @@ pub(crate) fn versions_for(library: Library, create_desc_type: u64) -> Vec<(u64,
     q.ids = ids.as_mut_ptr();
     q.names = names.as_mut_ptr();
     // SAFETY: arrays of `count` entries, as the first call said.
-    if unsafe { (api.query)(std::ptr::null_mut(), &mut q.header) } != OK {
+    if unsafe { (api.query)(std::ptr::null_mut(), &mut q.header) } != OK
+        || count > ids.len() as u64 || device_removed()
+    {
         return Vec::new();
     }
     ids.iter()

@@ -189,6 +189,11 @@ impl Opt {
             When::Now | When::Reset if !live && self.def.target.in_block() => {
                 When::Start("no hook of the condition of the settings manager's update")
             }
+            When::Reset if self.def.target == Target::Upscaler
+                && self.wanted.is_some_and(|i| self.def.choices[i].text == "dittosr")
+                && !larp_gpu::fsr::ditto_ready() => {
+                When::Start("DittoSR needs its own runtime at startup")
+            }
             When::Reset if matches!(self.def.target, Target::Upscaler | Target::UpscalerScale) && !larp_gpu::dlss::live() => {
                 When::Start("none of DLSS, FSR and XeSS is there, or no hook of the title's frame reset")
             }
@@ -390,12 +395,11 @@ fn parse_upscaler_scale_env(s: &Setting, text: &str) -> Option<f64> {
 fn parse_vendor_choice_env(s: &Setting, text: &str) -> Option<f64> {
     match text.trim() {
         "0" if s.target == Target::Upscaler => Some(0.0),
-        t if s.target == Target::Upscaler && t.eq_ignore_ascii_case("dittosr") => Some(2.0),
         "1" => Some(1.0),
         "2" => Some(2.0),
         "3" => Some(3.0),
         "4" => Some(4.0),
-        "5" if s.target == Target::FrameGenerator => Some(5.0),
+        "5" => Some(5.0),
         t => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(t)).map(|c| c.value),
     }
 }
