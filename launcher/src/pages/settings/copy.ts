@@ -74,6 +74,10 @@ export const settingCopy: Record<string, SettingCopy> = {
     label: 'RT denoiser preset',
     description: 'Enable at startup to change presets live. Auto uses Crisp. Raw disables reflection filtering. Off restores the original values.',
   },
+  rr_full_rate: {
+    label: 'Opaque reflection rate',
+    description: 'Enable at startup. Grid uses full resolution. Full also disables culling. Auto follows Ray Reconstruction. Changes require a renderer reset.',
+  },
   rt_gi_ultra: {
     label: 'Ultra ray-traced GI',
     description: 'Request Ultra global illumination on a verified game build. Lower manual levels take priority. Restart to apply.',

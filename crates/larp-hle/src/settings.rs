@@ -189,6 +189,9 @@ impl Opt {
     /// options does not go through the title's settings manager.
     fn when(&self, live: bool) -> When {
         match self.def.when {
+            When::Reset if self.def.target == Target::RrFullRate && !crate::rtultra::rate::available() => {
+                When::Start("the opaque reflection grid requires verified hooks at startup")
+            }
             When::Now if self.def.target == Target::RtUltra && !crate::rtultra::available() => {
                 When::Start("the RT preset requires verified stock denoisers at startup")
             }
@@ -467,6 +470,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         // One of the option's own values, by its text.
         Target::Reflex => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
         // Degrees, using the exact same parse + clamp policy as `larp_gpu::framewarp`.
+        Target::RrFullRate => Some(f64::from(crate::rtultra::parse_rate(&text))),
         Target::RtUltra => Some(f64::from(crate::rtultra::parse_mode(Some(&text)))),
         Target::FrameWarpReach => larp_gpu::framewarp::parse_reach_env(&text).map(f64::from),
         // The same, or the variable's numbers: 0 none, 1 or 2 one picture
@@ -644,6 +648,7 @@ fn ours(def: &Setting, value: Option<f64>) {
         Target::FrameWarp => larp_gpu::framewarp::set_mode(larp_gpu::framewarp::Mode::from_u8(
             value.unwrap_or(0.0) as u8,
         )),
+        Target::RrFullRate => crate::rtultra::rate::ask(value.unwrap_or(0.0) as u8),
         Target::RtUltra => crate::rtultra::ask(value.unwrap_or(0.0) as u32),
         Target::FrameWarpReach => larp_gpu::framewarp::set_reach(value.map(|v| v as f32)),
         Target::FramePacing => larp_gpu::frame::set_frame_pacing(value.is_none_or(|v| v != 0.0)),
@@ -777,6 +782,7 @@ fn ours_status(def: &Setting) -> String {
         Target::TrafficDensity => crate::population::traffic_status(),
         Target::PerfAlerts => larp_gpu::overlay::advisor::status(),
         Target::RtUltra => crate::rtultra::status(),
+        Target::RrFullRate => crate::rtultra::rate::status(),
         Target::ColorFilter | Target::Exposure => larp_gpu::color_filter::status(),
         Target::Controller(ControllerOption::TriggerStrength) => match crate::modules::gameinput::trigger_strength_default() {
             10 => String::new(),
@@ -1389,6 +1395,7 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::FrameWarp
             | Target::FrameWarpReach
             | Target::RtUltra
+            | Target::RrFullRate
             | Target::FramePacing
             | Target::Upscaler
             | Target::Sharpening
@@ -1468,6 +1475,7 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::FrameWarp
             | Target::FrameWarpReach
             | Target::RtUltra
+            | Target::RrFullRate
             | Target::FramePacing
             | Target::Upscaler
             | Target::Sharpening

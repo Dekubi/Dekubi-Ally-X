@@ -429,12 +429,12 @@ fn taken() -> u64 {
 /// first test (module comment), and at every frame until the reset has
 /// taken it. So is it where raw reflections are to end, which they do in the
 /// reset ([`crate::rrraw::frame_reset`]).
-pub fn render_frame_begins() {
+pub fn render_frame_begins(reflection_reset: impl FnOnce() -> bool) {
     let request = RESET_REQUEST.load(Relaxed);
     let taken = TAKEN.load(Relaxed);
     let can_ask = request != 0 && taken != NOT_TAKEN;
     let end_raw = crate::rrraw::state::frame_begins(can_ask);
-    if can_ask && (end_raw || taken != asked_for()) {
+    if can_ask && (end_raw || taken != asked_for() || reflection_reset()) {
         // SAFETY: the title's global in its mapped image, a byte its own
         // code sets to 1 (`frame_reset_request`) and reads on its update
         // and render threads.
@@ -797,6 +797,11 @@ pub fn rr_available() -> bool {
 }
 
 /// Whether startup would use DLSS with the RR runtime available.
+/// Current RR request for the next reset, including a failed provider.
+pub fn rr_selected() -> bool {
+    asked_upscaler() == DLSS && crate::rr::ready()
+}
+
 pub fn rr_at_start() -> bool {
     rr_available() && asked_upscaler() == DLSS
 }

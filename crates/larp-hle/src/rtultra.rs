@@ -2,6 +2,8 @@
 //! Dekubi already owns the reset detour and the second tile list. Reuse them.
 //! Hooks remain inert until every prerequisite has succeeded before title entry.
 
+pub(crate) mod rate;
+pub use rate::{parse_rate, request_rate_reset};
 mod tuning;
 
 pub use tuning::parse_mode;
@@ -103,6 +105,7 @@ struct Armed {
     base: usize,
     gi: bool,
     tuning: Option<tuning::Tuning>,
+    rate: Option<rate::Rate>,
 }
 
 static ARMED: OnceLock<Armed> = OnceLock::new();
@@ -196,6 +199,14 @@ unsafe fn write_q3(base: usize, denoise: bool) {
     }
 }
 
+unsafe fn sync_upscale(a: &Armed) {
+    let tier = unsafe { read::<i32>(a.base, GI_TIER) };
+    let full = a.rate.as_ref().is_some_and(rate::Rate::full_grid);
+    if full || (0..=3).contains(&tier) {
+        unsafe { write(a.base, SR_UPSCALE, u8::from(!(full || a.gi && tier == 3))) };
+    }
+}
+
 unsafe fn sync(a: &Armed, reset: bool) {
     // SAFETY: these locations were checked before publication. The title owns
     // this update boundary. No background thread edits its reflection table.
@@ -206,10 +217,12 @@ unsafe fn sync(a: &Armed, reset: bool) {
                 write_q3(a.base, denoise);
             }
             guard_q3(a.base);
-            let tier = read::<i32>(a.base, GI_TIER);
-            if (0..=3).contains(&tier) {
-                write(a.base, SR_UPSCALE, u8::from(tier != 3));
-            }
+        }
+        if reset && let Some(rate) = &a.rate {
+            rate.take(a.base);
+        }
+        if a.gi || a.rate.is_some() {
+            sync_upscale(a);
         }
     }
 }
@@ -229,7 +242,7 @@ unsafe extern "C" fn update(_: *mut Regs) {
 }
 
 pub fn owns_tiles() -> bool {
-    ARMED.get().is_some_and(|a| a.gi)
+    ARMED.get().is_some_and(|a| a.gi || a.rate.is_some())
 }
 
 /// # Safety
@@ -238,12 +251,15 @@ pub fn owns_tiles() -> bool {
 /// execution. The destroy callback must preserve the local tile owner.
 pub unsafe fn install(
     hash: &str, base: usize, size: usize, setup: bool, settings: bool, destroy: Before,
-) {
+) -> Result<(), String> {
     let gi = gi_requested();
-    if !gi && !tuning::requested() {
-        return;
+    if !gi && !tuning::requested() && !rate::requested() {
+        return Ok(());
     }
-    let refuse = |why: &str| tracing::warn!(why, "RT Ultra: request left inactive");
+    let refuse = |why: &str| {
+        tracing::warn!(why, "RT Ultra: request left inactive");
+        Ok(())
+    };
     if hash != RETAIL || base == 0 || !setup || !settings || ARMED.get().is_some() {
         return refuse("unknown build or missing settings or reflection setup hook");
     }
@@ -272,24 +288,34 @@ pub unsafe fn install(
         tracing::warn!("RT Ultra: unrecognized probes or ranges, keeping Ultra GI off");
     }
     let tuning = unsafe { tuning::Tuning::capture(base, size) };
-    if !gi && tuning.is_none() {
-        return;
+    let mut rate = unsafe { rate::Rate::capture(base, size) };
+    if !gi && tuning.is_none() && rate.is_none() {
+        return Ok(());
     }
     // Hook callbacks cannot edit title state until ARMED is published.
     if let Err(error) = unsafe { hook_entry(base + SR_DESTROY, &SR_DESTROY_ENTRY, destroy) }
         .and_then(|_| unsafe { hook_entry(base + SR_FRAME_UPDATE, &SR_FRAME_UPDATE_ENTRY, update) })
     {
         tracing::warn!(%error, "RT Ultra: lifecycle hooks unavailable");
-        return;
+        return Ok(());
     }
-    let state = Armed { base, gi, tuning };
+    if let Some(rows) = &rate && !unsafe { rows.redirect(base)? } {
+        rate = None;
+    }
+    let state = Armed { base, gi, tuning, rate };
     if gi {
         unsafe {
             write_q3(base, true);
             guard_q3(base);
         }
     }
-    let _ = ARMED.set(state);
+    if let Some(rate) = &state.rate {
+        unsafe { rate.take(base) };
+    }
+    if gi || state.rate.is_some() {
+        unsafe { sync_upscale(&state) };
+    }
+    ARMED.set(state).map_err(|_| "a second RT Ultra installation was attempted".to_owned())
 }
 
 #[cfg(test)]

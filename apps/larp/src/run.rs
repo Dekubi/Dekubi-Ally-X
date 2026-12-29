@@ -456,7 +456,7 @@ pub fn run(
         larp_hle::rtultra::install(
             &hash, image.base(), image.info().size_of_image as usize,
             reflection_setup, settings_applied, crate::hooks::reflection_destroy,
-        );
+        ).map_err(anyhow::Error::msg)?;
     }
     unsafe { gi_ultra::full_reflections(&hash, image.base()) };
     crate::hooks::letterbox(&hash, image.base(), image.info().size_of_image as usize);

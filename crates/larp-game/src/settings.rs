@@ -165,6 +165,7 @@ pub enum Target {
     /// default), 2 always.
     PerfAlerts,
     RtUltra,
+    RrFullRate,
     PerfOverlay,
     /// How strong one of the pad's sticks is (`larp_hle` `gameinput::sticks`).
     StickSensitivity(Stick),
@@ -267,7 +268,7 @@ impl Target {
             Target::RainFix => Some("launcher"),
             Target::PanelKey(default) | Target::PanelStyle(default) => Some(default),
             Target::PerfAlerts => Some("auto"),
-            Target::RtUltra => Some("off"),
+            Target::RtUltra | Target::RrFullRate => Some("off"),
             Target::PerfOverlay => Some("off"),
             Target::ColorFilter => Some("0%"),
             Target::StickCurve(_) => Some("linear"),
@@ -290,6 +291,7 @@ impl Target {
             | Target::FrameWarp
             | Target::FrameWarpReach
             | Target::RtUltra
+            | Target::RrFullRate
             | Target::FramePacing
             | Target::Upscaler
             | Target::Sharpening
@@ -836,6 +838,7 @@ impl Setting {
                 Target::SunShadowSharpness
                     | Target::RrScale
                     | Target::RtUltra
+            | Target::RrFullRate
                     | Target::Exposure
                     | Target::PanelStyle(_)
                     | Target::HudPlacement
@@ -1934,6 +1937,16 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("off", 0.0), c("crisp", 1.0), c("max", 2.0), c("raw", 3.0), c("auto", 4.0)],
         when: When::Now,
         env: Some("LARP_RT_ULTRA"),
+    },
+    Setting {
+        key: "rr_full_rate",
+        page: Page::Picture,
+        label: "Opaque reflection rate",
+        about: "Experimental. Grid keeps original culling. Full disables it. Auto follows Ray Reconstruction.",
+        target: Target::RrFullRate,
+        choices: &[c("off", 0.0), c("grid", 1.0), c("full", 2.0), c("auto", 3.0)],
+        when: When::Reset,
+        env: Some("LARP_RR_FULL_RATE"),
     },
     startup("rt_gi_ultra", "Ultra ray-traced GI", "LARP_RT_GI_ULTRA", "off"),
     startup("menu_fg_pause", "Pause DLSS FG in menus", "LARP_MENU_FG_PAUSE", "off"),
