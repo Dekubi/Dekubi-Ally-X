@@ -325,14 +325,14 @@ pub(crate) struct Frame<'a> {
 // uses the extended descriptor with camera axes (Larp More Better).
 fn prepare_kind(library: ffx::Library) -> u64 {
     match library {
-        ffx::Library::Amd => ffx::DISPATCH_FRAMEGENERATION_PREPARE_V2,
+        ffx::Library::Fsr => ffx::DISPATCH_FRAMEGENERATION_PREPARE_V2,
         ffx::Library::Ditto => ffx::DISPATCH_FRAMEGENERATION_PREPARE,
     }
 }
 
 #[test]
 fn the_provider_determines_the_prepare_abi() {
-    assert_eq!(prepare_kind(ffx::Library::Amd), ffx::DISPATCH_FRAMEGENERATION_PREPARE_V2);
+    assert_eq!(prepare_kind(ffx::Library::Fsr), ffx::DISPATCH_FRAMEGENERATION_PREPARE_V2);
     assert_eq!(prepare_kind(ffx::Library::Ditto), ffx::DISPATCH_FRAMEGENERATION_PREPARE);
 }
 
@@ -367,7 +367,7 @@ impl Context {
             return Err(format!("the context could not be made (FidelityFX {result})"));
         }
         let provider = ffx::provider_for(library, &mut handle).unwrap_or_else(|| match library {
-            ffx::Library::Amd => "?".to_owned(),
+            ffx::Library::Fsr => "?".to_owned(),
             ffx::Library::Ditto => "DittoSR".to_owned(),
         });
         let mut usage = MemoryUsage::default();

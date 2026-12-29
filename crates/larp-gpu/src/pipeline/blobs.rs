@@ -1831,7 +1831,12 @@ mod tests {
         let root = std::env::temp_dir().join(format!("larp-blob-writers-{}", std::process::id()));
         std::fs::create_dir(&root)?;
         use_pipeline_cache(root.clone());
-        let dir = entries().expect("pipeline cache has an entries directory");
+        set_windows_identity(Some(WindowsIdentity {
+            adapter: [0xA5; 32],
+            driver: 1,
+            pix: false,
+        }));
+        let dir = entries_dir().expect("pipeline cache has an entries directory");
         assert!(dir.starts_with(&root));
 
         let keys: Vec<_> = (0..32).map(|i| format!("{i:032x}")).collect();
@@ -1869,8 +1874,7 @@ mod tests {
             assert!(!valid_payload(name));
         }
         std::fs::remove_dir(dir.join("00"))?;
-        std::fs::remove_dir(dir)?;
-        std::fs::remove_dir(root)
+        std::fs::remove_dir_all(root)
     }
 
     const MIB: u64 = 1 << 20;

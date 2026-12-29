@@ -4720,11 +4720,6 @@ fn create(
         }
         let (device, selected, desc) = select(usage)?;
         let adapter = selected.cast::<IDXGIAdapter3>().ok();
-        if !on_wine() {
-            crate::pipeline::set_windows_identity(
-                adapter.as_ref().and_then(|adapter| windows_pipeline_identity(adapter, crate::pix::capturing())),
-            );
-        }
         let description = String::from_utf16_lossy(&desc.Description);
         let name = description.trim_end_matches('\0');
         // With a 32-lane maximum, wave64 compute programs whose cross-lane
@@ -4739,6 +4734,9 @@ fn create(
         let (umd, driver_source) = if on_wine() {
             (None, "wine-skipped")
         } else {
+            crate::pipeline::set_windows_identity(
+                adapter.as_ref().and_then(|adapter| windows_pipeline_identity(adapter, crate::pix::capturing())),
+            );
             match selected.CheckInterfaceSupport(&IDXGIDevice::IID) {
                 Ok(0) => (Some(0), "dxgi-zero"),
                 Ok(v) => (Some(v as u64), "CheckInterfaceSupport"),
@@ -24385,8 +24383,7 @@ impl Host {
             if !crate::nvapi::cvv_asked() {
                 return false;
             }
-            let policy = crate::vendor::policy();
-            if policy.vendor == crate::vendor::Vendor::Nvidia && !on_wine()
+            if crate::vendor::allows_nvapi_cvv()
                 && let Some(total) = crate::nvapi::cpu_visible_vidmem(&self.device)
                 && crate::nvapi::has_expanded_bar(total)
             {

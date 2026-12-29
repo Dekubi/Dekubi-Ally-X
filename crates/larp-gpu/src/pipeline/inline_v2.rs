@@ -343,7 +343,16 @@ pub(super) fn legacy_pass() -> blake3::Hash {
         .replace(
             "\n            .or_else(|| inline_v2::specialize(container, hash, host))",
             "",
-        );
+        )
+        .replace(
+            "                    Err(e) if known::group(self.stage, &self.hash, &e.to_string()) => known::met(),\n",
+            "",
+        )
+        .replace(
+            "pub(crate) use blobs::{WindowsIdentity, set_windows_identity};\n",
+            "",
+        )
+        .replace("mod known;\n", "");
     blake3::hash(if crlf { s.replace('\n', "\r\n") } else { s }.as_bytes())
 }
 

@@ -300,6 +300,7 @@ float distance_guide(Texture2D<float> rays, uint2 pixel, float3 centre_normal, f
     rays.GetDimensions(size.x, size.y);
     if (any(size == 0u)) return 0.0;
     int2 p = int2(pixel * size / uint2(width, height));
+    if ((flags & 32u) == 0u) return rays[p];
     uint filter_mode = (flags >> 9u) & 3u;
     if (filter_mode == 1u) {
         if (rough >= 0.85) return 0.0;
@@ -1288,7 +1289,31 @@ mod tests {
     fn optional_guides_are_written_only_when_their_input_is_there() {
         // A frame without the input binds a null view for the optional target:
         // the shader writes it only under its flag.
-        for (flag, write) in [("if ((flags & 1u) != 0u) {", "hit_out[id.xy] ="), ("if ((flags & 2u) != 0u) {", "reactive_out[id.xy] ="), ("reactive_out[id.xy] = bias;\n        if ((flags & 256u) != 0u) {", "color_out[id.xy] =")] {
+        let hit_flag = "if ((flags & 1u) != 0u) {";
+        let hit_write = "hit_out[id.xy] =";
+        let mut hit_guarded = 0usize;
+        let mut search = SOURCE;
+        while let Some(pos) = search.find(hit_flag) {
+            let after = &search[pos + hit_flag.len()..];
+            let mut depth = 1;
+            let mut end = after.len();
+            for (i, c) in after.char_indices() {
+                match c {
+                    '{' => depth += 1,
+                    '}' if depth == 1 => {
+                        end = i;
+                        break;
+                    }
+                    '}' => depth -= 1,
+                    _ => {}
+                }
+            }
+            hit_guarded += after[..end].matches(hit_write).count();
+            search = &after[end..];
+        }
+        assert_eq!(SOURCE.matches(hit_write).count(), hit_guarded, "every `{hit_write}` must sit under `{hit_flag}`");
+        assert!(hit_guarded >= 1);
+        for (flag, write) in [("if ((flags & 2u) != 0u) {", "reactive_out[id.xy] ="), ("reactive_out[id.xy] = bias;\n        if ((flags & 256u) != 0u) {", "color_out[id.xy] =")] {
             assert_eq!(SOURCE.matches(write).count(), 1, "`{write}` once in the shader");
             assert!(block_after(flag).contains(write), "`{write}` sits under `{flag}`");
         }

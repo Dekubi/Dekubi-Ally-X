@@ -135,7 +135,7 @@ static PREPARED: [OnceLock<Result<String, String>>; 2] = [const { OnceLock::new(
 static RUNNING: [Mutex<Option<String>>; 2] = [const { Mutex::new(None) }; 2];
 
 pub fn prepare() -> Result<String, String> {
-    prepare_for(ffx::Library::Amd)
+    prepare_for(ffx::Library::Fsr)
 }
 
 pub(crate) fn prepare_for(library: ffx::Library) -> Result<String, String> {
@@ -151,7 +151,7 @@ pub(crate) fn prepare_for(library: ffx::Library) -> Result<String, String> {
 }
 
 pub fn ready() -> bool {
-    ready_for(ffx::Library::Amd)
+    ready_for(ffx::Library::Fsr)
 }
 
 pub fn ditto_ready() -> bool {
@@ -163,7 +163,7 @@ fn ready_for(library: ffx::Library) -> bool {
 }
 
 pub fn version() -> Option<String> {
-    version_for(ffx::Library::Amd)
+    version_for(ffx::Library::Fsr)
 }
 
 pub(crate) fn version_for(library: ffx::Library) -> Option<String> {
@@ -313,7 +313,7 @@ pub(crate) fn create(library: ffx::Library, desc: *const u8) -> (Context, u32) {
     let mut create = CreateUpscale {
         header: Header { kind: ffx::CREATE_UPSCALE, next: &mut backend.header },
         flags: match library {
-            ffx::Library::Amd => context_flags(title.flags, crate::startup::var("LARP_FSR_AUTO_EXPOSURE").ok().as_deref()),
+            ffx::Library::Fsr => context_flags(title.flags, crate::startup::var("LARP_FSR_AUTO_EXPOSURE").ok().as_deref()),
             ffx::Library::Ditto => title.flags,
         },
         max_render: title.max_render,
@@ -492,7 +492,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                     }
                     d.sharpen = u8::from(sharpness > 0.0);
                     d.sharpness = sharpness;
-                    if runtime.library == ffx::Library::Amd {
+                    if runtime.library == ffx::Library::Fsr {
             d.pre_exposure = asked_pre_exposure().unwrap_or(d.pre_exposure);
         }
                     let mut context = runtime.context.lock().unwrap_or_else(|e| e.into_inner());
@@ -500,7 +500,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                     // passes are summed under the title's draw or dispatch ahead of
                     // it (`LARP_CARD_TIMES`, the profiler's zones).
                     crate::cardzones::own(list, match runtime.library {
-                    ffx::Library::Amd => "layer: upscaler (FSR)",
+                    ffx::Library::Fsr => "layer: upscaler (FSR)",
                     ffx::Library::Ditto => "layer: upscaler (DittoSR)",
                 });
                     let result = context.record(title.reset != 0, |handle, reset| {
@@ -649,9 +649,10 @@ mod dispatch_tests {
     #[test]
     fn the_upscale_is_marked_right_before_the_runtime_records_it() {
         let source = include_str!("fsr.rs").split("mod dispatch_tests").next().unwrap();
-        let mark = source.find("cardzones::own(list, \"layer: upscaler (FSR)\")").expect("no mark");
+        let mark = source.find("cardzones::own(list, match runtime.library {").expect("no mark");
         let dispatch = source.find("(api.dispatch)(handle").expect("no dispatch");
         assert!(mark < dispatch);
+        assert!(source[mark..dispatch].contains("\"layer: upscaler (FSR)\""));
         assert!(source[..mark].contains("list.flush_pending_barriers()"));
     }
 

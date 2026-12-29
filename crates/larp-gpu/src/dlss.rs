@@ -1357,7 +1357,7 @@ pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8
             (None, None, Some(dekubi), code)
         }
         FSR | DITTO => {
-            let library = if upscaler == DITTO { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };
+            let library = crate::ffx::Library::for_upscaler(upscaler == DITTO);
             let (fsr, code) = crate::fsr::create(library, desc);
             (Some(fsr), None, None, code)
         }

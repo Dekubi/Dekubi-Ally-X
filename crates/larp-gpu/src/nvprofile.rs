@@ -305,9 +305,16 @@ fn probe_code(bytes: u32) -> i32 {
     if bytes >= BIT { 0 } else { 4 }
 }
 
+fn wine_host() -> bool {
+    if crate::host::on_wine() {
+        return true;
+    }
+    false
+}
+
 /// Read the application profile without creating one or saving driver settings.
 pub fn probe() -> i32 {
-    if cfg!(test) || crate::host::on_wine() {
+    if cfg!(test) || wine_host() {
         return 3;
     }
     let Ok(api) = load() else { return 3 };
@@ -399,7 +406,7 @@ pub fn ensure() -> Outcome {
     if cfg!(test) {
         return Outcome::NotHere("driver profile changes disabled in GPU tests".to_owned());
     }
-    if crate::host::on_wine() {
+    if wine_host() {
         return Outcome::NotHere("under Wine, whose driver has no settings database".to_owned());
     }
     let api = match load() {

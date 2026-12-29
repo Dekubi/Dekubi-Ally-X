@@ -2783,6 +2783,7 @@ fn live_with(
     if let Some(live) = cache.read().unwrap_or_else(|e| e.into_inner()).get(current, list) {
         return live;
     }
+    let mut retired_chunks: Vec<LiveChunk> = Vec::new();
     let mut kept = cache.write().unwrap_or_else(|e| e.into_inner());
     let (at, scoped, table, offsets, buffers, ranges, leases, spans, awaited, outside) = {
         let m = map_read();
@@ -2808,7 +2809,7 @@ fn live_with(
             if rt_live_chunked() {
                 let mut cache = LIVE_CHUNKS.lock().unwrap_or_else(|e| e.into_inner());
                 if cache.full_rebuild {
-                    cache.chunks.clear();
+                    retired_chunks.extend(std::mem::take(&mut cache.chunks).into_values());
                     if let Some(dirty) = cache.dirty.as_mut() {
                         dirty.clear();
                     }
@@ -2822,8 +2823,10 @@ fn live_with(
                         } else {
                             build_bucket_chunk(m.range(lo..hi))
                         };
-                        if let Some(chunk) = chunk {
-                            cache.chunks.insert(bucket, chunk);
+                        if let Some(chunk) = chunk
+                            && let Some(old_chunk) = cache.chunks.insert(bucket, chunk)
+                        {
+                            retired_chunks.push(old_chunk);
                         }
                     }
                 } else if let Some(dirty_set) = cache.dirty.as_mut().filter(|d| !d.is_empty()) {
@@ -2837,10 +2840,14 @@ fn live_with(
                         };
                         match chunk {
                             Some(chunk) => {
-                                cache.chunks.insert(bucket, chunk);
+                                if let Some(old_chunk) = cache.chunks.insert(bucket, chunk) {
+                                    retired_chunks.push(old_chunk);
+                                }
                             }
                             None => {
-                                cache.chunks.remove(&bucket);
+                                if let Some(old_chunk) = cache.chunks.remove(&bucket) {
+                                    retired_chunks.push(old_chunk);
+                                }
                             }
                         }
                     }
@@ -2975,6 +2982,7 @@ fn live_with(
     let old = kept.put(at, live.list, live.clone());
     drop(kept);
     drop(old);
+    drop(retired_chunks);
     outside.say(entries);
     live
 }

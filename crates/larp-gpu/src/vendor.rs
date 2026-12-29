@@ -523,6 +523,17 @@ pub(crate) fn nvidia() -> bool {
     policy().vendor == Vendor::Nvidia
 }
 
+/// Native Windows NVIDIA hosts may probe NVAPI CPU-visible vidmem (BAR1).
+pub(crate) fn allows_nvapi_cvv() -> bool {
+    let p = policy();
+    p.vendor == Vendor::Nvidia && !p.translator.wine
+}
+
+/// Native Windows hosts may query HAGS status on Streamline scheduling refusal.
+pub(crate) fn allows_hags_hint() -> bool {
+    !policy().translator.wine
+}
+
 /// Graphics shaders on NVIDIA use a runtime-zero CBV row offset (#2811).
 /// Queries the published translator fact so offline/stand-in and live hosts agree.
 pub(crate) fn dynamic_graphics_user_rows() -> bool {

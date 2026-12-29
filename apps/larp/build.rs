@@ -50,6 +50,7 @@ fn main() {
         println!("cargo:rustc-link-arg-bins=/DELAYLOAD:d3d12.dll");
         println!("cargo:rustc-link-arg-bins=delayimp.lib");
     }
+    println!("cargo:rerun-if-env-changed=LARP_DXC_JOBS");
     replacements();
     build_id();
 }
@@ -209,7 +210,6 @@ fn replacements() {
     println!("cargo:rerun-if-changed={}", shaders.display());
     println!("cargo:rerun-if-changed={}", out.display());
     println!("cargo:rerun-if-env-changed=DXC");
-    println!("cargo:rerun-if-env-changed=LARP_DXC_JOBS");
     let Ok(entries) = std::fs::read_dir(&sources) else {
         return;
     };

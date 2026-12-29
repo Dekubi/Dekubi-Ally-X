@@ -268,16 +268,20 @@ pub struct Api {
 // Better. A DittoSR upscaler must never change AMD frame generation's API.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Library {
-    Amd,
+    Fsr,
     Ditto,
 }
 
 static API: [OnceLock<Api>; 2] = [const { OnceLock::new() }; 2];
 
 impl Library {
+    pub(crate) fn for_upscaler(ditto: bool) -> Self {
+        if ditto { Self::Ditto } else { Self::Fsr }
+    }
+
     pub(crate) fn name(self) -> &'static str {
         match self {
-            Self::Amd => "FSR",
+            Self::Fsr => "FSR",
             Self::Ditto => "DittoSR",
         }
     }
@@ -294,7 +298,7 @@ impl Library {
 
 /// The runtime, once [`prepare`] loaded it.
 pub fn api() -> Option<&'static Api> {
-    Library::Amd.api()
+    Library::Fsr.api()
 }
 
 /// Whether the host device is removed. The runtime is then not called: its
@@ -324,7 +328,7 @@ fn export(module: usize, name: &std::ffi::CStr) -> Result<usize, String> {
 /// The versions the runtime offers on the host device for an effect,
 /// newest first as the runtime lists them: (id, name).
 pub fn versions(create_desc_type: u64) -> Vec<(u64, String)> {
-    versions_for(Library::Amd, create_desc_type)
+    versions_for(Library::Fsr, create_desc_type)
 }
 
 pub(crate) fn versions_for(library: Library, create_desc_type: u64) -> Vec<(u64, String)> {
@@ -371,7 +375,7 @@ pub(crate) fn versions_for(library: Library, create_desc_type: u64) -> Vec<(u64,
 
 /// The version a made context runs, as the runtime names it.
 pub fn provider(context: &mut Context) -> Option<String> {
-    provider_for(Library::Amd, context)
+    provider_for(Library::Fsr, context)
 }
 
 pub(crate) fn provider_for(library: Library, context: &mut Context) -> Option<String> {
@@ -389,7 +393,7 @@ pub(crate) fn provider_for(library: Library, context: &mut Context) -> Option<St
 /// device is made. Ok: the line to print, with the versions offered on this device; Err:
 /// why FSR is not there. Calling again returns the first answer.
 pub fn prepare() -> Result<String, String> {
-    Library::Amd.prepare()
+    Library::Fsr.prepare()
 }
 
 fn ditto_dll(folder: Option<&std::ffi::OsStr>, exe: Option<&std::path::Path>) -> Result<std::path::PathBuf, String> {
@@ -424,7 +428,7 @@ fn load(library: Library) -> Result<String, String> {
     use windows_sys::Win32::System::LibraryLoader::{LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW};
     crate::host::host().ok_or("no host D3D12 device")?;
     let dll = match library {
-        Library::Amd => std::env::var_os("LARP_FSR_PATH")
+        Library::Fsr => std::env::var_os("LARP_FSR_PATH")
         .filter(|p| !p.to_string_lossy().trim().is_empty())
         .map(|p| PathBuf::from(p).join("amd_fidelityfx_loader_dx12.dll"))
         .or_else(|| {
@@ -441,7 +445,7 @@ fn load(library: Library) -> Result<String, String> {
     let mut w: Vec<u16> = dll.as_os_str().encode_wide().collect();
     w.push(0);
     let flags = match library {
-        Library::Amd => LOAD_WITH_ALTERED_SEARCH_PATH,
+        Library::Fsr => LOAD_WITH_ALTERED_SEARCH_PATH,
         Library::Ditto => {
             use windows_sys::Win32::System::LibraryLoader::{LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32};
             LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32

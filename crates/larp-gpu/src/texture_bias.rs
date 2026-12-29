@@ -4,7 +4,7 @@
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Bias {
     Auto,
-    Nvidia,
+    Sharp,
     Nyquist,
     Soft,
     Fixed(f32),
@@ -14,7 +14,7 @@ fn parse(word: &str) -> Option<Bias> {
     let word = word.trim().to_ascii_lowercase();
     match word.as_str() {
         "auto" => Some(Bias::Auto),
-        "nvidia" => Some(Bias::Nvidia),
+        "nvidia" => Some(Bias::Sharp),
         "nyquist" | "soft" => Some(Bias::Nyquist),
         "nvidia-soft" => Some(Bias::Soft),
         _ => word.parse::<f32>().ok().filter(|v| v.is_finite()).map(|v| Bias::Fixed(v.clamp(0.0, 2.0))),
@@ -28,7 +28,7 @@ pub(crate) fn selected() -> Option<Bias> {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum AutoCurve {
-    Nvidia,
+    Sharp,
     Nyquist,
     Rr,
     Sr,
@@ -56,13 +56,13 @@ pub(crate) fn secondary(choice: Bias, scale: f32, authored: f32, dlss: bool, rr:
         return (authored.max(-2.0) + 1.0).min(0.0);
     }
     let (curve, offset) = match choice {
-        Bias::Fixed(value) => (AutoCurve::Nvidia, Some(value)),
+        Bias::Fixed(value) => (AutoCurve::Sharp, Some(value)),
         Bias::Nyquist => (AutoCurve::Nyquist, None),
-        Bias::Nvidia => (AutoCurve::Nvidia, None),
+        Bias::Sharp => (AutoCurve::Sharp, None),
         Bias::Auto | Bias::Soft if dlss && rr => (AutoCurve::Rr, None),
         Bias::Soft if dlss => (AutoCurve::Sr, None),
         Bias::Soft => (AutoCurve::Other, None),
-        Bias::Auto => (AutoCurve::Nvidia, None),
+        Bias::Auto => (AutoCurve::Sharp, None),
     };
     let log2 = scale.log2();
     if let Some(offset) = offset {
@@ -76,7 +76,7 @@ pub(crate) fn secondary(choice: Bias, scale: f32, authored: f32, dlss: bool, rr:
     let nvidia = log2 - ramp * (1.0 - DLSS_MIP_BIAS_EPSILON);
     match curve {
         AutoCurve::Nyquist | AutoCurve::Rr => nyquist,
-        AutoCurve::Nvidia => nvidia.max(SHARPEST_BIAS),
+        AutoCurve::Sharp => nvidia.max(SHARPEST_BIAS),
         AutoCurve::Other => (nvidia + sr_softening(scale)).max(SHARPEST_BIAS),
         AutoCurve::Sr if scale >= 0.75 => nyquist,
         AutoCurve::Sr => {

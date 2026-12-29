@@ -2109,7 +2109,7 @@ fn make_feature(list: &ID3D12GraphicsCommandList, made: Made) -> Option<Feature>
         }
     };
     memory("right before the frame generation feature is made");
-    let library = if made.generator == Generator::Ditto { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };
+    let library = if made.generator == Generator::Ditto { crate::ffx::Library::Ditto } else { crate::ffx::Library::Fsr };
     let context = crate::fsrfg::Context::make(library, size, format, render, made.flags);
     memory("right after the frame generation feature is made");
     let context = match context {

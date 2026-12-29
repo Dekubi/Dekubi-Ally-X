@@ -1087,7 +1087,7 @@ mod tests {
         assert!(
             RequiredIsa::AlderLake
                 .header()
-                .contains("larp-alderlake.exe")
+                .contains("Alder Lake build")
         );
         assert!(RequiredIsa::X86_64V3.header().contains("AVX2/FMA/BMI2"));
     }

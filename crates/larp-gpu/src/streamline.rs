@@ -840,7 +840,7 @@ fn load(device: &ID3D12Device) -> Result<Api, Refused> {
         // SAFETY: an adapter description of the SDK's layout, alive for the call.
         let result = unsafe { supported(FEATURE_DLSS_G, &adapter) };
         if result != 0 {
-            if result == 4 && !crate::host::on_wine()
+            if result == 4 && crate::vendor::allows_hags_hint()
                 && !std::env::var("LARP_HAGS_HINT").is_ok_and(|v| v.trim() == "0")
             {
                 let hint = crate::hags::advice(luid);

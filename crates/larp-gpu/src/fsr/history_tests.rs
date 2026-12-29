@@ -3,7 +3,7 @@ use super::*;
 fn runtime() -> std::mem::ManuallyDrop<Runtime> {
     // This stub owns no SDK context to destroy.
     std::mem::ManuallyDrop::new(Runtime {
-        library: ffx::Library::Amd,
+        library: ffx::Library::Fsr,
         context: Mutex::new(Upscaler {
             handle: std::ptr::null_mut(),
             gap: false,
@@ -68,11 +68,11 @@ fn native_aa_recovers_from_a_missed_dispatch() {
         message: None,
     };
     let run = |gap: bool, explicit: bool| {
-        let (ctx, code) = create(ffx::Library::Amd, std::ptr::from_ref(&desc).cast());
+        let (ctx, code) = create(ffx::Library::Fsr, std::ptr::from_ref(&desc).cast());
         assert_eq!(code, ffx::OK);
         let runtime = ctx.runtime.unwrap();
         println!("upscaler {:?}", version());
-        assert_eq!(runtime.library, ffx::Library::Amd);
+        assert_eq!(runtime.library, ffx::Library::Fsr);
         let api = ffx::api().unwrap();
         assert!(std::ptr::eq(api, runtime.library.api().unwrap()));
         // SAFETY: resources, descriptor storage, context and lists remain

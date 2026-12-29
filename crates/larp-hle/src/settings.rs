@@ -2973,7 +2973,9 @@ mod tests {
         };
         press(TOGGLE);
         press(NEXT_PAGE);
-        press(UP); // Wrap to performance alerts at the bottom of Display.
+        for _ in 0..4 {
+            press(UP); // Skip Share settings rows (Import controls/settings, Export) to Performance alerts.
+        }
         for (action, label, mode) in [
             (LEFT, "auto", Mode::Auto),
             (LEFT, "off", Mode::Off),
@@ -3043,12 +3045,9 @@ mod tests {
         };
         press(TOGGLE);
         press(NEXT_PAGE);
-        press(UP);
-        press(UP); // Overlay opacity
-        press(UP); // Settings menu size
-        press(UP); // Performance overlay position
-        press(UP); // Performance overlay key
-        press(UP); // Performance overlay size
+        for _ in 0..15 {
+            press(UP); // Walk up past Share settings, alerts, achievements and overlay rows to panel_scale.
+        }
         if case == "50" {
             // An invalid override leaves the saved choice editable.
             assert_eq!(panel_scale(), 75);

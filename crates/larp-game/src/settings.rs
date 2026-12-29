@@ -769,6 +769,18 @@ impl Setting {
         let raw = text.trim();
         let unsigned = || raw.parse::<u64>().unwrap_or(0);
         let enabled = match self.key {
+            "achievements_toasts" => return match raw.to_ascii_lowercase().as_str() {
+                "on" | "1" | "true" | "yes" => 1.0,
+                "off" | "0" | "false" | "no" => 0.0,
+                _ => -1.0,
+            },
+            "achievements_sound" => return match raw.to_ascii_lowercase().as_str() {
+                "25" => 25.0,
+                "50" => 50.0,
+                "75" => 75.0,
+                "100" | "on" | "1" | "true" | "yes" => 100.0,
+                _ => 0.0,
+            },
             "fg_camera" => return match raw.to_ascii_lowercase().as_str() {
                 "projection" | "static" | "identity" | "0" | "off" | "false" => 1.0,
                 "synced" | "gpu" => 2.0,
@@ -3825,9 +3837,9 @@ mod tests {
         // The copy the in-game alerts point at.
         assert_eq!(def.label, "Perf Alerts");
         assert!(def.about.contains("F11") && !def.about.contains('\u{2014}'));
-        // Next to the performance overlay's own option.
+        // Next to the performance overlay's own options.
         let at = |key| SETTINGS.iter().position(|s| s.key == key).unwrap();
-        assert_eq!(at("panel_key"), at("panel_scale") + 1);
+        assert_eq!(at("panel_key"), at("panel_small_detail") + 1);
         assert_eq!(at("perf_alerts"), at("panel_key") + 1);
     }
 

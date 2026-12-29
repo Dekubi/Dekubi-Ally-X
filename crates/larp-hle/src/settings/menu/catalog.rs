@@ -437,8 +437,8 @@ options! {
             "Adds frames for smoother motion. Needs DLSS, FSR or XeSS upscaling. It adds input delay, so turn it on \
              when the game already runs at 40 FPS or more."),
         "frame_generator" => row("Frame generation type",
-            "DLSS works on RTX 40 and 50. On RTX 20 and 30 it needs Unlock frame generation or DLSS INT8 in the \
-             launcher. FSR and XeSS give 2x on NVIDIA and AMD GPUs. XeSS applies after a restart. DittoSR needs a separate runtime and a restart for 2x.")
+            "DLSS works on RTX 40/50 (RTX 20/30 need DLSS INT8 or Unlock in the launcher). \
+             FSR and XeSS give 2x on NVIDIA and AMD. XeSS and DittoSR apply after a restart.")
             .when(|v| v("frame_generation") > 0.0),
         "reflex" => row("NVIDIA Reflex",
             "Makes the game react faster to your input. Boost also keeps the GPU clock high, which uses more power."),
@@ -533,7 +533,7 @@ options! {
         "independent_output" => row("Independent output size", "Experimental. Keep the chosen output size when the scene and UI use different resolutions. XeSS frame generation keeps the scene size. Restart required."),
         "experimental_virtual_hud" => row("Virtual HUD", "Experimental. Choose a resolution. Try Centered at 100% for the standard HUD or Screen edges for a supported wide layout. Restart to resize the whole HUD."),
         "hud_placement" => row("Radar placement", "Experimental. Move the radar toward the left edge on wide screens. Requires the standard 4K UI plane."),
-        "hud_scale" => row("Radar size", "Experimental. Resize the radar from its lower left corner. Requires the standard 4K UI plane."),
+        "hud_scale" => row("Radar size", "Experimental. Resize the radar from its lower left corner. Requires the standard 4K UI plane.").slider(),
         "display_mode" => row("Display mode", "Alt+Enter switches between them while you play."),
         "resolution" => row("Resolution",
             "The game sets this once when it starts. Change it in the launcher before you play."),
@@ -673,7 +673,7 @@ options! {
         "dstorage_status_wait" => row("Sleep during storage waits", STARTUP_HELP),
         "dstorage_cache_two_hit" => row("Cache repeat reads only", STARTUP_HELP),
         "job_futex" => row("Sleep idle job workers", STARTUP_HELP),
-        "cvv" => row("NVIDIA CPU-visible VRAM (experimental)", STARTUP_HELP),
+        "cvv" => row("NVIDIA CPU-visible VRAM", STARTUP_HELP),
         "gpu_record_pool" => row("Double GPU record capacity", STARTUP_HELP),
         "audio_pacer_hires" => row("Precise audio timer", STARTUP_HELP),
         "prompt_handbrake" => row("Handbrake answers prompts", STARTUP_HELP),
