@@ -644,6 +644,35 @@ fn wide(s: &std::ffi::OsStr) -> Vec<u16> {
     s.encode_wide().chain(Some(0)).collect()
 }
 
+fn local_log_path(path: &std::path::Path) -> bool {
+    use std::path::{Component, Prefix};
+    matches!(path.components().next(), Some(Component::Prefix(p))
+        if matches!(p.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))) && path.is_absolute()
+}
+
+fn local_log_drive(path: &std::path::Path) -> bool {
+    use std::path::{Component, Prefix};
+    let Some(Component::Prefix(prefix)) = path.components().next() else { return false };
+    let (Prefix::Disk(letter) | Prefix::VerbatimDisk(letter)) = prefix.kind() else { return false };
+    let root = [u16::from(letter), b':' as u16, b'\\' as u16, 0];
+    // SAFETY: root is a terminated drive path. Reject remote and unknown drives.
+    matches!(unsafe { windows_sys::Win32::Storage::FileSystem::GetDriveTypeW(root.as_ptr()) }, 2 | 3 | 6)
+}
+
+fn verbose_log_directory() -> Option<&'static [u16]> {
+    static PATH: OnceLock<Option<Vec<u16>>> = OnceLock::new();
+    PATH.get_or_init(|| {
+        let path = std::env::var_os("LARP_STREAMLINE_LOG").filter(|v| !v.is_empty() && v != "0")?;
+        let path = std::path::PathBuf::from(path);
+        let resolved = (local_log_path(&path) && local_log_drive(&path)).then(|| path.canonicalize().ok()).flatten();
+        let Some(dir) = resolved.filter(|p| local_log_path(p) && local_log_drive(p) && p.is_dir()) else {
+            tracing::warn!("LARP_STREAMLINE_LOG needs an existing absolute local directory");
+            return None;
+        };
+        Some(wide(dir.as_os_str()))
+    }).as_deref()
+}
+
 unsafe extern "C" fn log_message(kind: u32, message: *const c_char) {
     if message.is_null() {
         return;
@@ -768,13 +797,14 @@ fn load(device: &ID3D12Device) -> Result<Api, Refused> {
             .into_boxed_slice(),
     );
     let features: &'static [u32; 3] = &[FEATURE_DLSS_G, FEATURE_REFLEX, FEATURE_PCL];
+    let log_dir = verbose_log_directory();
     let preferences = Preferences {
         base: Base::new(Guid(0x1ca10965, 0xbf8e, 0x432b, [0x8d, 0xa1, 0x67, 0x16, 0xd8, 0x79, 0xfb, 0x14]), 1),
         show_console: false,
-        log_level: 1,
+        log_level: if log_dir.is_some() { 2 } else { 1 },
         paths_to_plugins: paths.as_ptr(),
         num_paths_to_plugins: paths.len() as u32,
-        path_to_logs_and_data: std::ptr::null(),
+        path_to_logs_and_data: log_dir.map_or(std::ptr::null(), |path| path.as_ptr()),
         allocate_callback: std::ptr::null(),
         release_callback: std::ptr::null(),
         log_message_callback: Some(log_message),
@@ -1432,6 +1462,15 @@ pub(crate) fn dlssg_state() -> Option<(u32, u32, u32)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn verbose_logs_require_an_explicit_drive_directory() {
+        use super::local_log_path;
+        for path in ["", "0", "logs", r"C:logs", r"\\server\logs", r"\\?\UNC\server\logs"] {
+            assert!(!local_log_path(path.as_ref()));
+        }
+        assert!(local_log_path(r"C:\logs".as_ref()));
+    }
+
     #[test]
     fn plugin_paths_exclude_legacy_flags_and_unrelated_files() {
         for value in ["", "0", "1", "on", "true", "off", "1 ", "folder.dll/setting.ini"] {

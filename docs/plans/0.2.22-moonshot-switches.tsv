@@ -559,7 +559,7 @@ LARP_STATIC_VIEW_PROMO	crates/larp-shader-abi/src/emit/roots.rs	blocked	Pinned t
 LARP_STICK_DRAG_RANGE	crates/larp-hle/src/modules/gameinput/mnk.rs	adapted	StickDragRange or the environment selects 50–5000 counts to full tilt. With zero or unset, dedicated left and right drag use 400 and regular puzzle and manual stick retain current sensitivity. Radial wheel unchanged.
 LARP_STOP_AFTER_S	apps/larp/src/direct.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_STORE_PROVENANCE	crates/larp-gpu/src/perf_flags.rs	unfinished	off by default upstream too (perf_flags.rs, w4.rs): an experiment, not ported
-LARP_STREAMLINE_LOG	crates/larp-gpu/src/streamline.rs	unfinished	lib.rs links streamline.rs. Preferences use log level 1, a callback and a null log directory. Only uncompiled slfg.rs reads this directory option. Reconcile local-only opt-in diagnostics without widening sharing.
+LARP_STREAMLINE_LOG	crates/larp-gpu/src/streamline.rs	adapted	Premerge and both Larp More Better versions set verbose level 2 with a directory in slfg.rs. The compiled Streamline loader uses process-lifetime UTF-16 storage for an explicit existing directory. Keep verification and log callback. No automatic collection or upload.
 LARP_STREAMLINE_VERIFY	crates/larp-gpu/src/streamline.rs	not adopted	lib.rs links streamline.rs. The compiled loader verifies the interposer before loading it. The legacy bypass is in uncompiled slfg.rs. Retain signature verification.
 LARP_STREAM_BIT_TEST_OR	crates/larp-recomp/src/tupdate.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_STREAM_OUTPUT_MIPS	crates/larp-gpu/src/sampler.rs	inapplicable: baked build only	Only caller is apps/larp/src/native/stream_tick.rs
