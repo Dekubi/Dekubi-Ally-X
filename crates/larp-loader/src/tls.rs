@@ -965,7 +965,7 @@ fn match_tls_block_load(code: &[u8], off: usize, len: usize, arr_reg: u8, idx_re
         return None;
     }
     let rex = code[off];
-    if !matches!(rex, 0x48 | 0x49 | 0x4A | 0x4B | 0x4C | 0x4D | 0x4E | 0x4F)
+    if !matches!(rex, 0x48..=0x4F)
         || code[off + 1] != 0x8B
         || (code[off + 2] & 0xC7) != 0x04
         || (code[off + 3] & 0xC0) != 0xC0
