@@ -118,6 +118,15 @@ fn override_value(s: &Setting, text: &str) -> Option<f64> {
 }
 
 #[test]
+fn old_quality_keys_use_the_current_evidence_name_and_duplicate_guard() {
+    let resolve = |text| Settings::resolve(text, Console::SeriesX, |_| None);
+    let old = resolve("object_detail_distance = 2").unwrap();
+    let current = resolve("lod_scale = 2").unwrap();
+    assert_eq!(old.fields["overrides"], current.fields["overrides"]);
+    assert!(resolve("object_detail_distance = 2\nlod_scale = 1").is_err());
+}
+
+#[test]
 fn depth_override_prefers_the_current_name() {
     let read = |current: Option<&str>, legacy: Option<&str>| {
         Settings::resolve("", Console::SeriesX, |key| match key {
@@ -209,9 +218,10 @@ impl Settings {
             let Some((k, v)) = line.split_once('=') else {
                 continue;
             };
-            if SETTINGS.iter().any(|s| s.key == k.trim() && !s.at_launch()) {
+            let k = settings::canonical_ini_key(k.trim());
+            if SETTINGS.iter().any(|s| s.key == k && !s.at_launch()) {
                 ensure!(
-                    file.insert(k.trim(), v.trim()).is_none(),
+                    file.insert(k, v.trim()).is_none(),
                     "duplicate setting {k}"
                 );
             }

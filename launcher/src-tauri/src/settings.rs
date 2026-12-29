@@ -68,11 +68,18 @@ fn parse_value(def: &title::Setting, value: &str) -> Option<&'static str> {
 
 pub(crate) fn parse(text: &str) -> Values {
     let mut values = Values::new();
+    // As in F10, an explicit current key wins even when the old one is later.
+    let current_cvv = text.trim_start_matches('\u{feff}').lines().filter_map(entry).any(|(k, _)| k == "cvv");
     for (key, value) in text
         .trim_start_matches('\u{feff}')
         .lines()
         .filter_map(entry)
     {
+        let key = match key {
+            "nvapi_cvv" if current_cvv => continue,
+            "nvapi_cvv" => "cvv",
+            _ => key,
+        };
         if let Some(def) = launcher_settings().find(|def| !def.at_launch() && def.key == key)
             && let Some(value) = parse_value(def, value)
         {
@@ -280,6 +287,14 @@ fn rewrite(text: &str, changes: &Values) -> Result<String> {
             out.push(line.to_owned());
             continue;
         };
+        // Removing a current default must not revive an older CVV override.
+        // An explicit edit writes the modern spelling in its section below.
+        if key == "nvapi_cvv" && (last.contains_key("cvv") || changes.contains_key("cvv")) {
+            if let Some(comment) = comment_only(line) {
+                out.push(comment);
+            }
+            continue;
+        }
         let Some(def) = defs.get(key) else {
             out.push(line.to_owned());
             continue;
@@ -436,6 +451,21 @@ mod tests {
         for def in told.as_array().unwrap() {
             assert_eq!(def["inProfiles"], in_profiles(def["key"].as_str().unwrap()), "{}", def["key"]);
         }
+    }
+
+    #[test]
+    fn legacy_cvv_cannot_override_or_outlive_a_modern_reset() {
+        let old = "nvapi_cvv = on ; legacy\n";
+        assert_eq!(parse(old)["cvv"], "on");
+        let both = format!("cvv = off\n{old}");
+        assert_eq!(parse(&both)["cvv"], "off");
+        for source in [old, &both] {
+            let reset = rewrite(source, &Values::from([("cvv".into(), DEFAULT.into())])).unwrap();
+            assert!(!parse(&reset).contains_key("cvv"));
+            assert!(reset.contains("; legacy"));
+        }
+        let reset = rewrite(&format!("cvv = default\n{old}"), &Values::new()).unwrap();
+        assert!(!parse(&reset).contains_key("cvv"));
     }
 
     #[test]
