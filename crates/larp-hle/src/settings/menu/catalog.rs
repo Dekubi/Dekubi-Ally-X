@@ -550,6 +550,18 @@ options! {
         "hdr_shadows" => row("HDR shadows", "Pre-HUD HDR grading. Enable a tone mapper at launch.").when(|v| v("hdr") > 0.0),
         "hdr_contrast" => row("HDR contrast", "Pre-HUD HDR grading. Enable a tone mapper at launch.").when(|v| v("hdr") > 0.0),
         "hdr_saturation" => row("HDR saturation", "Pre-HUD HDR grading. Enable a tone mapper at launch.").when(|v| v("hdr") > 0.0),
+        "hdr_scene_gain" => row("HDR scene brightness multiplier", "Scale exposure without changing peak brightness. 1 is neutral.")
+            .when(|v| v("hdr") > 0.0),
+        "hdr_exposure" => row("HDR exposure", "Multiply scene brightness before tone mapping. 1 is neutral.")
+            .when(|v| v("hdr") > 0.0),
+        "hdr_highlight_saturation" => row("HDR highlight saturation", "Adjust colour in bright areas. 1 is neutral.")
+            .when(|v| v("hdr") > 0.0),
+        "hdr_blowout" => row("HDR highlight whitening", "Fade bright colours toward white. 0 turns this off.")
+            .when(|v| v("hdr") > 0.0),
+        "hdr_hue_correction" => row("HDR hue correction", "Keep original hues through tone mapping. 0.5 is the reference.")
+            .when(|v| v("hdr") > 0.0),
+        "hdr_grade_strength" => row("HDR colour grade strength", "Set how much of the game’s colour grading to keep. 1 keeps it all.")
+            .when(|v| v("hdr") > 0.0),
         "hdr_vignette" => row("HDR vignette", "Pre-HUD HDR grading. Enable a tone mapper at launch.").when(|v| v("hdr") > 0.0),
         "hdr" => row("HDR", "Turn on HDR in the Windows display settings first."),
         "hdr_peak_brightness" => row("Peak brightness",

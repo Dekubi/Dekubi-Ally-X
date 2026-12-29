@@ -108,6 +108,10 @@ fn override_value(s: &Setting, text: &str) -> Option<f64> {
         },
         Target::ShownCap | Target::BackgroundCap => choice(s, t).or_else(|| num().filter(|v| (0.0..=1000.0).contains(v))),
         Target::Exposure => num().filter(|v| (-2.0..=2.0).contains(v)),
+        Target::HdrGain | Target::HdrTonemap { field: 4 | 9 | 10 | 12 | 13 } => {
+            let (lo, hi) = (s.choices.first()?.value, s.choices.last()?.value);
+            num().filter(|v| v.is_finite()).map(|v| v.clamp(lo, hi))
+        }
         Target::HdrPaperWhite => larp_gpu::hdr::parse_paper_white(t).map(f64::from),
         _ => choice(s, t),
     }

@@ -20,7 +20,7 @@ export const groups: Partial<Record<SettingsTab, Group[]>> = {
   ],
   display: [
     ['Screen', ['display_mode', 'gameDisplay', 'aspectRatio', 'resolution', 'ultrawide', 'noLetterbox', 'vsync', 'frame_rate', 'frame_pacing', 'shown_frame_cap', 'background_frame_cap', 'hud_placement', 'hud_scale', 'experimental_virtual_hud', 'independent_output', 'stretch', 'window_filter', 'dark_title']],
-    ['Brightness and HDR', ['hdr_auto', 'gamma', 'exposure', 'sun_shadow_sharpness', 'hdr', 'hdr_peak_brightness', 'hdr_paper_white', 'hdr_black_level', 'hdr_brightness', 'hdr_tonemap', 'hdr_game_nits', 'hdr_peak_nits', 'hdr_contrast', 'hdr_highlights', 'hdr_shadows', 'hdr_black_floor', 'hdr_saturation', 'hdr_vignette']],
+    ['Brightness and HDR', ['hdr_auto', 'gamma', 'exposure', 'sun_shadow_sharpness', 'hdr', 'hdr_peak_brightness', 'hdr_paper_white', 'hdr_black_level', 'hdr_brightness', 'hdr_tonemap', 'hdr_game_nits', 'hdr_peak_nits', 'hdr_contrast', 'hdr_highlights', 'hdr_shadows', 'hdr_black_floor', 'hdr_saturation', 'hdr_scene_gain', 'hdr_exposure', 'hdr_highlight_saturation', 'hdr_blowout', 'hdr_hue_correction', 'hdr_grade_strength', 'hdr_vignette']],
     ['Overlays', ['perf_overlay', 'panel_scale', 'panel_position', 'panel_color', 'panel_small_detail', 'overlay_opacity', 'menu_scale', 'panel_key', 'f11_screenshot', 'perf_alerts', 'achievements', 'achievements_toasts', 'achievements_progress', 'achievements_position', 'achievements_sound', 'achievements_history', 'shader_toast', 'menu_key', 'first_person_key', 'hidePipelineBanner']],
   ],
   controls: [

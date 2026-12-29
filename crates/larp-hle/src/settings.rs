@@ -604,6 +604,10 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             .parse::<f64>()
             .ok()
             .filter(|v| (80.0..=500.0).contains(v)),
+        Target::HdrGain | Target::HdrTonemap { field: 4 | 9 | 10 | 12 | 13 } => {
+            let (lo, hi) = (s.choices.first()?.value, s.choices.last()?.value);
+            text.trim().parse::<f64>().ok().filter(|v| v.is_finite()).map(|v| v.clamp(lo, hi))
+        }
         Target::HdrTonemap { .. } => text
             .trim()
             .parse::<f64>()
@@ -701,6 +705,7 @@ fn ours(def: &Setting, value: Option<f64>) {
         Target::DisplayMode => larp_gpu::ask_display_mode(value.is_none_or(|v| v >= 0.5)),
         Target::HdrTonemap { field } => larp_gpu::tonemap::ask(field, value),
         Target::Hdr => larp_gpu::hdr::ask_hdr(value.is_some_and(|v| v >= 0.5)),
+        Target::HdrGain => larp_gpu::tonemap::ask_gain(value),
         Target::HdrPaperWhite => larp_gpu::hdr::ask_paper_white(value.map(|v| v as f32)),
         Target::CrowdDensity => crate::population::set_crowd(value.map(|v| v as f32)),
         Target::TrafficDensity => crate::population::set_traffic(value.map(|v| v as f32)),
@@ -776,7 +781,7 @@ fn ours_status(def: &Setting) -> String {
         Target::WindowFilter => larp_gpu::planes::window_filter_status(),
         Target::AntiLag2 => larp_gpu::antilag::status_text(),
         Target::DisplayMode => larp_gpu::display_mode_status(),
-        Target::HdrTonemap { .. } => larp_gpu::tonemap::status(),
+        Target::HdrGain | Target::HdrTonemap { .. } => larp_gpu::tonemap::status(),
         Target::Hdr | Target::HdrPaperWhite => larp_gpu::hdr::status(),
         Target::CrowdDensity => crate::population::crowd_status(),
         Target::TrafficDensity => crate::population::traffic_status(),
@@ -1427,6 +1432,7 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::DisplayMode
             | Target::Hdr
             | Target::HdrTonemap { .. }
+        | Target::HdrGain
         | Target::HdrPaperWhite
             | Target::DrawScale
             | Target::CrowdDensity
@@ -1507,6 +1513,7 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::DisplayMode
             | Target::Hdr
             | Target::HdrTonemap { .. }
+        | Target::HdrGain
         | Target::HdrPaperWhite
             | Target::DrawScale
             | Target::CrowdDensity

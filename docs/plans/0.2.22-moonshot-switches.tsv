@@ -170,7 +170,7 @@ LARP_GUEST_LARGE_PAGES	crates/larp-core/src/large_pages.rs	not adopted	Large pag
 LARP_GUEST_SHADER_MMAP	crates/larp-gpu/src/pipeline/created.rs	verified equivalent	pipeline/catalog.rs LARP_CATALOG_MMAP, on
 LARP_HAIR_SHADOWS	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_HDR_BLOWOUT_RESTORATION	crates/larp-game/src/settings.rs	blocked	Read only by newer replacement shaders; replacement_inputs pins shaders/replace
-LARP_HDR_BRIGHTNESS	crates/larp-gpu/src/tonemap.rs	verified equivalent	LARP_HDR_EXPOSURE: upstream multiplies the same exposure field
+LARP_HDR_BRIGHTNESS	crates/larp-gpu/src/tonemap.rs	adapted	hdr_scene_gain on F10 and launcher multiplies exposure at draw in tonemap.rs. Local hdr_brightness retains the title field at 0x474. No peak or shader layout change.
 LARP_HDR_DITHER	crates/larp-game/src/settings.rs	blocked	Read only by newer replacement shaders; replacement_inputs pins shaders/replace
 LARP_HDR_GAMMA_CORRECTION	crates/larp-game/src/settings.rs	blocked	Read only by newer replacement shaders; replacement_inputs pins shaders/replace
 LARP_HDR_GRADE_HUE_CORRECTION	crates/larp-game/src/settings.rs	blocked	Read only by newer replacement shaders; replacement_inputs pins shaders/replace

@@ -129,6 +129,8 @@ pub enum Target {
     /// Nits the title's interface planes and the layer's overlays are
     /// shown at on an HDR10 output (`larp_gpu::hdr::ask_paper_white`).
     HdrPaperWhite,
+    /// Multiply scene exposure at draw time without changing peak nits.
+    HdrGain,
     HdrTonemap { field: u8 },
     /// Composite draw distance scale (`lod_scale`, `grass_lod`, and inverse
     /// `small_cull_threshold` for `< 100%`) applied dynamically to un-overridden fields.
@@ -257,6 +259,7 @@ impl Target {
             Target::HdrTonemap { field: 1 } => Some("display"),
             Target::HdrTonemap { .. } => Some("hdr-larp's reference"),
             Target::Hdr => Some("off"),
+            Target::HdrGain => Some("1"),
             Target::HdrPaperWhite => Some("150"),
             Target::SunShadowSharpness => Some("100"),
             Target::Exposure => Some("0"),
@@ -322,6 +325,7 @@ impl Target {
             | Target::ScreenEffect(_)
             | Target::DisplayMode
             | Target::Hdr
+            | Target::HdrGain
             | Target::HdrPaperWhite
             | Target::HdrTonemap { .. }
             | Target::CrowdDensity
@@ -854,6 +858,8 @@ impl Setting {
                     | Target::RrScale
                     | Target::RtUltra
             | Target::RrFullRate
+                    | Target::HdrGain
+                    | Target::HdrTonemap { field: 4 | 9 | 10 | 12 | 13 }
                     | Target::Exposure
                     | Target::PanelStyle(_)
                     | Target::HudPlacement
@@ -1353,6 +1359,142 @@ pub const SETTINGS: &[Setting] = &[
         ],
         when: When::Now,
         env: Some("LARP_HDR_SATURATION"),
+    },
+    Setting {
+        key: "hdr_scene_gain",
+        page: Page::Picture,
+        label: "HDR scene brightness multiplier",
+        about: "Enable an HDR tone mapper at launch. Changes apply during play.",
+        target: Target::HdrGain,
+        choices: &[
+            c("0.25", 0.25),
+            c("0.5", 0.5),
+            c("0.55", 0.55),
+            c("0.6", 0.6),
+            c("0.65", 0.65),
+            c("0.7", 0.7),
+            c("0.75", 0.75),
+            c("0.8", 0.8),
+            c("0.85", 0.85),
+            c("0.9", 0.9),
+            c("0.95", 0.95),
+            c("1", 1.0),
+            c("1.05", 1.05),
+            c("1.1", 1.1),
+            c("1.15", 1.15),
+            c("1.2", 1.2),
+            c("1.25", 1.25),
+            c("1.3", 1.3),
+            c("1.35", 1.35),
+            c("1.4", 1.4),
+            c("1.45", 1.45),
+            c("1.5", 1.5),
+            c("1.55", 1.55),
+            c("1.6", 1.6),
+            c("1.65", 1.65),
+            c("1.7", 1.7),
+            c("1.75", 1.75),
+            c("1.8", 1.8),
+            c("1.85", 1.85),
+            c("1.9", 1.9),
+            c("1.95", 1.95),
+            c("2", 2.0),
+            c("2.5", 2.5),
+            c("3", 3.0),
+            c("4", 4.0),
+        ],
+        when: When::Now,
+        env: Some("LARP_HDR_BRIGHTNESS"),
+    },
+    Setting {
+        key: "hdr_exposure",
+        page: Page::Picture,
+        label: "HDR exposure",
+        about: "Enable an HDR tone mapper at launch. Changes apply during play.",
+        target: Target::HdrTonemap { field: 4 },
+        choices: &[
+            c("0.1", 0.1),
+            c("0.25", 0.25),
+            c("0.5", 0.5),
+            c("0.75", 0.75),
+            c("1", 1.0),
+            c("1.25", 1.25),
+            c("1.5", 1.5),
+            c("2", 2.0),
+            c("3", 3.0),
+            c("4", 4.0),
+        ],
+        when: When::Now,
+        env: Some("LARP_HDR_EXPOSURE"),
+    },
+    Setting {
+        key: "hdr_highlight_saturation",
+        page: Page::Picture,
+        label: "HDR highlight saturation",
+        about: "Enable an HDR tone mapper at launch. Changes apply during play.",
+        target: Target::HdrTonemap { field: 9 },
+        choices: &[
+            c("0", 0.0),
+            c("0.25", 0.25),
+            c("0.5", 0.5),
+            c("0.75", 0.75),
+            c("1", 1.0),
+            c("1.25", 1.25),
+            c("1.5", 1.5),
+            c("1.75", 1.75),
+            c("2", 2.0),
+        ],
+        when: When::Now,
+        env: Some("LARP_HDR_HIGHLIGHT_SATURATION"),
+    },
+    Setting {
+        key: "hdr_blowout",
+        page: Page::Picture,
+        label: "HDR highlight whitening",
+        about: "Enable an HDR tone mapper at launch. Changes apply during play.",
+        target: Target::HdrTonemap { field: 10 },
+        choices: &[
+            c("0", 0.0),
+            c("0.1", 0.1),
+            c("0.25", 0.25),
+            c("0.5", 0.5),
+            c("0.75", 0.75),
+            c("1", 1.0),
+        ],
+        when: When::Now,
+        env: Some("LARP_HDR_BLOWOUT"),
+    },
+    Setting {
+        key: "hdr_hue_correction",
+        page: Page::Picture,
+        label: "HDR hue correction",
+        about: "Enable an HDR tone mapper at launch. Changes apply during play.",
+        target: Target::HdrTonemap { field: 12 },
+        choices: &[
+            c("0", 0.0),
+            c("0.25", 0.25),
+            c("0.5", 0.5),
+            c("0.75", 0.75),
+            c("1", 1.0),
+        ],
+        when: When::Now,
+        env: Some("LARP_HDR_HUE_CORRECTION"),
+    },
+    Setting {
+        key: "hdr_grade_strength",
+        page: Page::Picture,
+        label: "HDR colour grade strength",
+        about: "Enable an HDR tone mapper at launch. Changes apply during play.",
+        target: Target::HdrTonemap { field: 13 },
+        choices: &[
+            c("0", 0.0),
+            c("0.25", 0.25),
+            c("0.5", 0.5),
+            c("0.75", 0.75),
+            c("1", 1.0),
+        ],
+        when: When::Now,
+        env: Some("LARP_HDR_GRADE_STRENGTH"),
     },
     Setting {
         key: "hdr_vignette",
@@ -3917,6 +4059,25 @@ mod tests {
         let at = |key| SETTINGS.iter().position(|s| s.key == key).unwrap();
         assert_eq!(at("panel_key"), at("panel_small_detail") + 1);
         assert_eq!(at("perf_alerts"), at("panel_key") + 1);
+    }
+
+    #[test]
+    fn hdr_grading_controls_match_the_existing_shader_slots() {
+        for (key, field, min, max) in [
+            ("hdr_exposure", 4, 0.1, 4.0),
+            ("hdr_highlight_saturation", 9, 0.0, 2.0),
+            ("hdr_blowout", 10, 0.0, 1.0),
+            ("hdr_hue_correction", 12, 0.0, 1.0),
+            ("hdr_grade_strength", 13, 0.0, 1.0),
+        ] {
+            let def = SETTINGS.iter().find(|s| s.key == key).expect(key);
+            assert_eq!(def.target, Target::HdrTonemap { field });
+            assert_eq!(def.when, When::Now);
+            assert!(!def.in_profiles());
+            assert_eq!(def.choices.first().unwrap().value, min);
+            assert_eq!(def.choices.last().unwrap().value, max);
+            assert!(def.choices.windows(2).all(|pair| pair[0].value < pair[1].value));
+        }
     }
 
     #[test]

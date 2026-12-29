@@ -69,6 +69,10 @@ pub enum Field {
 static VALUES: [AtomicU32; N] = [const { AtomicU32::new(0) }; N];
 /// The values the start gave (the variables'), for a setting put back to its default.
 static DEFAULTS: [AtomicU32; N] = [const { AtomicU32::new(0) }; N];
+// Larp More Better 0.8.1 / Moonshot: keep the brightness multiplier
+// separate from the editable exposure and from the display peak.
+static GAIN: AtomicU32 = AtomicU32::new(1.0f32.to_bits());
+static START_GAIN: AtomicU32 = AtomicU32::new(1.0f32.to_bits());
 static PEAK_GIVEN_AT_START: AtomicBool = AtomicBool::new(false);
 /// The peak was given (not the display's).
 static PEAK_GIVEN: AtomicBool = AtomicBool::new(false);
@@ -111,6 +115,9 @@ fn get(field: Field) -> f32 {
 /// preset where none is given).
 fn start() {
     STARTED.call_once(|| {
+        let gain = env_f32("LARP_HDR_BRIGHTNESS").unwrap_or(1.0).clamp(0.25, 4.0);
+        START_GAIN.store(gain.to_bits(), Relaxed);
+        GAIN.store(gain.to_bits(), Relaxed);
         let mapper = tone_mapper_of(&std::env::var("LARP_HDR_TONEMAP").unwrap_or_default());
         put(Field::ToneMapper, mapper.unwrap_or(1.0));
         let peak = env_f32("LARP_HDR_PEAK_NITS").filter(|&n| n > 0.0);
@@ -192,6 +199,23 @@ pub fn wanted() -> bool {
     })
 }
 
+/// Adjust brightness independently of the title's existing HDR brightness field.
+pub fn ask_gain(value: Option<f64>) {
+    start();
+    let bits = value
+        .filter(|v| v.is_finite())
+        .map(|v| (v.clamp(0.25, 4.0) as f32).to_bits())
+        .unwrap_or_else(|| START_GAIN.load(Relaxed));
+    GAIN.store(bits, Relaxed);
+}
+
+fn apply_gain(values: &mut [u32; N], gain: f32) {
+    if gain != 1.0 {
+        let exposure = &mut values[Field::Exposure as usize];
+        *exposure = (f32::from_bits(*exposure) * gain).clamp(0.05, 8.0).to_bits();
+    }
+}
+
 /// The constants for a draw of a replacement that binds them.
 pub(crate) fn constants() -> [u32; N] {
     start();
@@ -202,6 +226,7 @@ pub(crate) fn constants() -> [u32; N] {
         )
     });
     let mut values = VALUES.each_ref().map(|v| v.load(Relaxed));
+    apply_gain(&mut values, f32::from_bits(GAIN.load(Relaxed)));
     // The slot of the active heap layout (1,000,000 or 2,097,152 views); 0 lets the
     // shader use the one it was compiled for.
     values[Field::HeapViewSlot as usize] = if larp_shader::emit::view_title_limit() > 0 {
@@ -284,6 +309,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn brightness_changes_only_the_draw_exposure() {
+        let mut base = [0; N];
+        base[Field::Exposure as usize] = 2.5f32.to_bits();
+        base[Field::PeakNits as usize] = 800.0f32.to_bits();
+        for (gain, expected) in [(0.25, 0.625f32), (1.0, 2.5), (1.5, 3.75), (4.0, 8.0)] {
+            let mut draw = base;
+            apply_gain(&mut draw, gain);
+            let mut wanted = base;
+            wanted[Field::Exposure as usize] = expected.to_bits();
+            assert_eq!(draw, wanted);
+        }
+    }
+
+    #[test]
     fn sixteen_dwords_in_the_shaders_order() {
         assert_eq!(Field::Flags as usize + 1, LAYER_CONSTANTS_DWORDS as usize);
         assert_eq!(Field::HeapViewSlot as usize, 3);
@@ -312,6 +351,11 @@ mod tests {
             assert_eq!(names.len(), LAYER_CONSTANTS_DWORDS as usize, "{names:?}");
             assert_eq!(names[Field::ToneMapper as usize], "rdx_tone_map_type");
             assert_eq!(names[Field::HeapViewSlot as usize], "rdx_heap_view_slot");
+            assert_eq!(names[Field::Exposure as usize], "rdx_exposure");
+            assert_eq!(names[Field::HighlightSaturation as usize], "rdx_highlight_saturation");
+            assert_eq!(names[Field::Blowout as usize], "rdx_blowout");
+            assert_eq!(names[Field::HueCorrection as usize], "rdx_hue_correction");
+            assert_eq!(names[Field::GradeStrength as usize], "rdx_color_grade_strength");
             assert_eq!(names[Field::Flare as usize], "rdx_flare");
             assert_eq!(names[Field::Vignette as usize], "rdx_vignette_strength");
             assert_eq!(names[Field::Flags as usize], "rdx_flags");
