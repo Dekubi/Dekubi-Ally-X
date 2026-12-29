@@ -90,5 +90,5 @@ LARP_TRAINER	reattached	gameinput.rs and gameinput/menu_share.rs. In-process Z-R
 LARP_VEHICLE_AUTO_CENTER	adapted	crates/larp-hle/src/modules/gameinput/mnk.rs. Fallback when VehicleAutoCenter is absent from bindings.ini.
 LARP_WALK_KEY	adapted	crates/larp-hle/src/modules/gameinput/mnk.rs. Fallback when Walk is absent from bindings.ini. One key. Uses the existing walk and manual stick modifier conflict rules.
 LARP_WALK_SCALE	adapted	crates/larp-hle/src/modules/gameinput/mnk.rs. Walking deflection when WalkScale is absent from bindings.ini. The file still accepts percentages and full deflection.
-LARP_WARM_MANIFEST	documented, not read by live code	row removed from docs/environment-variables.md
+LARP_WARM_MANIFEST	retained	crates/larp-gpu/src/pipeline/manifest.rs. Live load and parse_mode called from pipeline.rs and pipeline/make.rs. Same off/on/verify choices as premerge. Neither later Larp More Better tree has the same manifest module. Requires a scoped blob directory and warm index. No change to identity pins.
 LARP_WHEEL_SCROLL_INVERT	adapted	crates/larp-hle/src/modules/gameinput/mnk.rs. WheelInvert in bindings.ini or environment fallback. Gameplay wheel deltas feed native actions and bound keys with the same sign. Menu scrolling, map zoom and touchpad are separate.
