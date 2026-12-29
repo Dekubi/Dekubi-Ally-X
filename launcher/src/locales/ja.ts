@@ -74,6 +74,8 @@ export default {
   "Screen edges": "画面の端",
   "Shader alerts": "シェーダー通知",
   "Show shader compilation alerts during play. Startup progress stays visible. Restart required.": "プレイ中にシェーダーのコンパイル通知を表示します。起動時の進捗は引き続き表示されます。再起動が必要です。",
+  "Offline achievements": "オフライン実績",
+  "Save progress locally. Unlock notices use performance alerts and stay quiet during initial sync. Restart required.": "進捗をローカルに保存します。初回同期後にパフォーマンス通知で実績の解除をお知らせします。再起動が必要です。",
   "Virtual HUD": "仮想HUD",
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "試験機能。再起動時にレーダーのサイズをHUD全体とポーズマップに適用します。解像度を選び、ワイド画面では「画面の端」を選択してください。非対応のサイズでは通常の配置を維持します。",
   "Independent output size": "出力サイズを独立して指定",

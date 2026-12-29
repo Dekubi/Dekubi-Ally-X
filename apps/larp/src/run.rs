@@ -180,6 +180,7 @@ pub fn run(
     if title.id != 0 {
         preserve_zero_title_data(&cfg.data_dir, title.id);
     }
+    larp_hle::achievements::start(title.id, &ini);
     let storage = cfg.data_subdir(&format!("{:08X}/storage", title.id))?;
     println!(
         "title          {:08X}, storage {} ({} MB)",

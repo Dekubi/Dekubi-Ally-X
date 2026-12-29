@@ -589,6 +589,7 @@ options! {
             "Resize the settings menu and its text. The menu stays centered.").slider(),
         "overlay_opacity" => row("Overlay opacity",
             "Lower values show more of the game behind the performance overlay, settings and notices. Text stays solid.").slider(),
+        "achievements" => row("Offline achievements", "Save progress locally. Unlock notices use performance alerts and stay quiet during initial sync. Restart required."),
         "shader_toast" => row("Shader alerts", "Show shader compilation alerts during play. Startup progress stays visible. Restart required."),
         "perf_alerts" => row("Performance alerts",
             "Auto warns you when VRAM, memory or shader compilation lowers your FPS. \

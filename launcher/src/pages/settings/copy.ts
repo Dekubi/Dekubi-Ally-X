@@ -378,6 +378,7 @@ export const settingCopy: Record<string, SettingCopy> = {
   pad_partial_trigger: { label: 'Partial trigger pressure', description: startupHelp },
   f11_screenshot: { label: 'F11 screenshot', description: 'Save a screenshot with F11. The key still dismisses performance alerts.' },
   dark_title: { label: 'Dark title bar', description: 'Auto follows the Windows theme. Off leaves the title bar unchanged.' },
+  achievements: { label: 'Offline achievements', description: 'Save progress locally. Unlock notices use performance alerts and stay quiet during initial sync. Restart required.' },
   shader_toast: { label: 'Shader alerts', description: 'Show shader compilation alerts during play. Startup progress stays visible. Restart required.' },
   stretch: { label: 'Stretch picture', description: 'Fill the screen in borderless mode even when the picture has a different aspect ratio. Wine already fills the screen. Restart required.' },
   independent_output: {

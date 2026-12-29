@@ -1105,6 +1105,33 @@ fn run() {
     }
 }
 
+// Keep the existing alert surface. Memory and shader warnings have priority.
+static UNLOCKS: Mutex<std::collections::VecDeque<(u32, Option<Instant>)>> =
+    Mutex::new(std::collections::VecDeque::new());
+
+pub fn achievement(id: u32) {
+    let mut queue = UNLOCKS.lock().unwrap_or_else(|e| e.into_inner());
+    if queue.len() < 32 {
+        queue.push_back((id, None));
+    }
+}
+
+fn achievement_banner(now: Instant) -> Option<Notice> {
+    let mut queue = UNLOCKS.lock().unwrap_or_else(|e| e.into_inner());
+    while let Some((id, since)) = queue.front_mut() {
+        if now.saturating_duration_since(*since.get_or_insert(now)) < Duration::from_secs(4) {
+            return Some(Notice::Limiter(Limiter {
+                headline: "Offline achievement unlocked".into(),
+                figure: Some(format!("#{id}")),
+                tip: None,
+                urgent: false,
+            }));
+        }
+        queue.pop_front();
+    }
+    None
+}
+
 fn tick(now: Instant, fps: Option<f32>) {
     let mode = mode();
     let watched = super::menu_shown() || super::perf::panel_open();
@@ -1127,6 +1154,11 @@ fn tick(now: Instant, fps: Option<f32>) {
     // The bar would repeat the progress card right above it.
     let told = matches!(diagnosis, Diagnosis::CompilingShaders { .. }) && super::top_shown();
     let banner = state.alerts.banner(mode, &diagnosis).filter(|b| !(told && matches!(b, Notice::Limiter(_))));
+    let banner = if mode != Mode::Off && state.alerts.shown.is_none() && !watched && !super::top_shown() {
+        achievement_banner(now).or(banner)
+    } else {
+        banner
+    };
     if banner == state.drawn {
         return;
     }

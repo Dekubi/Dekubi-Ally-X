@@ -72,6 +72,8 @@ export default {
   "Screen edges": "Bordes de la pantalla",
   "Shader alerts": "Avisos de sombreadores",
   "Show shader compilation alerts during play. Startup progress stays visible. Restart required.": "Muestra avisos de compilación de sombreadores al jugar. El progreso de inicio sigue visible. Requiere reiniciar.",
+  "Offline achievements": "Logros sin conexión",
+  "Save progress locally. Unlock notices use performance alerts and stay quiet during initial sync. Restart required.": "Guarda el progreso localmente. Los logros aparecen en las alertas de rendimiento tras la sincronización inicial. Requiere reiniciar.",
   "Virtual HUD": "HUD virtual",
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "Experimental. Al reiniciar, aplica el tamaño del radar a todo el HUD y al mapa de pausa. Elige una resolución y, en pantallas anchas, Bordes de la pantalla. Los tamaños no compatibles conservan el diseño normal.",
   "Independent output size": "Tamaño de salida independiente",

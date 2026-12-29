@@ -73,6 +73,8 @@ export default {
   "Screen edges": "屏幕边缘",
   "Shader alerts": "着色器提醒",
   "Show shader compilation alerts during play. Startup progress stays visible. Restart required.": "游戏时显示着色器编译提醒。启动进度仍会显示。需要重启。",
+  "Offline achievements": "离线成就",
+  "Save progress locally. Unlock notices use performance alerts and stay quiet during initial sync. Restart required.": "在本地保存进度。初次同步后，解锁通知会显示在性能提醒中。需要重启。",
   "Virtual HUD": "虚拟 HUD",
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "实验功能。重启后将雷达大小应用于整个 HUD 和暂停地图。请选择分辨率，宽屏还需选择“屏幕边缘”。不支持的尺寸会保留常规布局。",
   "Independent output size": "独立输出尺寸",
