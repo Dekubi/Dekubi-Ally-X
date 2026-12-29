@@ -592,7 +592,9 @@ options! {
             "Resize the settings menu and its text. The menu stays centered.").slider(),
         "overlay_opacity" => row("Overlay opacity",
             "Lower values show more of the game behind the performance overlay, settings and notices. Text stays solid.").slider(),
-        "achievements" => row("Offline achievements", "Save progress locally. Unlock notices use performance alerts and stay quiet during initial sync. Restart required."),
+        "achievements" => row("Offline achievements", "Save progress locally. Initial sync is silent. Restart required."),
+        "achievements_position" => row("Achievement notice position", "Choose a corner for achievements. Auto uses the usual notice area. Restart required."),
+        "achievements_progress" => row("Achievement progress", "Show silent notices at 25%, 50% and 75% when achievement notices are enabled. Restart required."),
         "achievements_toasts" => row("Achievement notices", "Auto hides unlock notices when an external achievement mod is loaded. On always shows them. Off keeps tracking quietly. Restart required."),
         "achievements_sound" => row("Achievement sound", "Play a local unlock chime at the chosen volume when an achievement unlocks. Optional achievement-sound.wav overrides it. Restart required."),
         "shader_toast" => row("Shader alerts", "Show shader compilation alerts during play. Startup progress stays visible. Restart required."),
@@ -839,10 +841,10 @@ pub(super) fn choice(key: &str, text: &'static str) -> Cow<'static, str> {
             label[..1].make_ascii_uppercase();
             return label.into();
         }
-        ("panel_position", "top-left") => "Top left",
-        ("panel_position", "top-right") => "Top right",
-        ("panel_position", "bottom-left") => "Bottom left",
-        ("panel_position", "bottom-right") => "Bottom right",
+        ("panel_position" | "achievements_position", "top-left") => "Top left",
+        ("panel_position" | "achievements_position", "top-right") => "Top right",
+        ("panel_position" | "achievements_position", "bottom-left") => "Bottom left",
+        ("panel_position" | "achievements_position", "bottom-right") => "Bottom right",
         ("upscaler", "off") => "TAAU",
         ("upscaler_sharpening", "1") => "1.0",
         ("texture_detail", "1 level down") => "Half",

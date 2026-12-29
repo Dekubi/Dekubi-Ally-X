@@ -769,6 +769,9 @@ impl Setting {
         let raw = text.trim();
         let unsigned = || raw.parse::<u64>().unwrap_or(0);
         let enabled = match self.key {
+            "achievements_position" => return self.choices.iter()
+                .find(|choice| choice.text.eq_ignore_ascii_case(raw))
+                .map_or(-1.0, |choice| choice.value),
             "achievements_toasts" => return match raw.to_ascii_lowercase().as_str() {
                 "on" | "1" | "true" | "yes" => 1.0,
                 "off" | "0" | "false" | "no" => 0.0,
@@ -1989,6 +1992,14 @@ pub const SETTINGS: &[Setting] = &[
     startup("thin_light_above_retail", "Allow higher thin lighting", "LARP_THIN_LIGHT_ABOVE_RETAIL", "off"),
     startup("tree_distance_fix", "Correct tree distances", "LARP_TREE_DISTANCE_FIX", "off"),
     startup("achievements", "Offline achievements", "LARP_ACHIEVEMENTS", "off"),
+    Setting {
+        choices: &[
+            c("auto", -1.0), c("top-left", 0.0), c("top-right", 1.0),
+            c("bottom-left", 2.0), c("bottom-right", 3.0),
+        ],
+        ..startup("achievements_position", "Achievement notice position", "LARP_ACHIEVEMENTS_POSITION", "auto")
+    },
+    startup("achievements_progress", "Achievement progress", "LARP_ACHIEVEMENTS_PROGRESS", "off"),
     Setting {
         choices: &[c("auto", -1.0), c("on", 1.0), c("off", 0.0)],
         ..startup("achievements_toasts", "Achievement notices", "LARP_ACHIEVEMENTS_TOASTS", "auto")

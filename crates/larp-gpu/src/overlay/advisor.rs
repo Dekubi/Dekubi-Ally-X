@@ -1106,24 +1106,53 @@ fn run() {
 }
 
 // Keep the existing alert surface. Memory and shader warnings have priority.
-type Unlock = (u32, Option<String>, Option<Instant>);
+struct Unlock {
+    id: u32,
+    label: String,
+    progress: Option<u8>,
+    since: Option<Instant>,
+}
+
 static UNLOCKS: Mutex<std::collections::VecDeque<Unlock>> =
     Mutex::new(std::collections::VecDeque::new());
 
 pub fn achievement(id: u32, label: Option<&str>) {
     let mut queue = UNLOCKS.lock().unwrap_or_else(|e| e.into_inner());
+    queue.retain(|item| item.id != id || item.progress.is_none());
+    if queue.len() >= 32
+        && let Some(index) = queue.iter().position(|item| item.progress.is_some())
+    {
+        queue.remove(index);
+    }
     if queue.len() < 32 {
-        queue.push_back((id, label.map(str::to_owned), None));
+        let label = label.map_or_else(|| format!("#{id}"), str::to_owned);
+        queue.push_back(Unlock { id, label, progress: None, since: None });
+    }
+}
+
+pub fn achievement_progress(id: u32, label: &str, percent: u8) {
+    let mut queue = UNLOCKS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(item) = queue.iter_mut().find(|item| item.id == id) {
+        if let Some(old) = &mut item.progress {
+            *old = (*old).max(percent);
+        }
+    } else if queue.len() < 32 {
+        queue.push_back(Unlock {
+            id, label: label.to_owned(), progress: Some(percent), since: None,
+        });
     }
 }
 
 fn achievement_banner(now: Instant) -> Option<Notice> {
     let mut queue = UNLOCKS.lock().unwrap_or_else(|e| e.into_inner());
-    while let Some((id, label, since)) = queue.front_mut() {
+    while let Some(Unlock { label, progress, since, .. }) = queue.front_mut() {
         if now.saturating_duration_since(*since.get_or_insert(now)) < Duration::from_secs(4) {
             return Some(Notice::Limiter(Limiter {
-                headline: "Offline achievement unlocked".into(),
-                figure: Some(label.as_deref().map_or_else(|| format!("#{id}"), str::to_owned)),
+                headline: match progress {
+                    Some(pct) => format!("Achievement progress · {pct}%"),
+                    None => "Offline achievement unlocked".into(),
+                },
+                figure: Some(label.clone()),
                 tip: None,
                 urgent: false,
             }));
@@ -1146,7 +1175,7 @@ fn tick(now: Instant, fps: Option<f32>) {
         let unlock = if super::top_shown() { None } else { achievement_banner(now) };
         if state.drawn != unlock {
             match &unlock {
-                Some(notice) => super::show_notice(notice.clone()),
+                Some(notice) => super::places::show_achievement(notice.clone()),
                 None => super::hide_alert(),
             }
             state.drawn = unlock;
@@ -1162,15 +1191,18 @@ fn tick(now: Instant, fps: Option<f32>) {
     // The bar would repeat the progress card right above it.
     let told = matches!(diagnosis, Diagnosis::CompilingShaders { .. }) && super::top_shown();
     let banner = state.alerts.banner(mode, &diagnosis).filter(|b| !(told && matches!(b, Notice::Limiter(_))));
-    let banner = if mode != Mode::Off && state.alerts.shown.is_none() && !watched && !super::top_shown() {
-        achievement_banner(now).or(banner)
+    let unlock = if mode != Mode::Off && state.alerts.shown.is_none() && !watched && !super::top_shown() {
+        achievement_banner(now)
     } else {
-        banner
+        None
     };
+    let achievement = unlock.is_some();
+    let banner = unlock.or(banner);
     if banner == state.drawn {
         return;
     }
     match &banner {
+        Some(notice) if achievement => super::places::show_achievement(notice.clone()),
         Some(notice) => super::show_notice(notice.clone()),
         None => super::hide_alert(),
     }

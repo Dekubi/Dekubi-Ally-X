@@ -60,6 +60,11 @@ const RECORD: usize = 32;
 /// runtime knobs, logging, UI/presentation toggles, stall and crash
 /// diagnostics, and this switch itself.
 const RUNTIME_ONLY: &[&str] = &[
+    "LARP_ACHIEVEMENTS",
+    "LARP_ACHIEVEMENTS_TOASTS",
+    "LARP_ACHIEVEMENTS_PROGRESS",
+    "LARP_ACHIEVEMENTS_POSITION",
+    "LARP_ACHIEVEMENTS_SOUND",
     "LARP_DSTORAGE_STAGING_MB",
     "LARP_DSTORAGE_LOW_IO_PRIO",
     "LARP_CHILD_GUARD",
@@ -1625,6 +1630,11 @@ mod tests {
             "LARP_SAFECOPY_COMPACT",
             "LARP_DESCRIPTOR_SINGLE_PASS",
             "LARP_DESC_READ_YIELD",
+            "LARP_ACHIEVEMENTS",
+            "LARP_ACHIEVEMENTS_TOASTS",
+            "LARP_ACHIEVEMENTS_PROGRESS",
+            "LARP_ACHIEVEMENTS_POSITION",
+            "LARP_ACHIEVEMENTS_SOUND",
             "LARP_TRANSIENT_SKIP_RETIRED",
             "LARP_DESCRIPTOR_COARSE_STRIPES",
             "LARP_TRANSIENT_KEEP_ON_STREAM",

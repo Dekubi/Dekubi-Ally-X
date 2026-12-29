@@ -73,6 +73,7 @@ pub(super) struct Room {
     pub corner_left: Option<u32>,
     pub corner_bottom: u32,
     pub top_bottom: u32,
+    pub bottom_panel: Option<(u32, u32, u32)>,
 }
 
 impl Room {
@@ -80,13 +81,22 @@ impl Room {
         match position {
             PanelPosition::TopLeft => self.corner_right = fit.x + width,
             PanelPosition::TopRight => self.corner_left = Some(fit.x),
-            PanelPosition::BottomLeft | PanelPosition::BottomRight => return,
+            PanelPosition::BottomLeft | PanelPosition::BottomRight => {
+                self.bottom_panel = Some((fit.x, fit.x.saturating_add(width), fit.y));
+                return;
+            }
         }
         self.corner_bottom = fit.y + height;
     }
 }
 
-pub(super) fn notice((width, height): (u32, u32), room: Room, view: &Notice) -> Option<Fit> {
+pub(super) fn notice(size: (u32, u32), room: Room, view: &Notice) -> Option<Fit> {
+    anchored_notice(size, room, view, None)
+}
+
+pub(super) fn anchored_notice(
+    (width, height): (u32, u32), room: Room, view: &Notice, anchor: Option<PanelPosition>,
+) -> Option<Fit> {
     let unit = height as f32 / 720.0;
     let pad = (13.0 * unit).round().max(1.0) as u32;
     let top = pad.max(room.top_bottom.saturating_add(pad / 2));
@@ -113,8 +123,27 @@ pub(super) fn notice((width, height): (u32, u32), room: Room, view: &Notice) -> 
             let w = (size.width * scale).round() as u32;
             let h = (size.height * scale).round() as u32;
             if w <= right - left && h <= bottom - y {
-                let x = ((width - w) / 2).clamp(left, right - w);
-                return Some(Fit { x, y, scale, most });
+                let x = match anchor {
+                    Some(PanelPosition::TopLeft | PanelPosition::BottomLeft) => left,
+                    Some(PanelPosition::TopRight | PanelPosition::BottomRight) => right - w,
+                    None => ((width - w) / 2).clamp(left, right - w),
+                };
+                let mut edge = bottom;
+                if anchor.is_some()
+                    && let Some((start, end, top)) = room.bottom_panel
+                    && x < end && x + w > start
+                {
+                    edge = edge.min(top.saturating_sub(pad / 2));
+                }
+                if edge.saturating_sub(y) >= h {
+                    let y = match anchor {
+                        Some(PanelPosition::BottomLeft | PanelPosition::BottomRight) => edge - h,
+                        _ => y,
+                    };
+                    return Some(Fit { x, y, scale, most });
+                }
+                // If this corner is full, keep the usual wrapping and top placement.
+                return notice((width, height), room, view);
             }
             if scale == 0.5 {
                 break;
@@ -180,7 +209,7 @@ mod tests {
             }
         }
         assert!(corner((1920, 1080), Size::default(), 100, PanelPosition::TopLeft).is_none());
-        let full = Room { corner_left: None, corner_right: u32::MAX, corner_bottom: u32::MAX, top_bottom: 0 };
+        let full = Room { corner_left: None, corner_right: u32::MAX, corner_bottom: u32::MAX, top_bottom: 0, bottom_panel: None };
         assert!(notice((1920, 1080), full, &view).is_none());
     }
 
@@ -248,6 +277,7 @@ mod tests {
                     corner_right: f9.x + (size.width * f9.scale).round() as u32,
                     corner_bottom: f9.y + (size.height * f9.scale).round() as u32,
                     top_bottom: 0,
+                    bottom_panel: None,
                 };
                 for view in [&progress, &alert] {
                     let fit = notice(output, room, view).unwrap();
@@ -260,9 +290,28 @@ mod tests {
                 }
             }
         }
-        let room = Room { corner_left: None, corner_right: 1170, corner_bottom: 320, top_bottom: 130 };
+        let room = Room { corner_left: None, corner_right: 1170, corner_bottom: 320, top_bottom: 130, bottom_panel: None };
         assert!(notice((1280, 720), room, &alert).unwrap().y > room.corner_bottom);
         assert!(notice((1280, 720), Room { corner_bottom: 710, ..room }, &alert).is_none());
+    }
+
+    #[test]
+    fn achievement_corners_avoid_the_bottom_performance_panel() {
+        let output = (1920, 1080);
+        let view = Notice::Warning {
+            headline: "Progress".into(), detail: "25%".into(), keys: vec![],
+        };
+        let mut room = Room::default();
+        let mut panel = notice(output, room, &view).unwrap();
+        panel.x = 1400;
+        panel.y = 700;
+        room.reserve(PanelPosition::BottomRight, panel, 500, 350);
+        let at = |pos| anchored_notice(output, room, &view, Some(pos)).unwrap();
+        let right = at(PanelPosition::BottomRight);
+        let left = at(PanelPosition::BottomLeft);
+        assert!(right.x > left.x && right.y < left.y);
+        assert!(right.y + (view.size(right.most).height * right.scale).round() as u32 <= panel.y);
+        assert!(at(PanelPosition::TopRight).y < right.y);
     }
 
     #[test]

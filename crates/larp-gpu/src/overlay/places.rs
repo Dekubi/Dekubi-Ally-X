@@ -28,6 +28,7 @@ enum Scene {
     Settings(SettingsView),
     Perf(PerfView),
     Notice(Notice),
+    Achievement(Notice),
 }
 
 struct Slot {
@@ -137,7 +138,7 @@ impl Slot {
             if current(&drawn.job) && Arc::ptr_eq(&self.scene, &drawn.job.scene) {
                 return None;
             }
-            if !compatible(&drawn.job) || matches!(&*self.scene, Scene::Notice(_)) {
+            if !compatible(&drawn.job) || matches!(&*self.scene, Scene::Notice(_) | Scene::Achievement(_)) {
                 self.drawn = None;
                 self.presented = None;
             }
@@ -178,6 +179,18 @@ impl Job {
             Scene::Settings(_) => fit::settings(size, self.output.percent),
             Scene::Perf(view) => fit::corner(size, view.size(), self.output.percent, self.output.position),
             Scene::Notice(view) => fit::notice(size, self.room, view),
+            Scene::Achievement(view) => {
+                use super::PanelPosition::*;
+                let position = crate::startup::var("LARP_ACHIEVEMENTS_POSITION").ok();
+                let anchor = match position.as_deref() {
+                    Some("top-left") => Some(TopLeft),
+                    Some("top-right") => Some(TopRight),
+                    Some("bottom-left") => Some(BottomLeft),
+                    Some("bottom-right") => Some(BottomRight),
+                    _ => None,
+                };
+                fit::anchored_notice(size, self.room, view, anchor)
+            }
         };
         let Some(fit) = fit else { return Ok(None) };
         static THEME: OnceLock<Theme> = OnceLock::new();
@@ -186,7 +199,7 @@ impl Job {
         let picture = match &*self.scene {
             Scene::Settings(view) => view.draw_with_opacity(theme, fit.scale, self.output.opacity),
             Scene::Perf(view) => view.draw_with_opacity(theme, fit.scale, self.output.opacity),
-            Scene::Notice(view) => view.draw_with_opacity(theme, fit.scale, fit.most, self.output.opacity),
+            Scene::Notice(view) | Scene::Achievement(view) => view.draw_with_opacity(theme, fit.scale, fit.most, self.output.opacity),
         };
         copy::prepare(host, &self.pool, self.output, &picture, fit).map(Some).ok_or(())
     }
@@ -305,6 +318,10 @@ pub(crate) fn show_progress(notice: Notice) {
 
 pub(crate) fn hide_top() {
     Place::Top.hide();
+}
+
+pub(super) fn show_achievement(notice: Notice) {
+    Place::Alert.show(Scene::Achievement(notice));
 }
 
 pub(crate) fn show_notice(notice: Notice) {

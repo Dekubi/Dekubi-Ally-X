@@ -2,6 +2,7 @@
 //! (progress protocol, bounded JSON parser and quiet import policy).
 //! Keep only title-local numeric progress. No headers, account or token data.
 
+use std::collections::BTreeMap;
 use std::ffi::{c_char, c_void};
 use std::path::Path;
 use std::sync::{OnceLock, mpsc};
@@ -135,6 +136,23 @@ impl Progress {
         out
     }
 
+    // Gather only the final milestone per ID. A completion later in the
+    // same request supersedes any intermediate progress.
+    fn milestones(&self, batch: &[(u32, u8)], elapsed: Duration) -> BTreeMap<u32, u8> {
+        let mut changes = BTreeMap::<u32, u8>::new();
+        if self.seeded || elapsed >= Duration::from_secs(60) {
+            for &(id, pct) in batch {
+                let old = self.entries.get(&id).copied().unwrap_or(0);
+                if id != COMPLETION && pct / 25 > old / 25 {
+                    let highest = changes.entry(id).or_default();
+                    *highest = (*highest).max(pct);
+                }
+            }
+            changes.retain(|_, pct| *pct < 100);
+        }
+        changes
+    }
+
     fn apply(&mut self, batch: Updates, elapsed: Duration) -> Vec<u32> {
         self.seeded |= elapsed >= Duration::from_secs(60);
         let mut unlocked = Vec::new();
@@ -180,6 +198,8 @@ fn track(title: u32, path: &Path, rx: mpsc::Receiver<Work>) -> std::io::Result<(
     };
     let catalog = Catalog::for_title(title, Some(&path.with_file_name("achievements-catalog.tsv")));
     history::publish(&state, &catalog);
+    let progress_notices = larp_gpu::startup::var("LARP_ACHIEVEMENTS_PROGRESS")
+        .is_ok_and(|value| value.trim() == "1");
     let toast_mode = parse_toast_mode(larp_gpu::startup::var("LARP_ACHIEVEMENTS_TOASTS").ok().as_deref());
     let sound_volume = parse_sound_volume(larp_gpu::startup::var("LARP_ACHIEVEMENTS_SOUND").ok().as_deref());
     let title_wav = path.with_file_name("achievement-sound.wav");
@@ -196,14 +216,19 @@ fn track(title: u32, path: &Path, rx: mpsc::Receiver<Work>) -> std::io::Result<(
                 continue;
             }
         };
-        let unlocked = state.apply(updates, first.get_or_insert_with(Instant::now).elapsed());
+        let elapsed = first.get_or_insert_with(Instant::now).elapsed();
+        let milestones = progress_notices.then(|| state.milestones(&updates, elapsed));
+        let unlocked = state.apply(updates, elapsed);
         let next = state.encode();
         if previous.as_ref() != Some(&next) {
             crate::settings::save_ini(path, previous.as_deref(), &next)?;
             previous = Some(next);
             history::publish(&state, &catalog);
         }
-        if !unlocked.is_empty() && should_notify(toast_mode, history::external_notices()) {
+        if !should_notify(toast_mode, history::external_notices()) {
+            continue;
+        }
+        if !unlocked.is_empty() {
             let mut chime_tier: Option<AchievementTier> = None;
             for id in unlocked {
                 let entry = catalog.resolve(id);
@@ -219,6 +244,13 @@ fn track(title: u32, path: &Path, rx: mpsc::Receiver<Work>) -> std::io::Result<(
                     .chain(data_wav.as_deref())
                     .collect();
                 sound::play_chime(tier, sound_volume, &overrides);
+            }
+        }
+        if let Some(milestones) = milestones {
+            for (id, pct) in milestones {
+                let entry = catalog.resolve(id);
+                let label = if entry.hidden { "Secret achievement" } else { &entry.title };
+                larp_gpu::overlay::advisor::achievement_progress(id, label, pct);
             }
         }
     }
@@ -753,6 +785,18 @@ mod tests {
         assert!(loaded.apply(vec![(2, 100), (3, 100)], Duration::ZERO).is_empty());
         assert!(Progress::decode(&format!("{HEADER}\ntrue\n3\t100\n3\t0")).is_none());
         assert!(Progress::decode("unknown").is_none());
+    }
+
+    #[test]
+    fn milestones_are_quiet_during_sync_and_never_compete_with_unlocks() {
+        let mut p = Progress::default();
+        let batch = vec![(1, 25), (1, 60), (1, 50), (2, 75), (2, 100), (3, 24), (COMPLETION, 50)];
+        assert!(p.milestones(&batch, Duration::ZERO).is_empty());
+        assert_eq!(p.milestones(&batch, Duration::from_secs(60)), BTreeMap::from([(1, 60)]));
+        p.apply(batch.clone(), Duration::from_secs(60));
+        assert!(p.milestones(&batch, Duration::ZERO).is_empty());
+        assert_eq!(p.milestones(&[(1, 75), (3, 25)], Duration::ZERO),
+                   BTreeMap::from([(1, 75), (3, 25)]));
     }
 
     #[test]
