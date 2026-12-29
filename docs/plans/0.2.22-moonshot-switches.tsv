@@ -552,7 +552,7 @@ LARP_SOFT_SHADOWS_LOW	crates/larp-hle/src/settings.rs	superseded	an opt-in hold 
 LARP_SOURCE_COMMIT	apps/larp/src/lib.rs	inapplicable: build script only	Read by their build script; ours has its own
 LARP_SPAWN_SPOT	apps/larp/src/native/spawn_spot.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
 LARP_SPAWN_SPOT_FILE	crates/larp-gpu/src/bug_bundle.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
-LARP_STACKS_AT_KILL	crates/larp-loader/src/crash.rs	not ported: diagnostics or benchmark only	stacks at a crash the title causes itself; stacks.rs dumps on a schedule
+LARP_STACKS_AT_KILL	crates/larp-loader/src/crash.rs + hooks.rs + windows.rs	adapted	Opt-in like premerge. Require the two verified 1.0.2.1 watchdog instructions from Larp More Better 0.8.1 and Moonshot. Never dump on an unrelated null write. Use the existing local stderr stack capture once per process, preserving first-chance recovery and reporting limits.
 LARP_STAGE_FAST	crates/larp-gpu/src/descriptor/stage.rs	superseded	descriptor/stage.rs touch: written once a frame and never backwards; upstream lets a used view look 8 frames old to the sweep
 LARP_STANDALONE_RTAO	crates/larp-gpu/src/pt/frontdoor.rs	inapplicable: baked build only	needs the baked shader pack or its path tracing passes
 LARP_STATIC_VIEW_PROMO	crates/larp-shader-abi/src/emit/roots.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner

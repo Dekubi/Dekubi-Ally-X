@@ -25,6 +25,40 @@ pub fn watchdog_heartbeat(base: usize, hash: &blake3::Hash) -> Option<usize> {
         .then_some(base + HEARTBEAT)
 }
 
+const WATCHDOG_TRAP: usize = 0x23cf683;
+const WATCHDOG_TRAP_BYTES: [u8; 11] = [0xc7, 0x04, 0x25, 0x00, 0x00, 0x00, 0x00, 0x21, 0xd4, 0x8b, 0x4d];
+const WATCHDOG_BACKUP_KILL: usize = 0x2215c35;
+const WATCHDOG_BACKUP_KILL_BYTES: [u8; 11] = [0xc7, 0x04, 0x25, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
+
+// Larp More Better 0.8.1 / Moonshot. Only inspect the known mapped
+// executable, and require both instructions before arming the diagnostic.
+pub(crate) fn arm_watchdog_stacks(image: &crate::LoadedImage, hash: &blake3::Hash) {
+    if !std::env::var_os("LARP_STACKS_AT_KILL").is_some_and(|v| v == "1")
+        || image.info().is_dll()
+        || !hash.to_hex().starts_with(BUILD_1_0_2_1)
+        || (image.info().size_of_image as usize) < WATCHDOG_TRAP + WATCHDOG_TRAP_BYTES.len()
+    {
+        return;
+    }
+    let base = image.base();
+    // SAFETY: the loader holds the mapped build, both offsets are in its
+    // code section, and the title has not started.
+    let (primary, backup) = unsafe {
+        (
+            std::slice::from_raw_parts((base + WATCHDOG_TRAP) as *const u8, WATCHDOG_TRAP_BYTES.len()),
+            std::slice::from_raw_parts((base + WATCHDOG_BACKUP_KILL) as *const u8, WATCHDOG_BACKUP_KILL_BYTES.len()),
+        )
+    };
+    if let Some(sites) = watchdog_kills_from(base, primary, backup) {
+        crate::crash::kill_sites_at(sites);
+    }
+}
+
+fn watchdog_kills_from(base: usize, primary: &[u8], backup: &[u8]) -> Option<[usize; 2]> {
+    (primary == WATCHDOG_TRAP_BYTES && backup == WATCHDOG_BACKUP_KILL_BYTES)
+        .then_some([base + WATCHDOG_TRAP, base + WATCHDOG_BACKUP_KILL])
+}
+
 const FIXUP_MISS_TRAP: usize = 0x4da6315;
 const FIXUP_MISS_TRAP_BYTES: [u8; 4] = [0xcc, 0x31, 0xc0, 0xc3];
 const FIXUP_CALLER: usize = 0x4da62a0;
@@ -64,6 +98,21 @@ fn fixup_site_from(base: usize, trap: &[u8], caller: &[u8]) -> FixupSite {
 #[cfg(test)]
 mod fixup_site_tests {
     use super::*;
+
+    #[test]
+    fn the_watchdog_kill_sites_are_known_only_where_both_kill_writes_are_found() {
+        let base = 0x1_4000_0000;
+        assert_eq!(
+            watchdog_kills_from(base, &WATCHDOG_TRAP_BYTES, &WATCHDOG_BACKUP_KILL_BYTES),
+            Some([base + 0x23cf683, base + 0x2215c35])
+        );
+        let mut backup = WATCHDOG_BACKUP_KILL_BYTES;
+        backup[10] = 0x01;
+        assert_eq!(watchdog_kills_from(base, &WATCHDOG_TRAP_BYTES, &backup), None);
+        let mut primary = WATCHDOG_TRAP_BYTES;
+        primary[0] = 0x90;
+        assert_eq!(watchdog_kills_from(base, &primary, &WATCHDOG_BACKUP_KILL_BYTES), None);
+    }
 
     #[test]
     fn the_fixup_trap_is_armed_only_where_both_known_byte_runs_are_found() {

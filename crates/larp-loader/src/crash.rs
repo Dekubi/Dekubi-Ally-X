@@ -570,7 +570,12 @@ pub(crate) unsafe extern "system" fn handler(info: *mut EXCEPTION_POINTERS) -> i
         unsafe { crate::fixup_miss::report(&*(*info).ExceptionRecord, &*(*info).ContextRecord) };
         match first_chance_verdict(&FIRST_CHANCE_SITES, fault.ExceptionCode, fault.ExceptionAddress as usize) {
             // SAFETY: as above.
-            FirstChance::Report => unsafe { report("first-chance exception", info, false, None) },
+            FirstChance::Report => {
+                unsafe { report("first-chance exception", info, false, None) };
+                if claim_watchdog_dump(fault) {
+                    crate::stacks::dump_stacks();
+                }
+            }
             FirstChance::Quiet => {}
             FirstChance::Repeated(n) => report_repeated(fault.ExceptionCode as u32, fault.ExceptionAddress as usize, n),
         }
@@ -582,6 +587,27 @@ pub(crate) unsafe extern "system" fn handler(info: *mut EXCEPTION_POINTERS) -> i
 /// A loaded mod that catches its own access violations can raise thousands
 /// a second (#4772); a full report with a stack walk for each one costs the
 /// frame more than the fault. Past the table's size every site is reported.
+fn writes_zero(record: &windows_sys::Win32::System::Diagnostics::Debug::EXCEPTION_RECORD) -> bool {
+    record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION
+        && record.NumberParameters >= 2
+        && record.ExceptionInformation[0] == 1
+        && record.ExceptionInformation[1] == 0
+}
+
+static KILL_SITES: std::sync::OnceLock<[usize; 2]> = std::sync::OnceLock::new();
+
+pub(crate) fn kill_sites_at(sites: [usize; 2]) {
+    let _ = KILL_SITES.set(sites);
+}
+
+fn claim_watchdog_dump(record: &windows_sys::Win32::System::Diagnostics::Debug::EXCEPTION_RECORD) -> bool {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static CLAIMED: AtomicBool = AtomicBool::new(false);
+    writes_zero(record)
+        && KILL_SITES.get().is_some_and(|sites| sites.contains(&(record.ExceptionAddress as usize)))
+        && !CLAIMED.swap(true, Ordering::Relaxed)
+}
+
 const FIRST_CHANCE_SITE_COUNT: usize = 64;
 /// Full reports for one faulting instruction; later ones only count, with a
 /// one-line summary at each power of two.

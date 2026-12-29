@@ -92,6 +92,7 @@ pub fn load(prepared: &PreparedImage, dir: &Path) -> Result<LoadedImage> {
         path = %loaded.path.display(),
         "image mapped"
     );
+    crate::hooks::arm_watchdog_stacks(&loaded, &prepared.original_hash);
     crate::threads::mapped(&loaded);
     Ok(loaded)
 }
