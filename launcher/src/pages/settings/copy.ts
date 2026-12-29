@@ -370,6 +370,8 @@ export const settingCopy: Record<string, SettingCopy> = {
   card_pool: { label: 'Pool small GPU buffers', description: startupHelp },
   kept_again: { label: 'Protect reused textures', description: startupHelp },
   audio_lock: { label: 'Pin audio buffers', description: startupHelp },
+  allow_tree_tessellation: { label: 'Allow tree tessellation', description: 'Tree tessellation requires both switches and a restart. Foliage may flicker.' },
+  tree_tessellation_enabled: { label: 'Tree tessellation', description: 'Tree tessellation requires both switches and a restart. Foliage may flicker.' },
   trees_above_retail: { label: 'Allow higher tree detail', description: treeHelp },
   thin_light_above_retail: { label: 'Allow higher thin lighting', description: thinHelp },
   tree_distance_fix: { label: 'Correct tree distances', description: startupHelp },

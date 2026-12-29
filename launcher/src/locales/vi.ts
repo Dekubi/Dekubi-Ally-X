@@ -29,6 +29,8 @@ export default {
   "Pool small GPU buffers": "Gộp bộ đệm GPU nhỏ",
   "Protect reused textures": "Bảo vệ kết cấu dùng lại",
   "Pin audio buffers": "Ghim bộ đệm âm thanh vào RAM",
+  "Allow tree tessellation": "Cho phép chia nhỏ bề mặt cây",
+  "Tree tessellation requires both switches and a restart. Foliage may flicker.": "Bật cả hai tùy chọn chia nhỏ bề mặt cây rồi khởi động lại. Lá cây có thể nhấp nháy.",
   "Allow higher tree detail": "Cho phép tăng chi tiết cây",
   "Allow higher thin lighting": "Tăng chất lượng ánh sáng qua bề mặt mỏng",
   "Correct tree distances": "Sửa khoảng cách cây",

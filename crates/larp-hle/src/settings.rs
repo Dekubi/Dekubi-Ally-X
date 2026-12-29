@@ -106,6 +106,12 @@ fn held_at_title(key: &str) -> bool {
 pub(crate) static SCREENSHOT_KEY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub(crate) static DARK_TITLE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(2);
 
+// Preserve an untouched title value. A carried-over explicit On must
+// not enable the flickering geometry without the separate startup opt-in.
+fn tree_tessellation(value: Option<f64>, allowed: bool) -> Option<f64> {
+    if allowed { value } else { value.map(|_| 0.0) }
+}
+
 fn hold_level(held: bool, value: Option<f64>, title: Option<f64>) -> Option<f64> {
     match (value, title) {
         (Some(v), Some(t)) if held && v > t => Some(t),
@@ -145,6 +151,19 @@ impl Opt {
             return Some(3.0);
         }
         let value = self.written();
+        if self.def.key == "tree_tessellation_enabled" && value == Some(1.0) {
+            static ALLOW: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            let allowed = *ALLOW.get_or_init(|| {
+                larp_gpu::startup::var("LARP_ALLOW_TREE_TESSELLATION").is_ok_and(|v| v.trim() == "1")
+            });
+            if !allowed {
+                static NOTE: std::sync::Once = std::sync::Once::new();
+                NOTE.call_once(|| tracing::warn!(
+                    "settings: extra tree geometry held off to prevent foliage flicker. Enable Allow tree tessellation and restart to override."
+                ));
+            }
+            return tree_tessellation(value, allowed);
+        }
         if protect && self.def.key == "taa" && value == Some(0.0) {
             static NOTE: std::sync::Once = std::sync::Once::new();
             NOTE.call_once(|| tracing::warn!(
@@ -2345,6 +2364,16 @@ mod tests {
             assert_eq!(opts[0].queued.take(), Some(saved));
         }
         assert_eq!(file.text(), "taa = 0\n");
+    }
+
+    #[test]
+    fn tree_geometry_needs_two_explicit_requests() {
+        for allowed in [false, true] {
+            assert_eq!(tree_tessellation(None, allowed), None);
+            assert_eq!(tree_tessellation(Some(0.0), allowed), Some(0.0));
+        }
+        assert_eq!(tree_tessellation(Some(1.0), false), Some(0.0));
+        assert_eq!(tree_tessellation(Some(1.0), true), Some(1.0));
     }
 
     #[test]

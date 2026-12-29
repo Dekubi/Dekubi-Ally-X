@@ -28,6 +28,8 @@ export default {
   "Pool small GPU buffers": "Grupuj małe bufory GPU",
   "Protect reused textures": "Chroń ponownie używane tekstury",
   "Pin audio buffers": "Zablokuj bufory dźwięku w RAM",
+  "Allow tree tessellation": "Zezwól na teselację drzew",
+  "Tree tessellation requires both switches and a restart. Foliage may flicker.": "Włącz obie opcje teselacji drzew i uruchom grę ponownie. Liście mogą migotać.",
   "Allow higher tree detail": "Zezwól na większą szczegółowość drzew",
   "Allow higher thin lighting": "Popraw światło cienkich powierzchni",
   "Correct tree distances": "Skoryguj odległości drzew",

@@ -30,6 +30,8 @@ export default {
   "Pool small GPU buffers": "小さな GPU バッファを共有",
   "Protect reused textures": "再使用するテクスチャを保護",
   "Pin audio buffers": "音声バッファを RAM に固定",
+  "Allow tree tessellation": "木のテッセレーションを許可",
+  "Tree tessellation requires both switches and a restart. Foliage may flicker.": "木のテッセレーションには両方の設定をオンにして再起動してください。葉がちらつく場合があります。",
   "Allow higher tree detail": "木の細部の上限を解除",
   "Allow higher thin lighting": "薄い面の透過光の上限を解除",
   "Correct tree distances": "木の描画距離を補正",

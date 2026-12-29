@@ -6,7 +6,7 @@ LARP_AGILITY	apps/larp/src/agility.rs	adapted	MSVC delays D3D12 and chooses afte
 LARP_ALLOCATOR_AFFINE	crates/larp-gpu/src/allocators.rs	superseded	allocators.rs: one free list a device, but a thread keeps its allocators for the frame (Taken), so its lock is taken once an allocator, not once a list; not measured against per-thread lists
 LARP_ALLOCATOR_POOL_OPT	crates/larp-gpu/src/allocators.rs	verified equivalent	allocators.rs SPIKE_LISTS 512 and FREE_MOST 96, with LARP_ALLOCATOR_TRIM
 LARP_ALLOW_LOW_NV_HEAP	apps/larp/src/nvprofile.rs	superseded	Local launcher and CLI use read-only nvprofile-status (c700ee74) without interactive CLI relaunch prompts.
-LARP_ALLOW_TREE_TESSELLATION	crates/larp-hle/src/settings.rs	inapplicable: baked build only	needs the baked shader pack or its path tracing passes
+LARP_ALLOW_TREE_TESSELLATION	crates/larp-hle/src/settings.rs	adapted	settings.rs block_value guards explicit tree_tessellation_enabled requests on the hosted path. The title default stays untouched. F10 and launcher require a separate startup opt-in. No baked shader dependency.
 LARP_ANIM_LPT_PRIO	crates/larp-recomp/src/tupdate.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_APU_AHEAD	crates/larp-hle/src/modules/apu.rs	verified equivalent	LARP_AUDIO_ASYNC: Opus and convolutions on dedicated threads (apu.rs, dsp.rs)
 LARP_ASYNC_BLAS	crates/larp-gpu/src/rt/async_blas.rs	inapplicable: requires t4 async-compute scheduler	Upstream async_blas.rs pairs with LARP_GUT_DYN_COMPACTION and crate::t4 + host.rs::t4_submission, which are not present in this VODKA tree.

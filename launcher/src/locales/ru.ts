@@ -29,6 +29,8 @@ export default {
   "Pool small GPU buffers": "Объединять мелкие буферы GPU",
   "Protect reused textures": "Защищать повторно используемые текстуры",
   "Pin audio buffers": "Закрепить аудиобуферы в ОЗУ",
+  "Allow tree tessellation": "Разрешить тесселяцию деревьев",
+  "Tree tessellation requires both switches and a restart. Foliage may flicker.": "Включите оба параметра тесселяции деревьев и перезапустите игру. Листва может мерцать.",
   "Allow higher tree detail": "Разрешить повышенную детализацию деревьев",
   "Allow higher thin lighting": "Улучшить свет сквозь тонкие поверхности",
   "Correct tree distances": "Исправить дистанции деревьев",

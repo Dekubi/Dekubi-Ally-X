@@ -29,6 +29,8 @@ export default {
   "Pool small GPU buffers": "共用小型 GPU 缓冲池",
   "Protect reused textures": "保护重复使用的纹理",
   "Pin audio buffers": "锁定音频缓冲区",
+  "Allow tree tessellation": "允许树木曲面细分",
+  "Tree tessellation requires both switches and a restart. Foliage may flicker.": "树木曲面细分需要开启两个开关并重启游戏。树叶可能闪烁。",
   "Allow higher tree detail": "允许更高树木细节",
   "Allow higher thin lighting": "允许更高薄表面透光质量",
   "Correct tree distances": "修正树木距离",

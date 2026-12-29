@@ -30,6 +30,8 @@ export default {
   "Pool small GPU buffers": "작은 GPU 버퍼 풀링",
   "Protect reused textures": "재사용 텍스처 보호",
   "Pin audio buffers": "오디오 버퍼를 RAM에 고정",
+  "Allow tree tessellation": "나무 테셀레이션 허용",
+  "Tree tessellation requires both switches and a restart. Foliage may flicker.": "나무 테셀레이션 설정 두 개를 모두 켜고 다시 시작하세요. 잎이 깜박일 수 있습니다.",
   "Allow higher tree detail": "더 높은 나무 세부 묘사 허용",
   "Allow higher thin lighting": "얇은 표면 투과광 품질 상향 허용",
   "Correct tree distances": "나무 거리 보정",

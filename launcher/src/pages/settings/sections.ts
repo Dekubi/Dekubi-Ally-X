@@ -45,7 +45,7 @@ export const groups: Partial<Record<SettingsTab, Group[]>> = {
     ['Folders', ['gameDir', 'larpExe', 'dataDir', 'cacheDir', 'bindings']],
   ],
   advanced: [
-    ['Rendering', ['trees_above_retail', 'thin_light_above_retail', 'tree_distance_fix', 'amd_leave_out', 'fsr_auto_exposure', 'dlss_jitter_32', 'dlss_jitter_seq', 'gather_barriers', 'fsr_pre_exposure', 'rt_hold_frames', 'rr_raw_glass_albedo', 'rt_paint_bounded', 'dlssInt8', 'frame_warp_reach', 'scaling_mode', 'taa', 'motion_blur_scale', 'motion_blur_limit']],
+    ['Rendering', ['allow_tree_tessellation', 'trees_above_retail', 'thin_light_above_retail', 'tree_distance_fix', 'amd_leave_out', 'fsr_auto_exposure', 'dlss_jitter_32', 'dlss_jitter_seq', 'gather_barriers', 'fsr_pre_exposure', 'rt_hold_frames', 'rr_raw_glass_albedo', 'rt_paint_bounded', 'dlssInt8', 'frame_warp_reach', 'scaling_mode', 'taa', 'motion_blur_scale', 'motion_blur_limit']],
     ['Performance', ['patch_waits', 'pipeline_wait_ms', 'buffer_ahead', 'join_wake', 'menu_fg_pause', 'reflex_min_queue', 'shadow_wait', 'constants_once', 'job_futex', 'asyncCompute', 'subrenderWorkers', 'prepareMode', 'lazyPipelines', 'gpuCrashDiagnostics', 'gpuCrashAuto']],
     ['Memory', ['largePages', 'opt_feed_keep_upload', 'allocator_trim', 'xmem_lazy_commit', 'card_pool', 'kept_again', 'commit_give_back', 'rt_spare_slabs', 'card_budget_percent', 'kept_mip_ttl_s', 'tex_upload_bound_mb', 'wc_keep', 'vram_trim', 'dstorage_low_io_prio', 'dstorage_status_wait', 'dstorage_cache_two_hit', 'cvv', 'gpu_record_pool', 'cardBudget', 'streamBudget', 'keptMipsMb', 'mipBias', 'dstorageCacheGb']],
     ['Presentation', ['present_interval', 'allowTearing', 'sync_interval']],
@@ -72,7 +72,7 @@ export function settingsSections(definitions: Iterable<Definition>, overrides: r
 // settings can also take effect when the game recreates its renderer.
 export const startOnly = new Set([
   'opt_feed_keep_upload', 'allocator_trim', 'xmem_lazy_commit', 'card_pool',
-  'kept_again', 'audio_lock', 'trees_above_retail', 'thin_light_above_retail',
+  'kept_again', 'audio_lock', 'allow_tree_tessellation', 'trees_above_retail', 'thin_light_above_retail',
   'achievements', 'achievements_toasts', 'achievements_progress', 'achievements_position', 'achievements_sound', 'shader_toast', 'stretch', 'independent_output', 'experimental_virtual_hud', 'tree_distance_fix', 'patch_waits', 'commit_give_back', 'amd_leave_out',
   'fsr_auto_exposure', 'present_interval', 'dlss_jitter_32', 'dlss_jitter_seq',
   'gather_barriers', 'fsr_pre_exposure', 'pipeline_wait_ms', 'rt_hold_frames',
@@ -80,6 +80,10 @@ export const startOnly = new Set([
   'tex_upload_bound_mb', 'wc_keep', 'join_wake', 'audio_device_ms',
   'pad_first_person', 'pad_partial_trigger',
   'resolution', 'hdr', 'depth_of_field', 'vignette', 'aim_vignette', 'dark_edges',
+  'tessellation', 'texture_quality', 'async_compute_enabled',
+  'hair_gpu_memory_budget', 'rt_directional_shadows', 'rt_lod_light_shadows',
+  'rt_dynamic_shadows', 'transfer_queues_enabled', 'tree_tessellation_enabled',
+  'water_tessellation_quality', 'map_msaa', 'vrs_enabled',
   'heat_haze', 'reflection_quality', 'rt_local_shadows', 'enabled', 'prompts', 'texture_sharpness', 'texture_bias',
   'anisotropic_filtering', 'full_reflections', 'raw_reflections',
   'hdr_auto', 'rt_gi_ultra', 'fg_camera', 'menu_fg_pause', 'reflex_min_queue', 'shadow_wait',

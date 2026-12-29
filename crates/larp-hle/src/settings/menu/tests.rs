@@ -384,6 +384,11 @@ fn ray_traced_local_shadows_wait_for_restart_in_both_directions() {
     waits_for_restart("rt_local_shadows", 0x58c);
 }
 
+#[test]
+fn texture_quality_waits_for_restart_in_both_directions() {
+    waits_for_restart("texture_quality", 0x4d4);
+}
+
 fn waits_for_restart(key: &str, at: usize) {
     use crate::settings::{BLOCK_SIZE, applying, load};
     use std::sync::atomic::Ordering;

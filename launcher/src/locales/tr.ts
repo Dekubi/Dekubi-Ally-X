@@ -28,6 +28,8 @@ export default {
   "Pool small GPU buffers": "Küçük GPU arabelleklerini havuzla",
   "Protect reused textures": "Yeniden kullanılan dokuları koru",
   "Pin audio buffers": "Ses arabelleklerini RAM’de sabitle",
+  "Allow tree tessellation": "Ağaç mozaiklemeye izin ver",
+  "Tree tessellation requires both switches and a restart. Foliage may flicker.": "Ağaç mozaikleme için iki ayarı da açıp oyunu yeniden başlatın. Yapraklar titreyebilir.",
   "Allow higher tree detail": "Daha ayrıntılı ağaçlara izin ver",
   "Allow higher thin lighting": "İnce yüzey ışığını iyileştir",
   "Correct tree distances": "Ağaç mesafelerini düzelt",
