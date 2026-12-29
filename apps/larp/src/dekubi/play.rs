@@ -33,7 +33,7 @@ pub const K_REFLEX: &str = "DEKUBI_MENU_REFLEX";
 /// (saved value, shown text) of each combo box.
 pub const CONSOLES: [(&str, &str); 2] = [("series-x", "Series X"), ("series-s", "Series S")];
 pub const RESOLUTIONS: [(&str, &str); 3] = [("1440", "1440p"), ("1080", "1080p"), ("4k", "4K")];
-pub const UPSCALING: [(&str, &str); 14] = [
+pub const UPSCALING: [(&str, &str); 17] = [
     ("off", "Off"),
     ("dlaa", "DLAA (native)"),
     ("quality", "Quality"),
@@ -48,6 +48,9 @@ pub const UPSCALING: [(&str, &str); 14] = [
     ("dekubi-quality", "Dekubi temporal · Quality"),
     ("dekubi-balanced", "Dekubi temporal · Balanced"),
     ("dekubi-performance", "Dekubi temporal · Performance"),
+    ("ditto-quality", "DittoSR · Quality"),
+    ("ditto-balanced", "DittoSR · Balanced"),
+    ("ditto-performance", "DittoSR · Performance"),
 ];
 pub const FRAMEGEN: [(&str, &str); 6] = [
     ("0", "Off"),
@@ -57,7 +60,7 @@ pub const FRAMEGEN: [(&str, &str); 6] = [
     ("5", "5x"),
     ("6", "6x"),
 ];
-pub const FG_TYPES: [(&str, &str); 7] = [
+pub const FG_TYPES: [(&str, &str); 8] = [
     ("auto", "Auto"),
     ("dlss", "DLSS-G / MFG"),
     ("fsr", "FSR-FG"),
@@ -65,6 +68,7 @@ pub const FG_TYPES: [(&str, &str); 7] = [
     ("xess", "XeSS-FG"),
     ("anr", "ANR-FG (Any GPU)"),
     ("lsfg", "LSFG (Any GPU)"),
+    ("ditto", "DittoSR (2x)"),
 ];
 
 /// HDR / RenoDX: what the title is given for its colour (see `launch_env`).
@@ -317,6 +321,9 @@ pub fn launch_env(text: &str, _preload: bool) -> Vec<(&'static str, Option<Strin
         "dekubi-quality" => (some("dekubi-temporal"), some("quality")),
         "dekubi-balanced" => (some("dekubi-temporal"), some("balanced")),
         "dekubi-performance" => (some("dekubi-temporal"), some("performance")),
+        "ditto-quality" => (some("dittosr"), some("quality")),
+        "ditto-balanced" => (some("dittosr"), some("balanced")),
+        "ditto-performance" => (some("dittosr"), some("performance")),
         mode => (None, some(mode)),
     };
     let rr = upscaler.as_deref() == Some("dlss-rr");
@@ -369,7 +376,8 @@ pub fn launch_env(text: &str, _preload: bool) -> Vec<(&'static str, Option<Strin
 /// frame generation off.
 pub fn frame_gen_env(kind: &str, mult: u32) -> Vec<(&'static str, Option<String>)> {
     let on = mult >= 2;
-    let own = matches!(kind, "auto" | "dlss" | "fsr" | "mvfg");
+    let own = matches!(kind, "auto" | "dlss" | "fsr" | "mvfg" | "ditto");
+    let mult = if kind == "ditto" { mult.min(2) } else { mult };
     let mut env = vec![
         (
             "LARP_FRAME_GENERATION",
@@ -502,6 +510,17 @@ mod tests {
         assert!(
             is_dekubi_name("Dekubi X") && is_dekubi_name("dekubi x") && !is_dekubi_name("larp")
         );
+    }
+
+    #[test]
+    fn ditto_choices_are_independent_and_do_not_request_mfg() {
+        let e = launch_env("DEKUBI_MENU_DLSS=ditto-balanced\nDEKUBI_MENU_FRAMEGEN=4\nDEKUBI_MENU_FG_TYPE=ditto", false);
+        assert_eq!(get(&e, "LARP_UPSCALER").as_deref(), Some("dittosr"));
+        assert_eq!(get(&e, "LARP_UPSCALER_SCALE").as_deref(), Some("balanced"));
+        assert_eq!(get(&e, "LARP_FRAME_GENERATION").as_deref(), Some("2x"));
+        assert_eq!(get(&e, "LARP_FRAME_GENERATOR").as_deref(), Some("ditto"));
+        assert_eq!(get(&e, "LARP_MFG_UNLOCKER"), None);
+        assert_eq!(get(&e, "DEKUBI_ANR_FG"), None);
     }
 
     #[test]

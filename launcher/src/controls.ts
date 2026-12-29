@@ -938,6 +938,7 @@ export const segmentedTitleControls: Record<string, SegmentedOption[]> = {
     { value: 'fsr', label: 'FSR' },
     { value: 'xess', label: 'XeSS' },
     { value: 'dekubi-temporal', label: 'Dekubi temporal' },
+    { value: 'dittosr', label: 'DittoSR' },
   ],
   neural_rendering_scale: [
     { value: 'default', label: '100%', matches: ['default', '100%'] },
@@ -1011,6 +1012,7 @@ export const segmentedTitleControls: Record<string, SegmentedOption[]> = {
     { value: 'xess', label: 'XeSS' },
     { value: 'mvfg', label: 'MVFG' },
     { value: 'anr', label: 'ANR-FG / LSFG' },
+    { value: 'ditto', label: 'DittoSR' },
   ],
   reflex: [
     { value: 'default', label: 'Auto' },
@@ -1243,7 +1245,7 @@ export function renderDimensions(profile: string, resolution: string, mode: stri
   const effective = mode === 'default' || mode === 'auto' ? defaultUpscalerMode(profile)
     : mode === 'native' && !allowsNative(profile, output, upscaler, nvidia) ? 'quality' : mode
   const scale = renderScales.get(effective)
-  if (!scale || !/^\d+x\d+$/.test(output) || !['dlss', 'fsr', 'xess', 'dekubi-temporal'].includes(backend)) return ''
+  if (!scale || !/^\d+x\d+$/.test(output) || !['dlss', 'fsr', 'xess', 'dekubi-temporal', 'dittosr'].includes(backend)) return ''
   const unit = backend === 'dlss' && scale === 1 ? 1 : 16
   return output.split('x').map(Number).map(side =>
     Math.max(1, Math.min(Math.floor(side / unit), Math.round(side * Math.fround(scale) / unit))) * unit

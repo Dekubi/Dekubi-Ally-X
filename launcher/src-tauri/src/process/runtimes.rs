@@ -54,6 +54,9 @@ impl<'a> FrameGenChoice<'a> {
             Some("1" | "dlss") => Some("dlss"),
             Some("2" | "fsr") => Some("fsr"),
             Some("3" | "xess") => Some("xess"),
+            Some("4" | "mvfg") => Some("mvfg"),
+            Some("5" | "anr") => Some("anr"),
+            Some("7" | "ditto") => Some("ditto"),
             _ => None,
         }
         .or_else(|| saved("frame_generator"))

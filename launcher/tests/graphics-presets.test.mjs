@@ -361,6 +361,19 @@ test('previous 0.9.0 Pro profiles keep generation-specific ownership on downgrad
   assert.equal(reloaded.settingValue('bvh_quality'), 'default')
 })
 
+test('DittoSR keeps its own selection and 2× ceiling without requesting a DLSS hook', () => {
+  const app = fixture('rdna3')
+  app.hardware.vendorId = 0x1002
+  Object.assign(app.values, { upscaler: 'dittosr', frame_generator: 'ditto', frame_generation: '4x' })
+  assert.equal(app.settingValue('upscaler'), 'dittosr')
+  assert.equal(app.settingValue('frame_generator'), 'ditto')
+  assert.deepEqual(app.frameGenerationOptions().filter(o => o.disabled).map(o => o.value), ['3x', '4x'])
+  assert.equal(app.values.frame_generation, '4x')
+  assert.equal(app.selectedFrameGenProvider(), 'none')
+  assert.match(app.frameGeneratorNotes('frame_generator').info.join(' '), /DittoSR Frame Generation supports 2× only/)
+  assert.match(app.frameGeneratorNotes('upscaler').info.join(' '), /amd_fidelityfx_dx12\.dll/)
+})
+
 test('Radeon treats imported DLSS generation as Auto, limits it to 2× and keeps the saved preference for Undo', () => {
   const app = fixture('rdna3')
   app.hardware.vendorId = 0x1002

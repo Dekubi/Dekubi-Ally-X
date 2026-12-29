@@ -219,6 +219,11 @@ function defaultText(row: HTMLElement, key: string): string {
 function frameGeneratorNotes(key: string): { info: string[]; warn: string[] } {
   const info: string[] = []
   const warn: string[] = []
+  const upscaling = key === 'upscaler' && settingValue('upscaler') === 'dittosr'
+  const generating = (key === 'frame_generation' || key === 'frame_generator') && settingValue('frame_generator') === 'ditto'
+  if (upscaling || generating) {
+    info.push(t('DittoSR needs amd_fidelityfx_dx12.dll in the dittosr folder beside the runner. Restart the game after selecting it.'))
+  }
   if (key !== 'frame_generator' && key !== 'frame_generation') return { info, warn }
   const fg = settingValue('frame_generation')
   if (selectedFrameGenProvider('2x', 'dlss') === 'unlocker') {
@@ -226,8 +231,11 @@ function frameGeneratorNotes(key: string): { info: string[]; warn: string[] } {
   }
   if (fg === 'default' || fg === 'off') return { info, warn }
   const gen = settingValue('frame_generator')
-  const nonDlss = gen === 'fsr' || gen === 'xess' || (!isNvidiaGpu() && gen === 'default')
-  if (gen === 'fsr' || (!isNvidiaGpu() && gen === 'default')) {
+  const nonDlss = gen === 'fsr' || gen === 'ditto' || gen === 'xess' || (!isNvidiaGpu() && gen === 'default')
+  if (gen === 'ditto') {
+    info.push(t('DittoSR Frame Generation supports 2× only.'))
+    if (settingValue('upscaler') === 'off') warn.push(t('Turn on {0} first.', t('Upscaling')))
+  } else if (gen === 'fsr' || (!isNvidiaGpu() && gen === 'default')) {
     info.push(t('FSR Frame Generation supports 2× only.'))
   } else if (gen === 'xess' && !isIntelGpu()) {
     info.push(t('Intel XeSS Frame Generation runs at 2× on NVIDIA/AMD GPUs (3×/4× require Intel Arc).'))
@@ -313,7 +321,7 @@ export function showRow(row?: HTMLElement): void {
     || [...row.querySelectorAll('.kb-pill-key')].map(button => button.textContent).join(' / ')
     || (Object.hasOwn(defaultKeys, key) ? t('Off') : '')
   const label = row.querySelector('.setting-label')?.textContent?.trim() ?? ''
-  const fgNotes = key === 'frame_generator' || key === 'frame_generation' ? frameGeneratorNotes(key) : undefined
+  const fgNotes = key === 'upscaler' || key === 'frame_generator' || key === 'frame_generation' ? frameGeneratorNotes(key) : undefined
   const summary = value ? label + ' · ' + value : label
   if (announcement.textContent !== summary) announcement.textContent = summary
   info.innerHTML = `<h2>${esc(label)}</h2>

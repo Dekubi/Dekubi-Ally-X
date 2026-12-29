@@ -47,6 +47,8 @@ const TITLE_CASE: Values = {
   windowed: 'Windowed',
   dlss: 'DLSS',
   fsr: 'FSR',
+  dittosr: 'DittoSR',
+  ditto: 'DittoSR',
   xess: 'XeSS',
   rcas: 'RCAS',
   cas: 'CAS',
@@ -162,8 +164,8 @@ function frameGenerationOptions(): SegmentedOption[] {
   const gen = settingValue('frame_generator')
   const xessNonIntel = gen === 'xess' && !isIntelGpu()
   const fsrOnly2x = gen === 'fsr' || (!isNvidiaGpu() && gen === 'default')
-  if (!xessNonIntel && !fsrOnly2x) return segmentedTitleControls.frame_generation
-  const reason = fsrOnly2x
+  if (gen !== 'ditto' && !xessNonIntel && !fsrOnly2x) return segmentedTitleControls.frame_generation
+  const reason = gen === 'ditto' ? 'DittoSR Frame Generation supports 2× only.' : fsrOnly2x
     ? 'FSR Frame Generation supports 2× only.'
     : 'Intel XeSS Frame Generation runs at 2× on NVIDIA/AMD GPUs (3×/4× require Intel Arc).'
   return segmentedTitleControls.frame_generation.map(opt =>
@@ -371,7 +373,7 @@ function getFieldDimState(key: string): { disabled: boolean; offHint?: string } 
   // INT8 can supply DLSS frame generation independently of the upscaler.
   if (key === 'dlssInt8' && frameGenProvider(state.hardware?.arch, true, fg, gen) === 'int8') return { disabled: false }
   if (['dlssPreset', 'rrPreset', 'ray_reconstruction', 'raw_reflections', 'dlssInt8'].includes(key)) {
-    if (up === 'off' || up === 'fsr' || up === 'xess') {
+    if (up === 'off' || up === 'fsr' || up === 'dittosr' || up === 'xess') {
       return { disabled: true, offHint: t('Only when Upscaler is set to DLSS or Auto.') }
     }
     const rr = settingValue('ray_reconstruction') === 'on'
@@ -402,7 +404,7 @@ function getFieldDimState(key: string): { disabled: boolean; offHint?: string } 
   if (key === 'useMfgUnlocker') {
     if (unlockerRelevant()) return { disabled: false }
     if (fgOff) return { disabled: true, offHint: t('Turn on Frame Generation above to use MFG-Unlocker.') }
-    if (gen === 'fsr' || gen === 'xess') return { disabled: true, offHint: t('Only used with DLSS Frame Generation.') }
+    if (gen === 'fsr' || gen === 'ditto' || gen === 'xess') return { disabled: true, offHint: t('Only used with DLSS Frame Generation.') }
     return { disabled: true }
   }
   if (hdrSliderFields.includes(key) && settingValue('hdr') !== 'on') {
@@ -445,7 +447,7 @@ function renderSegmentedHtml(
     if (key === 'upscaler' && current === 'dlss') current = 'default'
   }
   if (key === 'frame_generation' && options.some(opt => opt.value === current && opt.disabled)) current = '2x'
-  if (key === 'upscaler_sharpener' && (settingValue('upscaler') === 'fsr' || !isNvidiaGpu())) {
+  if (key === 'upscaler_sharpener' && (['fsr', 'dittosr'].includes(settingValue('upscaler')) || !isNvidiaGpu())) {
     // FSR uses its built-in RCAS for saved DLSS CAS profiles.
     options = options.filter(option => option.value !== 'cas')
     if (current === 'cas') current = 'default'
