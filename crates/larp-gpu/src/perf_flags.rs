@@ -4,6 +4,27 @@
 
 use std::sync::OnceLock;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ListReuse {
+    Conservative,
+    Local,
+    GroupStates,
+}
+
+fn reuse_mode(value: Option<&str>) -> ListReuse {
+    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("0" | "off" | "false" | "no") => ListReuse::Conservative,
+        Some("1" | "on" | "true" | "yes") => ListReuse::GroupStates,
+        _ => ListReuse::Local,
+    }
+}
+
+#[inline]
+pub(crate) fn list_reuse() -> ListReuse {
+    static MODE: OnceLock<ListReuse> = OnceLock::new();
+    *MODE.get_or_init(|| reuse_mode(std::env::var("LARP_OPT_LIST_REUSE").ok().as_deref()))
+}
+
 #[inline]
 pub(crate) fn opt_copy_batch() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -188,6 +209,15 @@ fn record_priority_mode(value: Option<&std::ffi::OsStr>) -> u8 {
 mod tests {
     use super::flag_on;
     use std::ffi::OsStr;
+
+    #[test]
+    fn only_an_explicit_request_groups_recycled_states() {
+        use super::{ListReuse, reuse_mode};
+        assert_eq!(reuse_mode(None), ListReuse::Local);
+        assert_eq!(reuse_mode(Some("automatic")), ListReuse::Local);
+        assert_eq!(reuse_mode(Some("  OFF ")), ListReuse::Conservative);
+        assert_eq!(reuse_mode(Some("1")), ListReuse::GroupStates);
+    }
 
     #[test]
     fn unset_or_other_values_leave_the_optimization_on() {

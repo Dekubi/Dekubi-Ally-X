@@ -18989,7 +18989,7 @@ impl HostList {
     pub(crate) fn reset_for_recording(&self, spare: bool) {
         #[cfg(feature = "diagnostics")]
         let started = std::time::Instant::now();
-        if spare {
+        if spare && crate::perf_flags::list_reuse() != crate::perf_flags::ListReuse::Conservative {
             debug_assert!(self.released());
             debug_assert_eq!(self.repeat.load(Ordering::Relaxed), 0);
             debug_assert_eq!(self.dirty.load(Ordering::Relaxed), 0);
@@ -19592,7 +19592,9 @@ impl HostList {
     /// Before the close: every texture of the layer's own the list has out
     /// of its resting state goes back to it ([`HostList::own_use`]).
     fn own_back(&self) {
-        if !self.has_dirty(DIRTY_AWAY) {
+        if crate::perf_flags::list_reuse() != crate::perf_flags::ListReuse::Conservative
+            && !self.has_dirty(DIRTY_AWAY)
+        {
             return;
         }
         const COMPUTE_STATES: u32 = 0x1 | 0x8 | 0x40 | 0x200 | 0x400 | 0x800 | 0x40_0000;

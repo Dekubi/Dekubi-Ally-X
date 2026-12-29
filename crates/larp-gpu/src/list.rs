@@ -520,12 +520,20 @@ fn spare_list(compute: bool) -> Option<Box<crate::host::HostList>> {
 /// (their allocators with them) and kept for [`fresh_list`] and
 /// [`spare_list`].
 pub(crate) fn recycle(lists: Vec<Detached>, ran: &[usize]) {
+    // Only spare draw states can be returned together. Each HostLease
+    // remains responsible for the last borrow and GPU retirement.
+    let group = lists.len() > 1 && crate::perf_flags::list_reuse() == crate::perf_flags::ListReuse::GroupStates;
+    let mut states = Vec::new();
     for (i, Detached { host, _uploads, _state }) in lists.into_iter().enumerate() {
         // The descriptor slots and the upload memory its commands named
         // (the state cleared as dropping it did, and kept for another).
         if let Some(mut state) = _state {
             state.clear();
-            keep_spare_state(state);
+            if !group {
+                keep_spare_state(state);
+            } else if states.len() < SPARE_STATES_MOST {
+                states.push(state);
+            }
         }
         drop(_uploads);
         if !ran.contains(&i) {
@@ -534,6 +542,12 @@ pub(crate) fn recycle(lists: Vec<Detached>, ran: &[usize]) {
             continue;
         }
         host.ran.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    if !states.is_empty() {
+        let mut spare = SPARE_STATES.lock().unwrap_or_else(|e| e.into_inner());
+        let take = SPARE_STATES_MOST.saturating_sub(spare.len()).min(states.len());
+        spare.extend(states.drain(..take));
+        // Excess states drop after unlocking.
     }
 }
 
