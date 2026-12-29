@@ -16,74 +16,17 @@ enum Work {
     Flush(mpsc::Sender<()>),
 }
 
-// Clean-room English labels from Larp More Better 0.9.0 achievements/catalog.rs.
-// Show only after an unlock. The last award is local to the layer.
-const COMPLETION: u32 = 1000;
-fn label(id: u32) -> Option<&'static str> {
-    Some(match id {
-        1 => "Milestone 1",
-        2 => "Fresh Out of Parole",
-        3 => "First Score",
-        4 => "City Lights",
-        5 => "Low Tide, High Stakes",
-        6 => "Port Authority",
-        7 => "Into the Hills",
-        8 => "Neon Fallout",
-        9 => "All Bets In",
-        10 => "Heat Wave",
-        11 => "Point of No Return",
-        12 => "Final Sunset",
-        13 => "State Champion",
-        14 => "Daredevil Circuit",
-        15 => "Jack of All Trades",
-        16 => "Deadeye Discipline",
-        17 => "Airspace Ace",
-        18 => "Street Legend",
-        19 => "Clean Getaway",
-        20 => "Two-Lane Drift",
-        21 => "Full Throttle",
-        22 => "Coastal Flyer",
-        23 => "Deep Water",
-        24 => "Local Legends",
-        25 => "Good Samaritan",
-        26 => "Night Owl",
-        27 => "Inner Calm",
-        28 => "Picture Perfect",
-        29 => "Full Deck",
-        30 => "Checked In Everywhere",
-        31 => "Challenge Accepted",
-        32 => "Custom Ride",
-        33 => "Fresh Fit",
-        34 => "Motorhead",
-        35 => "Open Water",
-        36 => "Swamp Runner",
-        37 => "Backcountry Tracker",
-        38 => "Silent Approach",
-        39 => "Vault Cracker",
-        40 => "High Roller",
-        41 => "Region Explorer",
-        42 => "Turf Cleared",
-        43 => "Partner Sync",
-        44 => "Bounty Hunter",
-        45 => "Off the Grid",
-        46 => "Urban Legend",
-        47 => "Crossroads",
-        48 => "Air Support",
-        49 => "Precision Driver",
-        50 => "Arsenal Ready",
-        51 => "Dirty Money",
-        52 => "Big Spender",
-        53 => "Real Estate Mogul",
-        54 => "Scooter Duo",
-        COMPLETION => "Completionist",
-        _ => return None,
-    })
-}
+mod history;
+pub(crate) use history::{History, current};
+pub use history::loaded;
+use larp_game::achievements::{Catalog, PLATINUM_ID as COMPLETION, is_primary_title};
+#[cfg(test)]
+use larp_game::achievements::label;
 
 static QUEUE: OnceLock<mpsc::SyncSender<Work>> = OnceLock::new();
 
 pub fn start(title: u32, settings: &Path) {
-    if !matches!(title, 0x7952_987A | 0x2053_159A)
+    if !is_primary_title(title)
         || !larp_gpu::startup::var("LARP_ACHIEVEMENTS").is_ok_and(|v| v.trim() == "1")
     {
         return;
@@ -92,7 +35,7 @@ pub fn start(title: u32, settings: &Path) {
     let (tx, rx) = mpsc::sync_channel(32);
     if std::thread::Builder::new().name("larp-achievements".into())
         .spawn(move || {
-            if let Err(e) = track(&path, rx) {
+            if let Err(e) = track(title, &path, rx) {
                 tracing::warn!(error = %e, "offline achievement tracking stopped");
             }
         }).is_ok()
@@ -107,6 +50,7 @@ pub fn start(title: u32, settings: &Path) {
 struct Progress {
     entries: std::collections::BTreeMap<u32, u8>,
     seeded: bool,
+    completed: Vec<u32>,
 }
 
 impl Progress {
@@ -123,6 +67,9 @@ impl Progress {
             if !(1..=MAX_ACHIEVEMENT_ID).contains(&id) || pct > 100 || state.entries.insert(id, pct).is_some() {
                 return None;
             }
+            if pct == 100 {
+                state.completed.push(id);
+            }
         }
         Some(state)
     }
@@ -130,8 +77,13 @@ impl Progress {
     fn encode(&self) -> String {
         use std::fmt::Write as _;
         let mut out = format!("{HEADER}\n{}\n", self.seeded);
+        for id in &self.completed {
+            let _ = writeln!(out, "{id}\t100");
+        }
         for (id, pct) in &self.entries {
-            let _ = writeln!(out, "{id}\t{pct}");
+            if *pct != 100 {
+                let _ = writeln!(out, "{id}\t{pct}");
+            }
         }
         out
     }
@@ -146,8 +98,11 @@ impl Progress {
             let old = self.entries.entry(id).or_default();
             if pct > *old {
                 *old = pct;
-                if self.seeded && pct == 100 {
-                    unlocked.push(id);
+                if pct == 100 {
+                    self.completed.push(id);
+                    if self.seeded {
+                        unlocked.push(id);
+                    }
                 }
             }
         }
@@ -155,6 +110,7 @@ impl Progress {
             && (1..=54).all(|id| self.entries.get(&id) == Some(&100))
         {
             self.entries.insert(COMPLETION, 100);
+            self.completed.push(COMPLETION);
             if self.seeded {
                 unlocked.push(COMPLETION);
             }
@@ -163,7 +119,7 @@ impl Progress {
     }
 }
 
-fn track(path: &Path, rx: mpsc::Receiver<Work>) -> std::io::Result<()> {
+fn track(title: u32, path: &Path, rx: mpsc::Receiver<Work>) -> std::io::Result<()> {
     let invalid = || std::io::Error::other("unknown offline progress file, left untouched");
     if let Ok(meta) = std::fs::symlink_metadata(path)
         && (!meta.is_file() || meta.len() > MAX_PAYLOAD_BYTES as u64)
@@ -175,6 +131,8 @@ fn track(path: &Path, rx: mpsc::Receiver<Work>) -> std::io::Result<()> {
         Some(text) => Progress::decode(text).ok_or_else(invalid)?,
         None => Progress::default(),
     };
+    let catalog = Catalog::for_title(title, Some(&path.with_file_name("achievements-catalog.tsv")));
+    history::publish(&state, &catalog);
     let mut first = None;
     for work in rx {
         let updates = match work {
@@ -189,9 +147,12 @@ fn track(path: &Path, rx: mpsc::Receiver<Work>) -> std::io::Result<()> {
         if previous.as_ref() != Some(&next) {
             crate::settings::save_ini(path, previous.as_deref(), &next)?;
             previous = Some(next);
+            history::publish(&state, &catalog);
         }
-        for id in unlocked {
-            larp_gpu::overlay::advisor::achievement(id, label(id));
+        if !history::external_notices() {
+            for id in unlocked {
+                larp_gpu::overlay::advisor::achievement(id, catalog.get(id).map(|e| e.title.as_str()));
+            }
         }
     }
     Ok(())

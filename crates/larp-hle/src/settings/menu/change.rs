@@ -196,7 +196,7 @@ pub(super) fn edit(s: &mut State, item: Item, action: Action, now: Instant) -> b
             }
             return true;
         }
-        Item::Pad(_) => return false,
+        Item::Pad(_) | Item::Achievement(_) => return false,
         Item::Control(id) => {
             let at = s.menu.shown_index(item).unwrap_or_else(|| controls::index(id));
             let switch = matches!(controls::control(id, Some(at), false), Control::Switch(_));
@@ -468,7 +468,7 @@ fn commit(s: &mut State, item: Item, index: Pick) {
             let Some(o) = s.opts.iter().position(|o| o.def.key == key) else { return };
             change(s, o, index);
         }
-        Item::Pad(_) | Item::Share(_) => {}
+        Item::Pad(_) | Item::Share(_) | Item::Achievement(_) => {}
     }
 }
 

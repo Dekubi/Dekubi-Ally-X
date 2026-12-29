@@ -122,6 +122,7 @@ struct Pending {
 pub(super) struct Menu {
     open: bool,
     page: usize,
+    history: Option<std::sync::Arc<crate::achievements::History>>,
     positions: [Position; Tab::ALL.len()],
     pending: Option<Pending>,
     exchange: Option<exchange::Job>,

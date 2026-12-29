@@ -43,6 +43,7 @@ impl Tab {
 pub(super) enum Item {
     Option(&'static str),
     Control(Id),
+    Achievement(u32),
     Share(super::exchange::Action),
     /// One of [`PAD_ACTIONS`], or [`RESET_BUTTONS`].
     Pad(u8),
@@ -993,6 +994,7 @@ mod tests {
                             let w = words(key);
                             (w.label, w.about)
                         }
+                        Item::Achievement(_) => panic!("history rows are populated from local progress only"),
                         Item::Share(op) => op.words(),
                         Item::Control(id) => controls::words(id),
                         Item::Pad(at) => {

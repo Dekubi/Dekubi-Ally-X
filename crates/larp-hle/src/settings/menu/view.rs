@@ -13,6 +13,12 @@ pub(super) fn refresh(s: &mut State, now: Instant, mut dirty: bool) {
     dirty |= std::mem::replace(&mut s.menu.pad_look_ps, look) != look;
     let generation = overlay::advisor::generation();
     if s.menu.sampled.is_none_or(|t| now.duration_since(t) >= Duration::from_millis(500)) {
+        if Tab::ALL[s.menu.page] == Tab::Display
+            && let Some(history) = crate::achievements::current()
+        {
+            dirty |= s.menu.history.as_ref().is_none_or(|old| !std::sync::Arc::ptr_eq(old, &history));
+            s.menu.history = Some(history);
+        }
         let stats = overlay::settings_stats();
         dirty |= stats != s.menu.stats;
         s.menu.stats = stats;
@@ -66,6 +72,22 @@ pub(super) fn build(s: &mut State) -> SettingsView {
         }
     }
 
+    if Tab::ALL[page] == Tab::Display {
+        s.menu.history = crate::achievements::current();
+        if let Some(history) = &s.menu.history {
+            rows.push(Row::Heading {
+                title: "Offline achievement history".into(),
+                note: Some(history.summary.clone()),
+                major: true,
+            });
+            items.push(None);
+            for row in &history.rows {
+                let item = Item::Achievement(row.id);
+                rows.push(Row::Setting(setting(s, item)));
+                items.push(Some(item));
+            }
+        }
+    }
     let selected = s.menu.selected().and_then(|item| items.iter().position(|&i| i == Some(item)))
         .or_else(|| items.iter().position(Option::is_some)).unwrap_or_default();
     let item = items.get(selected).copied().flatten();
@@ -207,6 +229,22 @@ fn setting(s: &State, item: Item) -> Setting {
             let tag = controls::waits_for_start(id, pending).then(|| "Next start".into());
             Setting { label: controls::words(id).0.into(), control, tag, changed }
         }
+        Item::Achievement(id) => {
+            let entry = s.menu.history.as_ref().and_then(|log| log.get(id));
+            let label = entry.map_or_else(|| format!("#{id}"), |e| {
+                if e.name.chars().count() > 34 {
+                    format!("{}…", e.name.chars().take(33).collect::<String>())
+                } else {
+                    e.name.clone()
+                }
+            });
+            Setting {
+                label,
+                control: Control::Fixed(entry.map_or_else(String::new, |e| format!("{}%", e.percent))),
+                tag: None,
+                changed: false,
+            }
+        }
         Item::Share(op) => Setting {
             label: op.words().0.into(),
             control: Control::Button("Choose file".into()),
@@ -240,7 +278,7 @@ fn fixed_info(title: &str, about: &str, var: &str) -> Info {
 fn info(s: &State, item: Item) -> Info {
     let report = match item {
         Item::Option(key) => framegen::report(s, key),
-        Item::Control(_) | Item::Pad(_) | Item::Share(_) => Default::default(),
+        Item::Control(_) | Item::Pad(_) | Item::Share(_) | Item::Achievement(_) => Default::default(),
     };
     let mut facts = Vec::new();
     let (title, about, applies, default, reset) = match item {
@@ -285,6 +323,20 @@ fn info(s: &State, item: Item) -> Info {
             let reset = s.menu.shown_index(item).is_some() || !controls::is_default(id);
             (label, about.into(), applies, controls::default_text(id), reset)
         }
+        Item::Achievement(id) => {
+            let Some(entry) = s.menu.history.as_ref().and_then(|log| log.get(id)) else { return Info::default() };
+            facts.push(("Progress".into(), format!("{}%", entry.percent)));
+            if let Some(award) = &entry.award {
+                facts.push(("Award".into(), award.clone()));
+            }
+            facts.push(("Offline ID".into(), id.to_string()));
+            return Info {
+                title: entry.name.clone(),
+                about: entry.description.clone(),
+                facts,
+                ..Info::default()
+            };
+        }
         Item::Share(op) => {
             let (title, about) = op.words();
             return Info { title: title.into(), about: about.into(), ..Info::default() };
@@ -311,7 +363,7 @@ pub(super) fn status(s: &State, item: Item) -> Option<Status> {
         Item::Pad(_) if !crate::mouselook::pad_screens_supported() => {
             "Button remapping is not active on this game version. Your choices are saved.".into()
         }
-        Item::Pad(_) | Item::Share(_) => return None,
+        Item::Pad(_) | Item::Share(_) | Item::Achievement(_) => return None,
         Item::Option(key) => {
             let opt = option(s, key)?;
             // Whatever the next start will do: this run needs one.
