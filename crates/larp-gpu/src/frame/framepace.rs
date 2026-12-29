@@ -22,7 +22,12 @@ pub(super) static ADAPTIVE_HOLDING: AtomicBool = AtomicBool::new(false);
 pub(super) fn parse(value: Option<&str>) -> bool {
     match value.map(str::trim) {
         None | Some("") => true,
-        Some(v) => !(v == "0" || v.eq_ignore_ascii_case("off") || v.eq_ignore_ascii_case("false") || v.eq_ignore_ascii_case("no")),
+        Some(v) => !(v == "0"
+            || v.eq_ignore_ascii_case("off")
+            || v.eq_ignore_ascii_case("false")
+            || v.eq_ignore_ascii_case("no")
+            || v.eq_ignore_ascii_case("static")
+            || v.eq_ignore_ascii_case("cap")),
     }
 }
 

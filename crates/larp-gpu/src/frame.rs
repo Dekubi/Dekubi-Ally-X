@@ -414,7 +414,10 @@ impl FrameClock {
 
     fn restart(&mut self, interval: Duration) {
         self.base = Some(interval);
-        let interval = interval.max(self.background.unwrap_or_default()).max(self.shown.unwrap_or_default());
+        let interval = interval
+            .max(self.background.unwrap_or_default())
+            .max(self.shown.unwrap_or_default())
+            .max(static_pacing_interval().unwrap_or_default());
         // A new interval starts from now, after the last tick handed out.
         let first = self.last.iter().copied().max().unwrap_or(0);
         let mut timer = Timer::new(Instant::now(), interval, first);
@@ -487,6 +490,32 @@ fn interval_of(fps: u32) -> Duration {
 fn parse_unfocused_fps(value: Option<&str>) -> Option<Duration> {
     let fps = value?.trim().parse::<u32>().ok()?;
     (1..=1000).contains(&fps).then(|| interval_of(fps))
+}
+
+/// Parses `LARP_FRAME_PACING_FPS` (adapted from Larp More Better 0.9.0):
+/// `"auto"` / unset / `"0"` / invalid -> `None`; finite positive FPS in
+/// `1.0..=1000.0` -> steady minimum target interval in microseconds.
+fn parse_pacing_fps_us(raw: Option<&str>) -> Option<Duration> {
+    let s = raw?.trim();
+    if s.is_empty() || s.eq_ignore_ascii_case("auto") || s == "0" {
+        return None;
+    }
+    let fps = s.parse::<f64>().ok()?;
+    if !fps.is_finite() || !(1.0..=1000.0).contains(&fps) {
+        return None;
+    }
+    Some(Duration::from_micros((1_000_000.0 / fps).round().max(1_000.0) as u64))
+}
+
+fn static_pacing_interval() -> Option<Duration> {
+    static TARGET: OnceLock<Option<Duration>> = OnceLock::new();
+    *TARGET.get_or_init(|| {
+        let interval = parse_pacing_fps_us(crate::startup::var("LARP_FRAME_PACING_FPS").ok().as_deref());
+        if let Some(d) = interval {
+            tracing::info!(target_us = d.as_micros() as u64, "frame pacing: static target interval (LARP_FRAME_PACING_FPS)");
+        }
+        interval
+    })
 }
 
 /// The game's window was activated or left (`WM_ACTIVATE`). With
@@ -1991,5 +2020,22 @@ mod tests {
         clock.apply(None, Some(40), 304);
         assert_eq!(clock.effective_interval_us(16_667, 304), Duration::from_millis(25));
         assert_eq!(clock.effective_interval_us(16_667, 309), SIXTIETH);
+    }
+
+    #[test]
+    fn static_pacing_fps_and_mode_parsing_preserve_adaptive_default() {
+        assert_eq!(parse_pacing_fps_us(None), None);
+        assert_eq!(parse_pacing_fps_us(Some("auto")), None);
+        assert_eq!(parse_pacing_fps_us(Some("0")), None);
+        assert_eq!(parse_pacing_fps_us(Some("0.5")), None);
+        assert_eq!(parse_pacing_fps_us(Some("1001")), None);
+        assert_eq!(parse_pacing_fps_us(Some("60")), Some(Duration::from_micros(16_667)));
+        assert_eq!(parse_pacing_fps_us(Some("40")), Some(Duration::from_millis(25)));
+        assert!(framepace::parse(None));
+        assert!(framepace::parse(Some("smooth")));
+        assert!(framepace::parse(Some("on")));
+        assert!(!framepace::parse(Some("static")));
+        assert!(!framepace::parse(Some("cap")));
+        assert!(!framepace::parse(Some("off")));
     }
 }
