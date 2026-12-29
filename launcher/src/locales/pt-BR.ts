@@ -74,6 +74,8 @@ export default {
   "Show shader compilation alerts during play. Startup progress stays visible. Restart required.": "Mostrar alertas de compilação de shaders durante o jogo. O progresso de inicialização continua visível. Reinicie para aplicar.",
   "Offline achievements": "Conquistas offline",
   "Save progress locally. Unlock notices use performance alerts and stay quiet during initial sync. Restart required.": "Salve o progresso localmente. Conquistas aparecem nos alertas de desempenho após a sincronização inicial. Reinicie para aplicar.",
+  "Ray Reconstruction mode": "Modo de reconstrução de raios",
+  "Choose a render scale for DLSS Ray Reconstruction. Default follows Upscaling mode.": "Escolha a escala de renderização do DLSS Ray Reconstruction. O padrão segue o modo de ampliação.",
   "Virtual HUD": "HUD virtual",
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "Experimental. Ao reiniciar, aplica o tamanho do radar a todo o HUD e ao mapa de pausa. Escolha uma resolução e, em telas largas, Bordas da tela. Tamanhos incompatíveis mantêm o layout normal.",
   "Independent output size": "Tamanho de saída independente",

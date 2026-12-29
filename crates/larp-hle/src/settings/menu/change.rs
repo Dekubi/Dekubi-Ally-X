@@ -66,11 +66,14 @@ fn pad_default(option: larp_game::settings::ControllerOption) -> Option<f64> {
 
 /// A default that has no number, in words.
 pub(super) fn default_text(opt: &Opt) -> String {
+    if opt.def.target == Target::RrScale {
+        return "Upscaling mode".into();
+    }
     crate::settings::layer_default(opt.def).map_or_else(|| "Game".into(), catalog::capital)
 }
 
 pub(super) fn hidden(def: &Setting, index: usize) -> bool {
-    def.target == Target::UpscalerScale && def.choices[index].value == 1.0 && !larp_gpu::dlss::native_available()
+    matches!(def.target, Target::UpscalerScale | Target::RrScale) && def.choices[index].value == 1.0 && !larp_gpu::dlss::native_available()
 }
 
 /// Whether the saved choice changes anything at the next start. The default

@@ -76,6 +76,8 @@ export default {
   "Show shader compilation alerts during play. Startup progress stays visible. Restart required.": "게임 중 셰이더 컴파일 알림을 표시합니다. 시작 진행률은 계속 표시됩니다. 재시작이 필요합니다.",
   "Offline achievements": "오프라인 도전 과제",
   "Save progress locally. Unlock notices use performance alerts and stay quiet during initial sync. Restart required.": "진행 상황을 로컬에 저장합니다. 초기 동기화 후 성능 알림에 달성 내역이 표시됩니다. 재시작이 필요합니다.",
+  "Ray Reconstruction mode": "레이 재구성 모드",
+  "Choose a render scale for DLSS Ray Reconstruction. Default follows Upscaling mode.": "DLSS 레이 재구성의 렌더링 배율을 선택합니다. 기본값은 업스케일링 모드를 따릅니다.",
   "Virtual HUD": "가상 HUD",
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "실험 기능입니다. 재시작하면 레이더 크기를 HUD 전체와 일시 정지 지도에 적용합니다. 해상도를 지정하고 와이드 화면에서는 화면 가장자리를 선택하세요. 지원하지 않는 크기에서는 기존 배치를 유지합니다.",
   "Independent output size": "독립 출력 크기",

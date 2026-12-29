@@ -36,6 +36,7 @@ export const settingCopy: Record<string, SettingCopy> = {
       'Lower modes render fewer pixels for higher frame rates. DLAA renders at full resolution for the sharpest image.',
     impact: { GPU: 3, VRAM: 1 },
   },
+  rr_mode: { label: 'Ray Reconstruction mode', description: 'Choose a render scale for DLSS Ray Reconstruction. Default follows Upscaling mode.', impact: { GPU: 3, VRAM: 1 } },
   upscaler_sharpening: {
     label: 'Sharpness',
     description: 'Raise for crisper detail. Too high adds bright halos around edges.',

@@ -95,7 +95,7 @@ LARP_DLSS_RR	apps/larp/src/startup_settings.rs	superseded	the ray_reconstruction
 LARP_DLSS_RR_EXPOSURE	crates/larp-gpu/src/upscaler/control.rs	not adopted	NVIDIA RR guide gives RR no exposure input; dlss.rs
 LARP_DLSS_RR_MASK	crates/larp-gpu/src/upscaler/control.rs	unfinished	written for upstream rrdecode and rrhit; ours goes through rrraw and its guides, so each needs its own version there
 LARP_DLSS_RR_PRESET	crates/larp-game/src/settings.rs	verified equivalent	LARP_RR_PRESET
-LARP_DLSS_RR_SCALE	crates/larp-game/src/settings.rs	unfinished	not ported and not shown equivalent; needs its own comparison
+LARP_DLSS_RR_SCALE	crates/larp-gpu/src/dlss.rs	adapted	rr_mode is independent of upscaler_mode while DLSS and rr::ready(). Follows the normal scale otherwise, retains Series S size and reset guards. No legacy profile or exchange changes. Verify driver fallback, RR toggles, raw mode and render reset.
 LARP_DOF	crates/larp-gpu/src/dof.rs	local variant	Upstream table alone does not apply the effect. Setting::legacy_env feeds the existing depth_of_field switch in HLE and evidence.
 LARP_DRAW_BORROW_FED	crates/larp-gpu/src/draw.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_DRAW_BYTE_VIEWS_CACHE	crates/larp-gpu/src/draw.rs	verified equivalent	draw.rs LARP_VIEW_CACHE_HOST_KEY

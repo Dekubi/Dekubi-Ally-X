@@ -76,6 +76,8 @@ export default {
   "Show shader compilation alerts during play. Startup progress stays visible. Restart required.": "遊戲時顯示著色器編譯提醒。啟動進度仍會顯示。需要重新啟動。",
   "Offline achievements": "離線成就",
   "Save progress locally. Unlock notices use performance alerts and stay quiet during initial sync. Restart required.": "在本機儲存進度。初次同步後，解鎖通知會顯示在效能提醒中。需要重新啟動。",
+  "Ray Reconstruction mode": "光線重建模式",
+  "Choose a render scale for DLSS Ray Reconstruction. Default follows Upscaling mode.": "選擇 DLSS 光線重建的算繪比例。預設跟隨升頻模式。",
   "Virtual HUD": "虛擬 HUD",
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "實驗功能。重新啟動後將雷達大小套用至整個 HUD 和暫停地圖。請選擇解析度，寬螢幕還需選擇「螢幕邊緣」。不支援的尺寸會保留一般配置。",
   "Independent output size": "獨立輸出尺寸",

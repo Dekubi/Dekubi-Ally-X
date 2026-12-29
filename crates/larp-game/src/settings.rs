@@ -30,6 +30,7 @@ pub enum Target {
     /// The render size while an upscaler of ours answers the title's, as
     /// a part of the output size (`apps/larp` `fsr_render_size`).
     UpscalerScale,
+    RrScale,
     /// The driver's low latency mode (`larp_gpu::reflex`): 0 off, 1 on,
     /// 2 on with boost.
     Reflex,
@@ -189,7 +190,7 @@ impl Target {
         match self {
             Target::Field { .. } | Target::OutputSize { .. } => None,
             Target::Upscaler => Some("DLSS where the card has it, else FSR"),
-            Target::UpscalerScale => None,
+            Target::UpscalerScale | Target::RrScale => None,
             Target::Sharpening => Some("0.2"),
             Target::RayReconstruction => Some("off"),
             Target::NeuralRendering => Some("off"),
@@ -282,6 +283,7 @@ impl Target {
         match self {
             Target::Field { .. } | Target::OutputSize { .. } | Target::DrawScale => true,
             Target::UpscalerScale
+            | Target::RrScale
             | Target::Reflex
             | Target::FrameWarp
             | Target::FrameWarpReach
@@ -745,7 +747,7 @@ impl Setting {
     /// The launcher calls the profile-dependent upscaler default Auto.
     pub fn is_default_value(&self, value: &str) -> bool {
         value.eq_ignore_ascii_case("default")
-            || (self.target == Target::UpscalerScale && value.eq_ignore_ascii_case("auto"))
+            || (matches!(self.target, Target::UpscalerScale | Target::RrScale) && value.eq_ignore_ascii_case("auto"))
     }
 
     /// Translate saved menu choices to the words understood by the existing runtime readers.
@@ -817,6 +819,7 @@ impl Setting {
             && !matches!(
                 self.target,
                 Target::SunShadowSharpness
+                    | Target::RrScale
                     | Target::Exposure
                     | Target::PanelStyle(_)
                     | Target::HudPlacement
@@ -1382,6 +1385,22 @@ pub const SETTINGS: &[Setting] = &[
         ],
         when: When::Reset,
         env: Some("LARP_UPSCALER_SCALE"),
+    },
+    Setting {
+        key: "rr_mode",
+        page: Page::Picture,
+        label: "Ray Reconstruction mode",
+        about: "Choose a render scale for DLSS Ray Reconstruction. Default follows Upscaling mode.",
+        target: Target::RrScale,
+        choices: &[
+            c("native", 1.0),
+            c("quality", 2.0 / 3.0),
+            c("balanced", 0.58),
+            c("performance", 0.5),
+            c("ultra performance", 1.0 / 3.0),
+        ],
+        when: When::Reset,
+        env: Some("LARP_DLSS_RR_SCALE"),
     },
     Setting {
         key: "upscaler_sharpening",

@@ -418,6 +418,7 @@ options! {
         "upscaler_mode" => row("Upscaling mode",
             "Lower modes render fewer pixels for more FPS. Native renders at full resolution.")
             .when(|v| v("upscaler") > 0.0),
+        "rr_mode" => row("Ray Reconstruction mode", "Choose a render scale for DLSS Ray Reconstruction. Default follows Upscaling mode."),
         "upscaler_sharpening" => row("Sharpness",
             "Raise it for crisper detail. Too high adds bright halos around edges.")
             .slider().when(|v| v("upscaler") > 0.0),

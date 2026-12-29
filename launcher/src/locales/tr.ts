@@ -74,6 +74,8 @@ export default {
   "Show shader compilation alerts during play. Startup progress stays visible. Restart required.": "Oyun sırasında gölgelendirici derleme uyarılarını göster. Başlangıç ilerlemesi görünür kalır. Yeniden başlatma gerekir.",
   "Offline achievements": "Çevrimdışı başarımlar",
   "Save progress locally. Unlock notices use performance alerts and stay quiet during initial sync. Restart required.": "İlerlemeyi yerel olarak kaydet. İlk eşitlemeden sonra başarımlar performans uyarılarında görünür. Yeniden başlatma gerekir.",
+  "Ray Reconstruction mode": "Işın yeniden yapılandırma modu",
+  "Choose a render scale for DLSS Ray Reconstruction. Default follows Upscaling mode.": "DLSS Ray Reconstruction için işleme ölçeğini seçin. Varsayılan ayar yükseltme modunu izler.",
   "Virtual HUD": "Sanal HUD",
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "Deneysel. Yeniden başlatıldığında radar boyutunu tüm HUD’a ve duraklatma haritasına uygular. Çözünürlük seçin ve geniş ekranlarda Ekran kenarlarında ayarını kullanın. Desteklenmeyen boyutlarda normal düzen korunur.",
   "Independent output size": "Bağımsız çıkış boyutu",

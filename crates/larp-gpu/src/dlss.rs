@@ -78,6 +78,7 @@ const DEFAULT: u32 = u32::MAX;
 /// What is asked for: the upscaler, and the render size as a part of the
 /// output size (an `f32`'s bits, or DEFAULT to follow the console).
 static ASKED_UPSCALER: AtomicU32 = AtomicU32::new(DEFAULT);
+static ASKED_RR_SCALE: AtomicU32 = AtomicU32::new(DEFAULT);
 static ASKED_SCALE: AtomicU32 = AtomicU32::new(DEFAULT);
 
 /// What the title is answered with: the scale's bits, the upscaler above
@@ -262,12 +263,27 @@ fn request_for(console: Console, upscaler: u32, requested: u32, output: Option<(
     u64::from(scale.to_bits()) | u64::from(upscaler) << UPSCALER_SHIFT
 }
 
+pub fn ask_rr_scale(scale: Option<f64>) {
+    let scale = scale.filter(|v| (0.33..=1.0).contains(v));
+    ASKED_RR_SCALE.store(scale.map_or(DEFAULT, |v| (v as f32).to_bits()), Relaxed);
+}
+
+fn requested_scale(upscaler: u32) -> u32 {
+    let rr = ASKED_RR_SCALE.load(Relaxed);
+    if rr != DEFAULT && upscaler == DLSS && crate::rr::ready() {
+        rr
+    } else {
+        ASKED_SCALE.load(Relaxed)
+    }
+}
+
 fn asked_for() -> u64 {
-    request_for(crate::console::current(), asked_upscaler(), ASKED_SCALE.load(Relaxed), BUDGETED_OUTPUT.get().copied())
+    let upscaler = asked_upscaler();
+    request_for(crate::console::current(), upscaler, requested_scale(upscaler), BUDGETED_OUTPUT.get().copied())
 }
 
 fn native_fallback(taken: u64) -> bool {
-    let requested = ASKED_SCALE.load(Relaxed);
+    let requested = requested_scale(upscaler_of(taken));
     crate::console::current() == Console::SeriesS
         && upscaler_of(taken) != OWN
         && requested != DEFAULT && f32::from_bits(requested) >= NATIVE
