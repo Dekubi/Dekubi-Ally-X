@@ -170,7 +170,9 @@ See **[CONTRIBUTING.md](CONTRIBUTING.md)** for PR rules, CI checks, and how to j
 ### Upstream Foundations
 - **CNF (`larp` commit `1c2a608`, `GPL-3.0-or-later`)** — original `larp` base preserved untouched on the [`stock-original`](https://github.com/larpcity/larp/tree/stock-original) branch.
 - **[VIctory](https://github.com/Marvisak/VIctory)** by Marvisak and contributors (`GPL-3.0-or-later`).
-- **[Darner](https://github.com/tyr0nsur/Darner)** and contributors (`GPL-3.0-or-later`) for DualSense HID, button prompts, `nv-profile`, HDR10, exposure, AMD `amdxc64` fixes, phone audio, direct mouse camera, and Z-ROX controller hold.
+- **VODKA (`0.9.2`, `GPL-3.0-or-later`)** and **Larp More Better (`0.8.1` / `0.9.0` Moonshot, `GPL-3.0-or-later`)** for adaptive frame pacing, GPU/RT/memory improvements, clean-room offline achievement metadata/sound, and launcher workflows.
+- **[Darner](https://github.com/tyr0nsur/Darner)** and contributors (`GPL-3.0-or-later`) for DualSense HID, button prompts, `nv-profile`, HDR10, exposure, dark title bar (`dark_title`), AMD `amdxc64` fixes, phone audio, direct mouse camera, and Z-ROX controller hold.
+- **RHI / RankFTW** for automatic Windows HDR detection (`hdr_auto` / `LARP_HDR_AUTO`).
 - **[XCL](https://github.com/ivall/xcl)** by ivall and contributors (`GPL-2.0-only`) as behavioral reference.
 - **DropItLikeItsHot** (`GPL-3.0-or-later`) for DLSS Ray Reconstruction (`LARP_UPSCALER=dlss-rr`, off by default; `crates/larp-gpu/src/gbuffer.rs`, `rrdecode.rs` and the RR path of `dlss.rs`, from its `larp-dilih` 1.2.4.2). NGX feature and parameter names are from NVIDIA's public DLSS SDK headers; nothing of NVIDIA's is in the repository.
 - **DropItLikeItsHot** (`GPL-3.0-or-later`) for the native pre-HUD HDR tone mapping plumbing (`crates/larp-gpu/src/tonemap.rs`: the `b13 space50` layer constants, the `.hdr.dxil` replacements; `LARP_HDR_TONEMAP` / `hdr_tonemap`, off by default).

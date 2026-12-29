@@ -9,7 +9,7 @@ LARP_ALLOW_LOW_NV_HEAP	apps/larp/src/nvprofile.rs	unfinished	not ported; no coun
 LARP_ALLOW_TREE_TESSELLATION	crates/larp-hle/src/settings.rs	inapplicable: baked build only	needs the baked shader pack or its path tracing passes
 LARP_ANIM_LPT_PRIO	crates/larp-recomp/src/tupdate.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_APU_AHEAD	crates/larp-hle/src/modules/apu.rs	verified equivalent	LARP_AUDIO_ASYNC: Opus and convolutions on dedicated threads (apu.rs, dsp.rs)
-LARP_ASYNC_BLAS	crates/larp-gpu/src/rt/async_blas.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
+LARP_ASYNC_BLAS	crates/larp-gpu/src/rt/async_blas.rs	inapplicable: requires t4 async-compute scheduler	Upstream async_blas.rs pairs with LARP_GUT_DYN_COMPACTION and crate::t4 + host.rs::t4_submission, which are not present in this VODKA tree.
 LARP_ASYNC_DSP	crates/larp-hle/src/modules/dsp.rs	verified equivalent	LARP_AUDIO_ASYNC: Opus and convolutions on dedicated threads (apu.rs, dsp.rs)
 LARP_ASYNC_GAMESAVE	crates/larp-hle/src/modules/xgamesave.rs	verified equivalent	xgamesave.rs and xgamesave/order.rs: async submit, drain_saves
 LARP_ASYNC_LEND	apps/larp/src/native/async_lend.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
@@ -486,7 +486,7 @@ LARP_RT_PROBE_ATLAS_32	crates/larp-hle/src/rtultra.rs	unfinished	not ported and 
 LARP_RT_Q3_PROBES	crates/larp-gpu/src/indirect.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_RT_Q3_PROBES_UNSAFE	crates/larp-gpu/src/indirect.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_RT_RECORD_SCRATCH	crates/larp-gpu/src/rt/scratch.rs	not adopted	saves eight small allocations a build batch; record_jobs is laid out differently here
-LARP_RT_SANITIZE	crates/larp-gpu/src/rt.rs	unfinished	not ported and not shown equivalent; needs its own comparison
+LARP_RT_SANITIZE	crates/larp-gpu/src/rt.rs	superseded	Local crates/larp-gpu/src/rt.rs enforces GPU decode bounds and NaN sanitization unconditionally (verified by decode_and_positions_enforce_bounds_and_nan_sanitize_on_gpu).
 LARP_RT_SKIP_PROCEDURAL	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_RT_SUN_ABOVE_LOW	crates/larp-hle/src/settings.rs	superseded	an opt-in hold of a level the matching setting here already chooses
 LARP_RT_TELEMETRY	apps/larp/src/native/pt_frontdoor.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
@@ -590,7 +590,7 @@ LARP_SYSDEP_SPIN_US_LINKED	apps/larp/src/native/hooks.rs	inapplicable: baked bui
 LARP_SYSDEP_SPIN_US_RENDER	apps/larp/src/native/hooks.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_SYSDEP_SPIN_US_UPDATE	apps/larp/src/native/hooks.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_SYSDEP_WAIT_MODE	apps/larp/src/hooks.rs	unfinished	jobwait.rs has the address wait with a fixed 16-turn spin and an exact claim; the event and hybrid waits, the queue wake (off upstream) and the spin by phase are not here
-LARP_T4_P78_BUILDS	crates/larp-gpu/src/t4.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
+LARP_T4_P78_BUILDS	crates/larp-gpu/src/t4.rs	inapplicable: requires t4 async-compute scheduler	No crate::t4 async-compute overlap scheduler exists in this tree.
 LARP_TABLE_MEMO	crates/larp-gpu/src/draw.rs	verified equivalent	draw.rs LARP_TRANSIENT_TABLE_CACHE, with its probe mode
 LARP_TABLE_MEMO_PROBE	crates/larp-gpu/src/draw.rs	verified equivalent	draw.rs LARP_TRANSIENT_TABLE_CACHE, with its probe mode
 LARP_TABLE_REUSE_V3	crates/larp-gpu/src/w4.rs	unfinished	off by default upstream too (perf_flags.rs, w4.rs): an experiment, not ported

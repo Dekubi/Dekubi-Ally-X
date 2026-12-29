@@ -153,40 +153,18 @@ Larp does not require an external launcher, but if you want to build and launch 
 
 ---
 
-## 6. MFG Unlocker and Streamline DLSS Frame Generation
+## 6. Streamline and Direct NGX DLSS Frame Generation
 
-Use this when you want DLSS Frame Generation / Multi-Frame Generation through [MFG Unlocker](https://github.com/dashdogy/MFG-Unlocker) (typically on RTX 30-series cards), or the built-in unlocker on RTX 40/50. An external unlocker hooks NVIDIA Streamline, not larp's default NGX path. The Streamline backend was merged in #133; from v1.1.7 it is picked automatically for the unlocker when the files are there (#492, #438, #473).
+Signed **NVIDIA Streamline** (`LARP_FG_BACKEND=streamline`) is the default DLSS Frame Generation path in Dekubi X. Direct NGX (`LARP_FG_BACKEND=ngx`) is experimental, opt-in, and limited to `2x`. Dekubi X does not include a built-in hardware-restriction bypass and never bypasses NVIDIA hardware restrictions, driver requirements, Authenticode signature verification, or licensing restrictions.
 
-Set this in `Larp\bin\launch.ps1` (or in the shell before `larp.exe run`), or turn on **Start → MFG Unlocker** in the `F10` menu:
+1. **Streamline DLLs (NVIDIA-signed).** Put the official signed Streamline files (`sl.interposer.dll`, `sl.common.dll`, `sl.dlss_g.dll`, `sl.reflex.dll`, `sl.pcl.dll`, and `nvngx_dlssg.dll`) in one folder.
 
-```powershell
-$env:LARP_MFG_UNLOCKER = '1'
-```
+   The folder is `LARP_STREAMLINE_DIR` if set; otherwise the first of `<exe dir>\streamline`, `<exe dir>\dlss`, and `LARP_DLSS_PATH` that contains `sl.interposer.dll`. Dekubi X verifies the Authenticode signature of `sl.interposer.dll` before loading it. If a required file is missing, a warning is logged and plain presentation remains active.
 
-You do not also have to set `LARP_FG_BACKEND=streamline`. If that variable is unset, and the Streamline DLLs plus an external unlocker DLL are found, larp picks the Streamline backend itself and logs `frame generation: Streamline backend picked for MFG Unlocker`. If a file is missing, the log names it and the folders searched, and the backend stays as it is (the default NGX path, which the unlocker does not hook). When Streamline is missing, the external unlocker DLL is also not loaded, so NGX does not fail with `0xBAD00001`. Setting `LARP_FG_BACKEND` yourself, including to `ngx`, always wins over that pick.
+   The DLSS Super Resolution model (`nvngx_dlss.dll`) can stay in `<exe dir>\dlss` even if Streamline is in `<exe dir>\streamline`: Streamline also searches that model folder as a plugin path.
 
-On RTX 40 Ada and RTX 50 Blackwell, `LARP_MFG_UNLOCKER=1` enables larp's built-in unlocker (`2x`–`6x`) when no external DLL is present; no `winmm.dll` is required then.
+2. **Optional external unlocker DLL path.** Dekubi X does not auto-activate an external unlocker from `LARP_MFG_UNLOCKER_DLL` alone, rejects boolean-like filenames, and preserves the launcher's explicit path policy. External unlocker compatibility depends on Streamline and the user's GPU/driver; when Streamline is absent, no external unlocker is loaded.
 
-1. **Unlocker DLL (external).** With `LARP_MFG_UNLOCKER=1`, larp loads the first of these that exists, before the D3D12 device or Streamline starts. In each folder it looks for `winmm.dll`, then `MFGUnlocker.dll`:
-   - `<exe dir>\mfg\` (for example `Larp\bin\mfg\`)
-   - `<exe dir>\..\mfg\` (for example `Larp\mfg\`)
-   - `%LOCALAPPDATA%\larp\mfg\`
-   - `%LOCALAPPDATA%\larp\mfg-unlocker\`
-   - `%LOCALAPPDATA%\darner\mfg\`
-   - `%LOCALAPPDATA%\darner\mfg-unlocker\`
-   - then `<exe dir>\winmm.dll` (beside `larp.exe`)
+3. **In game.** Open the `F10` menu (or launcher Graphics settings), set the frame generator to DLSS, and choose a supported multiplier.
 
-   Or set `LARP_MFG_UNLOCKER_DLL` to the full path of that DLL (this alone is enough; `LARP_MFG_UNLOCKER=1` is then not required). A `winmm.dll` beside `larp.exe` is also the delay-loaded proxy; if that file is already loaded, it is reused as the unlocker.
-
-2. **Streamline DLLs (NVIDIA-signed).** Put all of these in one folder:
-   `sl.interposer.dll`, `sl.common.dll`, `sl.dlss_g.dll`, `sl.reflex.dll`, `sl.pcl.dll`, and `nvngx_dlssg.dll`.
-
-   The folder is `LARP_STREAMLINE_DIR` if that is set; otherwise the first of `<exe dir>\streamline`, `<exe dir>\dlss`, and `LARP_DLSS_PATH` that holds `sl.interposer.dll`. larp checks the Authenticode signature of `sl.interposer.dll` before loading it. Anything missing: a warning, and larp's plain present stays (the unlocker then typically stays on "Waiting for an active DLSS-G wrapper").
-
-   The DLSS Super Resolution model (`nvngx_dlss.dll`) can stay in the usual `bin\dlss` folder even if Streamline is in `bin\streamline`: Streamline is also given that model folder as a plugin search path (#1080, #1250).
-
-3. **In game.** In the `F10` menu, set the frame generator to DLSS and turn frame generation on. Then choose the multiplier in the **MFG Unlocker menu** (Backspace by default), not only in `F10`.
-
-On some setups an external unlocker stays at 2x even when a higher multiplier is asked for — for example an RTX 30-series card when the title is not on NVIDIA's list. That cap comes from the unlocker / DLSS-G, not from a larp switch. On RTX 20/30, an external unlocker's NGX detours can also make larp's DLSS Super Resolution fail with `0xBAD00004` while Streamline frame generation still works (#818, #1080); a warning is logged.
-
-`LARP_FG_BACKEND` also accepts `sl` as a synonym of `streamline`.
+`LARP_FG_BACKEND` accepts `streamline` (or `sl`, default) and `ngx` (experimental opt-in, `2x` max).
