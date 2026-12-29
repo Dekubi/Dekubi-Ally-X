@@ -431,9 +431,9 @@ pub fn run(
     apply_denoiser_patches(&hash, image.base(), rr_at_start);
     apply_level_patches(&hash, image.base());
     crate::hooks::view_pool_free(&hash, image.base());
-    crate::hooks::reflection_tiles(&hash, image.base());
+    let reflection_setup = crate::hooks::reflection_tiles(&hash, image.base());
     crate::hooks::stream_band_choice(&hash, image.base());
-    crate::hooks::settings(&hash, image.base());
+    let settings_applied = crate::hooks::settings(&hash, image.base());
     if larp_game::identify(&hash).is_some() {
         // SAFETY: the retail image for this hash, before any title thread starts.
         unsafe { larp_hle::beer::arm_at_boot(image.base(), rr_at_start) }.map_err(anyhow::Error::msg)?;
@@ -450,6 +450,14 @@ pub fn run(
     crate::hooks::population(&hash, image.base());
     crate::hooks::aim_vignette(&hash, image.base());
     // SAFETY: this image is mapped for the original hash, before any title thread starts.
+    // SAFETY: this image is mapped for the title lifetime. No title thread has
+    // started. Arming also verifies the build, code sites and data ranges.
+    unsafe {
+        larp_hle::rtultra::install(
+            &hash, image.base(), image.info().size_of_image as usize,
+            reflection_setup, settings_applied, crate::hooks::reflection_destroy,
+        );
+    }
     unsafe { gi_ultra::full_reflections(&hash, image.base()) };
     crate::hooks::letterbox(&hash, image.base(), image.info().size_of_image as usize);
     crate::hooks::rain_height_range(&hash, image.base());

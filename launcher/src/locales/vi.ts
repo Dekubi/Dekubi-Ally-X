@@ -84,6 +84,8 @@ export default {
   "Real": "Thực",
   "Projection": "Chiếu",
   "Synced": "Đồng bộ",
+  "Ultra ray-traced GI": "Chiếu sáng toàn cục dò tia siêu cao",
+  "Request Ultra global illumination on a verified game build. Lower manual levels take priority. Restart to apply.": "Yêu cầu mức chiếu sáng toàn cục siêu cao trên phiên bản trò chơi đã xác minh. Ưu tiên mức thấp hơn do bạn chọn. Khởi động lại để áp dụng.",
   "Virtual HUD": "HUD ảo",
   "Experimental. Choose a resolution. Try Centered at 100% for the standard HUD or Screen edges for a supported wide layout. Restart to resize the whole HUD.": "Thử nghiệm. Chọn độ phân giải. Thử căn giữa ở 100% cho HUD chuẩn hoặc cạnh màn hình cho bố cục rộng được hỗ trợ. Khởi động lại để đổi kích cỡ toàn bộ HUD.",
   "Independent output size": "Kích thước đầu ra độc lập",

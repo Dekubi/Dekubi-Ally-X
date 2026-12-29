@@ -83,6 +83,8 @@ export default {
   "Real": "حقيقية",
   "Projection": "إسقاط",
   "Synced": "مزامنة",
+  "Ultra ray-traced GI": "إضاءة شاملة فائقة بتتبع الأشعة",
+  "Request Ultra global illumination on a verified game build. Lower manual levels take priority. Restart to apply.": "يطلب أعلى مستوى للإضاءة الشاملة في إصدار لعبة تم التحقق منه. تعطى الأولوية للمستويات الأدنى المختارة يدويًا. أعد التشغيل للتطبيق.",
   "Virtual HUD": "واجهة افتراضية",
   "Experimental. Choose a resolution. Try Centered at 100% for the standard HUD or Screen edges for a supported wide layout. Restart to resize the whole HUD.": "تجريبي. اختر دقة العرض. جرّب التوسيط بنسبة 100٪ للواجهة القياسية أو حواف الشاشة للتخطيط العريض المدعوم. أعد التشغيل لتغيير حجم الواجهة بالكامل.",
   "Independent output size": "حجم إخراج مستقل",

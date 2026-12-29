@@ -138,6 +138,9 @@ impl Opt {
     // the original positive title choice or its documented default (1).
     fn block_value(&self, protect: bool, title: Option<f64>) -> Option<f64> {
         // The title traces unfiltered reflections at that level only.
+        if self.def.key == "global_illumination_quality" {
+            return crate::rtultra::gi_quality(self.written(), title);
+        }
         if self.def.key == "reflection_quality" && crate::beer::armed() {
             return Some(3.0);
         }

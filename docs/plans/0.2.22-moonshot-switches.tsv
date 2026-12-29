@@ -472,7 +472,7 @@ LARP_RT_DROP_UNBUILT	crates/larp-gpu/src/rt.rs	verified equivalent	LARP_DROP_UNB
 LARP_RT_EXPERIMENTAL	crates/larp-hle/src/rtultra.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_RT_FAST_BUILD_TLAS	crates/larp-gpu/src/rt.rs	newly integrated	LARP_RT_FAST_TRACE=build; ours keeps fast trace by default
 LARP_RT_FAST_READ	crates/larp-gpu/src/perf_flags.rs	verified equivalent	rt.rs read: guarded in-place copy first
-LARP_RT_GI_ULTRA	crates/larp-hle/src/rtultra.rs	unfinished	Moonshot settings.rs checks gi_ultra_requested and q3_ready after verified probe and grid setup. Local apps/larp/src/run.rs calls gi_ultra::repair for retail ranges. Global illumination quality at 0x4a8 is a separate setting. Do not treat range repair as Q3 readiness.
+LARP_RT_GI_ULTRA	crates/larp-hle/src/rtultra.rs	adapted	Moonshot Q3 checks run before title entry via apps/larp/src/run.rs. Reuses the existing reset detour and owned tile slots in hooks.rs, with guarded destroy and frame callbacks. settings.rs gates Ultra and honors lower overrides. Fixed 32 spacing, 16 atlas. Original prepared range repair kept. Raw and legacy full grids take precedence. Verify startup, reset, quality transitions, tile lifetime and delivered GI in gameplay.
 LARP_RT_LEAN_BARRIERS	crates/larp-gpu/src/rt.rs	verified equivalent	rt.rs record_jobs makes the size transition, give_sizes none
 LARP_RT_LIVE_CACHE	crates/larp-gpu/src/perf_flags.rs	verified equivalent	rt.rs LiveSlab and live_with: one pass, buffers deduplicated
 LARP_RT_LIVE_CHUNKED	crates/larp-gpu/src/perf_flags.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line

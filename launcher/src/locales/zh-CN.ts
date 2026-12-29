@@ -84,6 +84,8 @@ export default {
   "Real": "真实",
   "Projection": "投影",
   "Synced": "同步",
+  "Ultra ray-traced GI": "超高光追全局光照",
+  "Request Ultra global illumination on a verified game build. Lower manual levels take priority. Restart to apply.": "请求在已验证的游戏版本上使用超高全局光照。手动选择的较低级别优先。重启后生效。",
   "Virtual HUD": "虚拟 HUD",
   "Experimental. Choose a resolution. Try Centered at 100% for the standard HUD or Screen edges for a supported wide layout. Restart to resize the whole HUD.": "实验性。请选择分辨率。标准 HUD 可尝试居中并设为 100%，支持的宽屏布局可选择屏幕边缘。调整整个 HUD 大小需要重启。",
   "Independent output size": "独立输出尺寸",

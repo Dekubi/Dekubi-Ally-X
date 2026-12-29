@@ -655,6 +655,8 @@ options! {
         "hdr_auto" => row("Windows HDR during play", STARTUP_HELP),
         "fg_camera" => row("Frame generation camera",
             "Real uses the game camera. Projection ignores camera motion. Synced requires matching GPU data. Restart to apply."),
+        "rt_gi_ultra" => row("Ultra ray-traced GI",
+            "Request Ultra global illumination on a verified game build. Lower manual levels take priority. Restart to apply."),
         "menu_fg_pause" => row("Pause DLSS FG in menus", STARTUP_HELP),
         "reflex_min_queue" => row("Minimum Reflex queue", STARTUP_HELP),
         "shadow_wait" => row("Wait for shadow pipelines", STARTUP_HELP),

@@ -85,6 +85,8 @@ export default {
   "Real": "ゲーム",
   "Projection": "投影",
   "Synced": "同期",
+  "Ultra ray-traced GI": "レイトレーシング GI ウルトラ",
+  "Request Ultra global illumination on a verified game build. Lower manual levels take priority. Restart to apply.": "確認済みのゲームバージョンで大域照明をウルトラに設定します。手動で選んだ低い設定が優先されます。再起動後に反映されます。",
   "Virtual HUD": "仮想HUD",
   "Experimental. Choose a resolution. Try Centered at 100% for the standard HUD or Screen edges for a supported wide layout. Restart to resize the whole HUD.": "試験機能。解像度を選択し、標準 HUD は中央の 100%、対応するワイド表示は画面端を試してください。HUD 全体のサイズ変更には再起動が必要です。",
   "Independent output size": "出力サイズを独立して指定",

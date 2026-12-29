@@ -83,6 +83,8 @@ export default {
   "Real": "Gerçek",
   "Projection": "Yansıtma",
   "Synced": "Eşzamanlı",
+  "Ultra ray-traced GI": "Ultra ışın izlemeli küresel aydınlatma",
+  "Request Ultra global illumination on a verified game build. Lower manual levels take priority. Restart to apply.": "Doğrulanmış oyun sürümünde Ultra küresel aydınlatma ister. Elle seçilen düşük seviyeler önceliklidir. Uygulamak için yeniden başlatın.",
   "Virtual HUD": "Sanal HUD",
   "Experimental. Choose a resolution. Try Centered at 100% for the standard HUD or Screen edges for a supported wide layout. Restart to resize the whole HUD.": "Deneysel. Çözünürlük seçin. Standart HUD için %100 ve Ortada, desteklenen geniş ekranlar için Ekran kenarları seçeneğini deneyin. Tüm HUD boyutunu değiştirmek için yeniden başlatın.",
   "Independent output size": "Bağımsız çıkış boyutu",

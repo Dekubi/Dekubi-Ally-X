@@ -83,6 +83,8 @@ export default {
   "Real": "Real",
   "Projection": "Projeção",
   "Synced": "Sincronizada",
+  "Ultra ray-traced GI": "Iluminação global com traçado de raios em Ultra",
+  "Request Ultra global illumination on a verified game build. Lower manual levels take priority. Restart to apply.": "Solicita iluminação global Ultra em uma versão verificada do jogo. Níveis manuais inferiores têm prioridade. Reinicie para aplicar.",
   "Virtual HUD": "HUD virtual",
   "Experimental. Choose a resolution. Try Centered at 100% for the standard HUD or Screen edges for a supported wide layout. Restart to resize the whole HUD.": "Experimental. Escolha a resolução. Teste Centralizado a 100% para o HUD padrão ou Bordas da tela em formatos largos compatíveis. Reinicie para redimensionar o HUD inteiro.",
   "Independent output size": "Tamanho de saída independente",

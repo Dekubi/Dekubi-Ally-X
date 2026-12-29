@@ -70,6 +70,10 @@ export const settingCopy: Record<string, SettingCopy> = {
     label: 'Frame generation camera',
     description: 'Real uses the game camera. Projection ignores camera motion. Synced requires matching GPU data. Restart to apply.',
   },
+  rt_gi_ultra: {
+    label: 'Ultra ray-traced GI',
+    description: 'Request Ultra global illumination on a verified game build. Lower manual levels take priority. Restart to apply.',
+  },
   useMfgUnlocker: {
     label: 'Unlock frame generation',
     description:

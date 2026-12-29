@@ -2510,27 +2510,62 @@ extern "system" fn reflection_setup(reset: *const c_void) {
     // image). Nothing draws while the setup, which writes them itself, runs.
     let at = |address: usize| unsafe { &*(address as *const TileSlots) };
     let lists = [0, 1].map(|i| (at(slots[i].0), at(slots[i].1), &OWN_TILES[i]));
+    // SAFETY: this is the single hash- and prologue-checked setup detour.
+    unsafe { larp_hle::rtultra::before_reset() };
     let shared = with_own_tiles(&lists, || original(reset));
     if shared != 0 {
         tracing::info!("reflections: {shared} shared tile list slots separated");
     }
 }
 
+fn separate_destroy_tiles(first: &TileSlots, second: &TileSlots, own: &TileSlots) {
+    for ((a, b), saved) in first.iter().zip(second).zip(own) {
+        let shared = a.load(Ordering::Relaxed);
+        if shared != 0 && b.load(Ordering::Relaxed) == shared {
+            let original = saved.swap(0, Ordering::Relaxed);
+            b.store(if original == shared { 0 } else { original }, Ordering::Relaxed);
+        }
+    }
+}
+
+/// Before the verified destruction entry, return any parked second list to
+/// its slot so the title releases each owned object exactly once.
+pub(crate) unsafe extern "C" fn reflection_destroy(_: *mut larp_loader::callhook::Regs) {
+    if !larp_hle::rtultra::owns_tiles() {
+        return;
+    }
+    if let Some(slots) = REFLECTION_TILES.get() {
+        for (&(a, b), own) in slots.iter().zip(&OWN_TILES) {
+            // SAFETY: the build, alignment, mapped range and entry have been
+            // checked before enabling this callback. No setup runs during destroy.
+            unsafe { separate_destroy_tiles(&*(a as *const TileSlots), &*(b as *const TileSlots), own) };
+        }
+    }
+}
+
 /// Detours the setup of the reflections in the image at `base`, if it is a
 /// build we have it for. Call before the title runs.
-pub fn reflection_tiles(blake3_hex: &str, base: usize) {
+pub fn reflection_tiles(blake3_hex: &str, base: usize) -> bool {
     const WITHOUT: &str = "reflections can break into squares after global illumination leaves ultra";
     let Some(tiles) = larp_game::hooks::hooks(blake3_hex).and_then(|h| h.reflection_tiles) else {
         tracing::warn!("hook: none for this build (the reflections' tile lists): {WITHOUT}");
-        return;
+        return false;
     };
-    let _ = REFLECTION_TILES.set(tiles.slots.map(|(first, second)| (base + first, base + second)));
+    if REFLECTION_TILES.set(tiles.slots.map(|(first, second)| (base + first, base + second))).is_err() {
+        return false;
+    }
     let f = tiles.setup;
     // SAFETY: the table is for this exact image (its hash), mapped at `base`, and no title
     // code runs yet.
     match unsafe { larp_loader::detour(base + f.rva, f.entry, f.rip_relative, reflection_setup as *const () as usize, &REFLECTION_SETUP) } {
-        Ok(()) => tracing::debug!("hook: the reflections' setup at title+{:#x} (tile lists)", f.rva),
-        Err(e) => tracing::warn!("hook: the reflections' setup at title+{:#x} not placed: {e}; {WITHOUT}", f.rva),
+        Ok(()) => {
+            tracing::debug!("hook: the reflections' setup at title+{:#x} (tile lists)", f.rva);
+            true
+        }
+        Err(e) => {
+            tracing::warn!("hook: the reflections' setup at title+{:#x} not placed: {e}; {WITHOUT}", f.rva);
+            false
+        }
     }
 }
 
@@ -2583,6 +2618,18 @@ mod reflection_tile_tests {
         assert_eq!(run(true), 0);
         assert_eq!(run(false), 3);
         assert!(first.iter().zip(&second).all(|(a, b)| a.load(Ordering::Relaxed) != b.load(Ordering::Relaxed)));
+    }
+
+    #[test]
+    fn destroying_shared_lists_restores_owned_objects_and_never_duplicates_an_alias() {
+        let slots = |values: [usize; 3]| values.map(AtomicUsize::new);
+        let first = slots([1, 2, 3]);
+        let second = slots([1, 2, 4]);
+        let own = slots([5, 2, 0]);
+        separate_destroy_tiles(&first, &second, &own);
+        separate_destroy_tiles(&first, &second, &own);
+        assert_eq!(second.map(AtomicUsize::into_inner), [5, 0, 4]);
+        assert_eq!(own.map(AtomicUsize::into_inner), [0, 0, 0]);
     }
 
     #[test]
@@ -3064,10 +3111,10 @@ pub fn rain_height_range(blake3_hex: &str, base: usize) {
 /// among them the frame-rate cap of `LARP_FRAME_RATE`) reach the title
 /// at its own points. Call before the title runs, after the settings are
 /// loaded.
-pub fn settings(blake3_hex: &str, base: usize) {
+pub fn settings(blake3_hex: &str, base: usize) -> bool {
     let Some(m) = larp_game::hooks::hooks(blake3_hex).and_then(|h| h.settings.as_ref()) else {
         tracing::warn!("hook: none for this build (frame_settings_mgr_apply): the title's settings are not changed");
-        return;
+        return false;
     };
     let f = &m.apply;
     // SAFETY: the table is for this exact image (its hash), mapped at `base`, and no title
@@ -3078,7 +3125,7 @@ pub fn settings(blake3_hex: &str, base: usize) {
         Ok(()) => tracing::debug!("hook: frame_settings_mgr_apply at title+{:#x} (settings)", f.rva),
         Err(e) => {
             tracing::warn!("settings: frame_settings_mgr_apply at title+{:#x} not placed: {e}; the title's settings are not changed", f.rva);
-            return;
+            return false;
         }
     }
     WORLD_LOD.store(base + m.world_lod, Ordering::Release);
@@ -3115,6 +3162,7 @@ pub fn settings(blake3_hex: &str, base: usize) {
         }
     }
     larp_hle::settings::hooked(m, live);
+    true
 }
 
 /// Leaves out the darker vignette when aiming or moving fast in the image at `base` when the

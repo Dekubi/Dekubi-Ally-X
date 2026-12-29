@@ -84,6 +84,8 @@ export default {
   "Real": "Реальная",
   "Projection": "Проекция",
   "Synced": "Синхронизация",
+  "Ultra ray-traced GI": "Глобальное освещение с трассировкой на «Ультра»",
+  "Request Ultra global illumination on a verified game build. Lower manual levels take priority. Restart to apply.": "Запрашивает уровень «Ультра» в проверенной версии игры. Более низкие уровни, заданные вручную, имеют приоритет. Требуется перезапуск.",
   "Virtual HUD": "Виртуальный HUD",
   "Experimental. Choose a resolution. Try Centered at 100% for the standard HUD or Screen edges for a supported wide layout. Restart to resize the whole HUD.": "Экспериментально. Выберите разрешение. Для обычного интерфейса попробуйте центр и 100 %, для поддерживаемого широкого формата — края экрана. Перезапустите для изменения размера всего интерфейса.",
   "Independent output size": "Независимый размер вывода",

@@ -85,6 +85,8 @@ export default {
   "Real": "실제",
   "Projection": "투영",
   "Synced": "동기화",
+  "Ultra ray-traced GI": "울트라 레이 트레이싱 전역 조명",
+  "Request Ultra global illumination on a verified game build. Lower manual levels take priority. Restart to apply.": "검증된 게임 버전에서 울트라 전역 조명을 요청합니다. 수동으로 선택한 낮은 단계가 우선합니다. 다시 시작하면 적용됩니다.",
   "Virtual HUD": "가상 HUD",
   "Experimental. Choose a resolution. Try Centered at 100% for the standard HUD or Screen edges for a supported wide layout. Restart to resize the whole HUD.": "실험 기능입니다. 해상도를 선택하세요. 기본 HUD는 중앙 100%, 지원되는 와이드 화면은 화면 가장자리를 사용해 보세요. 전체 HUD 크기를 바꾸려면 재시작하세요.",
   "Independent output size": "독립 출력 크기",

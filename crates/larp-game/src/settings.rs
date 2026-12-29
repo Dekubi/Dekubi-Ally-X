@@ -1921,6 +1921,7 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("real", 0.0), c("projection", 1.0), c("synced", 2.0)],
         ..startup("fg_camera", "Frame generation camera", "LARP_FG_CAMERA", "real")
     },
+    startup("rt_gi_ultra", "Ultra ray-traced GI", "LARP_RT_GI_ULTRA", "off"),
     startup("menu_fg_pause", "Pause DLSS FG in menus", "LARP_MENU_FG_PAUSE", "off"),
     startup("reflex_min_queue", "Minimum Reflex queue", "LARP_REFLEX_MIN_QUEUE", "off"),
     startup("shadow_wait", "Wait for shadow pipelines", "LARP_SHADOW_WAIT", "off"),
