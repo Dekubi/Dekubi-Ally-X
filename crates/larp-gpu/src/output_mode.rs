@@ -37,6 +37,13 @@ fn set_default_present_cap(width: u32, height: u32) {
     }
 }
 
+pub(crate) fn fits(width: u32, height: u32) -> bool {
+    SELECTED
+        .get()
+        .or(MAX_IMPLICIT.get())
+        .is_some_and(|&(w, h)| w <= width && h <= height)
+}
+
 pub(crate) fn for_planes(scene: Size, overlays: impl Iterator<Item = Size>) -> Size {
     if !ENABLED.get().copied().unwrap_or(false) {
         return scene;

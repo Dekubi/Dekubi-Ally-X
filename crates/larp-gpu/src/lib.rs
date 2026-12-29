@@ -53,6 +53,7 @@ pub mod pager;
 pub mod pieces;
 /// Streamed mip levels on the card, under handles (in the title's memory's place).
 pub mod mips;
+mod ui_half;
 mod keptagain;
 mod card_pool;
 mod detile_gpu;

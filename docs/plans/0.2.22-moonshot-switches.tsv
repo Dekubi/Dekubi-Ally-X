@@ -623,7 +623,7 @@ LARP_UBER_MAX_WORDS_PER_HASH	crates/larp-gpu/src/uber_spec.rs	unfinished	not por
 LARP_UBER_PRECOMPILED_DIR	crates/larp-gpu/src/pipeline/dual.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_UBER_PREDICATE_CBV	crates/larp-gpu/src/uber_guard.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_UBER_SINGLE_WORD_ONLY	crates/larp-gpu/src/uber_spec.rs	unfinished	not ported and not shown equivalent; needs its own comparison
-LARP_UI_HALF	crates/larp-gpu/src/ui_half.rs	unfinished	needs the presenter, the interface capture and inherited viewports to take a 1080p copy of a 4K target as well as the draws; off upstream
+LARP_UI_HALF	crates/larp-gpu/src/ui_half.rs	adapted	Opt-in half-size 1920x1080 host copies for 4K RGBA8 interface render targets when sharing alias pool and output fits 1080p, with viewport/scissor halving on direct, indexed and indirect raster draws. Off by default; disabled when virtual HUD or radar layout is active. Verify presenter, HUD clarity, scaling and mixed attachments at final verification.
 LARP_ULDC_COMPUTE_ONLY	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_UMA	crates/larp-gpu/src/cardmem.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
 LARP_UMA_CENSUS	crates/larp-gpu/src/safecopy.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch

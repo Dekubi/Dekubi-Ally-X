@@ -841,6 +841,7 @@ pub(crate) struct State {
     depth: usize,
     depth_native: usize,
     private_depth_bound: bool,
+    half_target: bool,
     /// The bound targets as one number, for the zones of the card's time
     /// (`crate::cardzones::mark`): another set, another zone.
     targets_key: u64,
@@ -7163,6 +7164,7 @@ impl State {
             depth,
             depth_native,
             private_depth_bound,
+            half_target,
             targets_key,
             depth_state,
             targets_noted,
@@ -7285,6 +7287,7 @@ impl State {
         *depth = 0;
         *depth_native = 0;
         *private_depth_bound = false;
+        *half_target = false;
         *targets_key = 0;
         *depth_state = 0;
         *targets_noted = None;
@@ -7450,6 +7453,7 @@ impl State {
             depth,
             depth_native,
             private_depth_bound,
+            half_target,
             targets_key,
             depth_state,
             targets_noted,
@@ -7593,6 +7597,7 @@ impl State {
         *depth = 0;
         *depth_native = 0;
         *private_depth_bound = false;
+        *half_target = false;
         *targets_key = 0;
         *depth_state = 0;
         *targets_noted = None;
@@ -8114,6 +8119,8 @@ impl State {
         self.targets.clear();
         let mut rtvs = std::mem::take(&mut self.scratch.rtvs);
         rtvs.clear();
+        let mut halves = [0usize; 2];
+        self.half_target = false;
         let collect_rr = crate::rr::gbuffer::active(self.target_handles.len(), self.depth_view.is_some());
         let mut gb_slots = smallvec::SmallVec::<[(usize, u32); 8]>::new();
         for record in &self.target_views {
@@ -8136,6 +8143,7 @@ impl State {
                 continue;
             };
             let desc = record.desc();
+            halves[usize::from(crate::ui_half::is_halved(texture))] += 1;
             if collect_rr {
                 let fmt = desc.as_ref().map_or(0, |d| d.Format.0 as u32);
                 gb_slots.push((record.resource as usize, fmt));
@@ -8152,6 +8160,7 @@ impl State {
         let mut gb_depth_fmt = 0u32;
         let dsv = self.depth_view.and_then(|record| {
             let texture = crate::resource::host_resource(record.resource)?;
+            halves[usize::from(crate::ui_half::is_halved(texture))] += 1;
             self.depth = record.resource as usize;
             self.depth_native = texture.as_raw() as usize;
             let dd = record.depth_desc();
@@ -8167,6 +8176,7 @@ impl State {
             let complete = rtvs.len() == self.target_handles.len();
             crate::rr::gbuffer::bound(&gb_slots, self.depth, gb_depth_fmt, complete);
         }
+        self.half_target = crate::ui_half::rescales(halves);
         self.targets_key = self.targets.iter().fold(self.depth as u64, |key, &t| key.rotate_left(17) ^ t as u64) << 2 | 2;
         // SAFETY: an open list; the views were just made.
         unsafe {
@@ -15746,11 +15756,26 @@ impl State {
     }
 
 
-    fn begin_hud_draw(&mut self, list: &HostList) -> bool {
-        let Some(viewport) = self.hud_viewport() else { return false };
-        self.set_hud_scissors(list, viewport);
-        viewports(list, &[viewport]);
+    fn set_half_ui(&self, set: impl FnOnce(&[RECT], &[D3D12_VIEWPORT])) -> bool {
+        if !self.half_target {
+            return false;
+        }
+        let rects: Vec<RECT> = self.scissors.iter().map(crate::ui_half::scissor).collect();
+        let halved: Vec<D3D12_VIEWPORT> = self.viewports.iter().map(crate::ui_half::viewport).collect();
+        set(&rects, &halved);
         true
+    }
+
+    fn begin_hud_draw(&mut self, list: &HostList) -> bool {
+        if let Some(viewport) = self.hud_viewport() {
+            self.set_hud_scissors(list, viewport);
+            viewports(list, &[viewport]);
+            return true;
+        }
+        self.set_half_ui(|rects, views| {
+            scissors(list, rects);
+            viewports(list, views);
+        })
     }
 
     fn end_hud_draw(&self, list: &HostList) {
@@ -16592,10 +16617,18 @@ impl State {
                 Some(Ok(gate)) => Some(gate.count()),
                 _ => counter.as_ref().map(|(s, at)| (&s.buffer, s.offset(*at))),
             };
+            let half_ui = kind != DISPATCH
+                && self.set_half_ui(|rects, views| {
+                    scissors(list, rects);
+                    viewports(list, views);
+                });
             unsafe {
                 list.list.ExecuteIndirect(
                     signature, max, bounded, at, count.map(|(buffer, _)| buffer), count.map_or(0, |(_, at)| at),
                 )
+            }
+            if half_ui {
+                self.end_hud_draw(list);
             }
         }
         if far_gather {
