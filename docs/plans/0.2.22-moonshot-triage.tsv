@@ -484,7 +484,7 @@ crates/larp-hle/Cargo.toml	diverged	unfinished	both sides changed since 0.8.1; j
 crates/larp-hle/build.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
 crates/larp-hle/src/achievements.rs	new path	adapted	Opt-in title worker in achievements.rs from modules/xuser.rs. Local v1 monotonic progress, quiet initial updates, bounded flush on normal shutdown. No external imports. Verify real ordering and overflow.
 crates/larp-hle/src/achievements/catalog.rs	new path	adapted	Shared larp-game/src/achievements.rs compiled into both paths. Moonshot fingerprint preserved. Valid TSV rows contribute labels and score. Completion counts only 54 base IDs. No external catalog probes.
-crates/larp-hle/src/achievements/sound.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-hle/src/achievements/sound.rs	new path	adapted	achievements.rs::track invokes sound::play_chime on opted-in notifications. Bounded local PCM16 override or built-in fallback. WinMM storage retained until stop succeeds. The shared advisor handles unlocks independently of performance alerts. Verify speaker output, queue transitions and failure handling in final cycle.
 crates/larp-hle/src/crashguard.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
 crates/larp-hle/src/hal_bridge.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
 crates/larp-hle/src/joinwake.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long

@@ -116,55 +116,68 @@ pub fn encode_pcm16_wav(samples: &[i16], sample_rate: u32, channels: u16) -> Vec
     out
 }
 
-/// Validates that `wav` is a self-contained RIFF/WAVE image whose RIFF payload and
-/// all chunks (including `fmt ` and `data`) stay strictly within `wav.len()`, so
-/// `PlaySoundW(SND_MEMORY)` can never read past the allocation.
-pub fn validate_wav_bounds(wav: &[u8]) -> bool {
-    if wav.len() < 44 || &wav[0..4] != b"RIFF" || &wav[8..12] != b"WAVE" {
-        return false;
+// PlaySoundW(SND_MEMORY) takes no length. Admit only a single complete
+// PCM16 stream that we can actually scale, never an unscaled second payload.
+fn pcm16_payload(wav: &[u8]) -> Option<std::ops::Range<usize>> {
+    fn word(bytes: &[u8]) -> u16 {
+        u16::from_le_bytes([bytes[0], bytes[1]])
     }
-    let riff_size = u32::from_le_bytes([wav[4], wav[5], wav[6], wav[7]]) as usize;
-    let Some(riff_end) = riff_size.checked_add(8) else {
-        return false;
-    };
-    if riff_end < 12 || riff_end > wav.len() {
-        return false;
+    fn dword(bytes: &[u8]) -> u32 {
+        u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
     }
 
-    let mut found_fmt = false;
-    let mut found_data = false;
-    let mut pos = 12usize;
-    while pos < riff_end {
-        let Some(body_start) = pos.checked_add(8) else {
-            return false;
-        };
-        if body_start > riff_end {
-            return false;
-        }
-        let id = &wav[pos..pos + 4];
-        let size =
-            u32::from_le_bytes([wav[pos + 4], wav[pos + 5], wav[pos + 6], wav[pos + 7]]) as usize;
-        let Some(body_end) = body_start.checked_add(size) else {
-            return false;
-        };
-        if body_end > riff_end {
-            return false;
-        }
-        if id == b"fmt " {
-            if size < 16 {
-                return false;
-            }
-            found_fmt = true;
-        } else if id == b"data" {
-            found_data = true;
-        }
-        let pad = size & 1;
-        let Some(next) = body_end.checked_add(pad) else {
-            return false;
-        };
-        pos = if next <= riff_end { next } else { body_end };
+    if wav.len() < 44 || &wav[..4] != b"RIFF" || &wav[8..12] != b"WAVE" {
+        return None;
     }
-    found_fmt && found_data
+    let end = (dword(&wav[4..]) as usize).checked_add(8)?;
+    if end != wav.len() {
+        return None;
+    }
+    let mut frame_size = None;
+    let mut data = None;
+    let mut pos = 12usize;
+    while pos < end {
+        let header = wav.get(pos..pos.checked_add(8)?)?;
+        let size = dword(&header[4..]) as usize;
+        let start = pos + 8;
+        let stop = start.checked_add(size)?;
+        let body = wav.get(start..stop)?;
+        match &header[..4] {
+            b"fmt " => {
+                if frame_size.is_some() || !matches!(size, 16 | 18)
+                    || (size == 18 && word(&body[16..]) != 0)
+                    || word(body) != 1 || word(&body[14..]) != 16
+                {
+                    return None;
+                }
+                let channels = word(&body[2..]);
+                let rate = dword(&body[4..]);
+                let align = channels.checked_mul(2)?;
+                if channels == 0 || rate == 0 || word(&body[12..]) != align
+                    || dword(&body[8..]) != rate.checked_mul(u32::from(align))?
+                {
+                    return None;
+                }
+                frame_size = Some(usize::from(align));
+            }
+            b"data" => {
+                if data.is_some() || size == 0 || !size.is_multiple_of(frame_size?) {
+                    return None;
+                }
+                data = Some(start..stop);
+            }
+            _ => {}
+        }
+        pos = stop.checked_add(size & 1)?;
+        if pos > end {
+            return None;
+        }
+    }
+    data
+}
+
+pub fn validate_wav_bounds(wav: &[u8]) -> bool {
+    pcm16_payload(wav).is_some()
 }
 
 /// Loads an optional user `.wav` override (regular file, `<= 4 MiB`) and scales
@@ -176,6 +189,9 @@ pub fn load_override_wav(path: &Path, volume: u8) -> Option<Vec<u8>> {
         return None;
     }
     let file = std::fs::File::open(path).ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
     let mut bytes = Vec::new();
     file.take(MAX_OVERRIDE_WAV_BYTES as u64 + 1)
         .read_to_end(&mut bytes)
@@ -189,40 +205,14 @@ pub fn load_override_wav(path: &Path, volume: u8) -> Option<Vec<u8>> {
 
 /// Scales the `data` chunk of an uncompressed 16-bit PCM WAV buffer in place.
 fn scale_pcm16_wav_in_place(wav: &mut [u8], volume: u8) {
-    if !validate_wav_bounds(wav) {
+    let Some(range) = pcm16_payload(wav) else {
         return;
-    }
-    let riff_size = u32::from_le_bytes([wav[4], wav[5], wav[6], wav[7]]) as usize;
-    let riff_end = riff_size + 8;
+    };
     let scale = f32::from(volume.min(100)) / 100.0;
-    let mut is_pcm16 = false;
-    let mut pos = 12usize;
-    while pos + 8 <= riff_end {
-        let id = &wav[pos..pos + 4];
-        let size =
-            u32::from_le_bytes([wav[pos + 4], wav[pos + 5], wav[pos + 6], wav[pos + 7]]) as usize;
-        let body_start = pos + 8;
-        let body_end = body_start + size;
-        if id == b"fmt " && size >= 16 {
-            let fmt = u16::from_le_bytes([wav[body_start], wav[body_start + 1]]);
-            let bits = u16::from_le_bytes([wav[body_start + 14], wav[body_start + 15]]);
-            is_pcm16 = fmt == 1 && bits == 16;
-        } else if id == b"data" && is_pcm16 {
-            let mut i = body_start;
-            while i + 1 < body_end {
-                let sample = i16::from_le_bytes([wav[i], wav[i + 1]]);
-                let scaled = (f32::from(sample) * scale)
-                    .clamp(f32::from(i16::MIN), f32::from(i16::MAX))
-                    .round() as i16;
-                let le = scaled.to_le_bytes();
-                wav[i] = le[0];
-                wav[i + 1] = le[1];
-                i += 2;
-            }
-            return;
-        }
-        let next = body_end + (size & 1);
-        pos = if next <= riff_end { next } else { body_end };
+    for pair in wav[range].chunks_exact_mut(2) {
+        let sample = i16::from_le_bytes([pair[0], pair[1]]);
+        let scaled = (f32::from(sample) * scale).round() as i16;
+        pair.copy_from_slice(&scaled.to_le_bytes());
     }
 }
 
@@ -248,14 +238,14 @@ fn play_wav_memory(wav: Vec<u8>) {
     static PLAYING: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 
     let mut guard = PLAYING.lock().unwrap_or_else(|e| e.into_inner());
-    // SAFETY: Passing NULL stops any previous async playback before freeing the old buffer.
-    unsafe {
-        let _ = PlaySoundW(PCWSTR::null(), None, SND_FLAGS(0));
-    }
-    *guard = wav;
-    if !validate_wav_bounds(&guard) {
+    if !validate_wav_bounds(&wav) {
         return;
     }
+    // SAFETY: NULL stops the previous async playback. Retain its storage on failure.
+    if !guard.is_empty() && !unsafe { PlaySoundW(PCWSTR::null(), None, SND_FLAGS(0)) }.as_bool() {
+        return;
+    }
+    *guard = wav;
     let ptr = guard.as_ptr().cast::<u16>();
     // SAFETY: `guard` stays stored in the static `PLAYING` buffer until the next
     // call stops playback first; `SND_MEMORY` tells WinMM `pszSound` points to a WAV image.
@@ -316,6 +306,24 @@ mod tests {
         let s1 = i16::from_le_bytes([wav[46], wav[47]]);
         let s2 = i16::from_le_bytes([wav[48], wav[49]]);
         assert_eq!((s0, s1, s2), (5_000, -5_000, 2_000));
+    }
+
+    #[test]
+    fn reject_overrides_that_cannot_honor_volume_or_frame_boundaries() {
+        let valid = encode_pcm16_wav(&[1200, -1200, 500, -500], SAMPLE_RATE, 2);
+        assert!(validate_wav_bounds(&valid));
+        for (offset, bad) in [(20, 3), (22, 0), (28, 0), (32, 2), (34, 8)] {
+            let mut wav = valid.clone();
+            wav[offset] = bad;
+            assert!(!validate_wav_bounds(&wav), "offset {offset}");
+        }
+        let partial = encode_pcm16_wav(&[1, 2, 3], SAMPLE_RATE, 2);
+        assert!(!validate_wav_bounds(&partial));
+        let mut duplicate = valid.clone();
+        duplicate.extend_from_slice(&valid[36..]);
+        let size = (duplicate.len() - 8) as u32;
+        duplicate[4..8].copy_from_slice(&size.to_le_bytes());
+        assert!(!validate_wav_bounds(&duplicate));
     }
 
     #[test]

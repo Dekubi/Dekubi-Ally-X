@@ -1141,8 +1141,15 @@ fn tick(now: Instant, fps: Option<f32>) {
         let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
         state.previous_cap = None;
         state.alerts.step(now, [None; KINDS.len()], mode);
-        if state.drawn.take().is_some() {
-            super::hide_alert();
+        // Performance alerts and offline unlocks have independent settings.
+        // Keep the single notice surface and avoid gathering disabled metrics.
+        let unlock = if super::top_shown() { None } else { achievement_banner(now) };
+        if state.drawn != unlock {
+            match &unlock {
+                Some(notice) => super::show_notice(notice.clone()),
+                None => super::hide_alert(),
+            }
+            state.drawn = unlock;
         }
         return;
     }
