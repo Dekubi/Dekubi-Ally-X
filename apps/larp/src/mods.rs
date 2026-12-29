@@ -192,6 +192,7 @@ pub fn start_ultrawide(game_dir: Option<&Path>) {
 }
 
 static DEFERRED_HUD: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+static STOCK_PROJECTION: std::sync::OnceLock<(u32, u32)> = std::sync::OnceLock::new();
 static VIRTUAL_STAGE: std::sync::OnceLock<(u32, u32)> = std::sync::OnceLock::new();
 
 pub fn defer_virtual_hud() {
@@ -210,7 +211,14 @@ pub fn finish_virtual_hud(game_dir: Option<&Path>, hash: &str) {
         .filter(|_| hash == RETAIL && !plane && larp_gpu::hud_layout::virtual_hud())
         .and_then(larp_gpu::hud_layout::selected_virtual_size);
     start_display(game_dir, stage);
-    if VIRTUAL_STAGE.get().is_none() {
+    if VIRTUAL_STAGE.get().is_none()
+        && stage.is_some()
+        && let Some(output) = requested_resolution()
+        && u64::from(output.0) * 9 != u64::from(output.1) * 16
+    {
+        let _ = STOCK_PROJECTION.set(output);
+        tracing::info!(?output, "virtual HUD: requesting centered projection on the stock interface");
+    } else if VIRTUAL_STAGE.get().is_none() {
         tracing::warn!("virtual HUD unavailable for this build, layout or UI budget; kept normal display policy");
     }
 }
@@ -220,6 +228,9 @@ pub fn virtual_stage() -> Option<(u32, u32)> {
 }
 
 pub fn confirm_virtual_hud(output: (u32, u32), budget_ready: bool) {
+    if budget_ready && STOCK_PROJECTION.get() == Some(&output) {
+        larp_gpu::hud_layout::allow_stock_projection(output);
+    }
     if let Some(&stage) = VIRTUAL_STAGE.get() {
         if budget_ready && larp_ultrawide::hud_installed() && ultrawide_target().is_some_and(|t| t.output == output && t.ui == stage) {
             larp_gpu::hud_layout::set_active_virtual_size(stage);

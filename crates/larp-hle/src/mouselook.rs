@@ -2176,7 +2176,7 @@ unsafe extern "C" fn ui_screens_before(regs: *mut Regs) {
         return;
     }
     let clicked = mm::click_pending();
-    let Some([nx, ny]) = mm::take_hover_if_moved() else { return };
+    let Some([nx, ny]) = mm::take_hover_if_moved().and_then(larp_gpu::hud_layout::menu_point) else { return };
     let base = BASE.load(Ordering::Acquire);
     // SAFETY: `callhook`'s saved registers.
     let regs = unsafe { &*regs };

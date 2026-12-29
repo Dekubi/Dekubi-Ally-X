@@ -643,14 +643,19 @@ fn draw(
         if !blend && fit.is_some() {
             list.ClearRenderTargetView(target, &[0.0, 0.0, 0.0, 1.0], None);
         }
-        list.RSSetViewports(&[fit.unwrap_or(D3D12_VIEWPORT {
+        let mut viewport = fit.unwrap_or(D3D12_VIEWPORT {
             TopLeftX: 0.0,
             TopLeftY: 0.0,
             Width: size[0] as f32,
             Height: size[1] as f32,
             MinDepth: 0.0,
             MaxDepth: 1.0,
-        })]);
+        });
+        if blend && crate::hud_layout::projecting() {
+            let desc = plane.GetDesc();
+            viewport = crate::hud_layout::project_interface(viewport, (desc.Width, desc.Height));
+        }
+        list.RSSetViewports(&[viewport]);
         list.RSSetScissorRects(&[RECT {
             left: 0,
             top: 0,

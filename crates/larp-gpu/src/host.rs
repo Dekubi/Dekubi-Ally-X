@@ -23401,6 +23401,7 @@ impl Host {
         let xefg = crate::xefg::presents();
         crate::sharpen::trim_disabled();
         crate::framewarp::trim_disabled();
+        crate::hud_layout::stock_projection(size, over.iter().map(|plane| (plane.2, plane.3)));
         let dlssfg_t0 = std::time::Instant::now();
         let dlssfg_presented = !xefg && crate::dlssfg::present(self, &p.swap_chain, shown, &laid, scene, size, format, read_now);
         note_hitch_us(HITCH_DLSSFG, dlssfg_t0.elapsed().as_micros() as u64);

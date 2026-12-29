@@ -11,6 +11,63 @@ pub fn set_canvas(output: (u32, u32), plane: Option<(u32, u32)>) {
     }
 }
 
+// The title's stock interface has a fixed 16:9 stage. Do not write new
+// dimensions into the pause-map stubs or resize a live title allocation.
+static STOCK: std::sync::OnceLock<(u32, u32)> = std::sync::OnceLock::new();
+static PROJECTED: AtomicBool = AtomicBool::new(false);
+
+pub fn allow_stock_projection(output: (u32, u32)) {
+    let _ = STOCK.set(output);
+}
+
+fn centered_share((w, h): (u32, u32)) -> [f32; 2] {
+    let ratio = (h as f32 * 16.0) / (w as f32 * 9.0);
+    [ratio.min(1.0), ratio.recip().min(1.0)]
+}
+
+pub(crate) fn stock_projection(size: [u32; 2], mut planes: impl Iterator<Item = (u32, u32)>) {
+    let output = (size[0], size[1]);
+    let centered = STOCK.get() == Some(&output)
+        && OUTPUT.get() == Some(&output)
+        && active_virtual_size().is_none()
+        && !active()
+        && planes.any(|plane| plane == (3840, 2160));
+    PROJECTED.store(centered, Ordering::Release);
+}
+
+pub(crate) fn projecting() -> bool {
+    PROJECTED.load(Ordering::Acquire)
+}
+
+pub(crate) fn project_interface(
+    mut viewport: windows::Win32::Graphics::Direct3D12::D3D12_VIEWPORT,
+    plane: (u64, u32),
+) -> windows::Win32::Graphics::Direct3D12::D3D12_VIEWPORT {
+    if plane == (3840, 2160) && PROJECTED.load(Ordering::Acquire)
+        && let Some(&output) = STOCK.get()
+    {
+        let [x, y] = centered_share(output);
+        viewport.TopLeftX += viewport.Width * (1.0 - x) * 0.5;
+        viewport.TopLeftY += viewport.Height * (1.0 - y) * 0.5;
+        viewport.Width *= x;
+        viewport.Height *= y;
+    }
+    viewport
+}
+
+fn unproject([x, y]: [f32; 2], [sx, sy]: [f32; 2]) -> Option<[f32; 2]> {
+    let p = [(x - 0.5) / sx + 0.5, (y - 0.5) / sy + 0.5];
+    p.iter().all(|v| (0.0..=1.0).contains(v)).then_some(p)
+}
+
+// Map rays stay relative to the scene. Only menu widgets use the UI stage.
+pub fn menu_point(point: [f32; 2]) -> Option<[f32; 2]> {
+    if PROJECTED.load(Ordering::Acquire) {
+        return unproject(point, centered_share(*STOCK.get()?));
+    }
+    Some(point)
+}
+
 static EDGES: AtomicBool = AtomicBool::new(false);
 static SCALE: AtomicU32 = AtomicU32::new(1.0f32.to_bits());
 static ACTIVE_STAGE: AtomicU64 = AtomicU64::new(0);
@@ -133,6 +190,18 @@ fn radar_rect(
 #[cfg(test)]
 mod tests {
     use super::{virtual_hud_said, virtual_size};
+
+    #[test]
+    fn centered_interface_preserves_the_middle_and_rejects_outside_clicks() {
+        let wide = super::centered_share((5120, 1440));
+        assert_eq!(wide, [0.5, 1.0]);
+        assert_eq!(super::unproject([0.25, 0.5], wide), Some([0.0, 0.5]));
+        assert_eq!(super::unproject([0.1, 0.5], wide), None);
+        let tall = super::centered_share((1440, 1080));
+        assert_eq!(tall, [1.0, 0.75]);
+        assert_eq!(super::unproject([0.5, 0.5], tall), Some([0.5, 0.5]));
+        assert_eq!(super::unproject([0.5, 0.95], tall), None);
+    }
 
     #[test]
     fn radar_scale_holds_the_lower_left_anchor_and_preserves_depth() {

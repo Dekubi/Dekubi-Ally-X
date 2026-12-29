@@ -1,7 +1,7 @@
 path or switch	disposition	evidence
 apps/larp/src/advisor.rs	reattached	main.rs calls advisor::check; RAM check only, shader heap is larp-gpu nvprofile.rs
 apps/larp/src/host_name.rs	reattached	main.rs holds host_name::apply while mods load
-apps/larp/src/hud_virtual.rs	adapted	Retail b99f876b only. apps/larp/src/mods.rs and run.rs route explicitly selected, uniform, budgeted startup canvases to the existing VI-Ultrawide HUD and pause-map path. No second hook set. Legacy hud_virtual.rs remains uncompiled. Live reallocation and centered nonuniform projection are not ported. Runtime verification pending.
+apps/larp/src/hud_virtual.rs	adapted	Retail b99f876b with explicit resolution and budget guards. mods.rs and hooks.rs reuse VI-Ultrawide for uniform startup layouts. hud_layout.rs and planes.rs center the separate stock 4K interface at 100% on non-16:9 output, mouselook.rs maps menu hover. Stock radar changes live. Active hosted stages require restart. No unverified live pool reallocation. Legacy hud_virtual.rs and mapmouse.rs uncompiled. Runtime pending.
 apps/larp/src/nvprofile.rs	superseded	crates/larp-gpu/src/nvprofile.rs, applied from host.rs
 apps/larp/src/subrender/lpt.rs	superseded	apps/larp/src/subrender.rs reads LARP_SUBRENDER_LPT; the MIN_DRAWS knob is gone
 crates/larp-formats/src/bcpack/tests.rs	test only	tests of a module that has changed; not attached
