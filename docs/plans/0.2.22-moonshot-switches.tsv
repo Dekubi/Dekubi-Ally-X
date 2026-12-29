@@ -441,7 +441,7 @@ LARP_RECOMP_SYNC	crates/larp-recomp/src/lib.rs	inapplicable: baked build only	On
 LARP_RECOMP_TABLES	crates/larp-recomp/src/lib.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_RECOMP_TUPDATE_OPT	crates/larp-recomp/src/tupdate.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_RECORDER_LEASE_FAST	crates/larp-gpu/src/perf_flags.rs	unfinished	off by default upstream too (perf_flags.rs, w4.rs): an experiment, not ported
-LARP_RECORDER_WORKERS	apps/larp/src/subrender.rs	unfinished	title scheduling: not ported
+LARP_RECORDER_WORKERS	apps/larp/src/subrender.rs	adapted	Alias for LARP_SUBRENDER_WORKERS in apps/larp/src/subrender.rs when LARP_SUBRENDER_WORKERS is unset; added to pipeline/manifest.rs RUNTIME_ONLY.
 LARP_REFLEX2	crates/larp-gpu/src/framewarp.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_REFLEX_CPU_BYPASS	crates/larp-gpu/src/reflex.rs	verified equivalent	LARP_REFLEX_CPU_SLEEP
 LARP_REFLEX_SLEEP	crates/larp-gpu/src/reflex.rs	adapted	LARP_REFLEX_CPU_SLEEP takes priority. Legacy on or off selects always or never for NVAPI only. Frame generation or a driver limiter can still require sleep. Streamline markers and its sleep policy are independent.
@@ -498,7 +498,7 @@ LARP_RT_VERIFY_SITES	crates/larp-shader/src/emit/sites.rs	blocked	Pinned transla
 LARP_SAFECOPY_AVX512	crates/larp-gpu/src/perf_flags.rs	unfinished	off by default upstream too (perf_flags.rs, w4.rs): an experiment, not ported
 LARP_SAFECOPY_MISS_LOG	crates/larp-gpu/src/safecopy.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_SAFECOPY_SITES	crates/larp-gpu/src/safecopy.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
-LARP_SCREENSHOTS	crates/larp-gpu/src/hdrshot.rs	unfinished	an HDR frame is saved as a tone-mapped PNG; the HDR file format of hdrshot.rs and its folder choice are not here
+LARP_SCREENSHOTS	crates/larp-gpu/src/hdrshot.rs	adapted	Optional existing local absolute directory override for F11 / photo-mode PNG screenshots in crates/larp-hle/src/modules/display.rs (with outside-repo guard; falls back to data_subdir("screenshots")). LHDR calibration format remains separate (hdrshot.rs not ported).
 LARP_SEED_PIPELINES	crates/larp-gpu/src/pipeline/created.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
 LARP_SEED_PIPELINES_DIR	crates/larp-gpu/src/pipeline/created.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
 LARP_SETTINGS_AUDIT_PATH	crates/larp-hle/src/settings/audit.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
@@ -568,7 +568,7 @@ LARP_STREAM_POOL_16G_CAP	crates/larp-gpu/src/pager.rs	unfinished	not ported; no 
 LARP_STRETCH	crates/larp-gpu/src/host.rs	adapted	Explicit 0 uses the same fit_aspect for normal windowed presentation and map/menu input. planes.rs clears bars and fits scene plus overlays. No override retains existing windowed copy. 1 fills the window or borderless monitor. Preserve Wine, LARP_BORDERLESS_STRETCH and separate generation/warp and copy-only paths. Runtime comparison pending.
 LARP_STRICT_MSAA_RESOLVE	crates/larp-gpu/src/list.rs	partly equivalent	list.rs clips the region to the smaller texture; no format or subresource validation
 LARP_SUBMIT_PHASE_CLOCKS	crates/larp-gpu/src/perf_flags.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
-LARP_SUBRENDER_CAP	apps/larp/src/subrender.rs	unfinished	title scheduling: not ported
+LARP_SUBRENDER_CAP	apps/larp/src/subrender.rs	adapted	Upper cap on subrender recording worker count in apps/larp/src/subrender.rs (clamped >= BUILT); added to pipeline/manifest.rs RUNTIME_ONLY.
 LARP_SUBRENDER_UNLOCK_WAKE	apps/larp/src/native/subrender.rs	unfinished	title scheduling: not ported
 LARP_SUN_FULL_RATE	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_SUN_LEAF_ALPHA	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner

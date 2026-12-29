@@ -6776,12 +6776,36 @@ fn resolve_workers(asked: Option<&str>, most: usize, logical_frame_threads: usiz
     }
 }
 
+/// Caps `most` by `LARP_SUBRENDER_CAP` when set to a valid count `>= BUILT`.
+fn apply_cap(most: usize, cap: Option<&str>) -> usize {
+    let Some(text) = cap else {
+        return most;
+    };
+    match text.trim().parse::<usize>() {
+        Ok(n) if n >= BUILT => most.min(n),
+        Ok(_) => {
+            tracing::warn!("recording threads: LARP_SUBRENDER_CAP={text} is below {BUILT}; clamping to {BUILT}");
+            BUILT
+        }
+        Err(_) => {
+            tracing::warn!("recording threads: LARP_SUBRENDER_CAP={text} is not a number; ignoring");
+            most
+        }
+    }
+}
+
 /// The recording threads to run, if more than the build's: what
-/// `LARP_SUBRENDER_WORKERS` asks for, else [`default_workers`] for the
+/// `LARP_SUBRENDER_WORKERS` (or alias `LARP_RECORDER_WORKERS`) asks for,
+/// capped by `LARP_SUBRENDER_CAP`, else [`default_workers`] for the
 /// effective title/frame processor pool.
 fn asked(most: usize) -> Option<usize> {
     let logical = larp_hle::modules::placement::effective_frame_threads();
-    resolve_workers(std::env::var("LARP_SUBRENDER_WORKERS").ok().as_deref(), most, logical)
+    let capped = apply_cap(most, std::env::var("LARP_SUBRENDER_CAP").ok().as_deref());
+    let explicit = std::env::var("LARP_SUBRENDER_WORKERS")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .or_else(|| std::env::var("LARP_RECORDER_WORKERS").ok().filter(|v| !v.trim().is_empty()));
+    resolve_workers(explicit.as_deref(), capped, logical)
 }
 
 /// Gives the title in the image at `base` the recording threads

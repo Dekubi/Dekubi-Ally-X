@@ -224,8 +224,21 @@ fn is_screenshot_key(message: u32, wparam: usize, lparam: isize) -> bool {
     message == WM_KEYDOWN && wparam == F11 && lparam & (1 << 30) == 0
 }
 
+fn screenshot_folder() -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
+    if let Some(raw) = std::env::var_os("LARP_SCREENSHOTS") {
+        let dir = std::path::PathBuf::from(&raw);
+        if !raw.is_empty() && dir.is_absolute() && dir.is_dir() {
+            return Ok(dir);
+        }
+        if !raw.is_empty() {
+            tracing::warn!(path = %dir.display(), "screenshot: LARP_SCREENSHOTS must be an existing absolute directory; using default screenshots folder");
+        }
+    }
+    Ok(larp_core::config::Config::load()?.data_subdir("screenshots")?)
+}
+
 fn save_screenshot() -> Screenshot {
-    let folder = larp_core::config::Config::load()?.data_subdir("screenshots")?;
+    let folder = screenshot_folder()?;
     let (id, png) = larp_gpu::capture::photo::capture_png()?;
     let timestamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -236,7 +249,7 @@ fn save_screenshot() -> Screenshot {
     let path = folder.join(format!("{local_id}.png"));
     larp_core::policy::ensure_outside_repo(&path)?;
     write_new(&path, |file| file.write_all(&png))?;
-    tracing::info!(%local_id, "screenshot: saved PNG in the data directory's screenshots folder");
+    tracing::info!(%local_id, dir = %folder.display(), "screenshot: saved PNG");
     Ok(result)
 }
 
