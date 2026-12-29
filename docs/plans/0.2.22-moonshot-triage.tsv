@@ -1174,66 +1174,66 @@ packaging/frontier-launcher/bin/tracks.ps1	new path	inapplicable: tooling of the
 packaging/frontier-launcher/bin/updater.ps1	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
 packaging/frontier-launcher/tests/launch-options.Tests.ps1	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
 packaging/shader_tune_table.json	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
-shaders/hdr/join.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/join_probe.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/canvas.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/color.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/color/acescc.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/color/acescct.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/color/arri.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/color/castlecsf.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/color/clamp.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/color/colorvideovdp.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/color/convert.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/color/dtucs.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/color/gamma.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/color/gamut.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/color/ictcp.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/color/ipt.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/color/macleod_boynton.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/color/oklab.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/color/pq.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/color/rgb.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/color/srgb.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/color/stockman.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/color/ycbcr.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/color_convert.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/colorcorrect.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/colorgrade.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/cross.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/debug.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/deprecated.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/draw.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/effects.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/inverse_tonemap.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/lut.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/math.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/math/constants.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/math/cross.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/math/select.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/math/sign.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/random.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/renodx.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/tonemap.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/tonemap/DICE.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/tonemap/aces.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/tonemap/agx.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/tonemap/allenwp.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/tonemap/c_infinity_rolloff.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/tonemap/daniele.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/tonemap/frostbite.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/tonemap/hermite_spline.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/tonemap/naka_rushton.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/tonemap/neutwo.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/tonemap/psychov.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/tonemap/psychov/test17.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/tonemap/psychov/test22.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/tonemap/psychov/test30.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/tonemap/psychov/test35.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/tonemap/reinhard.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/tonemap/reno_drt.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-shaders/hdr/renodx/tonemap/rushton_henry.hlsl	new path	unfinished	upstream HDR shader sources; our grading is renodx.hlsl and was not compared line by line
-tools/build-hdr-join.ps1	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+shaders/hdr/join.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/join_probe.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/join_probe.hlsl	new path	blocked: shader pin	Standalone DXC input to tools/build-hdr-join.ps1 in both versions. Generates translator IR, never a title draw. Local apps/larp/build.rs uses replace-hdr instead.
+shaders/hdr/renodx/canvas.hlsl	new path	follows its module	Vendored RenoDX bfdb52d (MIT, see upstream SOURCE.txt and LICENSE). Outside the recursive join_probe.hlsl include set in both ZIPs. No local consumer. No library import.
+shaders/hdr/renodx/color.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/join.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/color/acescc.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/color.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/color/acescct.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/color.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/color/arri.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/color.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/color/castlecsf.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/color.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/color/clamp.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/color.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/color/colorvideovdp.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/color.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/color/convert.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/color_convert.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/color/dtucs.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/color.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/color/gamma.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/color.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/color/gamut.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/color.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/color/ictcp.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/color.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/color/ipt.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/color.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/color/macleod_boynton.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/color/gamut.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/color/oklab.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/color.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/color/pq.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/color.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/color/rgb.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/color/convert.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/color/srgb.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/color.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/color/stockman.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/color.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/color/ycbcr.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/color.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/color_convert.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/draw.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/colorcorrect.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/draw.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/colorgrade.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/tonemap.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/cross.hlsl	new path	follows its module	Vendored RenoDX bfdb52d (MIT, see upstream SOURCE.txt and LICENSE). Outside the recursive join_probe.hlsl include set in both ZIPs. No local consumer. No library import.
+shaders/hdr/renodx/debug.hlsl	new path	follows its module	Vendored RenoDX bfdb52d (MIT, see upstream SOURCE.txt and LICENSE). Outside the recursive join_probe.hlsl include set in both ZIPs. No local consumer. No library import.
+shaders/hdr/renodx/deprecated.hlsl	new path	follows its module	Vendored RenoDX bfdb52d (MIT, see upstream SOURCE.txt and LICENSE). Outside the recursive join_probe.hlsl include set in both ZIPs. No local consumer. No library import.
+shaders/hdr/renodx/draw.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/join.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/effects.hlsl	new path	follows its module	Vendored RenoDX bfdb52d (MIT, see upstream SOURCE.txt and LICENSE). Outside the recursive join_probe.hlsl include set in both ZIPs. No local consumer. No library import.
+shaders/hdr/renodx/inverse_tonemap.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/draw.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/lut.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/tonemap.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/math.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/join.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/math/constants.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/math.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/math/cross.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/math.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/math/select.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/math.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/math/sign.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/math.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/random.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/draw.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/renodx.hlsl	new path	follows its module	Vendored RenoDX bfdb52d (MIT, see upstream SOURCE.txt and LICENSE). Outside the recursive join_probe.hlsl include set in both ZIPs. No local consumer. No library import.
+shaders/hdr/renodx/tonemap.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/join.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/tonemap/DICE.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/tonemap.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/tonemap/aces.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/tonemap.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/tonemap/agx.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/tonemap.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/tonemap/allenwp.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/tonemap.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/tonemap/c_infinity_rolloff.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/tonemap.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/tonemap/daniele.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/tonemap.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/tonemap/frostbite.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/tonemap.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/tonemap/hermite_spline.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/tonemap.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/tonemap/naka_rushton.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/tonemap.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/tonemap/neutwo.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/tonemap.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/tonemap/psychov.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/tonemap.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/tonemap/psychov/test17.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/tonemap/psychov.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/tonemap/psychov/test22.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/join.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/tonemap/psychov/test30.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/tonemap/psychov.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/tonemap/psychov/test35.hlsl	new path	follows its module	Vendored RenoDX bfdb52d (MIT, see upstream SOURCE.txt and LICENSE). Outside the recursive join_probe.hlsl include set in both ZIPs. No local consumer. No library import.
+shaders/hdr/renodx/tonemap/reinhard.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/tonemap.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/tonemap/reno_drt.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/tonemap.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+shaders/hdr/renodx/tonemap/rushton_henry.hlsl	new path	blocked: shader pin	Both upstream trees: included by shaders/hdr/renodx/tonemap.hlsl on the join_probe.hlsl source path. Generated hdr_join.ll requires translator emit/join.rs. v072_cache_compat remains pinned.
+tools/build-hdr-join.ps1	new path	blocked: shader pin	Both versions generate crates/larp-shader/src/emit/join/hdr_join.ll for emit/join.rs. Not used for the two local HDR replacements. Do not regenerate under v072_cache_compat.
 tools/larp-baker/Cargo.lock	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
 tools/larp-baker/Cargo.toml	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
 tools/larp-baker/build.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
