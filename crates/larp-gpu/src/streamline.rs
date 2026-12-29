@@ -403,9 +403,19 @@ pub(crate) fn refused() -> Option<Cause> {
 }
 
 /// Explicit interposer requests must still take effect before swap-chain creation.
+fn plugin_path(value: &std::ffi::OsStr) -> bool {
+    // A legacy enable bit is never a filename, including for LoadLibraryW's
+    // implicit extension search.
+    std::path::Path::new(value).extension().is_some_and(|s| s.eq_ignore_ascii_case("dll"))
+}
+
+fn requested_mfg_path() -> Option<std::ffi::OsString> {
+    std::env::var_os("LARP_MFG_UNLOCKER").filter(|p| plugin_path(p))
+}
+
 pub(crate) fn preload_requested() -> bool {
     std::env::var("LARP_SL_PRELOAD").as_deref().map(str::trim) == Ok("1")
-        || std::env::var_os("LARP_MFG_UNLOCKER").is_some_and(|p| !p.is_empty())
+        || requested_mfg_path().is_some()
         || (dlss_int8_wanted() && dlss_int8_fg())
 }
 
@@ -454,7 +464,15 @@ pub(crate) fn load_mfg_unlocker() {
     }
     static LOAD: std::sync::Once = std::sync::Once::new();
     LOAD.call_once(|| {
-        let Some(path) = std::env::var_os("LARP_MFG_UNLOCKER").filter(|p| !p.is_empty()) else { return };
+        if std::env::var_os("LARP_MFG_UNLOCKER_DLL").is_some_and(|p| !p.is_empty()) {
+            tracing::warn!("MFG: legacy LARP_MFG_UNLOCKER_DLL is ignored. It cannot enable a plugin.");
+        }
+        let Some(path) = requested_mfg_path() else {
+            if std::env::var_os("LARP_MFG_UNLOCKER").is_some_and(|p| !p.is_empty()) {
+                tracing::warn!("MFG: ignoring a non-DLL LARP_MFG_UNLOCKER value");
+            }
+            return;
+        };
         if dlss_int8_wanted() && dlss_int8_fg() {
             tracing::info!(
                 "MFG Unlocker: not loaded; DLSS INT8 provides frame generation (the two crash together; LARP_DLSS_INT8_FG)"
@@ -539,7 +557,7 @@ fn dlss_int8_fg() -> bool {
     match std::env::var("LARP_DLSS_INT8_FG").as_deref().map(str::trim) {
         Ok("1") => true,
         Ok("0") => false,
-        _ => std::env::var_os("LARP_MFG_UNLOCKER").is_some_and(|p| !p.is_empty()),
+        _ => requested_mfg_path().is_some(),
     }
 }
 
@@ -1414,6 +1432,14 @@ pub(crate) fn dlssg_state() -> Option<(u32, u32, u32)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn plugin_paths_exclude_legacy_flags_and_unrelated_files() {
+        for value in ["", "0", "1", "on", "true", "off", "1 ", "folder.dll/setting.ini"] {
+            assert!(!super::plugin_path(value.as_ref()), "{value}");
+        }
+        assert!(super::plugin_path("plugin.DLL".as_ref()));
+    }
+
     #[test]
     fn normalize_dlssg_formats_preserves_typed_sdr_hdr10_and_scrgb() {
         use windows::Win32::Graphics::Dxgi::Common::*;

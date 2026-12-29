@@ -250,7 +250,7 @@ LARP_MATERIAL_POOL_MIB	apps/larp/src/baked_v2.rs	inapplicable: baked build only	
 LARP_MESH_DIAG	crates/larp-gpu/src/perf_flags.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_MESH_DIFF_DIAG	crates/larp-recomp/src/mesh_producer/native.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
 LARP_MESH_GUARD_MERGE	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
-LARP_MFG_UNLOCKER_DLL	apps/larp/src/mods.rs	unfinished	not ported and not shown equivalent; needs its own comparison
+LARP_MFG_UNLOCKER_DLL	crates/larp-gpu/src/streamline.rs	not ported: hardware policy	The old mods.rs and both Larp More Better versions auto-enable an external hook from this alias alone. Do not introduce that bypass. Warn and ignore this alias. Existing launcher policy in process/runtimes.rs supplies LARP_MFG_UNLOCKER as a DLL path. Legacy booleans no longer select a file or trigger preloading. No native provider patching.
 LARP_MID_TIER_COMPACT	crates/larp-gpu/src/cardmem.rs	already integrated	texheap.rs compaction worker
 LARP_MINI_PIX_AFTER_S	crates/larp-gpu/src/mini_pix.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
 LARP_MINI_PIX_COOLDOWN_S	crates/larp-gpu/src/mini_pix.rs	not ported: diagnostics or benchmark only	Read by a diagnostics module only
