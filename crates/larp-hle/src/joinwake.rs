@@ -347,6 +347,8 @@ fn lean_wake() {
     }
 }
 
+/// # Safety
+/// The same entry frame, graph and worker pool requirements as [`wait_entered`] apply.
 pub unsafe extern "C" fn lean_entered(regs: *mut Regs) {
     let graph = unsafe { (*regs).rcx };
     if graph == 0 || !ACTIVE.load(Relaxed) {
@@ -364,6 +366,11 @@ pub unsafe extern "C" fn lean_entered(regs: *mut Regs) {
     }
 }
 
+/// # Safety
+/// `regs` must point to the live, aligned `callhook` frame at `TaskGraph_WaitAndReset`
+/// entry. A nonzero `rcx` must identify a graph whose `u32` fields at +0x48 and
+/// +0xb0 can be read without a data race. The verified image, worker pools and
+/// their arrays must remain valid for the duration of the callback.
 pub unsafe extern "C" fn wait_entered(regs: *mut Regs) {
     if !ACTIVE.load(Relaxed) {
         return;
@@ -643,6 +650,9 @@ unsafe fn install_desc_wait(base: usize, size: usize, hook: WaitThunk) {
     tracing::info!("join wake (LARP_JOINWAKE_5DF640=1): active on descriptor wait 0x1405df640 (main thread only)");
 }
 
+/// # Safety
+/// `regs` must point to the live, aligned `callhook` frame at the join's end
+/// on the joining thread. Only the saved `rcx` is read, as a graph identifier.
 pub unsafe extern "C" fn ended(regs: *mut Regs) {
     // SAFETY: `callhook`'s saved registers.
     let graph = unsafe { (*regs).rcx };

@@ -317,6 +317,13 @@ struct Plan {
     site: u64,
 }
 
+/// # Safety
+/// `regs` must point to the live, aligned `callhook` frame at the type-0x1a
+/// pusher entry. For the known wrapper, the `u64` at 0x40 bytes past the
+/// return address slot must be readable. If `rcx` passes the address checks,
+/// the 0x30-byte set header and its record buffer must be safe to read.
+/// In active mode the pushing thread must have exclusive access to the set
+/// and buffer, and the verified kill and compact routines must remain callable.
 pub unsafe extern "C" fn e_pusher(regs: *mut Regs) {
     if BUSY.try_with(Cell::get).unwrap_or(true) {
         return;
