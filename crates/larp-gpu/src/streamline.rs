@@ -413,6 +413,12 @@ pub(crate) fn skip_for_fg_off() {
     // SR and RR can use the INT8 proxy independently of frame generation.
     load_dlss_int8();
     API.get_or_init(|| {
+        if !crate::dlssfg::backend().allows_proxy() {
+            return Err(Refused {
+                cause: Cause::NotRequested,
+                why: "Streamline proxy excluded by LARP_FG_BACKEND".into(),
+            });
+        }
         let installed = folder().is_some_and(|d| d.join("sl.interposer.dll").is_file());
         Err(if installed {
             Refused { cause: Cause::NotRequested, why: "skipped at startup (frame generation off)".into() }
@@ -443,6 +449,9 @@ pub(crate) fn init(device: &ID3D12Device) {
 /// startup calls this before creating an NVIDIA device. `init` also calls
 /// it before `slInit`.
 pub(crate) fn load_mfg_unlocker() {
+    if !crate::dlssfg::backend().allows_proxy() {
+        return;
+    }
     static LOAD: std::sync::Once = std::sync::Once::new();
     LOAD.call_once(|| {
         let Some(path) = std::env::var_os("LARP_MFG_UNLOCKER").filter(|p| !p.is_empty()) else { return };
@@ -524,6 +533,9 @@ fn dlss_int8_modes(value: &str) -> Result<Option<(&'static str, &'static str)>, 
 /// the package does frame generation and the Unlocker is not loaded.
 /// `LARP_DLSS_INT8_FG=1`/`0` overrides that choice.
 fn dlss_int8_fg() -> bool {
+    if !crate::dlssfg::backend().allows_proxy() {
+        return false;
+    }
     match std::env::var("LARP_DLSS_INT8_FG").as_deref().map(str::trim) {
         Ok("1") => true,
         Ok("0") => false,

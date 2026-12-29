@@ -230,7 +230,15 @@ impl Settings {
             }
             let from_env = s.env
                 .and_then(&env)
-                .or_else(|| s.legacy_env().and_then(&env))
+                .filter(|v| s.target != Target::FrameGenerator || !v.trim().is_empty())
+            .or_else(|| {
+                if s.target == Target::FrameGenerator {
+                    return larp_gpu::fg_backend::Request::parse(env("LARP_FG_BACKEND").as_deref(), None)
+                        .generator()
+                        .map(str::to_owned);
+                }
+                s.legacy_env().and_then(&env)
+            })
                 .and_then(|v| override_value(s, &v));
             let value = if let Some(v) = from_env {
                 v

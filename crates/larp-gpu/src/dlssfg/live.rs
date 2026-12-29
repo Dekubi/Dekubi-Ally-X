@@ -260,7 +260,7 @@ pub fn live() -> Live {
     } else {
         Xess::Idle { installed: crate::xefg::installed() }
     };
-    let known = DLSS_MOST_SETTLED.load(Relaxed) || streamline::stepped_down_max().is_some();
+    let known = super::direct_ngx() || DLSS_MOST_SETTLED.load(Relaxed) || streamline::stepped_down_max().is_some();
     let mut live = Live {
         dlss_stack: if streamline::mfg_unlocker_resident() {
             DlssStack::Unlocker

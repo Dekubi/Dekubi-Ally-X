@@ -695,6 +695,28 @@ fn play_and_preparation_load_the_unlocker_only_for_active_dlss() {
 /// Linux passes the launcher's own environment on, so a variable can start
 /// XeSS whatever the settings say. No DLSS hook may load beside it.
 #[test]
+fn inherited_backend_routes_legacy_generators_and_suppresses_proxy_plugins() {
+    let saved = Values::from([("frame_generator".into(), "dlss".into()), ("frame_generation".into(), "3x".into())]);
+    for (backend, generator, xess) in [
+        (" XeSS ", "xess", Some(3)),
+        ("FSR", "fsr", None),
+        ("mvfg", "mvfg", None),
+        ("ngx", "dlss", None),
+        ("off", "dlss", None),
+    ] {
+        let choice = FrameGenChoice::resolve(
+            |key| (key == "LARP_FG_BACKEND").then(|| std::ffi::OsStr::new(backend)),
+            &saved,
+        );
+        assert_eq!(choice.generator, generator);
+        assert_eq!(choice.xess, xess);
+        assert!(!choice.starts_dlss());
+        let launch = config::LaunchOptions { dlss_int8: "m-int8".into(), ..Default::default() };
+        assert_eq!(dlss_fg_runtime(&launch, true, choice, || panic!("proxy disabled")), DlssFg::NoPlugin);
+    }
+}
+
+#[test]
 fn an_inherited_xess_rate_keeps_every_dlss_hook_out() {
     type Env = &'static [(&'static str, &'static str)];
     const XESS: &str = "LARP_XESS_FG";

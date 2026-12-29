@@ -4696,7 +4696,8 @@ fn create(
         }
         if policy.vendor == crate::vendor::Vendor::Nvidia {
             let xess_fg = crate::xefg::on();
-            let requested = crate::dlssfg::dlss_asked_at_start() || crate::streamline::preload_requested();
+            let requested = crate::dlssfg::backend().allows_proxy()
+                && (crate::dlssfg::dlss_asked_at_start() || crate::streamline::preload_requested());
             if usage.needs_streamline(xess_fg, requested) {
                 crate::streamline::init(&device);
             } else if usage == HostUse::Gameplay && !xess_fg {

@@ -749,6 +749,22 @@ pub(crate) struct Ngx {
 }
 
 // SAFETY: function pointers into the core, and plain values.
+impl Ngx {
+    /// Direct FG uses the existing NGX model search. Require a signed local
+    /// candidate and reject conflicting unsigned copies in any supplied folder.
+    pub(crate) fn check_fg_models(&self) -> Result<(), String> {
+        let mut found = false;
+        for dir in self.model_dir.iter().chain(&self.extra_dirs) {
+            let model = std::path::Path::new(dir).join("nvngx_dlssg.dll");
+            if model.try_exists().map_err(|error| error.to_string())? {
+                crate::streamline::verify_signed_by(&model, "NVIDIA Corporation")?;
+                found = true;
+            }
+        }
+        found.then_some(()).ok_or_else(|| "No signed nvngx_dlssg.dll in the configured NGX model folders".into())
+    }
+}
+
 unsafe impl Send for Ngx {}
 // SAFETY: as above; calls into NGX go under [`LOCK`].
 unsafe impl Sync for Ngx {}

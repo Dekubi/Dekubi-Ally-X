@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "../../../../crates/larp-gpu/src/fg_backend.rs"]
+mod fg_backend;
+
 pub fn runtime_dir(exe: &Path) -> Result<PathBuf> {
     config::validate_path("larpExe", exe)?;
     Ok(exe
@@ -35,6 +38,7 @@ pub(super) struct FrameGenChoice<'a> {
     /// The rate Intel's swap chain starts with. It replaces every other
     /// generator, whatever `generator` says.
     pub xess: Option<u32>,
+    allow_proxy: bool,
 }
 
 impl<'a> FrameGenChoice<'a> {
@@ -50,7 +54,9 @@ impl<'a> FrameGenChoice<'a> {
             (!text.is_empty()).then_some(text)
         };
         let saved = |key: &str| saved.get(key).map(String::as_str);
-        let generator = match env("LARP_FRAME_GENERATOR").as_deref() {
+        let explicit = env("LARP_FRAME_GENERATOR");
+        let backend = fg_backend::Request::parse(env("LARP_FG_BACKEND").as_deref(), explicit.as_deref());
+        let generator = match explicit.as_deref() {
             Some("1" | "dlss") => Some("dlss"),
             Some("2" | "fsr") => Some("fsr"),
             Some("3" | "xess") => Some("xess"),
@@ -59,6 +65,7 @@ impl<'a> FrameGenChoice<'a> {
             Some("7" | "ditto") => Some("ditto"),
             _ => None,
         }
+        .or_else(|| backend.generator())
         .or_else(|| saved("frame_generator"))
         .unwrap_or(DEFAULT);
         let multiplier = match env("LARP_FRAME_GENERATION").as_deref() {
@@ -84,12 +91,14 @@ impl<'a> FrameGenChoice<'a> {
             generator,
             multiplier,
             xess,
+            allow_proxy: backend.allows_proxy(),
         }
     }
 
     /// DLSS generates from the first frame. Auto tries DLSS on RTX.
     pub(super) fn starts_dlss(&self) -> bool {
-        self.xess.is_none()
+        self.allow_proxy
+            && self.xess.is_none()
             && matches!(self.multiplier, "2x" | "3x" | "4x")
             && matches!(self.generator, DEFAULT | "dlss")
     }
@@ -105,7 +114,7 @@ pub(super) fn dlss_fg_runtime(
 ) -> DlssFg {
     let int8 = launch.dlss_int8 != "off";
     // XeSS replaces the swap chain at startup and leaves Streamline out.
-    if !streamline_present || choice.xess.is_some() || !(int8 || launch.use_mfg_unlocker) {
+    if !choice.allow_proxy || !streamline_present || choice.xess.is_some() || !(int8 || launch.use_mfg_unlocker) {
         return DlssFg::NoPlugin;
     }
     match nvidia_arch().as_deref() {

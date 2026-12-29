@@ -432,7 +432,15 @@ fn env(s: &Setting) -> Option<(String, f64)> {
     if matches!(s.key, "panel_position" | "overlay_opacity") && std::env::var_os(var).is_none() {
         return panels::legacy_override(s, |name| std::env::var(name).ok());
     }
-    let text = std::env::var(var).ok().or_else(|| std::env::var(s.legacy_env()?).ok())?;
+    let text = std::env::var(var)
+        .ok()
+        .filter(|v| s.target != Target::FrameGenerator || !v.trim().is_empty())
+        .or_else(|| {
+            if s.target == Target::FrameGenerator {
+                return larp_gpu::dlssfg::backend().generator().map(str::to_owned);
+            }
+            std::env::var(s.legacy_env()?).ok()
+        })?;
     let value = match s.target {
         Target::UpscalerScale => parse_upscaler_scale_env(s, &text),
         Target::Field { .. } => parse_frame_rate_env(&text),

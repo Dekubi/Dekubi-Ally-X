@@ -97,6 +97,7 @@ use crate::host::{
 use crate::object::This;
 
 mod live;
+mod ngx;
 pub use live::{Backend, Blocked, Cap, DlssStack, Live, live};
 pub(crate) use live::OBSERVED;
 use live::Refusal;
@@ -164,6 +165,26 @@ static ASKED: AtomicU32 = AtomicU32::new(0);
 /// 0 the default.
 static ASKED_GENERATOR: AtomicU32 = AtomicU32::new(0);
 
+/// The proxy decision precedes device creation and cannot change at F10.
+pub fn backend() -> crate::fg_backend::Request {
+    use crate::fg_backend::Request;
+    static REQUEST: OnceLock<Request> = OnceLock::new();
+    *REQUEST.get_or_init(|| {
+        Request::parse(
+            std::env::var("LARP_FG_BACKEND").ok().as_deref(),
+            std::env::var("LARP_FRAME_GENERATOR").ok().as_deref(),
+        )
+    })
+}
+
+fn direct_ngx() -> bool {
+    backend() == crate::fg_backend::Request::Ngx
+}
+
+fn proxy_presenter(generator: Generator) -> bool {
+    generator == Generator::Dlss && !direct_ngx()
+}
+
 /// Settings are loaded before the gameplay device is created. Only Auto
 /// and DLSS can use Streamline for the initial frame generation request.
 pub(crate) fn dlss_asked_at_start() -> bool {
@@ -227,6 +248,9 @@ fn raise_most(known: &AtomicU32, most: u32) {
 /// `offered`, what [`prepare`] found for `generator`, or for DLSS what
 /// Streamline has said since (capped only if Streamline explicitly stepped down).
 fn most_now(generator: Generator, offered: u32) -> u32 {
+    if generator == Generator::Dlss && direct_ngx() {
+        return offered.min(1);
+    }
     let base = most_for(generator, offered, DLSS_MOST.load(Relaxed));
     match (generator, crate::streamline::stepped_down_max()) {
         (Generator::Dlss, Some(cap)) => base.min(cap),
@@ -360,10 +384,16 @@ pub fn status() -> String {
     }
     let count = asked.min(most);
     let active = (running(), generated_each()) == (Some(generator), count);
-    if generator == Generator::Dlss {
+    if proxy_presenter(generator) {
         return dlss_status(asked, most, active.then(|| SL_PRESENTS.load(Relaxed)));
     }
-    let mut said = if generator == Generator::Ditto {
+    let mut said = if generator == Generator::Dlss {
+        if active && OBSERVED.get() == Some((Backend::Dlss, 2)) {
+            "Direct NGX presented a generated frame (2x).".to_owned()
+        } else {
+            "Direct NGX requested. No current generated frame presentation confirmed.".to_owned()
+        }
+    } else if generator == Generator::Ditto {
         if live::OBSERVED.get().is_some_and(|(backend, rate)| backend == Backend::Ditto && rate == 2) {
             "DittoSR presented a generated frame (2x).".to_owned()
         } else {
@@ -480,7 +510,7 @@ pub(crate) fn dlss_wanted() -> bool {
 /// Whether FSR frame generation is asked for and can run, also before the
 /// present that starts it.
 pub(crate) fn fsr_wanted() -> bool {
-    selected(wanted()).is_some_and(|g| g != Generator::Dlss)
+    selected(wanted()).is_some_and(|g| !proxy_presenter(g))
 }
 
 /// Requested DLSS frames per real frame, limited to what the runtime offers.
@@ -644,6 +674,9 @@ pub fn prepare() -> Vec<String> {
 /// there: Streamline with its frame generation, which it loads only on a
 /// card and driver that support it.
 fn available_dlss() -> Result<u32, Refusal> {
+    if direct_ngx() {
+        return ngx::available();
+    }
     if !crate::streamline::active() {
         let why = crate::streamline::status().unwrap_or_else(|| "Streamline is not set up".to_owned());
         return Err(Refusal { blocked: live::dlss_blocked(), why });
@@ -1438,6 +1471,7 @@ struct Made {
 
 /// FSR's context, AMD's runtime's, and what it was made for.
 enum Provider {
+    Ngx(ngx::NgxFeature),
     Fsr(crate::fsrfg::Context),
     Mvfg(crate::mvfg::Context),
     Anr(crate::anr_fg::Context),
@@ -1614,6 +1648,7 @@ struct Presenting {
     cadence: Cadence,
     /// The last frame's camera, if the frame before this one was generated to.
     earlier: Option<View>,
+    ngx_anchor: Option<[f64; 3]>,
     /// The next evaluation starts anew: the frame before it was not given
     /// to the feature.
     anew: bool,
@@ -1651,6 +1686,7 @@ impl Presenting {
             waiting: None,
             cadence: Cadence::default(),
             earlier: None,
+            ngx_anchor: None,
             anew: true,
             failures: 0,
             kept_failures: 0,
@@ -1669,11 +1705,11 @@ impl Presenting {
                 "{:?} reap: device removed, sent {}, observed {value}", self.owner, self.sent
             ));
         };
-        if self.owner == Generator::Dlss {
+        if proxy_presenter(self.owner) {
             crate::framewarp::finish_private(&self.fence, done.0);
         }
         retire_completed(&mut self.retiring, done);
-        if self.owner == Generator::Dlss {
+        if proxy_presenter(self.owner) {
             crate::framewarp::trim_disabled();
             if !crate::framewarp::active() {
                 self.warp_field = None;
@@ -1879,6 +1915,7 @@ impl Presenting {
     fn cut(&mut self) {
         OBSERVED.clear();
         self.earlier = None;
+        self.ngx_anchor = None;
         self.anew = true;
     }
 
@@ -1982,11 +2019,15 @@ impl Presenting {
 }
 
 /// Makes FSR's context for `made`.
-fn make_feature(made: Made) -> Option<Feature> {
+fn make_feature(list: &ID3D12GraphicsCommandList, made: Made) -> Option<Feature> {
     let _zone = larp_tracy::zone!("frame generation: make the feature");
     let (picture, render) = (made.picture, made.render);
     let size = [picture.0, picture.1];
     let format = DXGI_FORMAT(picture.2);
+    if made.generator == Generator::Dlss && direct_ngx() {
+        let context = ngx::make(list, picture, render)?;
+        return Some(Feature { context: Provider::Ngx(context), made_for: made });
+    }
     if !matches!(made.generator, Generator::Fsr | Generator::Ditto) {
         let context = match made.generator {
             Generator::Mvfg => crate::mvfg::Context::make(size, format, render).map(Provider::Mvfg),
@@ -1997,6 +2038,7 @@ fn make_feature(made: Made) -> Option<Feature> {
             Provider::Mvfg(ctx) => ctx.memory,
             Provider::Anr(ctx) => ctx.memory,
             Provider::Fsr(ctx) => ctx.memory,
+            Provider::Ngx(_) => unreachable!("NGX has its own creation path"),
         };
         tracing::info!(bytes, "frame generation: {} context ready", made.generator.name());
         return Some(Feature { context, made_for: made });
@@ -2255,17 +2297,18 @@ pub(crate) fn present(
     let next = selected(target);
     // Resolve the old owner before starting another. Both inactive sides
     // keep draining even on the selected generator's zero-count route.
-    if next != Some(Generator::Dlss) && running() == Some(Generator::Dlss) {
+    let proxy = next.is_some_and(proxy_presenter);
+    if !proxy && running().is_some_and(proxy_presenter) {
         streamline_off(next);
     }
-    if next.is_none() || next == Some(Generator::Dlss) || next != running() {
+    if next.is_none() || proxy || next != running() {
         let mut fsr = time_hitch(HITCH_FG_LOCK, || held(&PRESENTING));
-        if running().is_some_and(|g| g != Generator::Dlss) {
+        if running().is_some_and(|g| !proxy_presenter(g)) {
             switch(&mut fsr, host, swap_chain, (window, format), (Generator::Fsr, 0));
         }
         drop_finished(&mut fsr);
     }
-    if next != Some(Generator::Dlss) {
+    if !proxy {
         let mut dlss = time_hitch(HITCH_FG_LOCK, || held(&SL_SIDE));
         if let Some(side) = dlss.as_mut()
             && (!side.lists.is_empty() || !side.retiring.is_empty() || side.pictures.is_some()
@@ -2281,7 +2324,7 @@ pub(crate) fn present(
         clean_idle_inputs();
         return false;
     }
-    if target.0 == Generator::Dlss {
+    if proxy {
         return streamline_frame(host, swap_chain, shown, over, size, window, format, plain, target.1);
     }
     let mut presenting = time_hitch(HITCH_FG_LOCK, || held(&PRESENTING));
@@ -2315,7 +2358,7 @@ pub(crate) fn present(
     p.window = (window, format);
     TITLE_FRAMES.fetch_add(1, Relaxed);
     let step = p.cadence.arrive(arrival, focused_window(swap_chain));
-    let hudless = (matches!(generator, Generator::Anr | Generator::Ditto) && over.is_empty())
+    let hudless = (matches!(generator, Generator::Anr | Generator::Ditto | Generator::Dlss) && over.is_empty())
         .then(|| crate::hudless::presented(&shown.texture)).flatten();
     let inputs = take_submitted();
     // Why this frame is presented as it is, if it is.
@@ -2378,7 +2421,11 @@ pub(crate) fn present(
     let wanted = Made {
         generator,
         picture,
-        render: inputs.map_or(size, |i| if generator == Generator::Mvfg { i.vectors_size } else { i.render }),
+        render: inputs.map_or(size, |i| match generator {
+            Generator::Mvfg => i.vectors_size,
+            Generator::Dlss => ngx::backing_extent(i),
+            _ => i.render,
+        }),
         flags: inputs.map_or(0, |i| crate::fsrfg::flags(i.depth_inverted, i.vectors_jittered, i.vectors_at_output, format)),
     };
     if p.refused == Some(wanted) {
@@ -2396,9 +2443,11 @@ pub(crate) fn present(
     let mut failure: Option<String> = None;
     let swap_chain = p.swap_chain.as_raw();
     let frame_ms = step.as_secs_f32() * 1000.0;
+    let mut ngx_anchor = p.ngx_anchor;
+    let earlier = p.earlier.filter(|_| generator == Generator::Dlss);
     let ran = p.run(host, |list| {
         if feature.is_none() {
-            made = Some(make_feature(wanted).map(Arc::new));
+            made = Some(make_feature(list, wanted).map(Arc::new));
             feature = made.clone().flatten();
         }
         // SAFETY: an open list of ours; the title's textures, read where
@@ -2434,6 +2483,29 @@ pub(crate) fn present(
                     .collect();
                 list.ResourceBarrier(&to_write);
                 match (&feature.context, inputs, view.as_ref()) {
+                    (Provider::Ngx(context), Some(inputs), Some(view)) => {
+                        let bare = hudless.as_deref().filter(|texture| {
+                            let (a, b) = (texture.GetDesc(), pictures.kept.GetDesc());
+                            (a.Width, a.Height, a.Format) == (b.Width, b.Height, b.Format)
+                        });
+                        if let Some(texture) = bare {
+                            list.ResourceBarrier(&[transition(texture, D3D12_RESOURCE_STATE_COPY_DEST,
+                                D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE)]);
+                        }
+                        let frame = ngx::Frame {
+                            pictures: &pictures,
+                            inputs,
+                            view,
+                            earlier: earlier.as_ref(),
+                            reset: reset || made.is_some(),
+                            hudless: bare,
+                        };
+                        failure = context.generate(list, frame, &mut ngx_anchor).err();
+                        if let Some(texture) = bare {
+                            list.ResourceBarrier(&[transition(texture, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                                D3D12_RESOURCE_STATE_COPY_DEST)]);
+                        }
+                    }
                     (Provider::Fsr(context), Some(inputs), Some(view)) => {
                         // Only use the capture if the interface can be restored.
                         // The InFlight guard is retired with this submission below.
@@ -2585,6 +2657,7 @@ pub(crate) fn present(
     p.failures = 0;
     p.anew = false;
     p.earlier = view;
+    p.ngx_anchor = ngx_anchor;
     RESETS.fetch_add(u64::from(reset), Relaxed);
     GENERATED[generator.index()].fetch_add(u64::from(each), Relaxed);
     debug_assert_eq!(each, 1);
@@ -2613,6 +2686,7 @@ pub(crate) fn present(
     p.waiting = Some(due);
     // Before the pacer can take the kept picture and find its present failed.
     OBSERVED.shown(match generator {
+        Generator::Dlss => Backend::Dlss,
         Generator::Anr => Backend::Anr,
         Generator::Mvfg => Backend::Mvfg,
         Generator::Ditto => Backend::Ditto,

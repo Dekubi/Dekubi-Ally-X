@@ -67,6 +67,7 @@ pub mod tableslots;
 pub mod bvh;
 pub mod dlss;
 pub mod dlssfg;
+pub mod fg_backend;
 pub mod framewarp;
 pub mod rr;
 pub mod rrraw;
