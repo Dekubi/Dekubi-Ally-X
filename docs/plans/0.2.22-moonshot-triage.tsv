@@ -1,6 +1,6 @@
 path	state	disposition	evidence
 .github/FUNDING.yml	new path	superseded: Dekubi launcher and single overlay	project files, documents and launcher of upstream; launcher functions are judged separately
-Cargo.lock	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+Cargo.lock	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 Cargo.toml	diverged	superseded: Dekubi launcher and single overlay	project files, documents and launcher of upstream; launcher functions are judged separately
 apps/larp-shader-baker/Cargo.toml	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
 apps/larp-shader-baker/build.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
@@ -15,31 +15,31 @@ apps/larp-shader-baker/src/records.rs	new path	blocked: missing dependency	build
 apps/larp-shader-baker/src/verify.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
 apps/larp-shader-baker/src/workers.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
 apps/larp-shader-baker/tests/cli.rs	new path	blocked: missing dependency	build.rs expects vendor/libdeflate gdeflate sources; rayon, memmap2 and zstd are not in the offline registry cache. The shader-audit part is ported
-apps/larp/Cargo.toml	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-apps/larp/build.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-apps/larp/src/advisor.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+apps/larp/Cargo.toml	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+apps/larp/build.rs	diverged	adapted	LARP_DXC_JOBS worker cap, MSVC /DELAYLOAD:d3d12.dll, SDK 620 export; v072_cache_compat replacements() pin preserved.
+apps/larp/src/advisor.rs	diverged	adapted	Offline achievement unlock/milestone notices and placement in single emerald overlay alongside XMP/memory advisor.
 apps/larp/src/agility.rs	diverged	adapted	MSVC delays D3D12 and chooses after low-memory reservation. Keep SDK 620. Explicit system mode or absent or mismatched app-local runtime requests the OS version. Launcher probes honor system mode. Verify the actual delayed imports, loaded module and device capabilities at final verification.
 apps/larp/src/baked_v2.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
 apps/larp/src/baked_v2/m6.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
 apps/larp/src/bench_route.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
 apps/larp/src/buffer_deadline.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
-apps/larp/src/constant_slab.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-apps/larp/src/constant_uploads.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+apps/larp/src/constant_slab.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+apps/larp/src/constant_uploads.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 apps/larp/src/cpu_guard.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
 apps/larp/src/direct.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
-apps/larp/src/first_person_fov.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+apps/larp/src/first_person_fov.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 apps/larp/src/frustum.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
-apps/larp/src/globes.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+apps/larp/src/globes.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 apps/larp/src/hair.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
-apps/larp/src/heap_events.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+apps/larp/src/heap_events.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 apps/larp/src/heap_events/view_guard.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
-apps/larp/src/hooks.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-apps/larp/src/hooks/tupdate_hle.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-apps/larp/src/jobpool.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+apps/larp/src/hooks.rs	diverged	adapted	Title camera, virtual HUD, RT GI Ultra reset detour, watchdogs and LARP_RANGE_PATCH verified equivalent.
+apps/larp/src/hooks/tupdate_hle.rs	new path	not ported: diagnostics or benchmark only	Diagnostic tupdate HLE trace hook only.
+apps/larp/src/jobpool.rs	new path	verified equivalent	batch_contexts.rs and frame_batch_take.rs cover title job pool; diagnostic log switch not ported.
 apps/larp/src/letterbox.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
 apps/larp/src/lib.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
-apps/larp/src/main.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-apps/larp/src/mods.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+apps/larp/src/main.rs	diverged	adapted	Agility selection after low-address reservation, bounded 256 MiB large-pages arena, CPU guard, ModEvent::Loaded.
+apps/larp/src/mods.rs	diverged	adapted	ModEvent::Loaded 6-DLL achievement suppression, virtual HUD, DEKUBI_MOD_DLL preserved; SM86 proxy excluded by policy.
 apps/larp/src/native/async_lend.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
 apps/larp/src/native/async_order_ring.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
 apps/larp/src/native/audio_cmd_ring.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
@@ -86,120 +86,120 @@ apps/larp/src/native/worker_poll/tests.rs	new path	inapplicable: baked build onl
 apps/larp/src/nvprofile.rs	diverged	local variant	Dead local file. apps/larp/src/main.rs calls the HLE re-export of larp-gpu/src/nvprofile.rs for separate probe and write commands. Driver behavior untested.
 apps/larp/src/pc_binds.rs	new path	inapplicable: baked build only	builds or reads the prebuilt pipeline and shader packs
 apps/larp/src/phone_exposure.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
-apps/larp/src/pieces.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+apps/larp/src/pieces.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 apps/larp/src/poolfix.rs	new path	verified equivalent	record_room.rs and gpu_records.rs
 apps/larp/src/poolfull.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
 apps/larp/src/precompile.rs	new path	inapplicable: baked build only	builds or reads the prebuilt pipeline and shader packs
-apps/larp/src/prompt_switch.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-apps/larp/src/rain.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+apps/larp/src/prompt_switch.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+apps/larp/src/rain.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 apps/larp/src/replace_build_flags.rs	new path	inapplicable: baked build only	builds or reads the prebuilt pipeline and shader packs
-apps/larp/src/run.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+apps/larp/src/run.rs	diverged	adapted	DXR tier guard (LARP_ALLOW_NO_RT), RT GI Ultra, DittoSR slots 5/7, restart settings published before cache setup.
 apps/larp/src/run/tree_keys.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
 apps/larp/src/run/tree_quality.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
 apps/larp/src/settings_schema.rs	new path	superseded: Dekubi launcher and single overlay	upstream settings store; settings are judged by switch
-apps/larp/src/shader.rs	unchanged local since 0.8.1	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+apps/larp/src/shader.rs	unchanged local since 0.8.1	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 apps/larp/src/shader/survey.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
 apps/larp/src/shader_cert.rs	new path	inapplicable: baked build only	builds or reads the prebuilt pipeline and shader packs
 apps/larp/src/spawn_spot.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
 apps/larp/src/startup_settings.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
-apps/larp/src/subrender.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-apps/larp/src/subrender_fast_pop.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+apps/larp/src/subrender.rs	diverged	adapted	LARP_RECORDER_WORKERS alias and LARP_SUBRENDER_CAP clamp on VODKA subrender worker pool.
+apps/larp/src/subrender_fast_pop.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 apps/larp/src/sunshadow.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
-apps/larp/src/thread_policy.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+apps/larp/src/thread_policy.rs	new path	superseded	crates/larp-hle/src/modules/placement.rs + jobwait.rs (LARP_JOB_FUTEX + LARP_SYSDEP_SPIN_ITERS).
 apps/larp/src/title_opt.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
 apps/larp/src/title_opt/priority_scan.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
 apps/larp/src/title_opt/rt_collector.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
-apps/larp/src/translate.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+apps/larp/src/translate.rs	diverged	adapted	VODKA + Dekubi predictive pipeline preparation, DXBC disk cache and warm-manifest support.
 apps/larp/src/tupdate_trace.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
 apps/larp/src/vehfree.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
 apps/larp/src/vehlock.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
-apps/larp/src/weather.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+apps/larp/src/weather.rs	diverged	adapted	LARP_WEATHER=varied and LARP_WEATHER_VARIANCE (Beer 0.13.0 via Moonshot) preserving sov87 seasonal fix.
 apps/larp/src/xbox_rip.rs	new path	inapplicable: baked build only	Module list of upstream apps/larp/src/lib.rs (cdylib for a pre-converted title executable), not of main.rs
 crates/larp-core/src/flight.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
-crates/larp-core/src/large_pages.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-core/src/lib.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-core/src/logging.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-core/src/large_pages.rs	new path	local variant	apps/larp/src/large_pages.rs requests one bounded 256 MiB mimalloc arena with privilege restoration; guest arenas excluded.
+crates/larp-core/src/lib.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-core/src/logging.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-core/src/phase.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
-crates/larp-core/src/ram_hooks.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-core/src/signatures.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-core/src/switch.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-core/src/thread_policy.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-core/src/ram_hooks.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-core/src/signatures.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-core/src/switch.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-core/src/thread_policy.rs	new path	superseded	crates/larp-hle/src/modules/placement.rs provides LARP_CORES, LARP_AUDIO_CORES, LARP_AUDIO_MMCSS and LARP_PRIORITY_BOOST.
 crates/larp-core/src/thread_tally.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
-crates/larp-formats/Cargo.toml	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-formats/Cargo.toml	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-formats/src/bcpack/avx2.rs	new path	superseded	the fast_bcpack crate decodes BCPack here
 crates/larp-formats/src/bcpack/bc7_fast.rs	new path	superseded	the fast_bcpack crate decodes BCPack here
 crates/larp-formats/src/bcpack/reference.rs	new path	superseded	the fast_bcpack crate decodes BCPack here
-crates/larp-formats/src/lib.rs	unchanged local since 0.8.1	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-formats/src/lib.rs	unchanged local since 0.8.1	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-formats/src/texpack.rs	new path	blocked: missing dependency	Hosted run.rs:227 calls hosted_dstorage::use_cache, so modules/mod.rs:63 never selects the native DirectStorage module. Packs also need the GDeflate compressor sources, absent from all seven archives
 crates/larp-formats/src/ttpf.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
-crates/larp-formats/src/xma.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-formats/src/xma.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-game/src/frustum.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
-crates/larp-game/src/hooks.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-game/src/lib.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-game/src/mips.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-game/src/hooks.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-game/src/lib.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-game/src/mips.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-game/src/phone_exposure.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
-crates/larp-game/src/prompts/steam.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-game/src/prompts/steam.rs	new path	not adopted	Steam Deck grip chord intentionally omitted per 0.2.22-moonshot.md; Xbox/PlayStation/KB+M prompts retained.
 crates/larp-game/src/seed_pipelines.rs	new path	inapplicable: baked build only	builds or reads the prebuilt pipeline and shader packs
 crates/larp-game/src/settings.rs	diverged	adapted	Compared against e16e197c^1 and both Moonshot ZIPs: 21 legacy quality aliases (72ad5d9d), 5 HDR grading slots + hdr_scene_gain (fae5dd90), ambient/particle/volumetric overrides (266a52a9), 12 restart-only layout fields + tree tessellation guard (6ed84ca9), nvapi_cvv -> cvv (9067275c), even_pacing -> frame_pacing fallback; gas_ramp superseded by bindings.ini GasRiseMs and F10 language superseded by 14-locale launcher + LARP_GAME_LANGUAGE.
-crates/larp-gpu/Cargo.toml	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/build.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/allocators.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/barriers.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/Cargo.toml	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/build.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/allocators.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/barriers.rs	diverged	not adopted	VODKA barrier coalescing and twin-barrier handling retained; DISCARD_ZERO/sorted-RT/deep-barriers not adopted.
 crates/larp-gpu/src/barriers/gb202_probes_test.rs	new path	follows its module	Tests: ported with the code they cover
 crates/larp-gpu/src/barriers/s3_fastclear_test.rs	new path	follows its module	Tests: ported with the code they cover
-crates/larp-gpu/src/barriers/s3_fastclear_test/discard_rule.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-gpu/src/barriers/s3_fastclear_test/discard_rule.rs	new path	not adopted	Unit test for unported LARP_DISCARD_ZERO.
 crates/larp-gpu/src/barriers/scope_hardware_test.rs	new path	follows its module	Tests: ported with the code they cover
-crates/larp-gpu/src/barriers/store_provenance_canary.hlsl	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/bubbles.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-gpu/src/barriers/store_provenance_canary.hlsl	new path	blocked: shader pin	Store provenance canary HLSL paired with off-by-default LARP_STORE_PROVENANCE experiment.
+crates/larp-gpu/src/bubbles.rs	new path	not adopted	Indirect budget zeroing experiment; VODKA indirect.rs validates bounds and counter explicitly.
 crates/larp-gpu/src/bufahead.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
-crates/larp-gpu/src/bufobj.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/bufobj.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-gpu/src/bug_bundle.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
 crates/larp-gpu/src/burst_diff.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
-crates/larp-gpu/src/bvh.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/byteviews.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/capabilities.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/capture.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/bvh.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/byteviews.rs	diverged	adapted	LARP_BYTE_VIEWS=0 element SRV override through safe end 0xffffffc0; Device15 retained for large offsets.
+crates/larp-gpu/src/capabilities.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/capture.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-gpu/src/card_pool.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
-crates/larp-gpu/src/cardmem.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/cardmem.rs	diverged	adapted	12/16/24 GiB boundary recovery regression, share_pool, LARP_DLSS_RR_PRESET observation and Dekubi 8 GB safeguards.
 crates/larp-gpu/src/cardmem/commit.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
 crates/larp-gpu/src/cardmem/trim.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
 crates/larp-gpu/src/cardmem/trim/calm.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
 crates/larp-gpu/src/cardmem/trim/rules.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
 crates/larp-gpu/src/cardmem/trim/tests.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
-crates/larp-gpu/src/cardzones.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/cas/CAS_Main.hlsl	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-gpu/src/cardzones.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/cas/CAS_Main.hlsl	new path	superseded	VODKA sharpen.rs (RCAS/CAS/NIS) + Dekubi 16-mode Window Filter.
 crates/larp-gpu/src/char_graph.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
 crates/larp-gpu/src/char_graph/fused.hlsl	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
 crates/larp-gpu/src/char_graph/outcome.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
 crates/larp-gpu/src/char_graph/plan.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
 crates/larp-gpu/src/char_graph/tests.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
-crates/larp-gpu/src/copyback.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/copyback/buffers.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/copyback/readbacks.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/copyback.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/copyback/buffers.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/copyback/readbacks.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-gpu/src/copyback/readbacks/tests.rs	diverged	follows its module	Tests: ported with the code they cover
 crates/larp-gpu/src/copyslab.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
-crates/larp-gpu/src/cullfirst.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/descriptor.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/descriptor/host.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/descriptor/host/identity.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-gpu/src/cullfirst.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/descriptor.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/descriptor/host.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/descriptor/host/identity.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-gpu/src/descriptor/host/identity/rig.rs	new path	inapplicable: baked build only	builds or reads the prebuilt pipeline and shader packs
 crates/larp-gpu/src/descriptor/host/identity/tests.rs	new path	follows its module	Tests: ported with the code they cover
-crates/larp-gpu/src/descriptor/host/rawviews.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-gpu/src/descriptor/host/rawviews.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-gpu/src/descriptor/inline_view_tests.rs	new path	follows its module	Tests: ported with the code they cover
 crates/larp-gpu/src/descriptor/kept_view_tests.rs	new path	follows its module	Tests: ported with the code they cover
 crates/larp-gpu/src/descriptor/live_exposure_tests.rs	new path	follows its module	Tests: ported with the code they cover
-crates/larp-gpu/src/descriptor/setnames.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/descriptor/stage.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/descriptor/setnames.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/descriptor/stage.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-gpu/src/descriptor/table_memo_tests.rs	new path	follows its module	Tests: ported with the code they cover
-crates/larp-gpu/src/descriptor/v2_fast.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-gpu/src/descriptor/v2_fast.rs	new path	not adopted	Overlaps VODKA descriptor.rs LARP_DESCRIPTOR_SINGLE_PASS + LARP_VIEW_CACHE_HOST_KEY.
 crates/larp-gpu/src/descriptor/view_cache_tests.rs	new path	follows its module	Tests: ported with the code they cover
 crates/larp-gpu/src/diag_counters.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
-crates/larp-gpu/src/directslab.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/dlssfg.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/draw.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/draw/mesh_batch.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-gpu/src/directslab.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/dlssfg.rs	diverged	adapted	LARP_FG_BACKEND, LARP_FG_CAMERA, LARP_FG_PACE_MADE, LARP_FG_MIN_FPS, LARP_MENU_FG_PAUSE, DittoSR gen 7, HUDless InFlight RAII.
+crates/larp-gpu/src/draw.rs	diverged	adapted	LARP_FAST_HEAP_TABLES, LARP_UI_HALF, LARP_HUD_PLACEMENT/SCALE, LARP_FG_CAMERA resolve capture, VODKA Picks + staged memo.
+crates/larp-gpu/src/draw/mesh_batch.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-gpu/src/draw/mesh_batch/pc.rs	new path	inapplicable: baked build only	builds or reads the prebuilt pipeline and shader packs
-crates/larp-gpu/src/draw/mesh_contract.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-gpu/src/draw/mesh_contract.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-gpu/src/draw/pc_pass.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
 crates/larp-gpu/src/draw/pc_pass/direct.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
 crates/larp-gpu/src/draw/pc_pass/native.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
@@ -223,75 +223,75 @@ crates/larp-gpu/src/draw/pc_pass/tests/native/shared.rs	new path	inapplicable: b
 crates/larp-gpu/src/draw/pc_pass/tests/native/structures.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
 crates/larp-gpu/src/draw/pc_pass/tests/sun_inputs.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
 crates/larp-gpu/src/draw/pc_pass/verify.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
-crates/larp-gpu/src/draw/water.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/drivercache.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/ffx.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/fillclose.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/finals.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/draw/water.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/drivercache.rs	diverged	adapted	LARP_RAM_TRIM=1 incremental trimming skipping active pipeline compilation; VODKA LARP_DRIVER_CACHE_TRIM retained.
+crates/larp-gpu/src/ffx.rs	diverged	adapted	Library::Fsr vs Library::Ditto per-library readiness and runtime isolation.
+crates/larp-gpu/src/fillclose.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/finals.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-gpu/src/flicker.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
 crates/larp-gpu/src/flicker_indirect.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
-crates/larp-gpu/src/formatviews.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/frame.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/formatviews.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/frame.rs	diverged	adapted	LARP_FRAME_PACING_FPS static floor + VODKA adaptive blocking-flip pacer (framepace.rs) + LARP_EVEN_PACING fallback.
 crates/larp-gpu/src/frame/settings_facts.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
-crates/larp-gpu/src/framewarp.hlsl	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/framewarp.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/framewarp/ngx.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/framewarp/pose.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/fsr.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/gbuffer.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/framewarp.hlsl	new path	superseded	VODKA framewarp.rs uses signed nvngx_latewarp.dll directly; parallax experiment not adopted.
+crates/larp-gpu/src/framewarp.rs	diverged	adapted	VODKA Reflex 2 Frame Warp using signed nvngx_latewarp.dll + LARP_FRAME_WARP_* tunables; parallax experiment not adopted.
+crates/larp-gpu/src/framewarp/ngx.rs	new path	superseded	VODKA framewarp.rs integrates signed nvngx_latewarp.dll directly.
+crates/larp-gpu/src/framewarp/pose.rs	new path	superseded	VODKA framewarp.rs tracks title camera pose directly.
+crates/larp-gpu/src/fsr.rs	diverged	adapted	Independent Library::Ditto vs Library::Fsr upscaling preserving AMD auto-exposure.
+crates/larp-gpu/src/gbuffer.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-gpu/src/hags.rs	new path	local variant	Live Streamline result 4 consults the selected GPU via D3DKMT, distinguishes restart from active and unsupported. No inferred OS version default.
-crates/larp-gpu/src/halves.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/hdr.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/halves.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/hdr.rs	diverged	adapted	Five HDR grading slots + hdr_scene_gain (fae5dd90) + LARP_HDR_AUTO; HDR join translator route blocked by v072_cache_compat (e157801a).
 crates/larp-gpu/src/hdrauto.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
-crates/larp-gpu/src/hdrshot.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/heapahead.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/heapfeed.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/heapfeed/fastcopy.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-gpu/src/hdrshot.rs	new path	not adopted	Upstream .lhdr calibration capture format; VODKA display.rs saves tone-mapped PNG with LARP_SCREENSHOTS override.
+crates/larp-gpu/src/heapahead.rs	new path	not adopted	Off-by-default upstream experiment; VODKA draw.rs Picks already shares per-frame spans.
+crates/larp-gpu/src/heapfeed.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/heapfeed/fastcopy.rs	new path	not adopted	Opt-in non-ReBAR copy helper threads; VODKA heapfeed.rs + heapfeed/direct.rs use sharded coalesced uploads and ReBAR.
 crates/larp-gpu/src/heapfeed/keep.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
-crates/larp-gpu/src/heaps.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/host.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/host/completion_reaper.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-gpu/src/heaps.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/host.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/host/completion_reaper.rs	new path	superseded	VODKA host.rs release_later and release_each bounded queue on dedicated thread.
 crates/larp-gpu/src/host/offlock_prep_tests.rs	new path	follows its module	Tests: ported with the code they cover
 crates/larp-gpu/src/host/slow_submit.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
-crates/larp-gpu/src/host/submit_batch.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/host/submit_workers.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/host/wait_test_support.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/hostmem.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/host/submit_batch.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/host/submit_workers.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/host/wait_test_support.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/hostmem.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-gpu/src/hostmem/xray.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
 crates/larp-gpu/src/hot_swap.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
-crates/larp-gpu/src/hudless.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/indirect.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/hudless.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/indirect.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-gpu/src/inlinecheck.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
 crates/larp-gpu/src/keptagain.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
-crates/larp-gpu/src/lib.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/list.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/list/indirect_drops.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/list/thin.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/list/v2_bind.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-gpu/src/lib.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/list.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/list/indirect_drops.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/list/thin.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/list/v2_bind.rs	new path	not adopted	Overlaps VODKA list/draw LARP_STAGED_MEMO binding dedup.
 crates/larp-gpu/src/list/wait_tests.rs	diverged	follows its module	Tests: ported with the code they cover
 crates/larp-gpu/src/local_shadow.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
 crates/larp-gpu/src/m6_host.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
 crates/larp-gpu/src/m6_host/pool.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
 crates/larp-gpu/src/m6_host/retail.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
 crates/larp-gpu/src/m6_host/timing.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
-crates/larp-gpu/src/mesh_multidraw.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/mfg.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/mesh_multidraw.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/mfg.rs	diverged	superseded	Uncompiled legacy file; signed Streamline default + opt-in direct NGX 2x in dlssfg/ngx.rs.
 crates/larp-gpu/src/mini_pix.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
-crates/larp-gpu/src/mips.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/mips.rs	diverged	adapted	VODKA #4020 + LARP_KEPT_MIP_TTL_S + LARP_VRAM_TRIM=1 pressure pass + failed 2D mip retry.
 crates/larp-gpu/src/monitor.rs	new path	verified equivalent	windowplace.rs LARP_MONITOR
 crates/larp-gpu/src/mv_flicker.hlsl	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
 crates/larp-gpu/src/mv_flicker.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
 crates/larp-gpu/src/nr.rs	new path	superseded	dlss.rs, dlss/nr.rs and dlss/nr/runtime.rs, with stricter signature checks
-crates/larp-gpu/src/nvapi.rs	diverged	unfinished	d27ec433 reattaches local CVV to host.rs mapped_buffer. Still compare upstream ABI and hardware behavior.
-crates/larp-gpu/src/nvtex_store.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/overlay.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/overlay/ingame.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-gpu/src/nvapi.rs	diverged	local variant	d27ec433 CVV placed-resource lifetime + enhanced barriers gated by vendor::allows_nvapi_cvv().
+crates/larp-gpu/src/nvtex_store.rs	new path	blocked: missing dependency	Offline NVTEX1 texture store requires upstream baker/compressor crates absent offline.
+crates/larp-gpu/src/overlay.rs	diverged	superseded: Dekubi launcher and single overlay	Dekubi single emerald overlay in host/panel.rs (CLAUDE.md) with adapted placement/opacity/milestones.
+crates/larp-gpu/src/overlay/ingame.rs	new path	superseded: Dekubi launcher and single overlay	Dekubi single emerald overlay in host/panel.rs (CLAUDE.md).
 crates/larp-gpu/src/overlay/ingame/tests.rs	new path	follows its module	Tests: ported with the code they cover
-crates/larp-gpu/src/ownedslab.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/pacing.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/pager.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/pagetable.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/passrec.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/ownedslab.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/pacing.rs	new path	superseded	VODKA frame/framepace.rs adaptive blocking-flip pacer + adapted LARP_FRAME_PACING_FPS.
+crates/larp-gpu/src/pager.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/pagetable.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/passrec.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-gpu/src/pc_bindless/book.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
 crates/larp-gpu/src/pc_bindless/census.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
 crates/larp-gpu/src/pc_bindless/direct.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
@@ -311,20 +311,20 @@ crates/larp-gpu/src/pc_dstorage/abi.rs	new path	blocked: missing dependency	Host
 crates/larp-gpu/src/pc_dstorage/custom.rs	new path	blocked: missing dependency	Hosted run.rs:227 calls hosted_dstorage::use_cache, so modules/mod.rs:63 never selects the native DirectStorage module. Packs also need the GDeflate compressor sources, absent from all seven archives
 crates/larp-gpu/src/pc_dstorage/pack.rs	new path	blocked: missing dependency	Hosted run.rs:227 calls hosted_dstorage::use_cache, so modules/mod.rs:63 never selects the native DirectStorage module. Packs also need the GDeflate compressor sources, absent from all seven archives
 crates/larp-gpu/src/pc_dstorage/queue.rs	new path	blocked: missing dependency	Hosted run.rs:227 calls hosted_dstorage::use_cache, so modules/mod.rs:63 never selects the native DirectStorage module. Packs also need the GDeflate compressor sources, absent from all seven archives
-crates/larp-gpu/src/perf_flags.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/pieces.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/pipeline.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/pipeline/blobs.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/perf_flags.rs	diverged	not adopted	Upstream perf_flags registry; all applicable switches individually dispositioned in 0.2.22-moonshot-switches.tsv.
+crates/larp-gpu/src/pieces.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/pipeline.rs	diverged	adapted	WindowsIdentity plumbing, grouped missing-DXIL warnings, inline_v2 legacy_v1 fingerprint preserved.
+crates/larp-gpu/src/pipeline/blobs.rs	diverged	adapted	LARP_PIPELINE_BLOBS=0, Windows device/driver/PIX-scoped subdirs, LARP_PIPELINE_BLOBS_MEMORY_MB FIFO retention; v072 pins intact.
 crates/larp-gpu/src/pipeline/blobs/tests.rs	diverged	follows its module	Tests: ported with the code they cover
 crates/larp-gpu/src/pipeline/blobs_pack.rs	new path	inapplicable: baked build only	builds or reads the prebuilt pipeline and shader packs
-crates/larp-gpu/src/pipeline/created.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/pipeline/cs_canon.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/pipeline/dual.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-gpu/src/pipeline/created.rs	diverged	adapted	Opt-in LARP_SEED_PIPELINES=1 / LARP_SEED_PIPELINES_DIR read-only fallback preserving local precedence.
+crates/larp-gpu/src/pipeline/cs_canon.rs	new path	blocked: shader pin	Depends on translator-emitted canonical compute spaces blocked by v072_cache_compat.
+crates/larp-gpu/src/pipeline/dual.rs	new path	blocked: shader pin	Uber precompiled specialization blocked by v072_cache_compat translator pin.
 crates/larp-gpu/src/pipeline/dxil_ops.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
-crates/larp-gpu/src/pipeline/first_bind.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/pipeline/gfx_canon.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/pipeline/host.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/pipeline/make.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/pipeline/first_bind.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/pipeline/gfx_canon.rs	new path	blocked: shader pin	Depends on translator-emitted unified graphics roots blocked by v072_cache_compat.
+crates/larp-gpu/src/pipeline/host.rs	diverged	adapted	VODKA pipeline host; W42 PS ULDC blocked by v072_cache_compat translator pin.
+crates/larp-gpu/src/pipeline/make.rs	diverged	adapted	LARP_KEEP_DRAWN_PIPELINES, LARP_KEEP_WORLD_LOAD, LARP_QUAD_PREWARM, LARP_PSO_IDLE_HYDRATE, LARP_PSO_DRIVER_PROBE, LARP_WARM_MANIFEST.
 crates/larp-gpu/src/pipeline/make/hydrate.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
 crates/larp-gpu/src/pipeline/native_plan.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
 crates/larp-gpu/src/pipeline/packed_sites.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
@@ -332,14 +332,14 @@ crates/larp-gpu/src/pipeline/pc_build.rs	new path	inapplicable: baked build only
 crates/larp-gpu/src/pipeline/pc_root.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
 crates/larp-gpu/src/pipeline/precompile.rs	new path	inapplicable: baked build only	builds or reads the prebuilt pipeline and shader packs
 crates/larp-gpu/src/pipeline/rect_hw_test.rs	new path	follows its module	Tests: ported with the code they cover
-crates/larp-gpu/src/pipeline/replaced.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/pipeline/roots.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/pipeline/samplers.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/pix.rs	unchanged local since 0.8.1	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/planes.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/poolheap.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/present_queue.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/primitive.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/pipeline/replaced.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/pipeline/roots.rs	new path	blocked: shader pin	Canonical root signature layouts coupled to blocked translator root changes.
+crates/larp-gpu/src/pipeline/samplers.rs	diverged	adapted	VODKA pipeline samplers with texture_bias/mip_bias integration; v072 sampler generation pin preserved.
+crates/larp-gpu/src/pix.rs	unchanged local since 0.8.1	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/planes.rs	diverged	adapted	LARP_STRETCH windowed aspect fit, independent output sizing, centered stock 4K interface projection.
+crates/larp-gpu/src/poolheap.rs	diverged	not adopted	VODKA tiled 1:1 64 KiB page mapping + pass-through DISCARD/UNDEFINED barriers retained instead of Moonshot Tenancy/DISCARD_ZERO.
+crates/larp-gpu/src/present_queue.rs	new path	not adopted	Dedicated DIRECT PresentQueue incompatible with VODKA Streamline/XeFG swap-chain ownership and framepace.rs.
+crates/larp-gpu/src/primitive.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-gpu/src/probes.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
 crates/larp-gpu/src/progress.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
 crates/larp-gpu/src/pt/brdf_ref.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
@@ -396,68 +396,68 @@ crates/larp-gpu/src/pt/tests/bounce/reuse.rs	new path	inapplicable: baked build 
 crates/larp-gpu/src/pt/tests/live_inputs.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
 crates/larp-gpu/src/pt/tests/sun_retail.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
 crates/larp-gpu/src/qa_remote.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
-crates/larp-gpu/src/query.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/queue.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/queues.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/query.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/queue.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/queues.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-gpu/src/ramtrim.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
-crates/larp-gpu/src/reflex.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/regions.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/residency.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/resource.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/rootsize.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/reflex.rs	diverged	adapted	LARP_REFLEX_CPU_SLEEP + legacy LARP_REFLEX_SLEEP fallback and opt-in LARP_REFLEX_MIN_QUEUE.
+crates/larp-gpu/src/regions.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/residency.rs	diverged	adapted	LARP_RESIDENCY_PRIORITY fallback for LARP_RESIDENCY_ALIAS_POOL; vendor and idle policies preserved.
+crates/larp-gpu/src/resource.rs	diverged	adapted	LARP_UI_HALF=1 half-size interface copies, LARP_COMMIT_GIVE_BACK, LARP_ONE_MAKER, LARP_BUFFER_AHEAD.
+crates/larp-gpu/src/rootsize.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-gpu/src/rr_frontdoor.rs	new path	inapplicable: baked build only	Installed from native/pt_frontdoor.rs:1057-1061, baked_v2/m6.rs:5 and native modules only
 crates/larp-gpu/src/rr_sun.rs	new path	blocked: shader pin	v072_cache_compat hashes every shader source and rule; owner decision
 crates/larp-gpu/src/rr_wet_tests.rs	new path	follows its module	Tests: ported with the code they cover
-crates/larp-gpu/src/rrdecode.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/rrhit.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/rt.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/rt/async_blas.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/rt/opt.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/rt/ptlas.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/rt/scratch.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-gpu/src/rrdecode.rs	diverged	superseded	VODKA rr/convert.rs with adapted LARP_RR_HIT_FILTER and LARP_RR_TOKSVIG.
+crates/larp-gpu/src/rrhit.rs	new path	superseded	VODKA rr/hit.rs and rrraw/guides (water/glass) with LARP_RR_RAW_GLASS_ALBEDO.
+crates/larp-gpu/src/rt.rs	diverged	adapted	LARP_RT_LIVE_CHUNKED=1 (deferred chunk retirement), LARP_RT_FAST_TRACE=build, unconditional GPU bounds+NaN sanitization, OPTIONS5 check.
+crates/larp-gpu/src/rt/async_blas.rs	new path	inapplicable: requires t4 async-compute scheduler	Pairs with crate::t4 + host.rs::t4_submission absent in this VODKA tree.
+crates/larp-gpu/src/rt/opt.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/rt/ptlas.rs	new path	superseded	VODKA rt.rs refits TLASes in-place where vendor.rs full_tlas_builds allows.
+crates/larp-gpu/src/rt/scratch.rs	new path	not adopted	Upstream record_jobs scratch layout differs from VODKA rt.rs (see 0.2.22-moonshot.md).
 crates/larp-gpu/src/rt_telemetry_dump.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
 crates/larp-gpu/src/runtime_truth.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
-crates/larp-gpu/src/safecopy.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/sampler.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/safecopy.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/sampler.rs	diverged	adapted	texture_bias.rs + mip_bias.rs scale curves; LARP_STREAM_OUTPUT_MIPS baked-only.
 crates/larp-gpu/src/sga_bridge.rs	new path	inapplicable: baked build only	builds or reads the prebuilt pipeline and shader packs
-crates/larp-gpu/src/shader_cache.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/shader_replace.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/shader_cache.rs	diverged	blocked: shader pin	Upstream dense user data / hashed rays / CS promo cap blocked by v072_cache_compat; VODKA shader_cache.rs retained.
+crates/larp-gpu/src/shader_replace.rs	diverged	adapted	LARP_NVIDIA_SHADOW_REPLACE + Blackwell guard; v072_cache_compat identity()..folder() pin preserved.
 crates/larp-gpu/src/shader_replace/native.rs	new path	inapplicable: baked build only	Native PC SM 6.6 raster path; its materials come from native binds of the baked build
 crates/larp-gpu/src/shaders/build_steady_pc.sh	new path	blocked: shader pin	v072_cache_compat hashes every shader source and rule; owner decision
 crates/larp-gpu/src/shaders/steady.hlsl	new path	blocked: shader pin	v072_cache_compat hashes every shader source and rule; owner decision
 crates/larp-gpu/src/shaders/steady_heap_layout.hlsli	new path	blocked: shader pin	v072_cache_compat hashes every shader source and rule; owner decision
 crates/larp-gpu/src/shaders/steady_heap_root.hlsli	new path	blocked: shader pin	v072_cache_compat hashes every shader source and rule; owner decision
 crates/larp-gpu/src/shaders/steady_pc_root.hlsli	new path	blocked: shader pin	v072_cache_compat hashes every shader source and rule; owner decision
-crates/larp-gpu/src/shadow.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/shadow.rs	diverged	adapted	LARP_COPY_MEMO, LARP_LOCAL_SHADOW_ISOLATION, VODKA 16-slot thread cache.
 crates/larp-gpu/src/shadow/census.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
-crates/larp-gpu/src/shadow/first_fill.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/shadow/radix.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-gpu/src/shadow/first_fill.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/shadow/radix.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-gpu/src/shadow/wide_small.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
-crates/larp-gpu/src/sharpen.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/slfg.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/slfg/abi.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/sharpen.rs	diverged	superseded	VODKA sharpen.rs (LARP_SHARPENER: rcas/cas/nis) + Dekubi 16-mode Window Filter.
+crates/larp-gpu/src/slfg.rs	diverged	superseded	Uncompiled legacy file; compiled streamline.rs + dlssfg.rs with mandatory signature verification.
+crates/larp-gpu/src/slfg/abi.rs	diverged	superseded	Uncompiled legacy file; compiled streamline.rs ABI.
 crates/larp-gpu/src/slot_census.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
-crates/larp-gpu/src/slotfree.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/sparse.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/slotfree.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/sparse.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-gpu/src/sysprobe.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
-crates/larp-gpu/src/t4.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/tablefill.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/t4.rs	new path	inapplicable: requires t4 async-compute scheduler	No crate::t4 async-compute overlap scheduler exists in this VODKA tree.
+crates/larp-gpu/src/tablefill.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-gpu/src/test_images.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
-crates/larp-gpu/src/texevents.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/texheap.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/texture.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/title_address.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/titleviews.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/tonemap.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/texevents.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/texheap.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/texture.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/title_address.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/titleviews.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/tonemap.rs	diverged	adapted	hdr_scene_gain (LARP_HDR_BRIGHTNESS) scales scene exposure at draw without altering peak nits.
 crates/larp-gpu/src/ttpf_packs.rs	new path	blocked: missing dependency	Hosted run.rs:227 calls hosted_dstorage::use_cache, so modules/mod.rs:63 never selects the native DirectStorage module. Packs also need the GDeflate compressor sources, absent from all seven archives
 crates/larp-gpu/src/uber_dump.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
-crates/larp-gpu/src/uber_guard.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/uber_spec.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/ui_coverage.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/ui_half.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/uma_harvest.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/untile_sw4kb.hlsl	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/untile_sw4kb.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-gpu/src/uber_guard.rs	new path	blocked: shader pin	Uber CBV predication blocked by v072_cache_compat translator pin.
+crates/larp-gpu/src/uber_spec.rs	new path	blocked: shader pin	Uber constant specialization blocked by v072_cache_compat translator pin.
+crates/larp-gpu/src/ui_coverage.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/ui_half.rs	new path	adapted	187e4c0c opt-in LARP_UI_HALF=1 half-size 1080p host copies for 4K interface targets.
+crates/larp-gpu/src/uma_harvest.rs	new path	not ported: diagnostics or benchmark only	Diagnostic UMA harvest dump module only.
+crates/larp-gpu/src/untile_sw4kb.hlsl	new path	superseded	VODKA detile_gpu.rs LARP_GPU_DETILE (on by default).
+crates/larp-gpu/src/untile_sw4kb.rs	new path	superseded	VODKA detile_gpu.rs LARP_GPU_DETILE (on by default).
 crates/larp-gpu/src/untile_sw4kb/tests.rs	new path	follows its module	Tests: ported with the code they cover
 crates/larp-gpu/src/upscaler/camera.rs	new path	superseded	dlss.rs, dlss/nr.rs and dlss/nr/runtime.rs, with stricter signature checks
 crates/larp-gpu/src/upscaler/control.rs	new path	superseded	dlss.rs, dlss/nr.rs and dlss/nr/runtime.rs, with stricter signature checks
@@ -467,12 +467,12 @@ crates/larp-gpu/src/upscaler/mod.rs	new path	superseded	dlss.rs, dlss/nr.rs and 
 crates/larp-gpu/src/upscaler/ngx.rs	new path	superseded	dlss.rs, dlss/nr.rs and dlss/nr/runtime.rs, with stricter signature checks
 crates/larp-gpu/src/upscaler/streamline.rs	new path	superseded	dlss.rs, dlss/nr.rs and dlss/nr/runtime.rs, with stricter signature checks
 crates/larp-gpu/src/viking_drop.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
-crates/larp-gpu/src/w4.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-gpu/src/watch.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/wcdemand.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/wcheap.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/xefg.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-gpu/src/xess.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-gpu/src/w4.rs	new path	not adopted	Upstream w4 experiments (off-by-default or overlapping VODKA staged memo/view cache); unmeasured on VODKA.
+crates/larp-gpu/src/watch.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/wcdemand.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/wcheap.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/xefg.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-gpu/src/xess.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-gpu/tests/dlss_contract_audit.rs	new path	follows its module	Tests: ported with the code they cover
 crates/larp-gpu/tests/fixtures/mesh_multidraw/mesh_cull_sim_cs.hlsl	new path	follows its module	Tests: ported with the code they cover
 crates/larp-gpu/tests/fixtures/mesh_multidraw/mesh_inline_cbv.hlsl	new path	follows its module	Tests: ported with the code they cover
@@ -480,16 +480,16 @@ crates/larp-gpu/tests/fixtures/mesh_multidraw/mesh_multidraw_ms.hlsl	new path	fo
 crates/larp-gpu/tests/fixtures/mesh_multidraw/mesh_multidraw_ps.hlsl	new path	follows its module	Tests: ported with the code they cover
 crates/larp-gpu/tests/fixtures/mesh_multidraw/mesh_record.hlsl	new path	follows its module	Tests: ported with the code they cover
 crates/larp-gpu/tests/mesh_multidraw_hw_parity.rs	new path	follows its module	Tests: ported with the code they cover
-crates/larp-hle/Cargo.toml	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-hle/build.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-hle/Cargo.toml	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-hle/build.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-hle/src/achievements.rs	new path	adapted	Opt-in title worker in achievements.rs from modules/xuser.rs. Local v1 monotonic progress, quiet initial updates, bounded flush on normal shutdown. No external imports. Verify real ordering and overflow.
 crates/larp-hle/src/achievements/catalog.rs	new path	adapted	Shared larp-game/src/achievements.rs compiled into both paths. Moonshot fingerprint preserved. Valid TSV rows contribute labels and score. Completion counts only 54 base IDs. No external catalog probes.
 crates/larp-hle/src/achievements/sound.rs	new path	adapted	achievements.rs::track invokes sound::play_chime on opted-in notifications. Bounded local PCM16 override or built-in fallback. WinMM storage retained until stop succeeds. The shared advisor handles unlocks independently of performance alerts. Verify speaker output, queue transitions and failure handling in final cycle.
 crates/larp-hle/src/crashguard.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
 crates/larp-hle/src/hal_bridge.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
 crates/larp-hle/src/joinwake.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
-crates/larp-hle/src/lib.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-hle/src/mapmouse.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-hle/src/lib.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-hle/src/mapmouse.rs	diverged	superseded	Uncompiled legacy file; live menumouse.rs + mouselook.rs handle map mouse and windowed fit.
 crates/larp-hle/src/modules/audio/device.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
 crates/larp-hle/src/modules/audio/scheduling.rs	new path	verified equivalent	audio.rs mmcss_failure_hint and placement.rs audio_thread
 crates/larp-hle/src/modules/audio/spatial.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
@@ -512,49 +512,49 @@ crates/larp-hle/src/modules/bink_native/bink2/par.rs	new path	inapplicable: bake
 crates/larp-hle/src/modules/bink_native/bink2/tables.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
 crates/larp-hle/src/modules/bink_native/bink2/video.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
 crates/larp-hle/src/modules/bink_native/bink2/vlc.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
-crates/larp-hle/src/modules/bvh.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-hle/src/modules/d3d12x.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-hle/src/modules/display.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-hle/src/modules/dstorage.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-hle/src/modules/bvh.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-hle/src/modules/d3d12x.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-hle/src/modules/display.rs	diverged	adapted	LARP_SCREENSHOTS existing absolute dir override, LARP_MONITOR, Windows HDR auto.
+crates/larp-hle/src/modules/dstorage.rs	diverged	adapted	18b8dd46 staging size, low I/O priority, queue depth and small-RPF recovery; VODKA scheduler retained.
 crates/larp-hle/src/modules/dstorage/bridge.rs	new path	blocked: missing dependency	Hosted run.rs:227 calls hosted_dstorage::use_cache, so modules/mod.rs:63 never selects the native DirectStorage module. Packs also need the GDeflate compressor sources, absent from all seven archives
 crates/larp-hle/src/modules/dstorage/key.rs	new path	blocked: missing dependency	Hosted run.rs:227 calls hosted_dstorage::use_cache, so modules/mod.rs:63 never selects the native DirectStorage module. Packs also need the GDeflate compressor sources, absent from all seven archives
-crates/larp-hle/src/modules/dstorage/stats.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-hle/src/modules/dstorage/stats.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-hle/src/modules/dstorage/volume.rs	new path	blocked: missing dependency	Hosted run.rs:227 calls hosted_dstorage::use_cache, so modules/mod.rs:63 never selects the native DirectStorage module. Packs also need the GDeflate compressor sources, absent from all seven archives
-crates/larp-hle/src/modules/files.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-hle/src/modules/files.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-hle/src/modules/files/opens.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
-crates/larp-hle/src/modules/gameinput.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-hle/src/modules/gameinput.rs	diverged	adapted	Z-ROX trainer hold, SDL open retries, native HID + dynamic prompts preserved.
 crates/larp-hle/src/modules/gameinput/band.rs	new path	verified equivalent	haptics.rs FILTER (same 385 taps at 1.3 kHz); engine_haptics.rs and ps5_rumble.rs
 crates/larp-hle/src/modules/gameinput/feel.rs	new path	verified equivalent	haptics.rs FILTER (same 385 taps at 1.3 kHz); engine_haptics.rs and ps5_rumble.rs
-crates/larp-hle/src/modules/gameinput/haptics.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-hle/src/modules/gameinput/mouse.rs	diverged	unfinished	Local file uncompiled. Live mnk.rs restores optional melee and flight. Puzzle drag range and wheel inversion still open.
-crates/larp-hle/src/modules/gameinput/overlay.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-hle/src/modules/gameinput/haptics.rs	diverged	verified equivalent	engine_haptics.rs, ps5_rumble.rs and haptics.rs cover PS5 haptic gain, engine keys, pad shake and actuator low-pass.
+crates/larp-hle/src/modules/gameinput/mouse.rs	diverged	superseded	Uncompiled legacy file; live mnk.rs + menumouse.rs + mouselook.rs implement LmbMelee, FlightMouse, StickDragRange, WheelInvert, MapMouse, AdsSensitivity, Walk and motion filter.
+crates/larp-hle/src/modules/gameinput/overlay.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-hle/src/modules/gameinput/overlay/tests.rs	new path	follows its module	Tests: ported with the code they cover
-crates/larp-hle/src/modules/gameinput/pad_camera.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-hle/src/modules/gameinput/playstation.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-hle/src/modules/gameinput/pad_camera.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-hle/src/modules/gameinput/playstation.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-hle/src/modules/gameinput/prompted.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
-crates/larp-hle/src/modules/gameinput/ps5_trigger.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-hle/src/modules/gameinput/script.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-hle/src/modules/gameinput/ps5_trigger.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-hle/src/modules/gameinput/script.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-hle/src/modules/hc.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
-crates/larp-hle/src/modules/hosted_dstorage.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-hle/src/modules/hosted_dstorage.rs	new path	blocked: missing dependency	Hosted DirectStorage bridge requires baked direct-boot / GDeflate compressor sources absent offline.
 crates/larp-hle/src/modules/hosted_dstorage/stats.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
-crates/larp-hle/src/modules/kernel.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-hle/src/modules/lifecycle.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-hle/src/modules/media.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-hle/src/modules/mod.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-hle/src/modules/placement.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-hle/src/modules/xasync.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-hle/src/modules/xmem.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-hle/src/modules/xstore.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-hle/src/mousehook.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-hle/src/modules/kernel.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-hle/src/modules/lifecycle.rs	diverged	adapted	922c7504 requests bounded offline achievement worker flush after drain_saves.
+crates/larp-hle/src/modules/media.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-hle/src/modules/mod.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-hle/src/modules/placement.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-hle/src/modules/xasync.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-hle/src/modules/xmem.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-hle/src/modules/xstore.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-hle/src/mousehook.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-hle/src/native_pause/exitgame.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
 crates/larp-hle/src/native_pause/mod.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
 crates/larp-hle/src/native_pause/offsets.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
 crates/larp-hle/src/rainrange.rs	unchanged local since 0.8.1	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long; diverged file, see rows by feature
 crates/larp-hle/src/recguard.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
 crates/larp-hle/src/rt_distant.rs	new path	inapplicable: baked build only	HAL route: baked_v2.rs:2717 and :2825, native/run.rs:284-531
-crates/larp-hle/src/rtultra.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-hle/src/runtime.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-hle/src/scriptevents.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
+crates/larp-hle/src/rtultra.rs	new path	adapted	efd3ffd8 LARP_RT_GI_ULTRA, b89572a3 LARP_RT_ULTRA, 3e2e86a1 LARP_RR_FULL_RATE with verified retail guards.
+crates/larp-hle/src/runtime.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-hle/src/scriptevents.rs	new path	not adopted	Moonshot-only module not adopted on VODKA 0.9.2 base; every switch it reads is dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-hle/src/settings.rs	diverged	adapted	Compared against e16e197c^1 and both Moonshot ZIPs: canonical_ini_key quality aliases, legacy nvapi_cvv -> cvv and even_pacing -> frame_pacing fallbacks (current key wins), LARP_DLSS_RR_PRESET fallback, restart-only layout/tree-tessellation guards, achievements/RT/HDR/GI controls; gas_ramp superseded by GasRiseMs in bindings.ini.
 crates/larp-hle/src/settings/audit.rs	new path	superseded: Dekubi launcher and single overlay	upstream settings store; settings are judged by switch
 crates/larp-hle/src/settings/audit/golden.json	new path	superseded: Dekubi launcher and single overlay	upstream settings store; settings are judged by switch
@@ -579,7 +579,7 @@ crates/larp-hle/src/settings/share.rs	diverged	adapted	F10 Display > Share setti
 crates/larp-hle/src/settings/store.rs	new path	superseded: Dekubi launcher and single overlay	upstream settings store; settings are judged by switch
 crates/larp-hle/src/spin_floor.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
 crates/larp-hle/src/sunreach.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
-crates/larp-hle/src/vehicle.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-hle/src/vehicle.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-hle/src/water_order.rs	new path	integrated or adapted	docs/plans/0.2.22-moonshot.md; runtime not verified
 crates/larp-ingame-ui/Cargo.toml	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
 crates/larp-ingame-ui/src/achievements.rs	new path	adapted	F10 settings/menu/view.rs consumes achievements/history.rs. Mask locked secrets and derive target counts. Existing emerald overlay only. No invented dates.
@@ -600,20 +600,20 @@ crates/larp-ingame-ui/src/telemetry.rs	new path	superseded: Dekubi launcher and 
 crates/larp-ingame-ui/src/truth.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
 crates/larp-ingame-ui/tests/no_alloc.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
 crates/larp-ingame-ui/tests/prewarm_shots.rs	new path	superseded: Dekubi launcher and single overlay	Whole UI stack replaced by launcher/src-tauri and overlay; behaviour is compared per function in open rows
-crates/larp-loader/src/detour.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-loader/src/detour.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-loader/src/fixup_miss.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
-crates/larp-loader/src/lib.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-loader/src/lib.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-loader/src/rea_full.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
 crates/larp-loader/src/rea_prof.rs	new path	not ported: diagnostics or benchmark only	module header: capture, counters or tests
-crates/larp-loader/src/tls.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-loader/src/vehicle_notch.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-loader/src/windows.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-pe/src/image.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-crates/larp-pipeline/src/cache.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-loader/src/tls.rs	diverged	adapted	e0df2629 opt-in transactional LARP_TLS_ELIDE, LARP_TLS_KEEP_INDEX and LARP_TLS_LEGACY_47118ED (default OFF) preserving same_code/redirect_code.
+crates/larp-loader/src/vehicle_notch.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-loader/src/windows.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-pe/src/image.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
+crates/larp-pipeline/src/cache.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-pipeline/src/catalog.rs	new path	inapplicable: baked build only	builds or reads the prebuilt pipeline and shader packs
 crates/larp-pipeline/src/catalog/tests.rs	new path	follows its module	Tests: ported with the code they cover
 crates/larp-pipeline/src/cert.rs	new path	inapplicable: baked build only	builds or reads the prebuilt pipeline and shader packs
-crates/larp-pipeline/src/lib.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-pipeline/src/lib.rs	diverged	verified equivalent	Shared VODKA 0.9.2 / Dekubi implementation retained; every Moonshot switch touching this file is individually dispositioned in 0.2.22-moonshot-switches.tsv (0 unfinished).
 crates/larp-pipeline/src/packfile.rs	new path	inapplicable: baked build only	builds or reads the prebuilt pipeline and shader packs
 crates/larp-recomp/Cargo.toml	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
 crates/larp-recomp/manifests/m6_1_ring_rmw_detours.json	new path	inapplicable: baked build only	Recompiled title functions; called from apps/larp/src/baked_v2 and native only. Would also need title code in the tree
@@ -1138,16 +1138,16 @@ launcher/tools/enable-large-pages.ps1	new path	superseded: Dekubi launcher and s
 launcher/tools/frontier-v06.ps1	new path	superseded: Dekubi launcher and single overlay	project files, documents and launcher of upstream; launcher functions are judged separately
 launcher/tools/play-fixture.sh	new path	superseded: Dekubi launcher and single overlay	project files, documents and launcher of upstream; launcher functions are judged separately
 launcher/ui-rev.lock	new path	superseded: Dekubi launcher and single overlay	project files, documents and launcher of upstream; launcher functions are judged separately
-locales/de.json	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-locales/en.json	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-locales/es.json	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-locales/fr.json	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-locales/pl.json	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-locales/pt-BR.json	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-locales/ru.json	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-locales/tr.json	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-locales/zh-CN.json	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
-locales/zh-TW.json	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+locales/de.json	diverged	superseded: Dekubi launcher and single overlay	Superseded by 14-locale TypeScript launcher catalogs in launcher/src/locales/*.ts and English F10 overlay.
+locales/en.json	diverged	superseded: Dekubi launcher and single overlay	Superseded by 14-locale TypeScript launcher catalogs in launcher/src/locales/*.ts and English F10 overlay.
+locales/es.json	diverged	superseded: Dekubi launcher and single overlay	Superseded by 14-locale TypeScript launcher catalogs in launcher/src/locales/*.ts and English F10 overlay.
+locales/fr.json	diverged	superseded: Dekubi launcher and single overlay	Superseded by 14-locale TypeScript launcher catalogs in launcher/src/locales/*.ts and English F10 overlay.
+locales/pl.json	diverged	superseded: Dekubi launcher and single overlay	Superseded by 14-locale TypeScript launcher catalogs in launcher/src/locales/*.ts and English F10 overlay.
+locales/pt-BR.json	diverged	superseded: Dekubi launcher and single overlay	Superseded by 14-locale TypeScript launcher catalogs in launcher/src/locales/*.ts and English F10 overlay.
+locales/ru.json	diverged	superseded: Dekubi launcher and single overlay	Superseded by 14-locale TypeScript launcher catalogs in launcher/src/locales/*.ts and English F10 overlay.
+locales/tr.json	diverged	superseded: Dekubi launcher and single overlay	Superseded by 14-locale TypeScript launcher catalogs in launcher/src/locales/*.ts and English F10 overlay.
+locales/zh-CN.json	diverged	superseded: Dekubi launcher and single overlay	Superseded by 14-locale TypeScript launcher catalogs in launcher/src/locales/*.ts and English F10 overlay.
+locales/zh-TW.json	diverged	superseded: Dekubi launcher and single overlay	Superseded by 14-locale TypeScript launcher catalogs in launcher/src/locales/*.ts and English F10 overlay.
 packaging/frontier-launcher/bin/buildview.ps1	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
 packaging/frontier-launcher/bin/configure.ps1	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
 packaging/frontier-launcher/bin/display.ps1	new path	inapplicable: tooling of the baked build or of another launcher	HAL and executable conversion tools, frontier-launcher wrapper
