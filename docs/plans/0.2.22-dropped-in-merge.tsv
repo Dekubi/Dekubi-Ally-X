@@ -72,7 +72,7 @@ LARP_MFG_UNLOCKER_DLL	not ported: hardware policy	crates/larp-gpu/src/streamline
 LARP_MOUSE_CAMERA	adapted	crates/larp-hle/src/modules/gameinput/mnk.rs. Choose the native camera or emulated stick for this run. Requires keyboard and mouse input.
 LARP_MOUSE_INVERT_Y	adapted	crates/larp-hle/src/modules/gameinput/mnk.rs. Vertical camera inversion when InvertY is absent from bindings.ini.
 LARP_MOUSE_SENS	adapted	crates/larp-hle/src/modules/gameinput/mnk.rs. Scale native or stick camera motion independently of the radial wheel.
-LARP_NVIDIA_SHADOW_REPLACE	unfinished	crates/larp-gpu/src/shader_replace.rs. shader_replace.rs uses host::shadow_od for both selection and cache identity. The live path is vendor policy, not pipeline/precompile.rs, which is absent. Compare legacy opt-out and variant choices without changing translator output or pins.
+LARP_NVIDIA_SHADOW_REPLACE	adapted	crates/larp-gpu/src/shader_replace.rs. Restore premerge and Larp More Better skip and guarded selection for the exact compute hash. HostPolicy::defaults in vendor.rs remains authoritative for affected drivers. Keep structured replacements and refuse a missing or rejected required -Od sidecar. file() and identity() share the policy, including pipeline/manifest.rs. No translator or pin changes.
 LARP_OPT_COPY_BATCH	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_OPT_LIST_REUSE	documented, not read by live code	row removed from docs/environment-variables.md
 LARP_PIPELINE_BLOBS	documented, not read by live code	row removed from docs/environment-variables.md
