@@ -1,8 +1,19 @@
 //! Environment-variable feature flags for GPU CPU-overhead optimizations.
-//! Every optimization defaults to ON; set `<FLAG>=0` or `<FLAG>=off` to
+//! For default-on optimizations set `<FLAG>=0` or `<FLAG>=off` to
 //! disable it for A/B testing without rebuilding.
 
 use std::sync::OnceLock;
+
+/// Early heap lookups remain opt-in pending lifetime and timing validation.
+#[inline]
+pub(crate) fn fast_heap_tables() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("LARP_FAST_HEAP_TABLES").is_ok_and(|v| {
+            matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes")
+        })
+    })
+}
 
 /// Default-on switches with all four explicit off words. Older flags using
 /// `env_bool` retain their original `0` / `off` semantics.

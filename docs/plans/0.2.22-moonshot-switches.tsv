@@ -130,7 +130,7 @@ LARP_F1_FAST_SCAN	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v
 LARP_FAST_BIND	crates/larp-gpu/src/draw.rs	superseded	draw.rs LARP_PROMOTED_STAGE_CACHE and LARP_STAGED_MEMO: stages replayed one by one, not only the whole bind
 LARP_FAST_FP	crates/larp-shader-abi/src/lib.rs	not adopted	Rejected by upstream itself: docs/merge-instructions.md section 3 (measured slower or unsafe)
 LARP_FAST_HEAP_PASS	crates/larp-gpu/src/draw.rs	verified equivalent	draw.rs Picks: spans kept from pass to pass and published as one shared slice, once a frame
-LARP_FAST_HEAP_TABLES	crates/larp-gpu/src/perf_flags.rs	unfinished	saves lookups per draw over what draw.rs heap_tables, stand and LARP_VIEW_CACHE_HOST_KEY already keep; needs a measured gain before the hot path takes it
+LARP_FAST_HEAP_TABLES	crates/larp-gpu/src/draw.rs	adapted	State::heap_buffers and view_shifts reuse retained table addresses only for the same list ID, heap pair and unsaturated shader-heap registry generation. Keep the existing host lookup and deferred heap pass on misses. Explicit opt-in pending timing and resource lifetime checks.
 LARP_FAST_VALUE_WATCH	crates/larp-gpu/src/perf_flags.rs	unfinished	off by default upstream too (perf_flags.rs, w4.rs): an experiment, not ported
 LARP_FG_BACKEND	apps/larp/src/mods.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_FG_CAMERA	apps/larp/src/startup_settings.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line

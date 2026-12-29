@@ -120,6 +120,11 @@ pub(crate) fn heap<'a>(this: This) -> &'a Heap {
 }
 
 impl Heap {
+    /// Only shader-visible heaps participate in the registry's generation.
+    pub(crate) fn registered_for_shaders(&self) -> bool {
+        self.desc.shader_visible()
+    }
+
     /// Whether this is a sampler heap.
     pub(crate) fn samplers(&self) -> bool {
         self.desc.kind == SAMPLERS
@@ -227,6 +232,13 @@ static SHADER_HEAPS: ShaderHeaps = ShaderHeaps {
     ranges: std::sync::RwLock::new(Vec::new()),
     generation: std::sync::atomic::AtomicU64::new(0),
 };
+
+/// Registration or removal invalidates early draw table lookups, including
+/// a new descriptor heap allocated at a previously bound address.
+#[inline]
+pub(crate) fn shader_heap_generation() -> u64 {
+    SHADER_HEAPS.generation.load(std::sync::atomic::Ordering::Acquire)
+}
 
 type HeapRanges = Vec<(u64, u64, usize)>;
 

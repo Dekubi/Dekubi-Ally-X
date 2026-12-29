@@ -786,6 +786,44 @@ fn every_rebound_stride_table_lives_until_the_list_is_released() {
 
 type RawBinding = (crate::rrraw::state::Token, Option<crate::rrraw::state::BootFrame>);
 
+// Larp More Better caches the list and both heap pointers. Also guard
+// against recycled title pointers. The host allocation and table addresses
+// of a registered view heap are fixed once published.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct HeapBinding {
+    heaps: [usize; 2],
+    generation: u64,
+}
+
+impl HeapBinding {
+    fn current(heaps: [usize; 2]) -> Self {
+        Self { heaps, generation: crate::descriptor::shader_heap_generation() }
+    }
+
+    fn hit(self, now: Self, list: u64, (saved, gpu): (u64, u64)) -> Option<u64> {
+        (list == saved && gpu != 0 && self.heaps[0] != 0 && self.generation != u64::MAX && self == now)
+            .then_some(gpu)
+    }
+}
+
+#[test]
+fn fast_heap_tables_require_the_same_recording_and_registered_binding() {
+    let key = HeapBinding { heaps: [11, 12], generation: 5 };
+    assert_eq!(key.hit(key, 2, (2, 91)), Some(91));
+    assert_eq!(key.hit(key, 3, (2, 91)), None);
+    assert_eq!(key.hit(key, 2, (2, 0)), None);
+    for other in [
+        HeapBinding { generation: 6, ..key },
+        HeapBinding { heaps: [13, 12], ..key },
+        HeapBinding { heaps: [11, 13], ..key },
+    ] {
+        assert_eq!(key.hit(other, 2, (2, 91)), None);
+    }
+    let exhausted = HeapBinding { generation: u64::MAX, ..key };
+    assert_eq!(exhausted.hit(exhausted, 2, (2, 91)), None);
+    assert_eq!(HeapBinding::default().hit(HeapBinding::default(), 2, (2, 91)), None);
+}
+
 /// What one title list has set, and what its host list was last given.
 #[derive(Default)]
 pub(crate) struct State {
@@ -898,6 +936,7 @@ pub(crate) struct State {
     /// address) that [`State::heap_buffers`] and [`State::view_shifts`] last
     /// asked the list about: a bind of the same takes no lock of the list's.
     heap_tables: [(u64, u64); 2],
+    heap_bindings: [HeapBinding; 2],
     /// The dynamic slots the list holds: title heap, first, count; given
     /// back when the list has run, is reset or released.
     dynamic: Vec<(usize, u32, u32)>,
@@ -7160,6 +7199,7 @@ impl State {
             sent: _,
             host_heaps,
             heap_tables,
+            heap_bindings,
             dynamic,
             held,
             held_raw_bufs,
@@ -7282,6 +7322,7 @@ impl State {
         *host_roots = [0; 2];
         *host_heaps = [0; 2];
         *heap_tables = [(0, 0); 2];
+        *heap_bindings = Default::default();
         dynamic.reuse();
         held.reuse();
         *held_raw_bufs = HeldRawBufs::default();
@@ -7447,6 +7488,7 @@ impl State {
             sent: _,
             host_heaps: _,
             heap_tables: _,
+            heap_bindings: _,
             // Held for the list's commands until it has run.
             dynamic: _,
             held: _,
@@ -9932,6 +9974,13 @@ impl State {
     /// view shifts by host slot (`larp_shader::emit::SLOT_SHIFTS`), held
     /// by `list`.
     fn view_shifts(&mut self, list: &HostList) -> Option<u64> {
+        let id = list.id();
+        let binding = crate::perf_flags::fast_heap_tables().then(|| HeapBinding::current(self.heaps));
+        if let Some(now) = binding
+            && let Some(gpu) = self.heap_bindings[1].hit(now, id, self.heap_tables[1])
+        {
+            return Some(gpu);
+        }
         let heap = self
             .heaps
             .iter()
@@ -9940,12 +9989,14 @@ impl State {
             .find(|h| !h.samplers())?;
         let host = heap.host()?;
         let gpu = host.shifts_gpu()?;
-        let asked = (list.id(), gpu);
+        let asked = (id, gpu);
+        if let Some(now) = binding {
+            self.heap_bindings[1] = if heap.registered_for_shaders() { now } else { HeapBinding::default() };
+        }
         if self.heap_tables[1] == asked {
             return Some(gpu);
         }
         self.heap_tables[1] = asked;
-        // The list may outlive the title's heap object, which owns the table.
         if let Some(buffer) = host.shifts_buffer()
             && list.first_use(buffer.as_raw() as usize)
         {
@@ -9967,6 +10018,13 @@ impl State {
     /// title writes recorded later in the same list are not seen.
     fn heap_buffers(&mut self, list: &HostList) -> Option<u64> {
         let _zone = larp_tracy::zone_fine!("draw: heap buffer views pass");
+        let id = list.id();
+        let binding = crate::perf_flags::fast_heap_tables().then(|| HeapBinding::current(self.heaps));
+        if let Some(now) = binding
+            && let Some(gpu) = self.heap_bindings[0].hit(now, id, self.heap_tables[0])
+        {
+            return Some(gpu);
+        }
         let heap = self
             .heaps
             .iter()
@@ -9975,13 +10033,14 @@ impl State {
             .find(|h| !h.samplers())?;
         let host = heap.host()?;
         let gpu = host.strides_gpu()?;
-        let asked = (list.id(), gpu);
+        let asked = (id, gpu);
+        if let Some(now) = binding {
+            self.heap_bindings[0] = if heap.registered_for_shaders() { now } else { HeapBinding::default() };
+        }
         if self.heap_tables[0] == asked {
             return Some(gpu);
         }
         self.heap_tables[0] = asked;
-        // The sweep is once per list, but every bound table must live until
-        // execution, including a second heap bound after the first sweep.
         if let Some(buffer) = host.strides_buffer() {
             list.keep(buffer);
         }
