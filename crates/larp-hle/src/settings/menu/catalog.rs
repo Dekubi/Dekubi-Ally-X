@@ -436,7 +436,7 @@ options! {
              when the game already runs at 40 FPS or more."),
         "frame_generator" => row("Frame generation type",
             "DLSS works on RTX 40 and 50. On RTX 20 and 30 it needs Unlock frame generation or DLSS INT8 in the \
-             launcher. FSR and XeSS give 2x on NVIDIA and AMD GPUs. XeSS applies after a restart.")
+             launcher. FSR and XeSS give 2x on NVIDIA and AMD GPUs. XeSS applies after a restart. DittoSR needs a separate runtime and a restart for 2x.")
             .when(|v| v("frame_generation") > 0.0),
         "reflex" => row("NVIDIA Reflex",
             "Makes the game react faster to your input. Boost also keeps the GPU clock high, which uses more power."),
@@ -849,7 +849,7 @@ pub(super) fn choice(key: &str, text: &'static str) -> Cow<'static, str> {
         (_, "fsr") => "FSR",
         (_, "xess") => "XeSS",
         (_, "dekubi-temporal") => "Dekubi temporal",
-        (_, "dittosr") => "DittoSR",
+        (_, "dittosr" | "ditto") => "DittoSR",
         (_, "mvfg") => "MVFG",
         (_, "anr") => "ANR-FG / LSFG",
         (_, "rcas") => "RCAS",

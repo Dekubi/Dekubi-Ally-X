@@ -56,7 +56,7 @@ pub(crate) fn wanted() -> bool {
         }
     }
     !OFF.load(Ordering::Relaxed)
-        && crate::dlssfg::running() == Some(crate::dlssfg::Generator::Anr)
+        && matches!(crate::dlssfg::running(), Some(crate::dlssfg::Generator::Anr | crate::dlssfg::Generator::Ditto))
         && crate::dlssfg::generated_each() != 0
 }
 

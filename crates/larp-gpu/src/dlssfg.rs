@@ -136,10 +136,11 @@ pub enum Generator {
     Fsr,
     Mvfg,
     Anr,
+    Ditto,
 }
 
 impl Generator {
-    const ALL: [Generator; 4] = [Generator::Dlss, Generator::Fsr, Generator::Mvfg, Generator::Anr];
+    const ALL: [Generator; 5] = [Generator::Dlss, Generator::Fsr, Generator::Mvfg, Generator::Anr, Generator::Ditto];
 
     fn index(self) -> usize {
         self as usize
@@ -151,6 +152,7 @@ impl Generator {
             Generator::Fsr => "FSR",
             Generator::Mvfg => "MVFG",
             Generator::Anr => crate::anr_fg::mode().label(),
+            Generator::Ditto => "DittoSR",
         }
     }
 }
@@ -170,7 +172,7 @@ pub(crate) fn dlss_asked_at_start() -> bool {
 
 /// [`prepare`]'s findings by generator: the most frames it generates to one
 /// of the title's, or why it is not there.
-static OFFERED: [OnceLock<Result<u32, Refusal>>; 4] = [const { OnceLock::new() }; 4];
+static OFFERED: [OnceLock<Result<u32, Refusal>>; Generator::ALL.len()] = [const { OnceLock::new() }; Generator::ALL.len()];
 
 /// The versions of FSR frame generation AMD's runtime offers on the card,
 /// newest first; and the one it runs for the last context made.
@@ -178,7 +180,7 @@ static FSR_VERSIONS: OnceLock<Vec<String>> = OnceLock::new();
 static FSR_RUNS: Mutex<Option<String>> = Mutex::new(None);
 
 /// Why a generator was given up for the run, once it was.
-static GAVE_UP: [OnceLock<String>; 4] = [const { OnceLock::new() }; 4];
+static GAVE_UP: [OnceLock<String>; Generator::ALL.len()] = [const { OnceLock::new() }; Generator::ALL.len()];
 
 /// Frame generation does without [`prepare`] only where the layer does not
 /// answer the title's upscaler.
@@ -238,7 +240,7 @@ fn most_now(generator: Generator, offered: u32) -> u32 {
 fn most_for(generator: Generator, offered: u32, said: u32) -> u32 {
     match generator {
         Generator::Dlss => offered.max(said).min(MOST_GENERATED),
-        Generator::Fsr | Generator::Mvfg | Generator::Anr => offered,
+        Generator::Fsr | Generator::Mvfg | Generator::Anr | Generator::Ditto => offered,
     }
 }
 
@@ -250,6 +252,7 @@ fn chosen() -> Generator {
         2 => Generator::Fsr,
         4 => Generator::Mvfg,
         5 => Generator::Anr,
+        7 => Generator::Ditto,
         _ => default_generator(),
     }
 }
@@ -360,7 +363,13 @@ pub fn status() -> String {
     if generator == Generator::Dlss {
         return dlss_status(asked, most, active.then(|| SL_PRESENTS.load(Relaxed)));
     }
-    let mut said = if active && generator != Generator::Fsr {
+    let mut said = if generator == Generator::Ditto {
+        if live::OBSERVED.get().is_some_and(|(backend, rate)| backend == Backend::Ditto && rate == 2) {
+            "DittoSR presented a generated frame (2x).".to_owned()
+        } else {
+            "DittoSR requested. No current generated frame presentation confirmed.".to_owned()
+        }
+    } else if active && generator != Generator::Fsr {
         format!("{} generates one frame per real frame (2x).", generator.name())
     } else if active {
         format!("FSR generates {count} to each frame ({}x), by {}.", count + 1, fsr_version())
@@ -593,16 +602,20 @@ pub fn prepare() -> Vec<String> {
             .get_or_init(|| match generator {
                 Generator::Dlss => available_dlss(),
                 Generator::Fsr => available_fsr(),
+                Generator::Ditto => available_ditto(),
                 Generator::Anr | Generator::Mvfg => Ok(1),
             })
             .clone();
         let name = generator.name();
         lines.push(match found {
+            Ok(_) if generator == Generator::Ditto => {
+                "DittoSR frame generation runtime loaded. 2x context creation and presentation are pending.".to_owned()
+            }
             Ok(most) => format!(
                 "frame generation by {name} available: at most {most} generated to each frame of the title ({}x){}",
                 most + 1,
                 match generator {
-                    Generator::Dlss | Generator::Mvfg | Generator::Anr => String::new(),
+                    Generator::Dlss | Generator::Mvfg | Generator::Anr | Generator::Ditto => String::new(),
                     Generator::Fsr => format!("; versions {}", FSR_VERSIONS.get().map_or(String::new(), |v| v.join(", "))),
                 }
             ),
@@ -648,6 +661,30 @@ fn available_dlss() -> Result<u32, Refusal> {
 
 /// The most frames FSR generates to one of the title's, or why it is not
 /// there: AMD's runtime, and a version of its frame generation for the card.
+// DittoSR does not enumerate a frame generation provider like AMD's
+// loader. Check the explicit request and camera hook here. Creation and
+// dispatch can still fail, in which case the real frame is preserved.
+fn available_ditto() -> Result<u32, Refusal> {
+    if ASKED_GENERATOR.load(Relaxed) != 7 || asked() == 0 {
+        return Err(Refusal {
+            blocked: Blocked::Startup,
+            why: "select DittoSR and enable frame generation before starting the game".to_owned(),
+        });
+    }
+    if CAMERA_SOURCE.get().is_none() {
+        return Err(Refusal { blocked: Blocked::GameBuild, why: NO_CAMERA_HOOK.to_owned() });
+    }
+    crate::ffx::Library::Ditto.prepare().map_err(|why| Refusal {
+        blocked: Blocked::NotInstalled,
+        why: format!("DittoSR runtime unavailable ({why})"),
+    })?;
+    Ok(FSR_MOST)
+}
+
+pub fn ditto_prepared() -> bool {
+    can(Generator::Ditto)
+}
+
 fn available_fsr() -> Result<u32, Refusal> {
     crate::ffx::prepare().map_err(|why| Refusal {
         blocked: Blocked::NotInstalled,
@@ -791,7 +828,7 @@ fn carry_reset<T>(
 
 // Since the last report.
 /// By generator ([`Generator::index`]).
-static GENERATED: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+static GENERATED: [AtomicU64; Generator::ALL.len()] = [const { AtomicU64::new(0) }; Generator::ALL.len()];
 static GENERATED_PRESENTED: AtomicU64 = AtomicU64::new(0);
 static ATTEMPTS: AtomicU64 = AtomicU64::new(0);
 static STATUS: AtomicU64 = AtomicU64::new(0);
@@ -801,7 +838,7 @@ static UNDELIVERED: AtomicU64 = AtomicU64::new(0);
 static PRESENTED: AtomicU64 = AtomicU64::new(0);
 static TITLE_FRAMES: AtomicU64 = AtomicU64::new(0);
 /// By generator.
-static FAILED: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+static FAILED: [AtomicU64; Generator::ALL.len()] = [const { AtomicU64::new(0) }; Generator::ALL.len()];
 static NO_INPUTS: AtomicU64 = AtomicU64::new(0);
 static NO_CAMERA: AtomicU64 = AtomicU64::new(0);
 static STEPPED_ASIDE: AtomicU64 = AtomicU64::new(0);
@@ -1950,7 +1987,7 @@ fn make_feature(made: Made) -> Option<Feature> {
     let (picture, render) = (made.picture, made.render);
     let size = [picture.0, picture.1];
     let format = DXGI_FORMAT(picture.2);
-    if made.generator != Generator::Fsr {
+    if !matches!(made.generator, Generator::Fsr | Generator::Ditto) {
         let context = match made.generator {
             Generator::Mvfg => crate::mvfg::Context::make(size, format, render).map(Provider::Mvfg),
             Generator::Anr => crate::anr_fg::Context::make(size, format).map(Provider::Anr),
@@ -1972,7 +2009,8 @@ fn make_feature(made: Made) -> Option<Feature> {
         }
     };
     memory("right before the frame generation feature is made");
-    let context = crate::fsrfg::Context::make([picture.0, picture.1], DXGI_FORMAT(picture.2), render, made.flags);
+    let library = if made.generator == Generator::Ditto { crate::ffx::Library::Ditto } else { crate::ffx::Library::Amd };
+    let context = crate::fsrfg::Context::make(library, size, format, render, made.flags);
     memory("right after the frame generation feature is made");
     let context = match context {
         Ok(context) => context,
@@ -1981,20 +2019,24 @@ fn make_feature(made: Made) -> Option<Feature> {
                 picture = format_args!("{}x{} format {}", picture.0, picture.1, picture.2),
                 render = format_args!("{}x{}", render[0], render[1]),
                 flags = format_args!("{:#x}", made.flags),
-                "FSR frame generation: {why}; the title's frames are presented as they are"
+                provider = library.name(),
+                "FidelityFX frame generation: {why}. Presenting the title's frames."
             );
             return None;
         }
     };
     FEATURES.fetch_add(1, Relaxed);
-    *held(&FSR_RUNS) = Some(context.provider.clone());
+    if made.generator == Generator::Fsr {
+        *held(&FSR_RUNS) = Some(context.provider.clone());
+    }
     tracing::info!(
         picture = format_args!("{}x{} format {}", picture.0, picture.1, picture.2),
         render = format_args!("{}x{}", render[0], render[1]),
         flags = format_args!("{:#x}", made.flags),
         version = %context.provider,
         card_memory_mb = context.memory / (1 << 20),
-        "FSR frame generation: context made"
+        provider = library.name(),
+        "FidelityFX frame generation: context made"
     );
     Some(Feature { context: Provider::Fsr(context), made_for: made })
 }
@@ -2273,7 +2315,7 @@ pub(crate) fn present(
     p.window = (window, format);
     TITLE_FRAMES.fetch_add(1, Relaxed);
     let step = p.cadence.arrive(arrival, focused_window(swap_chain));
-    let hudless = (generator == Generator::Anr && over.is_empty())
+    let hudless = (matches!(generator, Generator::Anr | Generator::Ditto) && over.is_empty())
         .then(|| crate::hudless::presented(&shown.texture)).flatten();
     let inputs = take_submitted();
     // Why this frame is presented as it is, if it is.
@@ -2393,12 +2435,25 @@ pub(crate) fn present(
                 list.ResourceBarrier(&to_write);
                 match (&feature.context, inputs, view.as_ref()) {
                     (Provider::Fsr(context), Some(inputs), Some(view)) => {
+                        // Only use the capture if the interface can be restored.
+                        // The InFlight guard is retired with this submission below.
+                        let bare = hudless.as_deref().filter(|texture| {
+                            let (a, b) = (texture.GetDesc(), pictures.kept.GetDesc());
+                            generator == Generator::Ditto
+                                && (a.Width, a.Height, a.Format) == (b.Width, b.Height, b.Format)
+                                && crate::mvfg::interface_ready()
+                        });
+                        if let Some(texture) = bare {
+                            list.ResourceBarrier(&[transition(texture, D3D12_RESOURCE_STATE_COPY_DEST,
+                                D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE)]);
+                        }
                         let [right, up, forward, position] = view.axes();
                         let frame = crate::fsrfg::Frame {
+                            hudless: bare,
                             swap_chain,
                             depth: &inputs.copies.depth,
                             vectors: &inputs.copies.vectors,
-                            picture: &pictures.kept,
+                            picture: bare.unwrap_or(&pictures.kept),
                             output: &pictures.generated[0],
                             size,
                             format,
@@ -2415,6 +2470,14 @@ pub(crate) fn present(
                             forward,
                         };
                         failure = context.generate(list, &frame).err();
+                        if let Some(texture) = bare {
+                            if failure.is_none() {
+                                failure = crate::mvfg::interface(list, &pictures.kept, texture,
+                                    &pictures.generated[..1], size, format).err();
+                            }
+                            list.ResourceBarrier(&[transition(texture, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                                D3D12_RESOURCE_STATE_COPY_DEST)]);
+                        }
                     }
                     (Provider::Mvfg(context), Some(inputs), _) => {
                         let frame = crate::mvfg::Frame {
@@ -2503,7 +2566,7 @@ pub(crate) fn present(
         RESERVED_EACH.store(0, Relaxed);
         failed.fetch_add(1, Relaxed);
         if let Some(why) = failure {
-            static SAID: [AtomicBool; 4] = [const { AtomicBool::new(false) }; 4];
+            static SAID: [AtomicBool; Generator::ALL.len()] = [const { AtomicBool::new(false) }; Generator::ALL.len()];
             if !SAID[generator.index()].swap(true, Relaxed) {
                 tracing::error!(
                     "{} frame generation: {why}; the frame is presented as it is (said once; counted)",
@@ -2552,6 +2615,7 @@ pub(crate) fn present(
     OBSERVED.shown(match generator {
         Generator::Anr => Backend::Anr,
         Generator::Mvfg => Backend::Mvfg,
+        Generator::Ditto => Backend::Ditto,
         _ => Backend::Fsr,
     }, each + 1);
     drop(presenting);
@@ -3374,7 +3438,12 @@ pub(crate) fn report(frames: f64) {
     }
     let take = |v: &AtomicU64| v.swap(0, Relaxed) as f64;
     let per_second = |v: f64| if seconds > 0.0 { v / seconds } else { 0.0 };
-    let [dlss, fsr] = [Generator::Dlss, Generator::Fsr].map(|g| g.index());
+    let [dlss, fsr, ditto] = [Generator::Dlss, Generator::Fsr, Generator::Ditto].map(|g| g.index());
+    let ditto_made = take(&GENERATED[ditto]);
+    let ditto_failed = take(&FAILED[ditto]);
+    if ditto_made != 0.0 || ditto_failed != 0.0 {
+        tracing::debug!(ditto_made, ditto_failed, "DittoSR generation requests completed or failed in this interval");
+    }
     let (presented, title) = (take(&PRESENTED), take(&TITLE_FRAMES));
     tracing::debug!(?fsr_holds, ?dlss_holds, attempts = take(&ATTEMPTS), successes = presented,
         generated_successes = take(&GENERATED_PRESENTED), statuses = take(&STATUS),
@@ -3386,7 +3455,7 @@ pub(crate) fn report(frames: f64) {
          for no submitted dispatch, {:.2} for no camera, {:.2} read back at once, {:.2} failed with DLSS and \
          {:.2} with FSR (generation, feature or list), {:.2} resets, {:.2} of its own pictures shown late (the \
          next frame was there), {:.2} generated pictures let go; {} inputs of lists never submitted; since the \
-         start {} FSR contexts made, {} input copy pairs",
+         start {} FidelityFX contexts made, {} input copy pairs",
         match (running(), generated_each()) {
             (Some(generator), n) if n != 0 => format!("{} {}x", generator.name(), n + 1),
             _ => "off".to_owned(),

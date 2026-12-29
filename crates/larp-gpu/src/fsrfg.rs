@@ -256,6 +256,7 @@ fn dims(texture: &ID3D12Resource) -> [u32; 2] {
 
 /// A frame generation context of the runtime's.
 pub(crate) struct Context {
+    library: ffx::Library,
     handle: ffx::Context,
     /// The pictures' size and the largest inputs it was made for.
     size: [u32; 2],
@@ -275,7 +276,7 @@ unsafe impl Sync for Context {}
 
 impl Drop for Context {
     fn drop(&mut self) {
-        let Some(api) = ffx::api() else { return };
+        let Some(api) = self.library.api() else { return };
         // Every list of ours that named the context has run (as for NGX's
         // feature, `crate::dlssfg`). The SDK's shutdown configures the
         // context off first to flush its replacement swap chain's work,
@@ -283,13 +284,14 @@ impl Drop for Context {
         // SAFETY: a context the runtime made.
         let result = unsafe { (api.destroy)(&mut self.handle, std::ptr::null()) };
         if result != OK {
-            tracing::warn!(result, "FSR frame generation: the context could not be destroyed");
+            tracing::warn!(result, provider = self.library.name(), "Frame generation context destruction failed");
         }
     }
 }
 
 /// What one generation is given.
 pub(crate) struct Frame<'a> {
+    pub hudless: Option<&'a ID3D12Resource>,
     /// The swap chain the pictures are shown on.
     pub swap_chain: *mut c_void,
     /// Our copies of the frame's depth and motion vectors, in the state of
@@ -319,11 +321,28 @@ pub(crate) struct Frame<'a> {
     pub forward: [f32; 3],
 }
 
+// DittoSR implements the original prepare descriptor. The AMD runtime
+// uses the extended descriptor with camera axes (Larp More Better).
+fn prepare_kind(library: ffx::Library) -> u64 {
+    match library {
+        ffx::Library::Amd => ffx::DISPATCH_FRAMEGENERATION_PREPARE_V2,
+        ffx::Library::Ditto => ffx::DISPATCH_FRAMEGENERATION_PREPARE,
+    }
+}
+
+#[test]
+fn the_provider_determines_the_prepare_abi() {
+    assert_eq!(prepare_kind(ffx::Library::Amd), ffx::DISPATCH_FRAMEGENERATION_PREPARE_V2);
+    assert_eq!(prepare_kind(ffx::Library::Ditto), ffx::DISPATCH_FRAMEGENERATION_PREPARE);
+}
+
 impl Context {
     /// A context for pictures of `size` and `format`, from inputs of
     /// `render` at most, with creation `flags` ([`flags`]).
-    pub(crate) fn make(size: [u32; 2], format: DXGI_FORMAT, render: [u32; 2], flags: u32) -> Result<Context, String> {
-        let api = ffx::api().ok_or("no FidelityFX runtime")?;
+    pub(crate) fn make(
+        library: ffx::Library, size: [u32; 2], format: DXGI_FORMAT, render: [u32; 2], flags: u32,
+    ) -> Result<Context, String> {
+        let api = library.api().ok_or("no FidelityFX runtime")?;
         if ffx::device_removed() {
             return Err("the host device is removed".to_owned());
         }
@@ -347,18 +366,21 @@ impl Context {
         if result != OK || handle.is_null() {
             return Err(format!("the context could not be made (FidelityFX {result})"));
         }
-        let provider = ffx::provider(&mut handle).unwrap_or_else(|| "?".to_owned());
+        let provider = ffx::provider_for(library, &mut handle).unwrap_or_else(|| match library {
+            ffx::Library::Amd => "?".to_owned(),
+            ffx::Library::Ditto => "DittoSR".to_owned(),
+        });
         let mut usage = MemoryUsage::default();
         let mut query = MemoryQuery { header: Header::new(ffx::QUERY_FRAMEGENERATION_GPU_MEMORY_USAGE), usage: &mut usage };
         // SAFETY: a context the runtime made; it writes the usage.
         let memory = if unsafe { (api.query)(&mut handle, &mut query.header) } == OK { usage.total } else { 0 };
-        Ok(Context { handle, size, max_render: render, next: AtomicU64::new(0), provider, memory })
+        Ok(Context { library, handle, size, max_render: render, next: AtomicU64::new(0), provider, memory })
     }
 
     /// Records the generation of the frame before `f`'s picture on `list`;
     /// Err: the call that failed and its code.
     pub(crate) fn generate(&self, list: &ID3D12GraphicsCommandList, f: &Frame) -> Result<(), String> {
-        let api = ffx::api().ok_or("no FidelityFX runtime")?;
+        let api = self.library.api().ok_or("no FidelityFX runtime")?;
         if ffx::device_removed() {
             return Err("the host device is removed".to_owned());
         }
@@ -387,7 +409,7 @@ impl Context {
             generation_callback_context: std::ptr::null_mut(),
             enabled: true,
             allow_async: false,
-            hudless: Resource::NONE,
+            hudless: f.hudless.map_or(Resource::NONE, |r| ffx::resource(r, ffx::STATE_COMPUTE_READ)),
             flags: NO_SWAP_CHAIN,
             only_generated: false,
             rect,
@@ -400,7 +422,7 @@ impl Context {
             return Err(format!("configuring returned FidelityFX {result}"));
         }
         let prepare = Prepare {
-            header: Header::new(ffx::DISPATCH_FRAMEGENERATION_PREPARE_V2),
+            header: Header::new(prepare_kind(self.library)),
             frame,
             flags: NO_SWAP_CHAIN,
             list: list.as_raw(),

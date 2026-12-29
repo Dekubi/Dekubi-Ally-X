@@ -166,7 +166,7 @@ fn limit(live: &Live, c: Choice) -> Report {
         return Report::default();
     }
     let why = match (backend, live.dlss_stack) {
-        (Backend::Anr | Backend::Mvfg, _) => format!("{} supports up to {most}x.", backend.name()),
+        (Backend::Anr | Backend::Mvfg | Backend::Ditto, _) => format!("{} supports up to {most}x.", backend.name()),
         (Backend::Fsr, _) => format!("FSR supports up to {most}x."),
         (Backend::Xess, _) => format!("XeSS supports up to {most}x on this GPU."),
         (Backend::Dlss, DlssStack::Native) if most == 2 => {
@@ -202,6 +202,9 @@ fn reason(backend: Backend, why: Blocked) -> String {
             "{name} was not loaded when the game started. On RTX 20 and 30, turn on Unlock frame generation or DLSS \
              INT8 in the launcher, then restart the game."
         ),
+        Blocked::NotInstalled if backend == Backend::Ditto => {
+            "DittoSR could not load. Check amd_fidelityfx_dx12.dll in the dittosr folder beside the runner and restart.".into()
+        }
         Blocked::NotInstalled => {
             format!("{name} frame generation is not installed. Install it under System in the launcher, then restart the game.")
         }
@@ -239,7 +242,7 @@ mod tests {
     const FOUR: Cap = Cap { most: 4, known: true };
 
     fn session(dlss: Result<Cap, Blocked>, fsr: Result<Cap, Blocked>, xess: Result<Cap, Blocked>) -> Live {
-        let generators = [dlss, fsr, xess, Err(Blocked::NoUpscaler), Err(Blocked::NoUpscaler)];
+        let generators = [dlss, fsr, xess, Err(Blocked::NoUpscaler), Err(Blocked::NoUpscaler), Err(Blocked::Startup)];
         let auto = [Backend::Xess, Backend::Dlss, Backend::Fsr].into_iter()
             .find(|&b| generators[b as usize].is_ok());
         Live { generators, auto, upscaling: true, ..Live::default() }

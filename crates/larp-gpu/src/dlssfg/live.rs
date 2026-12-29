@@ -16,10 +16,11 @@ pub enum Backend {
     Xess,
     Mvfg,
     Anr,
+    Ditto,
 }
 
 impl Backend {
-    pub const ALL: [Backend; 5] = [Backend::Dlss, Backend::Fsr, Backend::Xess, Backend::Mvfg, Backend::Anr];
+    pub const ALL: [Backend; 6] = [Backend::Dlss, Backend::Fsr, Backend::Xess, Backend::Mvfg, Backend::Anr, Backend::Ditto];
 
     /// From the setting's number (`frame_generator`).
     pub fn from_setting(value: f64) -> Option<Backend> {
@@ -27,7 +28,9 @@ impl Backend {
     }
 
     pub fn setting(self) -> f64 {
-        self as u8 as f64 + 1.0
+        // The legacy settings parser reserves 6 as invalid. The dense
+        // observation index is independent of the settings ABI.
+        if self == Backend::Ditto { 7.0 } else { self as u8 as f64 + 1.0 }
     }
 
     pub fn name(self) -> &'static str {
@@ -37,6 +40,7 @@ impl Backend {
             Backend::Xess => "XeSS",
             Backend::Mvfg => "MVFG",
             Backend::Anr => "ANR-FG / LSFG",
+            Backend::Ditto => "DittoSR",
         }
     }
 }
@@ -132,7 +136,7 @@ pub enum DlssStack {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Live {
     /// By [`Backend`].
-    pub generators: [Result<Cap, Blocked>; 5],
+    pub generators: [Result<Cap, Blocked>; Backend::ALL.len()],
     /// What Auto generates with now.
     pub auto: Option<Backend>,
     pub dlss_stack: DlssStack,
@@ -146,7 +150,7 @@ pub struct Live {
 impl Default for Live {
     fn default() -> Self {
         Live {
-            generators: [Err(Blocked::NoUpscaler); 5],
+            generators: [Err(Blocked::NoUpscaler); Backend::ALL.len()],
             auto: None,
             dlss_stack: DlssStack::Native,
             running: None,
@@ -196,7 +200,7 @@ fn assess(dlss: Result<(u32, bool), Blocked>, fsr: Result<u32, Blocked>, xess: X
         Xess::Idle { installed: true } => Err(Blocked::Startup),
         Xess::Idle { installed: false } => Err(Blocked::NotInstalled),
     };
-    let generators = [dlss, fsr, xess, Err(Blocked::NoUpscaler), Err(Blocked::NoUpscaler)];
+    let generators = [dlss, fsr, xess, Err(Blocked::NoUpscaler), Err(Blocked::NoUpscaler), Err(Blocked::Startup)];
     // The order of `default_generator`, after XeSS when it presents.
     let auto = [Backend::Xess, Backend::Dlss, Backend::Fsr].into_iter().find(|&b| generators[b as usize].is_ok());
     Live { generators, auto, ..Live::default() }
@@ -269,7 +273,7 @@ pub fn live() -> Live {
         upscaling: crate::dlss::on(),
         ..assess(offered(Generator::Dlss).map(|most| (most, known)), offered(Generator::Fsr), xess)
     };
-    for (backend, generator) in [(Backend::Mvfg, Generator::Mvfg), (Backend::Anr, Generator::Anr)] {
+    for (backend, generator) in [(Backend::Mvfg, Generator::Mvfg), (Backend::Anr, Generator::Anr), (Backend::Ditto, Generator::Ditto)] {
         live.generators[backend as usize] = if live.xess_presents() {
             Err(Blocked::XessChosen)
         } else {
@@ -405,5 +409,10 @@ mod tests {
             assert_eq!(backend.setting(), value);
         }
         assert_eq!(Backend::from_setting(0.0), None);
+        assert_eq!(Backend::from_setting(6.0), None);
+        assert_eq!(Backend::from_setting(7.0), Some(Backend::Ditto));
+        for b in Backend::ALL {
+            assert_eq!(Backend::from_setting(b.setting()), Some(b));
+        }
     }
 }

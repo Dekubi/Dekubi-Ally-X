@@ -38,6 +38,7 @@ fn override_value(s: &Setting, text: &str) -> Option<f64> {
         Target::Upscaler | Target::FrameGenerator => match t {
             "0" if s.target == Target::Upscaler => num(),
             "1" | "2" | "3" | "4" | "5" => num(),
+            "7" if s.target == Target::FrameGenerator => num(),
             _ => choice(s, t),
         },
         Target::Sharpening if t.eq_ignore_ascii_case("off") => Some(0.0),

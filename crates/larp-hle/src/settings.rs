@@ -204,6 +204,11 @@ impl Opt {
                 && larp_gpu::hud_layout::active_virtual_size().is_some() => {
                 When::Start("the virtual HUD and pause map use a shared layout fixed at launch")
             }
+            When::Now if self.def.target == Target::FrameGenerator
+                && self.wanted.is_some_and(|i| self.def.choices[i].text == "ditto")
+                && !larp_gpu::dlssfg::ditto_prepared() => {
+                When::Start("enable DittoSR frame generation before starting the game")
+            }
             When::Now if self.waits_for_xess() => When::Start("XeSS frame generation is chosen at startup"),
             w => w,
         }
@@ -400,6 +405,7 @@ fn parse_vendor_choice_env(s: &Setting, text: &str) -> Option<f64> {
         "3" => Some(3.0),
         "4" => Some(4.0),
         "5" => Some(5.0),
+        "7" if s.target == Target::FrameGenerator => Some(7.0),
         t => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(t)).map(|c| c.value),
     }
 }
