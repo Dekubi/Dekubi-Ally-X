@@ -548,9 +548,28 @@ pub(crate) fn record(
     viewed: DXGI_FORMAT,
     layer: Layer,
 ) -> bool {
+    record_fitted(host, list, back, size, format, plane, viewed, layer, None)
+}
+
+pub fn picture_norm(x: i32, y: i32, client: (i32, i32)) -> [f32; 2] {
+    crate::host::picture_norm(x, y, client)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn record_fitted(
+    host: &crate::host::Host,
+    list: &ID3D12GraphicsCommandList,
+    back: &ID3D12Resource,
+    size: [u32; 2],
+    format: DXGI_FORMAT,
+    plane: &ID3D12Resource,
+    viewed: DXGI_FORMAT,
+    layer: Layer,
+    fit: Option<D3D12_VIEWPORT>,
+) -> bool {
     let Some(pass) = pass(&host.device) else { return false };
     let Some(pipeline) = pass.pipeline(&host.device, format, layer.kind()) else { return false };
-    draw(pass, &host.device, list, &pipeline, host.rtv(0, Some(back), None), size, plane, viewed, layer, crate::hdr::hdr_active());
+    draw(pass, &host.device, list, &pipeline, host.rtv(0, Some(back), None), size, plane, viewed, layer, crate::hdr::hdr_active(), fit);
     true
 }
 
@@ -565,6 +584,7 @@ fn draw(
     viewed: DXGI_FORMAT,
     layer: Layer,
     hdr: bool,
+    fit: Option<D3D12_VIEWPORT>,
 ) {
     let slot = pass.next.fetch_add(1, Ordering::Relaxed) % VIEWS;
     let view = D3D12_SHADER_RESOURCE_VIEW_DESC {
@@ -620,14 +640,17 @@ fn draw(
         ];
         list.SetGraphicsRoot32BitConstants(1, constants.len() as u32, constants.as_ptr().cast(), 0);
         list.OMSetRenderTargets(1, Some(&target), false, None);
-        list.RSSetViewports(&[D3D12_VIEWPORT {
+        if !blend && fit.is_some() {
+            list.ClearRenderTargetView(target, &[0.0, 0.0, 0.0, 1.0], None);
+        }
+        list.RSSetViewports(&[fit.unwrap_or(D3D12_VIEWPORT {
             TopLeftX: 0.0,
             TopLeftY: 0.0,
             Width: size[0] as f32,
             Height: size[1] as f32,
             MinDepth: 0.0,
             MaxDepth: 1.0,
-        }]);
+        })]);
         list.RSSetScissorRects(&[RECT {
             left: 0,
             top: 0,

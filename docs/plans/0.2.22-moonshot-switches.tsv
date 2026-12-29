@@ -565,7 +565,7 @@ LARP_STREAM_BIT_TEST_OR	crates/larp-recomp/src/tupdate.rs	inapplicable: baked bu
 LARP_STREAM_OUTPUT_MIPS	crates/larp-gpu/src/sampler.rs	inapplicable: baked build only	Only caller is apps/larp/src/native/stream_tick.rs
 LARP_STREAM_POOL_12G	crates/larp-gpu/src/pager.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
 LARP_STREAM_POOL_16G_CAP	crates/larp-gpu/src/pager.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
-LARP_STRETCH	crates/larp-gpu/src/host.rs	adapted	Borderless picture fit is owned by host.rs. The legacy switch and launcher/F10 setting request full-monitor fit alongside LARP_BORDERLESS_STRETCH. Preserve Wine behavior. No duplicate shader adjustment. Windowed behavior and runtime comparison pending.
+LARP_STRETCH	crates/larp-gpu/src/host.rs	adapted	Explicit 0 uses the same fit_aspect for normal windowed presentation and map/menu input. planes.rs clears bars and fits scene plus overlays. No override retains existing windowed copy. 1 fills the window or borderless monitor. Preserve Wine, LARP_BORDERLESS_STRETCH and separate generation/warp and copy-only paths. Runtime comparison pending.
 LARP_STRICT_MSAA_RESOLVE	crates/larp-gpu/src/list.rs	partly equivalent	list.rs clips the region to the smaller texture; no format or subresource validation
 LARP_SUBMIT_PHASE_CLOCKS	crates/larp-gpu/src/perf_flags.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
 LARP_SUBRENDER_CAP	apps/larp/src/subrender.rs	unfinished	title scheduling: not ported

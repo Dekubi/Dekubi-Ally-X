@@ -391,7 +391,7 @@ fn client(hwnd: *mut std::ffi::c_void) -> Option<(i32, i32)> {
 }
 
 fn norm_at(x: i32, y: i32, size: (i32, i32)) -> [f32; 2] {
-    [(x as f32 / size.0 as f32).clamp(0.0, 1.0), (y as f32 / size.1 as f32).clamp(0.0, 1.0)]
+    larp_gpu::planes::picture_norm(x, y, size)
 }
 
 /// The messages the menus do not take while the title is held for its

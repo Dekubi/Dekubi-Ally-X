@@ -88,6 +88,7 @@ fn color_filter_sdr_and_hdr10_pixels() -> windows::core::Result<()> {
                     format,
                     layer,
                     hdr,
+                    None,
                 );
                 list.ResourceBarrier(&[transition(&back, rt, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
                 let mut footprint = D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default();

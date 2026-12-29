@@ -23405,6 +23405,7 @@ impl Host {
         let dlssfg_presented = !xefg && crate::dlssfg::present(self, &p.swap_chain, shown, &laid, scene, size, format, read_now);
         note_hitch_us(HITCH_DLSSFG, dlssfg_t0.elapsed().as_micros() as u64);
         if dlssfg_presented {
+            FITTED_BUFFER.store(0, Ordering::Release);
             crate::frame::hold_to_vblanks(None);
             p.meter.frame(p.hwnd, std::time::Instant::now());
             return Some(false);
@@ -23459,14 +23460,23 @@ impl Host {
                 list.ResourceBarrier(&[transition(&back, *state, next)]);
                 *state = next;
             };
-            if scaled {
+            let sl_warped = crate::dlssfg::take_streamline_warped();
+            let fit = window_fit(p.hwnd, size).filter(|_| {
+                let source = texture.GetDesc();
+                !xefg && !crate::xefg::on() && sl_warped.is_none() && !crate::framewarp::active()
+                    && source.SampleDesc.Count == 1
+                    && (source.Flags & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE).0 == 0
+                    && crate::planes::scene_ready(self, format)
+            });
+            let sample_scene = scaled || fit.is_some();
+            if sample_scene {
                 // Resample only the scene. The HUD keeps its own source
                 // extent and the diagnostic scene reads still use COPY_SOURCE.
                 let (sample, restore) = crate::barriers::bracket(shown, crate::barriers::ACCESS_SHADER_RESOURCE);
                 crate::barriers::record_textures(list, &sample);
                 to(&mut state, D3D12_RESOURCE_STATE_RENDER_TARGET);
-                let recorded = crate::planes::record(
-                    self, list, &back, size, format, texture, format, crate::planes::Layer::Scene,
+                let recorded = crate::planes::record_fitted(
+                    self, list, &back, size, format, texture, format, crate::planes::Layer::Scene, fit,
                 );
                 debug_assert!(recorded, "scene pipeline was prepared before resizing");
                 crate::barriers::record_textures(list, &restore);
@@ -23476,8 +23486,7 @@ impl Host {
             // Experimental native Frame Warp: runs strictly on the HUDless 3D
             // scene before `planes::record` and `overlay::record` composite the
             // HUD/UI unwarped on top.
-            let sl_warped = crate::dlssfg::take_streamline_warped();
-            let direct_warped = if !scaled && sl_warped.is_none() && !xefg && crate::framewarp::active() {
+            let direct_warped = if !sample_scene && sl_warped.is_none() && !xefg && crate::framewarp::active() {
                 let inputs = crate::dlssfg::take_for_framewarp();
                 crate::framewarp::direct_inputs(drawn, inputs).and_then(|fw_in| {
                     let mut work = crate::framewarp::WarpWork::default();
@@ -23506,7 +23515,7 @@ impl Host {
                 unread.extend(from);
             }
             crate::barriers::record_textures(list, &read);
-            if !scaled {
+            if !sample_scene {
                 list.CopyResource(&back, copy_src);
             }
             if let Some(ref w) = sl_warped {
@@ -23517,15 +23526,19 @@ impl Host {
                     copy.hold(Box::new(inputs));
                 }
             if drawn {
-                if !scaled {
+                if !sample_scene {
                     to(&mut state, D3D12_RESOURCE_STATE_RENDER_TARGET);
                 }
                 for plane in &over {
-                    crate::planes::record(self, list, &back, size, format, &plane.0.texture, plane.1, crate::planes::Layer::Overlay);
+                    crate::planes::record_fitted(self, list, &back, size, format, &plane.0.texture, plane.1, crate::planes::Layer::Overlay, fit);
                 }
             }
 
-            let diagnostic_composed = diagnostic_capture && (drawn || scaled) && !crate::capture::scene_only();
+            FITTED_BUFFER.store(
+                if fit.is_some() { (u64::from(width) << 32) | u64::from(height) } else { 0 },
+                Ordering::Release,
+            );
+            let diagnostic_composed = diagnostic_capture && (drawn || sample_scene) && !crate::capture::scene_only();
             let composed_capture = (diagnostic_composed || photo.is_some())
                 .then(|| {
                     to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
@@ -25672,6 +25685,60 @@ const REFIT: usize = 3;
 /// Bars of at most 1% of the monitor's side are not kept: stretching that
 /// little does not show, and a 1-3 px sliver (16:9 on a 1360x768 panel)
 /// would only cost the window covering its monitor.
+// Only the ordinary presenter can guarantee a matching scene and HUD fit.
+// Publish that presenter's buffer dimensions together for pointer conversion.
+static FITTED_BUFFER: AtomicU64 = AtomicU64::new(0);
+
+pub(crate) fn picture_norm(x: i32, y: i32, client: (i32, i32)) -> [f32; 2] {
+    let size = FITTED_BUFFER.load(Ordering::Acquire);
+    let rect = fit_aspect(client.0, client.1, (size >> 32) as u32, size as u32);
+    norm_in_picture(x, y, rect)
+}
+
+fn norm_in_picture(x: i32, y: i32, (ox, oy, w, h): (i32, i32, i32, i32)) -> [f32; 2] {
+    [
+        ((x as f32 - ox as f32) / w.max(1) as f32).clamp(0.0, 1.0),
+        ((y as f32 - oy as f32) / h.max(1) as f32).clamp(0.0, 1.0),
+    ]
+}
+
+fn window_fit(hwnd: HWND, [width, height]: [u32; 2]) -> Option<D3D12_VIEWPORT> {
+    static FIT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*FIT.get_or_init(|| crate::startup::var("LARP_STRETCH").is_ok_and(|v| v.trim() == "0"))
+        || is_borderless(hwnd)
+    {
+        return None;
+    }
+    let mut client = RECT::default();
+    unsafe { GetClientRect(hwnd, &mut client) }.ok()?;
+    let (cw, ch) = (client.right - client.left, client.bottom - client.top);
+    let (x, y, w, h) = fit_aspect(cw, ch, width, height);
+    if (cw, ch) == (w, h) || w <= 0 || h <= 0 {
+        return None;
+    }
+    let sx = width as f32 / cw as f32;
+    let sy = height as f32 / ch as f32;
+    Some(D3D12_VIEWPORT {
+        TopLeftX: x as f32 * sx,
+        TopLeftY: y as f32 * sy,
+        Width: w as f32 * sx,
+        Height: h as f32 * sy,
+        MinDepth: 0.0,
+        MaxDepth: 1.0,
+    })
+}
+
+#[test]
+fn windowed_pointer_tracks_the_fitted_picture_and_clamps_bars() {
+    let wide = fit_aspect(2560, 1080, 1920, 1080);
+    assert_eq!(norm_in_picture(320, 540, wide), [0.0, 0.5]);
+    assert_eq!(norm_in_picture(2400, 540, wide), [1.0, 0.5]);
+    let tall = fit_aspect(1920, 1200, 1920, 1080);
+    assert_eq!(norm_in_picture(960, 60, tall), [0.5, 0.0]);
+    assert_eq!(norm_in_picture(960, 1140, tall), [0.5, 1.0]);
+    assert_eq!(norm_in_picture(960, 300, fit_aspect(1920, 1200, 0, 0)), [0.5, 0.25]);
+}
+
 fn fit_aspect(mw: i32, mh: i32, sw: u32, sh: u32) -> (i32, i32, i32, i32) {
     if mw <= 0 || mh <= 0 || sw == 0 || sh == 0 {
         return (0, 0, mw, mh);
