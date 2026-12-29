@@ -263,6 +263,7 @@ pub(crate) fn window_gone() {
 pub fn drain_saves() {
     super::xgamesave::shutdown();
     larp_gpu::windowplace::flush();
+    crate::achievements::flush();
 }
 
 /// Suspends the title as the console does when it ends it, runs `then`

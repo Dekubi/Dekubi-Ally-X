@@ -180,7 +180,6 @@ pub fn run(
     if title.id != 0 {
         preserve_zero_title_data(&cfg.data_dir, title.id);
     }
-    larp_hle::achievements::start(title.id, &ini);
     let storage = cfg.data_subdir(&format!("{:08X}/storage", title.id))?;
     println!(
         "title          {:08X}, storage {} ({} MB)",
@@ -235,6 +234,7 @@ pub fn run(
         println!("not executing (pass --execute to start the title)");
         return Ok(());
     }
+    larp_hle::achievements::start(title.id, &ini);
     larp_gpu::dlss::nr::begin_run(temp.with_file_name("nr-session.lock"), crate::BUILD_ID);
     // Host device creation (including upscaler setup) can map driver caches
     // before the title has a chance to reserve its 32-bit graphics heap.

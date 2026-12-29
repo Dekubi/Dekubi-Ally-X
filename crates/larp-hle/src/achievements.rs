@@ -11,7 +11,76 @@ const MAX_PAYLOAD_BYTES: usize = 64 * 1024;
 const MAX_ACHIEVEMENT_ID: u32 = 4096;
 const HEADER: &str = "dekubi-offline-progress-v1";
 type Updates = Vec<(u32, u8)>;
-static QUEUE: OnceLock<mpsc::SyncSender<Updates>> = OnceLock::new();
+enum Work {
+    Progress(Updates),
+    Flush(mpsc::Sender<()>),
+}
+
+// Clean-room English labels from Larp More Better 0.9.0 achievements/catalog.rs.
+// Show only after an unlock. The last award is local to the layer.
+const COMPLETION: u32 = 1000;
+fn label(id: u32) -> Option<&'static str> {
+    Some(match id {
+        1 => "Milestone 1",
+        2 => "Fresh Out of Parole",
+        3 => "First Score",
+        4 => "City Lights",
+        5 => "Low Tide, High Stakes",
+        6 => "Port Authority",
+        7 => "Into the Hills",
+        8 => "Neon Fallout",
+        9 => "All Bets In",
+        10 => "Heat Wave",
+        11 => "Point of No Return",
+        12 => "Final Sunset",
+        13 => "State Champion",
+        14 => "Daredevil Circuit",
+        15 => "Jack of All Trades",
+        16 => "Deadeye Discipline",
+        17 => "Airspace Ace",
+        18 => "Street Legend",
+        19 => "Clean Getaway",
+        20 => "Two-Lane Drift",
+        21 => "Full Throttle",
+        22 => "Coastal Flyer",
+        23 => "Deep Water",
+        24 => "Local Legends",
+        25 => "Good Samaritan",
+        26 => "Night Owl",
+        27 => "Inner Calm",
+        28 => "Picture Perfect",
+        29 => "Full Deck",
+        30 => "Checked In Everywhere",
+        31 => "Challenge Accepted",
+        32 => "Custom Ride",
+        33 => "Fresh Fit",
+        34 => "Motorhead",
+        35 => "Open Water",
+        36 => "Swamp Runner",
+        37 => "Backcountry Tracker",
+        38 => "Silent Approach",
+        39 => "Vault Cracker",
+        40 => "High Roller",
+        41 => "Region Explorer",
+        42 => "Turf Cleared",
+        43 => "Partner Sync",
+        44 => "Bounty Hunter",
+        45 => "Off the Grid",
+        46 => "Urban Legend",
+        47 => "Crossroads",
+        48 => "Air Support",
+        49 => "Precision Driver",
+        50 => "Arsenal Ready",
+        51 => "Dirty Money",
+        52 => "Big Spender",
+        53 => "Real Estate Mogul",
+        54 => "Scooter Duo",
+        COMPLETION => "Completionist",
+        _ => return None,
+    })
+}
+
+static QUEUE: OnceLock<mpsc::SyncSender<Work>> = OnceLock::new();
 
 pub fn start(title: u32, settings: &Path) {
     if !matches!(title, 0x7952_987A | 0x2053_159A)
@@ -71,6 +140,9 @@ impl Progress {
         self.seeded |= elapsed >= Duration::from_secs(60);
         let mut unlocked = Vec::new();
         for (id, pct) in batch {
+            if id == COMPLETION {
+                continue;
+            }
             let old = self.entries.entry(id).or_default();
             if pct > *old {
                 *old = pct;
@@ -79,11 +151,19 @@ impl Progress {
                 }
             }
         }
+        if self.entries.get(&COMPLETION) != Some(&100)
+            && (1..=54).all(|id| self.entries.get(&id) == Some(&100))
+        {
+            self.entries.insert(COMPLETION, 100);
+            if self.seeded {
+                unlocked.push(COMPLETION);
+            }
+        }
         unlocked
     }
 }
 
-fn track(path: &Path, rx: mpsc::Receiver<Updates>) -> std::io::Result<()> {
+fn track(path: &Path, rx: mpsc::Receiver<Work>) -> std::io::Result<()> {
     let invalid = || std::io::Error::other("unknown offline progress file, left untouched");
     if let Ok(meta) = std::fs::symlink_metadata(path)
         && (!meta.is_file() || meta.len() > MAX_PAYLOAD_BYTES as u64)
@@ -96,7 +176,14 @@ fn track(path: &Path, rx: mpsc::Receiver<Updates>) -> std::io::Result<()> {
         None => Progress::default(),
     };
     let mut first = None;
-    for updates in rx {
+    for work in rx {
+        let updates = match work {
+            Work::Progress(updates) => updates,
+            Work::Flush(done) => {
+                let _ = done.send(());
+                continue;
+            }
+        };
         let unlocked = state.apply(updates, first.get_or_insert_with(Instant::now).elapsed());
         let next = state.encode();
         if previous.as_ref() != Some(&next) {
@@ -104,10 +191,38 @@ fn track(path: &Path, rx: mpsc::Receiver<Updates>) -> std::io::Result<()> {
             previous = Some(next);
         }
         for id in unlocked {
-            larp_gpu::overlay::advisor::achievement(id);
+            larp_gpu::overlay::advisor::achievement(id, label(id));
         }
     }
     Ok(())
+}
+
+// Run only after the normal shutdown drains. A failed or stalled disk
+// must not block title shutdown indefinitely.
+pub(crate) fn flush() {
+    let Some(queue) = QUEUE.get() else { return };
+    let (done, ack) = mpsc::channel();
+    let start = Instant::now();
+    let limit = Duration::from_secs(2);
+    let mut work = Work::Flush(done);
+    loop {
+        match queue.try_send(work) {
+            Ok(()) => {
+                if ack.recv_timeout(limit.saturating_sub(start.elapsed())).is_err() {
+                    tracing::warn!("offline achievement flush not confirmed");
+                }
+                return;
+            }
+            Err(mpsc::TrySendError::Full(pending)) if start.elapsed() < limit => {
+                work = pending;
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(_) => {
+                tracing::warn!("offline achievement worker unavailable at shutdown");
+                return;
+            }
+        }
+    }
 }
 
 pub(crate) fn observe(method: *const c_char, url: *const c_char, size: usize, body: *const c_void) {
@@ -153,7 +268,7 @@ pub(crate) fn observe(method: *const c_char, url: *const c_char, size: usize, bo
     if read(body, &mut bytes)
         && let Some(updates) = parse_progress_update(&bytes)
         && !updates.is_empty()
-        && let Err(mpsc::TrySendError::Full(_)) = queue.try_send(updates)
+        && let Err(mpsc::TrySendError::Full(_)) = queue.try_send(Work::Progress(updates))
     {
         tracing::warn!("offline achievement queue full, skipped an update");
     }
@@ -587,6 +702,18 @@ mod tests {
         assert!(parse_progress_update(&vec![0; MAX_PAYLOAD_BYTES + 1]).is_none());
         let body = br#"{"action":"progressUpdate","achievements":[{"id":"9","percentComplete":87.9},{"id":0,"percentComplete":100}]}"#;
         assert_eq!(parse_progress_update(body), Some(vec![(9, 87)]));
+    }
+
+    #[test]
+    fn completion_requires_all_base_ids_and_is_awarded_once() {
+        let mut p = Progress::default();
+        let batch = (1..54).map(|id| (id, 100)).collect();
+        assert!(p.apply(batch, Duration::ZERO).is_empty());
+        assert!(p.apply(vec![(COMPLETION, 100)], Duration::from_secs(60)).is_empty());
+        assert_eq!(p.apply(vec![(54, 100)], Duration::from_secs(61)), [54, COMPLETION]);
+        assert!(p.apply(vec![(54, 100)], Duration::from_secs(62)).is_empty());
+        assert!((1..=54).all(|id| label(id).is_some()));
+        assert_eq!(label(COMPLETION), Some("Completionist"));
     }
 
     #[test]

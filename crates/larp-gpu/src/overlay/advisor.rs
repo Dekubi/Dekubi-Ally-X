@@ -1106,23 +1106,24 @@ fn run() {
 }
 
 // Keep the existing alert surface. Memory and shader warnings have priority.
-static UNLOCKS: Mutex<std::collections::VecDeque<(u32, Option<Instant>)>> =
+type Unlock = (u32, Option<&'static str>, Option<Instant>);
+static UNLOCKS: Mutex<std::collections::VecDeque<Unlock>> =
     Mutex::new(std::collections::VecDeque::new());
 
-pub fn achievement(id: u32) {
+pub fn achievement(id: u32, label: Option<&'static str>) {
     let mut queue = UNLOCKS.lock().unwrap_or_else(|e| e.into_inner());
     if queue.len() < 32 {
-        queue.push_back((id, None));
+        queue.push_back((id, label, None));
     }
 }
 
 fn achievement_banner(now: Instant) -> Option<Notice> {
     let mut queue = UNLOCKS.lock().unwrap_or_else(|e| e.into_inner());
-    while let Some((id, since)) = queue.front_mut() {
+    while let Some((id, label, since)) = queue.front_mut() {
         if now.saturating_duration_since(*since.get_or_insert(now)) < Duration::from_secs(4) {
             return Some(Notice::Limiter(Limiter {
                 headline: "Offline achievement unlocked".into(),
-                figure: Some(format!("#{id}")),
+                figure: Some(label.map_or_else(|| format!("#{id}"), str::to_owned)),
                 tip: None,
                 urgent: false,
             }));
