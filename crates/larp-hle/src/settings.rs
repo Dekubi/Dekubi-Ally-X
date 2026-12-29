@@ -1125,13 +1125,20 @@ fn options(path: &Path, file: &file::File) -> Vec<Opt> {
         );
     }
     for e in file.entries() {
-        let key = if e.key == "nvapi_cvv" {
-            if file.entries().any(|entry| entry.key == "cvv") {
-                continue;
+        let key = match e.key {
+            "nvapi_cvv" => {
+                if file.entries().any(|entry| entry.key == "cvv") {
+                    continue;
+                }
+                "cvv"
             }
-            "cvv"
-        } else {
-            e.key
+            "even_pacing" => {
+                if file.entries().any(|entry| entry.key == "frame_pacing") {
+                    continue;
+                }
+                "frame_pacing"
+            }
+            other => other,
         };
         let Some(o) = opts.iter_mut().find(|o| o.def.key == key) else {
             tracing::warn!(

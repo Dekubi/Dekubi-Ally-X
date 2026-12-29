@@ -33,8 +33,13 @@ pub(super) fn parse(value: Option<&str>) -> bool {
 
 /// The variable decides until the settings are loaded ([`set`]), and on
 /// paths that never load them.
-static ENABLED: LazyLock<AtomicBool> =
-    LazyLock::new(|| AtomicBool::new(parse(std::env::var("LARP_FRAME_PACING").ok().as_deref())));
+static ENABLED: LazyLock<AtomicBool> = LazyLock::new(|| {
+    let raw = std::env::var("LARP_FRAME_PACING")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .or_else(|| std::env::var("LARP_EVEN_PACING").ok());
+    AtomicBool::new(parse(raw.as_deref()))
+});
 
 pub(super) fn enabled() -> bool {
     ENABLED.load(Ordering::Relaxed)

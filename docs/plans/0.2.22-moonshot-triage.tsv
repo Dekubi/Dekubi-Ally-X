@@ -140,7 +140,7 @@ crates/larp-game/src/mips.rs	diverged	unfinished	both sides changed since 0.8.1;
 crates/larp-game/src/phone_exposure.rs	new path	integrated or adapted	the module of the same function is in this tree and declared; viking_drop as make.rs left_out_too_long
 crates/larp-game/src/prompts/steam.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
 crates/larp-game/src/seed_pipelines.rs	new path	inapplicable: baked build only	builds or reads the prebuilt pipeline and shader packs
-crates/larp-game/src/settings.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-game/src/settings.rs	diverged	adapted	Compared against e16e197c^1 and both Moonshot ZIPs: 21 legacy quality aliases (72ad5d9d), 5 HDR grading slots + hdr_scene_gain (fae5dd90), ambient/particle/volumetric overrides (266a52a9), 12 restart-only layout fields + tree tessellation guard (6ed84ca9), nvapi_cvv -> cvv (9067275c), even_pacing -> frame_pacing fallback; gas_ramp superseded by bindings.ini GasRiseMs and F10 language superseded by 14-locale launcher + LARP_GAME_LANGUAGE.
 crates/larp-gpu/Cargo.toml	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
 crates/larp-gpu/build.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
 crates/larp-gpu/src/allocators.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
@@ -555,7 +555,7 @@ crates/larp-hle/src/rt_distant.rs	new path	inapplicable: baked build only	HAL ro
 crates/larp-hle/src/rtultra.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
 crates/larp-hle/src/runtime.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
 crates/larp-hle/src/scriptevents.rs	new path	unfinished	new module not ported; its switches are judged in 0.2.22-moonshot-switches.tsv
-crates/larp-hle/src/settings.rs	diverged	unfinished	both sides changed since 0.8.1; judged by switch and function, not line by line, so no parity is claimed
+crates/larp-hle/src/settings.rs	diverged	adapted	Compared against e16e197c^1 and both Moonshot ZIPs: canonical_ini_key quality aliases, legacy nvapi_cvv -> cvv and even_pacing -> frame_pacing fallbacks (current key wins), LARP_DLSS_RR_PRESET fallback, restart-only layout/tree-tessellation guards, achievements/RT/HDR/GI controls; gas_ramp superseded by GasRiseMs in bindings.ini.
 crates/larp-hle/src/settings/audit.rs	new path	superseded: Dekubi launcher and single overlay	upstream settings store; settings are judged by switch
 crates/larp-hle/src/settings/audit/golden.json	new path	superseded: Dekubi launcher and single overlay	upstream settings store; settings are judged by switch
 crates/larp-hle/src/settings/audit/tests.rs	new path	superseded: Dekubi launcher and single overlay	upstream settings store; settings are judged by switch

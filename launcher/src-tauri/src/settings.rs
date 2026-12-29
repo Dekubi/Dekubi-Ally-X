@@ -70,6 +70,7 @@ pub(crate) fn parse(text: &str) -> Values {
     let mut values = Values::new();
     // As in F10, an explicit current key wins even when the old one is later.
     let current_cvv = text.trim_start_matches('\u{feff}').lines().filter_map(entry).any(|(k, _)| k == "cvv");
+    let current_pacing = text.trim_start_matches('\u{feff}').lines().filter_map(entry).any(|(k, _)| k == "frame_pacing");
     for (key, value) in text
         .trim_start_matches('\u{feff}')
         .lines()
@@ -78,6 +79,8 @@ pub(crate) fn parse(text: &str) -> Values {
         let key = match key {
             "nvapi_cvv" if current_cvv => continue,
             "nvapi_cvv" => "cvv",
+            "even_pacing" if current_pacing => continue,
+            "even_pacing" => "frame_pacing",
             _ => key,
         };
         if let Some(def) = launcher_settings().find(|def| !def.at_launch() && def.key == key)
@@ -287,9 +290,11 @@ fn rewrite(text: &str, changes: &Values) -> Result<String> {
             out.push(line.to_owned());
             continue;
         };
-        // Removing a current default must not revive an older CVV override.
+        // Removing a current default must not revive an older CVV or even_pacing override.
         // An explicit edit writes the modern spelling in its section below.
-        if key == "nvapi_cvv" && (last.contains_key("cvv") || changes.contains_key("cvv")) {
+        if (key == "nvapi_cvv" && (last.contains_key("cvv") || changes.contains_key("cvv")))
+            || (key == "even_pacing" && (last.contains_key("frame_pacing") || changes.contains_key("frame_pacing")))
+        {
             if let Some(comment) = comment_only(line) {
                 out.push(comment);
             }
