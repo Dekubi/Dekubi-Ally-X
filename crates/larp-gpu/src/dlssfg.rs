@@ -1542,6 +1542,44 @@ fn preflight(
     }
 }
 
+// The evaluation list signals before the generated Present. The worker may
+// move the real picture later while that list is outstanding. Title catch-up
+// always keeps its existing deadline if the work is still in flight.
+#[derive(Clone, Copy)]
+struct GenerationAnchor {
+    signal: u64,
+    entered: Instant,
+    interval: Duration,
+}
+
+fn pace_from_made() -> bool {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        std::env::var("LARP_FG_PACE_MADE")
+            .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+    })
+}
+
+fn anchor_wait_cap(interval: Duration, each: u32) -> Duration {
+    let slot = interval / (each.max(1) + 1);
+    let margin = Duration::from_millis(1).min(slot / 4);
+    slot.saturating_sub(margin)
+}
+
+impl GenerationAnchor {
+    fn deadline(self, base: Instant, done: Finished, now: Instant) -> Option<Instant> {
+        let cap = anchor_wait_cap(self.interval, 1);
+        let elapsed = now.saturating_duration_since(self.entered);
+        if done.0 < self.signal && elapsed < cap {
+            return None;
+        }
+        // Shift from entry only. Never add the time spent inside Present or
+        // the previous cadence correction a second time.
+        let earliest = self.entered + self.interval / 2 + elapsed.min(cap);
+        Some(base.max(earliest))
+    }
+}
+
 #[derive(Default)]
 struct Cadence {
     arrival: Option<Instant>,
@@ -1645,6 +1683,7 @@ struct Presenting {
     retiring: Vec<(u64, Box<dyn std::any::Any + Send>)>,
     /// FSR 2x queues exactly one real picture per successful generated call.
     waiting: Option<Instant>,
+    anchor: Option<GenerationAnchor>,
     cadence: Cadence,
     /// The last frame's camera, if the frame before this one was generated to.
     earlier: Option<View>,
@@ -1684,6 +1723,7 @@ impl Presenting {
             stretched: None,
             retiring: Vec::new(),
             waiting: None,
+            anchor: None,
             cadence: Cadence::default(),
             earlier: None,
             ngx_anchor: None,
@@ -1726,6 +1766,7 @@ impl Presenting {
 
     fn resize_ready(&mut self, done: Finished) {
         retire_completed(&mut self.retiring, done);
+        self.anchor = None;
         if self.waiting.take().is_some() {
             wake_pacer();
             CANCELED.fetch_add(1, Relaxed);
@@ -1964,7 +2005,21 @@ impl Presenting {
     }
 
     // Both claimants hold PRESENTING through the deadline and DXGI call.
+    fn poll_anchor(&mut self, force: bool) -> bool {
+        let (Some(anchor), Some(base)) = (self.anchor, self.waiting) else { return true };
+        let done = self.reap();
+        if let Some(due) = anchor.deadline(base, done, Instant::now()) {
+            self.waiting = Some(due);
+            self.cadence.kept_due = Some(due);
+        } else if !force {
+            return false;
+        }
+        self.anchor = None;
+        true
+    }
+
     fn catch_up(&mut self, host: &Host) -> bool {
+        self.poll_anchor(true);
         let Some(due) = self.waiting else { return false };
         self.reap();
         self.waiting = None;
@@ -2665,6 +2720,8 @@ pub(crate) fn present(
         DROPPED.fetch_add(1, Relaxed);
         return p.real_only(host, if caught_up { "catch-up" } else { "spacing" });
     }
+    let evaluation = p.sent;
+    let pending = pace_from_made() && p.reap().0 < evaluation;
     let first = p.show(host, Shown::Generated(0), true);
     let previous = p.cadence.kept_due.filter(|_| p.cadence.paired);
     let Some(due) = p.cadence.interval.and_then(|interval| first.due(interval, previous)) else {
@@ -2684,6 +2741,12 @@ pub(crate) fn present(
     }
     p.cadence.kept_due = Some(due);
     p.waiting = Some(due);
+    p.anchor = match (first, p.cadence.interval) {
+        (Show::Called { entered, hr: 0, .. }, Some(interval)) if pending => {
+            Some(GenerationAnchor { signal: evaluation, entered, interval })
+        }
+        _ => None,
+    };
     // Before the pacer can take the kept picture and find its present failed.
     OBSERVED.shown(match generator {
         Generator::Dlss => Backend::Dlss,
@@ -3450,6 +3513,13 @@ fn pacer(host: &'static Host) {
     let spin = fg_spin_margin();
     let mut presenting = held(&PRESENTING);
     loop {
+        if presenting.as_mut().is_some_and(|p| !p.poll_anchor(false)) {
+            // Match Moonshot's polling granularity and release the presenter
+            // lock between observations so resize and catch-up can interrupt.
+            presenting = WAITING.wait_timeout(presenting, Duration::from_micros(250))
+                .unwrap_or_else(|e| e.into_inner()).0;
+            continue;
+        }
         let Some(at) = presenting.as_ref().and_then(|p| p.waiting) else {
             presenting = WAITING.wait(presenting).unwrap_or_else(|e| e.into_inner());
             continue;
@@ -3555,6 +3625,60 @@ pub(crate) fn report(frames: f64) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn generation_anchor_polls_only_until_the_cap_and_does_not_stack_delays() {
+        use super::{Duration, Finished, GenerationAnchor, Instant};
+        let ms = Duration::from_millis;
+        let entry = Instant::now();
+        let anchor = GenerationAnchor { signal: 9, entered: entry, interval: ms(34) };
+        let due = entry + ms(17);
+        assert_eq!(anchor.deadline(due, Finished(8), entry + ms(2)), None);
+        assert_eq!(anchor.deadline(due, Finished(9), entry + ms(4)), Some(entry + ms(21)));
+        assert_eq!(anchor.deadline(entry + ms(23), Finished(10), entry + ms(4)), Some(entry + ms(23)));
+        assert_eq!(anchor.deadline(due, Finished(8), entry + ms(16)), Some(entry + ms(33)));
+        assert_eq!(anchor.deadline(due, Finished(9), entry + ms(80)), Some(entry + ms(33)));
+    }
+
+    #[test]
+    fn anchor_wait_cap_keeps_kept_before_next_present() {
+        use super::{Duration, anchor_wait_cap};
+        // 15 FPS (~66.7 ms), 30 FPS (~33.3 ms), 60 FPS (~16.7 ms), and clamped 160 ms.
+        for interval in [
+            Duration::from_micros(16_667),
+            Duration::from_micros(33_333),
+            Duration::from_micros(66_667),
+            Duration::from_millis(160),
+        ] {
+            for each in 1..=3 {
+                let step = interval / (each + 1);
+                let cap = anchor_wait_cap(interval, each);
+                let kept_at = step * each + cap;
+                assert!(
+                    kept_at < interval,
+                    "each={each} interval={interval:?}: kept_at={kept_at:?} must stay < interval"
+                );
+                assert!(
+                    cap > Duration::ZERO,
+                    "each={each} interval={interval:?}: cap must be positive"
+                );
+            }
+        }
+        // Verify concrete 2x caps at 15 FPS and 30 FPS (slot - 1 ms margin).
+        assert_eq!(
+            anchor_wait_cap(Duration::from_millis(66), 1),
+            Duration::from_millis(32)
+        );
+        assert_eq!(
+            anchor_wait_cap(Duration::from_millis(34), 1),
+            Duration::from_millis(16)
+        );
+        // At 4x (each=3), cap stays below 1/4 interval so 4x never overflows the next present.
+        assert_eq!(
+            anchor_wait_cap(Duration::from_millis(64), 3),
+            Duration::from_millis(15)
+        );
+    }
+
     #[test]
     fn optical_flow_waits_on_real_frames_without_starting_for_other_modes() {
         use super::{Generator, prepared_target, selected};
