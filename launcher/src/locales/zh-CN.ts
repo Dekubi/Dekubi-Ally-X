@@ -77,6 +77,8 @@ export default {
   "Save progress locally. Unlock notices use performance alerts and stay quiet during initial sync. Restart required.": "在本地保存进度。初次同步后，解锁通知会显示在性能提醒中。需要重启。",
   "Ray Reconstruction mode": "光线重建模式",
   "Choose a render scale for DLSS Ray Reconstruction. Default follows Upscaling mode.": "选择 DLSS 光线重建的渲染比例。默认跟随超分辨率模式。",
+  "Texture bias curve": "纹理偏移曲线",
+  "Adjust mip detail with render scale. Use Sharp without a manual bias. Title keeps the original behavior. Restart required.": "根据渲染比例调整 mip 细节。请选择锐利并关闭手动偏移。Title 保留原有行为。需要重启。",
   "Virtual HUD": "虚拟 HUD",
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "实验功能。重启后将雷达大小应用于整个 HUD 和暂停地图。请选择分辨率，宽屏还需选择“屏幕边缘”。不支持的尺寸会保留常规布局。",
   "Independent output size": "独立输出尺寸",

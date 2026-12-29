@@ -227,7 +227,20 @@ fn stats() -> &'static Mutex<Stats> {
 }
 
 pub(crate) fn adjust_console(words: &[u32; 27]) -> D3D12_SAMPLER_DESC {
-    adjust_beside(crate::sampler::console(words), || crate::sampler::takes_upscaler_bias(words))
+    let desc = crate::sampler::console(words);
+    if let Some(choice) = crate::texture_bias::selected()
+        && mode() == Mode::Off
+        && crate::sampler::permits_curve()
+        && crate::sampler::takes_upscaler_bias(words)
+        && let Some(scale) = render_ratio()
+        && crate::dlss::on()
+    {
+        let original = f32::from_bits(words[12]).max(-2.0);
+        let dlss = crate::dlss::upscaler() == crate::dlss::DLSS;
+        let next = crate::texture_bias::secondary(choice, scale, original, dlss, dlss && crate::rr::ready());
+        return apply(crate::sampler::filtered(desc), next - original).0;
+    }
+    adjust_beside(desc, || crate::sampler::takes_upscaler_bias(words))
 }
 
 /// The sampler the title made, with the anisotropic filtering asked for

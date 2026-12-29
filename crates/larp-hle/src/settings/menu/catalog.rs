@@ -455,6 +455,7 @@ options! {
             .reverse(),
         "dynamic_vram" => row("Dynamic VRAM",
             "Lowers texture quality for a while when video memory is nearly full. Your own texture quality always wins."),
+        "texture_bias" => row("Texture bias curve", "Adjust mip detail with render scale. Use Sharp without a manual bias. Title keeps the original behavior. Restart required."),
         "texture_sharpness" => row("Texture sharpness",
             "Sharp keeps fine texture detail when upscaling. Choose Soft if metal grating or fabric shimmers. Applies \
              after a restart.")

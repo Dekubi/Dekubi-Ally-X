@@ -99,6 +99,7 @@ export const settingCopy: Record<string, SettingCopy> = {
     description: 'Lowers texture quality for a while when video memory is nearly full. Your own texture quality always wins.',
     impact: { VRAM: 2 },
   },
+  texture_bias: { label: 'Texture bias curve', description: 'Adjust mip detail with render scale. Use Sharp without a manual bias. Title keeps the original behavior. Restart required.' },
   texture_sharpness: {
     label: 'Texture sharpness',
     description: 'Sharp keeps fine detail when upscaling. Choose Soft if metal grating or fabric shimmers. Off looks blurrier.',

@@ -78,6 +78,8 @@ export default {
   "Save progress locally. Unlock notices use performance alerts and stay quiet during initial sync. Restart required.": "Enregistrer la progression en local. Les succès apparaissent dans les alertes de performances après la synchronisation initiale. Redémarrage requis.",
   "Ray Reconstruction mode": "Mode de reconstruction des rayons",
   "Choose a render scale for DLSS Ray Reconstruction. Default follows Upscaling mode.": "Choisissez l’échelle de rendu de DLSS Ray Reconstruction. Par défaut, le mode de mise à l’échelle s’applique.",
+  "Texture bias curve": "Courbe de biais des textures",
+  "Adjust mip detail with render scale. Use Sharp without a manual bias. Title keeps the original behavior. Restart required.": "Adapter le détail mip à l’échelle de rendu. Utilisez Net sans biais manuel. Title conserve le comportement d’origine. Redémarrage requis.",
   "Virtual HUD": "ATH virtuel",
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "Expérimental. Au redémarrage, applique la taille du radar à tout l’ATH et à la carte de pause. Choisissez une résolution et, sur écran large, Bords de l’écran. Les tailles non prises en charge conservent la disposition normale.",
   "Independent output size": "Taille de sortie indépendante",

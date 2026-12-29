@@ -76,6 +76,8 @@ export default {
   "Save progress locally. Unlock notices use performance alerts and stay quiet during initial sync. Restart required.": "Salva i progressi in locale. Gli obiettivi appaiono negli avvisi sulle prestazioni dopo la sincronizzazione iniziale. Riavvio necessario.",
   "Ray Reconstruction mode": "Modalità ricostruzione raggi",
   "Choose a render scale for DLSS Ray Reconstruction. Default follows Upscaling mode.": "Scegli la scala di rendering per DLSS Ray Reconstruction. Il valore predefinito segue la modalità di upscaling.",
+  "Texture bias curve": "Curva del bias texture",
+  "Adjust mip detail with render scale. Use Sharp without a manual bias. Title keeps the original behavior. Restart required.": "Regola il dettaglio mip in base alla scala di rendering. Usa Nitido senza bias manuale. Title mantiene il comportamento originale. Riavvio necessario.",
   "Virtual HUD": "HUD virtuale",
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "Sperimentale. Al riavvio applica le dimensioni del radar a tutto l’HUD e alla mappa di pausa. Scegli una risoluzione e, su schermi larghi, Bordi dello schermo. Le dimensioni non supportate mantengono la disposizione normale.",
   "Independent output size": "Dimensioni di uscita indipendenti",

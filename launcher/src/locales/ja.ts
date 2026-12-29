@@ -78,6 +78,8 @@ export default {
   "Save progress locally. Unlock notices use performance alerts and stay quiet during initial sync. Restart required.": "進捗をローカルに保存します。初回同期後にパフォーマンス通知で実績の解除をお知らせします。再起動が必要です。",
   "Ray Reconstruction mode": "レイ再構成モード",
   "Choose a render scale for DLSS Ray Reconstruction. Default follows Upscaling mode.": "DLSS レイ再構成の描画倍率を選択します。既定ではアップスケーリングモードに従います。",
+  "Texture bias curve": "テクスチャバイアス曲線",
+  "Adjust mip detail with render scale. Use Sharp without a manual bias. Title keeps the original behavior. Restart required.": "描画倍率に応じてミップの詳細度を調整します。シャープを選び、手動バイアスは使わないでください。Title は元の動作を維持します。再起動が必要です。",
   "Virtual HUD": "仮想HUD",
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "試験機能。再起動時にレーダーのサイズをHUD全体とポーズマップに適用します。解像度を選び、ワイド画面では「画面の端」を選択してください。非対応のサイズでは通常の配置を維持します。",
   "Independent output size": "出力サイズを独立して指定",

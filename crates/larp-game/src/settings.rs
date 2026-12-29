@@ -764,6 +764,13 @@ impl Setting {
         let raw = text.trim();
         let unsigned = || raw.parse::<u64>().unwrap_or(0);
         let enabled = match self.key {
+            "texture_bias" => return match raw.to_ascii_lowercase().as_str() {
+                "auto" => -1.0,
+                "nvidia" => -2.0,
+                "nyquist" | "soft" => -3.0,
+                "nvidia-soft" => -4.0,
+                _ => raw.parse::<f64>().ok().filter(|n| n.is_finite()).map_or(-5.0, |n| n.clamp(0.0, 2.0)),
+            },
             "present_interval" => return raw.parse::<u32>().ok().filter(|&v| v <= 4).map_or(-1.0, f64::from),
             "dlss_jitter_32" => return match raw { "0" => 16.0, "1" => 32.0, _ => -1.0 },
             "dlss_jitter_seq" => raw.eq_ignore_ascii_case("r2"),
@@ -1933,6 +1940,14 @@ pub const SETTINGS: &[Setting] = &[
     startup("thin_light_above_retail", "Allow higher thin lighting", "LARP_THIN_LIGHT_ABOVE_RETAIL", "off"),
     startup("tree_distance_fix", "Correct tree distances", "LARP_TREE_DISTANCE_FIX", "off"),
     startup("achievements", "Offline achievements", "LARP_ACHIEVEMENTS", "off"),
+    Setting {
+        choices: &[
+            c("title", -5.0), c("auto", -1.0), c("nvidia", -2.0), c("nyquist", -3.0),
+            c("nvidia-soft", -4.0), c("0", 0.0), c("0.25", 0.25), c("0.5", 0.5),
+            c("0.75", 0.75), c("1", 1.0), c("1.25", 1.25), c("1.5", 1.5), c("2", 2.0),
+        ],
+        ..startup("texture_bias", "Texture bias curve", "LARP_TEXTURE_BIAS", "title")
+    },
     startup("shader_toast", "Shader alerts", "LARP_SHADER_TOAST", "on"),
     startup("stretch", "Stretch picture", "LARP_STRETCH", "off"),
     startup("independent_output", "Independent output size", "LARP_INDEPENDENT_OUTPUT", "off"),

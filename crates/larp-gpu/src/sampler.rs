@@ -205,6 +205,10 @@ pub fn ask_manual_mip_bias(bias: Option<f64>) {
 /// its reads is right only then (`crate::shader_replace`). Fixes the mode for
 /// the run, like a first sampler, but not the anisotropy.
 pub fn upscaler_bias_is_whole() -> bool {
+    permits_curve() && crate::texture_bias::selected().is_none()
+}
+
+pub(crate) fn permits_curve() -> bool {
     whole(upscaler_bias(), MANUAL_BIAS.load(std::sync::atomic::Ordering::Relaxed), crate::mip_bias::by_hand())
 }
 

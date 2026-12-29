@@ -77,6 +77,8 @@ export default {
   "Save progress locally. Unlock notices use performance alerts and stay quiet during initial sync. Restart required.": "Lưu tiến độ trên máy. Sau lần đồng bộ đầu tiên, thành tích sẽ hiện trong cảnh báo hiệu năng. Cần khởi động lại.",
   "Ray Reconstruction mode": "Chế độ tái tạo tia",
   "Choose a render scale for DLSS Ray Reconstruction. Default follows Upscaling mode.": "Chọn tỷ lệ kết xuất cho DLSS Ray Reconstruction. Mặc định theo chế độ nâng độ phân giải.",
+  "Texture bias curve": "Đường cong độ lệch kết cấu",
+  "Adjust mip detail with render scale. Use Sharp without a manual bias. Title keeps the original behavior. Restart required.": "Điều chỉnh chi tiết mip theo tỷ lệ kết xuất. Dùng chế độ sắc nét và không đặt độ lệch thủ công. Title giữ nguyên cách xử lý gốc. Cần khởi động lại.",
   "Virtual HUD": "HUD ảo",
   "Experimental. Apply Radar size to the whole HUD and pause map at restart. Choose a resolution and, on wide screens, Screen edges. Unsupported sizes keep the normal layout.": "Thử nghiệm. Khi khởi động lại, áp dụng kích thước ra-đa cho toàn bộ HUD và bản đồ tạm dừng. Chọn độ phân giải và chọn Cạnh màn hình nếu dùng màn hình rộng. Kích thước không hỗ trợ sẽ giữ bố cục thường.",
   "Independent output size": "Kích thước đầu ra độc lập",

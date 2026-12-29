@@ -596,7 +596,7 @@ LARP_TABLE_MEMO_PROBE	crates/larp-gpu/src/draw.rs	verified equivalent	draw.rs LA
 LARP_TABLE_REUSE_V3	crates/larp-gpu/src/w4.rs	unfinished	off by default upstream too (perf_flags.rs, w4.rs): an experiment, not ported
 LARP_TEXEVENTS_OURS_ASYNC	crates/larp-gpu/src/texevents.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
 LARP_TEXHEAP_COMPACT	crates/larp-gpu/src/texheap.rs	already integrated	texheap.rs compaction worker
-LARP_TEXTURE_BIAS	crates/larp-game/src/settings.rs	unfinished	not ported and not shown equivalent; needs its own comparison
+LARP_TEXTURE_BIAS	crates/larp-gpu/src/texture_bias.rs	adapted	mip_bias.rs adjusts eligible console sampler secondary bias at descriptor creation. Sharp only, no manual or LARP_MIP_BIAS overrides, road shader guard. No live descriptor rewrite or streaming changes. Verify scale changes, DLAA, RR and shimmer.
 LARP_TILED_SHADOWS	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_TILED_SHADOWS_OPEN	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_TILE_ALLOC_PATCH	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
