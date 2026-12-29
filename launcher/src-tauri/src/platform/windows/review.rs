@@ -187,7 +187,11 @@ pub(super) fn grant_large_pages() -> Result<String> {
         Elevation::Exited(0) => Ok("Right granted. Sign out and back in, then check Large pages again.".into()),
         Elevation::Cancelled => bail!("Large pages setup cancelled."),
         Elevation::TimedOut => bail!("Setup timed out. Recheck after signing out before trying again."),
-        Elevation::LaunchFailed(code) | Elevation::Exited(code) => bail!("Large pages setup failed ({code})."),
+        Elevation::LaunchFailed(0) => bail!("Windows did not return a handle for Large pages setup."),
+        Elevation::LaunchFailed(code) | Elevation::Exited(code) => {
+            let error = std::io::Error::from_raw_os_error(code as i32);
+            bail!("Large pages setup failed ({code}). {error}");
+        }
     }
 }
 
