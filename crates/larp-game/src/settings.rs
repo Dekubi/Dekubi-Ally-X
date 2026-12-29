@@ -3599,6 +3599,71 @@ pub const SETTINGS: &[Setting] = &[
     },
 ];
 
+/// The pre-0.2.20 menu saved descriptive distance and quality keys.
+/// Resolve them before duplicate handling, but leave the spelling in the
+/// user's INI untouched when replacing a value.
+pub fn canonical_ini_key(key: &str) -> &str {
+    match key {
+        "object_detail_distance" => "lod_scale",
+        "texture_distance_all" => "tex_lod_scale_global",
+        "texture_distance_high_mat" => "tex_lod_scale_mat_high",
+        "texture_distance_medium_mat" => "tex_lod_scale_mat_med",
+        "texture_distance_low_mat" => "tex_lod_scale_mat_low",
+        "texture_distance_buildings" => "tex_lod_scale_buildings",
+        "texture_distance_objects" => "tex_lod_scale_objects",
+        "texture_distance_hd_models" => "tex_lod_scale_hd",
+        "texture_distance_lone_hd" => "tex_lod_scale_orphan_hd",
+        "texture_distance_distant" => "tex_lod_scale_lod",
+        "texture_distance_far_1" => "tex_lod_scale_slod1",
+        "texture_distance_far_2" => "tex_lod_scale_slod2",
+        "texture_distance_far_3" => "tex_lod_scale_slod3",
+        "texture_distance_far_4" => "tex_lod_scale_slod4",
+        "texture_upgrades_a_frame" => "max_tex_upgrades_per_frame",
+        "decoration_texture_shift" => "decoration_resolution_shift",
+        "texture_level_bias" => "manual_mip_bias",
+        "people_texture_limit" => "ped_max_texture_quality",
+        "people_props_texture_limit" => "ped_prop_max_texture_quality",
+        "vehicle_texture_limit" => "vehicle_max_texture_quality",
+        "weapon_texture_limit" => "weapon_max_texture_quality",
+        _ => key,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn legacy_texture_keys_resolve_to_one_current_setting() {
+    for alias in [
+        "object_detail_distance",
+        "texture_distance_all",
+        "texture_distance_high_mat",
+        "texture_distance_medium_mat",
+        "texture_distance_low_mat",
+        "texture_distance_buildings",
+        "texture_distance_objects",
+        "texture_distance_hd_models",
+        "texture_distance_lone_hd",
+        "texture_distance_distant",
+        "texture_distance_far_1",
+        "texture_distance_far_2",
+        "texture_distance_far_3",
+        "texture_distance_far_4",
+        "texture_upgrades_a_frame",
+        "decoration_texture_shift",
+        "texture_level_bias",
+        "people_texture_limit",
+        "people_props_texture_limit",
+        "vehicle_texture_limit",
+        "weapon_texture_limit",
+    ] {
+        let key = canonical_ini_key(alias);
+        assert_ne!(alias, key);
+        assert_eq!(canonical_ini_key(key), key);
+        assert_eq!(SETTINGS.iter().filter(|def| def.key == key).count(), 1, "{key}");
+        assert!(!SETTINGS.iter().any(|def| def.key == alias));
+    }
+    assert_eq!(canonical_ini_key("unknown_option"), "unknown_option");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -28,7 +28,10 @@ fn entry(line: &str) -> Option<(&str, std::ops::Range<usize>)> {
     let value = value.trim_start();
     let start = line.len() - value.len();
     let value = value.split([';', '#']).next()?.trim_end();
-    Some((key.trim(), start..start + value.len()))
+    Some((
+        larp_game::settings::canonical_ini_key(key.trim()),
+        start..start + value.len(),
+    ))
 }
 
 /// The section a page's options are in.
@@ -38,6 +41,16 @@ pub(super) fn section(page: Page) -> &'static str {
         Page::Untested => "untested",
         Page::Controller => "controller",
     }
+}
+
+#[cfg(test)]
+#[test]
+fn legacy_detail_edits_preserve_bom_comments_and_line_order() {
+    let source = "\u{feff}lod_scale = 0.5\r\nobject_detail_distance = 1.5 ; custom\r\n";
+    let mut file = File::parse(source);
+    assert!(file.entries().all(|entry| entry.key == "lod_scale"));
+    file.set("lod_scale", "2", Page::Untested);
+    assert_eq!(file.text(), source.replace("1.5", "2"));
 }
 
 impl File {

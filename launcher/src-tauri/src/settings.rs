@@ -53,7 +53,10 @@ fn entry(line: &str) -> Option<(&str, &str)> {
         return None;
     }
     let (key, value) = line.split_once('=')?;
-    Some((key.trim(), value.split([';', '#']).next()?.trim()))
+    Some((
+        title::canonical_ini_key(key.trim()),
+        value.split([';', '#']).next()?.trim(),
+    ))
 }
 
 fn parse_value(def: &title::Setting, value: &str) -> Option<&'static str> {
@@ -433,6 +436,17 @@ mod tests {
         for def in told.as_array().unwrap() {
             assert_eq!(def["inProfiles"], in_profiles(def["key"].as_str().unwrap()), "{}", def["key"]);
         }
+    }
+
+    #[test]
+    fn legacy_detail_names_obey_line_order_and_keep_comments() {
+        let source = "lod_scale = 0.5\nobject_detail_distance = 1.5 ; custom\n";
+        assert_eq!(parse(source)["lod_scale"], "1.5");
+        let rewritten = rewrite(source, &Values::from([("lod_scale".into(), "2".into())])).unwrap();
+        assert_eq!(parse(&rewritten)["lod_scale"], "2");
+        assert!(rewritten.contains("object_detail_distance = 2 ; custom"));
+        let reset = rewrite(source, &Values::from([("lod_scale".into(), DEFAULT.into())])).unwrap();
+        assert!(!parse(&reset).contains_key("lod_scale"));
     }
 
     #[test]
