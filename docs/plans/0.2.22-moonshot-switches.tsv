@@ -133,7 +133,7 @@ LARP_FAST_HEAP_PASS	crates/larp-gpu/src/draw.rs	verified equivalent	draw.rs Pick
 LARP_FAST_HEAP_TABLES	crates/larp-gpu/src/draw.rs	adapted	State::heap_buffers and view_shifts reuse retained table addresses only for the same list ID, heap pair and unsaturated shader-heap registry generation. Keep the existing host lookup and deferred heap pass on misses. Explicit opt-in pending timing and resource lifetime checks.
 LARP_FAST_VALUE_WATCH	crates/larp-gpu/src/perf_flags.rs	unfinished	off by default upstream too (perf_flags.rs, w4.rs): an experiment, not ported
 LARP_FG_BACKEND	crates/larp-gpu/src/dlssfg.rs + dlssfg/ngx.rs + fg_backend.rs + streamline.rs	adapted	Premerge selected NGX or Streamline. Both Larp More Better versions also name alternate generators. Here the signed Streamline proxy remains the default DLSS path. Explicit ngx selects direct 2x with camera, local model signer and NGX capability checks, private lists and fence retirement. No native 3x/4x scheduler or hardware override. xess/fsr/mvfg are generator fallbacks unless LARP_FRAME_GENERATOR is set. Check capability, model discovery, HUD, resize, failure and actual timing in final cycle.
-LARP_FG_CAMERA	apps/larp/src/startup_settings.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
+LARP_FG_CAMERA	crates/larp-gpu/src/dlssfg.rs	unfinished	Moonshot parse_fg_camera_mode distinguishes projection, real and synced (GPU). Compiled apps/larp/src/hooks.rs registers the title camera through dlssfg::set_camera_source. That does not provide upstream rrhit::take_fg_camera, source selection, or non-16:9 synchronization. Preserve the current real camera and reset guards.
 LARP_FG_UI_ALPHA	crates/larp-gpu/src/hudless.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
 LARP_FILL_AT_CLOSE	crates/larp-gpu/src/fillclose.rs	verified equivalent	fillclose.rs is the same module here; upstream has the switch off
 LARP_FIXED_LDS_STORES	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
@@ -455,7 +455,7 @@ LARP_REUSABLE_SLAB_BUDGET	crates/larp-gpu/src/perf_flags.rs	inapplicable: baked 
 LARP_RR_ALIAS_SHARE	crates/larp-gpu/src/cardmem.rs	verified equivalent	cardmem.rs share_pool shares under the budget line whether RR runs or not
 LARP_RR_CAMERA_RH	crates/larp-gpu/src/upscaler/control.rs	unfinished	written for upstream rrdecode and rrhit; ours goes through rrraw and its guides, so each needs its own version there
 LARP_RR_EXPOSURE_KNEE	crates/larp-gpu/src/rr_frontdoor.rs	inapplicable: baked build only	Only read by modules of the baked direct boot
-LARP_RR_FULL_RATE	crates/larp-hle/src/settings/inbox.rs	unfinished	written for upstream rrdecode and rrhit; ours goes through rrraw and its guides, so each needs its own version there
+LARP_RR_FULL_RATE	crates/larp-hle/src/rtultra.rs	unfinished	Moonshot arm_full_rate requires stock grid rows, upscale, destroy hook and resolve-by-grid guards. Local gi_ultra::full_reflections and crates/larp-gpu/src/rr.rs guide modules do not establish that lifecycle. Keep this distinct from full_reflections.
 LARP_RR_GLASS_CUT	crates/larp-gpu/src/rrhit.rs	unfinished	written for upstream rrdecode and rrhit; ours goes through rrraw and its guides, so each needs its own version there
 LARP_RR_HASHED_RAYS	crates/larp-gpu/src/shader_cache.rs	blocked	Needs changed translator output, replacement shaders or pipeline keys, all pinned by v072_cache_compat; needs the owner
 LARP_RR_HIT_DISTANCE	crates/larp-gpu/src/rrhit.rs	verified equivalent	LARP_RR_HIT (rr.rs hit_off, rr/hit.rs)
@@ -472,7 +472,7 @@ LARP_RT_DROP_UNBUILT	crates/larp-gpu/src/rt.rs	verified equivalent	LARP_DROP_UNB
 LARP_RT_EXPERIMENTAL	crates/larp-hle/src/rtultra.rs	unfinished	not ported and not shown equivalent; needs its own comparison
 LARP_RT_FAST_BUILD_TLAS	crates/larp-gpu/src/rt.rs	newly integrated	LARP_RT_FAST_TRACE=build; ours keeps fast trace by default
 LARP_RT_FAST_READ	crates/larp-gpu/src/perf_flags.rs	verified equivalent	rt.rs read: guarded in-place copy first
-LARP_RT_GI_ULTRA	apps/larp/src/startup_settings.rs	unfinished	not ported and not shown equivalent; needs its own comparison
+LARP_RT_GI_ULTRA	crates/larp-hle/src/rtultra.rs	unfinished	Moonshot settings.rs checks gi_ultra_requested and q3_ready after verified probe and grid setup. Local apps/larp/src/run.rs calls gi_ultra::repair for retail ranges. Global illumination quality at 0x4a8 is a separate setting. Do not treat range repair as Q3 readiness.
 LARP_RT_LEAN_BARRIERS	crates/larp-gpu/src/rt.rs	verified equivalent	rt.rs record_jobs makes the size transition, give_sizes none
 LARP_RT_LIVE_CACHE	crates/larp-gpu/src/perf_flags.rs	verified equivalent	rt.rs LiveSlab and live_with: one pass, buffers deduplicated
 LARP_RT_LIVE_CHUNKED	crates/larp-gpu/src/perf_flags.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
@@ -493,7 +493,7 @@ LARP_RT_TELEMETRY	apps/larp/src/native/pt_frontdoor.rs	not ported: diagnostics o
 LARP_RT_TEST_OUT	crates/larp-shader/src/emit/rayquery.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
 LARP_RT_TL_REFIT	crates/larp-gpu/src/rt.rs	inapplicable: Wine only upstream	Off on Windows upstream; ours refits in place where vendor.rs full_tlas_builds allows
 LARP_RT_TL_REFIT_EVERY	crates/larp-gpu/src/rt.rs	inapplicable: Wine only upstream	Off on Windows upstream; ours refits in place where vendor.rs full_tlas_builds allows
-LARP_RT_ULTRA	apps/larp/src/startup_settings.rs	unfinished	not ported and not shown equivalent; needs its own comparison
+LARP_RT_ULTRA	crates/larp-hle/src/rtultra.rs	unfinished	Moonshot install_tuning, verify_q3 and arm_q3_at require the corresponding checked retail sites. Local run.rs wires gi_ultra.rs range repair and full_reflections only. No verified counterpart for all upstream live denoiser presets and guards.
 LARP_RT_VERIFY_SITES	crates/larp-shader/src/emit/sites.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_SAFECOPY_AVX512	crates/larp-gpu/src/perf_flags.rs	unfinished	off by default upstream too (perf_flags.rs, w4.rs): an experiment, not ported
 LARP_SAFECOPY_MISS_LOG	crates/larp-gpu/src/safecopy.rs	not ported: diagnostics or benchmark only	Log, dump or benchmark switch
