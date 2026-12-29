@@ -463,7 +463,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
     }
     let text = std::env::var(var)
         .ok()
-        .filter(|v| s.target != Target::FrameGenerator || !v.trim().is_empty())
+        .filter(|v| !matches!(s.target, Target::FrameGenerator | Target::FramePacing) || !v.trim().is_empty())
         .or_else(|| {
             if s.target == Target::FrameGenerator {
                 return larp_gpu::dlssfg::backend().generator().map(str::to_owned);
@@ -513,6 +513,11 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         },
         Target::TextureSharpness => larp_gpu::parse_texture_sharpness(&text).map(f64::from),
         Target::WindowFilter => larp_gpu::planes::parse_window_filter(&text).map(f64::from),
+        Target::FramePacing => match text.trim().to_ascii_lowercase().as_str() {
+            "0" | "off" | "false" | "no" | "static" | "cap" => Some(0.0),
+            "1" | "on" | "true" | "yes" | "smooth" => Some(1.0),
+            _ => None,
+        },
         Target::RayReconstruction
         | Target::FrameWarp
         | Target::DynamicVram
@@ -520,7 +525,6 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         | Target::AntiLag2
         | Target::ScreenEffect(_)
         | Target::Hdr
-        | Target::FramePacing
         | Target::AnisotropicFiltering
         | Target::FullReflections
         | Target::RawReflections => {
@@ -3088,7 +3092,7 @@ mod tests {
         };
         press(TOGGLE);
         press(NEXT_PAGE);
-        for _ in 0..15 {
+        for _ in 0..17 {
             press(UP); // Walk up past Share settings, alerts, achievements and overlay rows to panel_scale.
         }
         if case == "50" {

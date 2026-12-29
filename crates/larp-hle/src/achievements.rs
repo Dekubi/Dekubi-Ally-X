@@ -48,7 +48,10 @@ fn parse_sound_volume(raw: Option<&str>) -> u8 {
     {
         return 0;
     }
-    if trimmed.eq_ignore_ascii_case("on") || trimmed.eq_ignore_ascii_case("true") {
+    if trimmed.eq_ignore_ascii_case("on")
+        || trimmed.eq_ignore_ascii_case("true")
+        || trimmed.eq_ignore_ascii_case("yes")
+    {
         return 50;
     }
     trimmed.parse::<u8>().map(|v| v.min(100)).unwrap_or(0)

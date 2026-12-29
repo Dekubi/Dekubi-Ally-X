@@ -727,6 +727,7 @@ impl Setting {
         match self.target {
             Target::ScreenEffect(ScreenEffect::DepthOfField) => Some("LARP_DOF"),
             Target::DarkTitle => Some("DARNER_DARK_TITLE"),
+            Target::FramePacing => Some("LARP_EVEN_PACING"),
             _ => None,
         }
     }
@@ -783,9 +784,9 @@ impl Setting {
             },
             "achievements_sound" => return match raw.to_ascii_lowercase().as_str() {
                 "25" => 25.0,
-                "50" => 50.0,
+                "50" | "on" | "true" | "yes" => 50.0,
                 "75" => 75.0,
-                "100" | "on" | "1" | "true" | "yes" => 100.0,
+                "100" => 100.0,
                 _ => 0.0,
             },
             "fg_camera" => return match raw.to_ascii_lowercase().as_str() {

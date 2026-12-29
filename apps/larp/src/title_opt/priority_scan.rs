@@ -215,7 +215,7 @@ mod tests {
         const QUEUES: usize = 16;
         let mut want = vec![0u64; QUEUES * QUEUE_SIZE / 8];
         let mut got = want.clone();
-        let mut seed = 0x4d9d_9f00_3261_fd0u64;
+        let mut seed = 0x04d9_d9f0_0326_1fd0_u64;
         let mut random = || {
             seed ^= seed << 13;
             seed ^= seed >> 7;
