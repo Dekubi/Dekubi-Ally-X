@@ -601,9 +601,9 @@ LARP_TILED_SHADOWS	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: 
 LARP_TILED_SHADOWS_OPEN	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_TILE_ALLOC_PATCH	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
 LARP_TILE_BALANCE_CLAMP	crates/larp-shader-abi/src/lib.rs	blocked	Pinned translator: v072_cache_compat translation_inputs hashes every translator source. Porting invalidates every translated shader and needs the owner
-LARP_TLS_ELIDE	crates/larp-loader/src/tls.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
-LARP_TLS_KEEP_INDEX	crates/larp-loader/src/tls.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
-LARP_TLS_LEGACY_47118ED	crates/larp-loader/src/tls.rs	unfinished	not ported; no counterpart identified here, and not every row in this group was compared line by line
+LARP_TLS_ELIDE	crates/larp-loader/src/tls.rs	adapted	Opt-in (default off here, =1 enables) staged transactional elision of provably dead MSVC __dyn_tls_on_demand_init guards in crates/larp-loader/src/tls.rs; registered in pipeline/manifest.rs RUNTIME_ONLY. Verify runtime TLS init and rollback at final verification.
+LARP_TLS_KEEP_INDEX	crates/larp-loader/src/tls.rs	adapted	Opt-in (default off here, =1 enables) staged transactional whole-section .pdata + iced-x86 dataflow pass keeping OS _tls_index when no TLS array base escapes in crates/larp-loader/src/tls.rs; registered in pipeline/manifest.rs RUNTIME_ONLY.
+LARP_TLS_LEGACY_47118ED	crates/larp-loader/src/tls.rs	adapted	Opt-in (default off, =1 enables) legacy 47118ed fallback mode for staged TLS rewriting in crates/larp-loader/src/tls.rs; registered in pipeline/manifest.rs RUNTIME_ONLY.
 LARP_TOOLS	crates/larp-shader/build.rs	inapplicable: build script only	Read by their build script; ours has its own
 LARP_TRAINER	crates/larp-hle/src/modules/mod.rs	reattached	gameinput.rs and gameinput/menu_share.rs. In-process Z-ROX page with one-second heartbeat cutoff, disabled by default. Includes routed HID before remap.
 LARP_TRANSLATE_ONLY	apps/larp/src/main.rs	not ported: diagnostics or benchmark only	Records, checks or replays for its developers; changes nothing a player sees
